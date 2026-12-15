@@ -32,11 +32,9 @@ class DeletedDocument(Document):
 
 	@staticmethod
 	def clear_old_logs(days=180):
-		from frappe.query_builder import Interval
-		from frappe.query_builder.functions import Now
+		from frappe.utils.logging import delete_old_records_in_batches, log_cutoff
 
-		table = frappe.qb.DocType("Deleted Document")
-		frappe.db.delete(table, filters=(table.creation < (Now() - Interval(days=days))))
+		delete_old_records_in_batches(frappe.db, "Deleted Document", log_cutoff(days))
 
 
 @frappe.whitelist(methods=["POST"])

@@ -54,6 +54,7 @@ class DatabaseQuery:
 		strict: bool = True,
 		pluck: str | None = None,
 		ignore_ddl: bool = False,
+		for_update: bool = False,
 		*,
 		parent_doctype: str | None = None,
 		ignore_user_permissions: bool = False,
@@ -209,6 +210,7 @@ class DatabaseQuery:
 			"parent_doctype": parent_doctype,
 			"reference_doctype": reference_doctype,
 			"db_query_compat": True,
+			"for_update": for_update,
 		}
 
 		query = frappe.qb.get_query(**kwargs)

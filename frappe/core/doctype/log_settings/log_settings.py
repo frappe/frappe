@@ -184,7 +184,9 @@ def clear_log_table(doctype, days=90):
 
 	try:
 		if frappe.db.db_type == "sqlite":
-			frappe.db.delete(doctype, {"creation": ("<=", cutoff)})
+			from frappe.utils.logging import delete_old_records_in_batches
+
+			delete_old_records_in_batches(frappe.db, doctype, cutoff, include_cutoff=True)
 		elif frappe.db.db_type == "postgres":
 			frappe.db.sql_ddl(f'CREATE TABLE "{temporary}" (LIKE "{original}" INCLUDING ALL)')
 

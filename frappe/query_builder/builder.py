@@ -118,6 +118,11 @@ class RecursiveSQLLiteQueryBuilder(RecursiveCTEMixin, SQLLiteQueryBuilder):
 		return newone
 
 	@builder
+	def for_update(self, nowait: bool = False, skip_locked: bool = False, of=()) -> "QueryBuilder":
+		self._for_update = False
+		self._sqlite_for_update_wait = not nowait
+
+	@builder
 	def on_conflict(self, *target_fields: str | Term):
 		if not self._insert_table:
 			raise QueryException("On conflict only applies to insert query")

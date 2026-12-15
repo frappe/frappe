@@ -4,7 +4,7 @@
 import frappe
 from frappe.query_builder.functions import Count, Date, Max, Min
 from frappe.utils.caching import http_cache
-from frappe.utils.logging import get_log_db, log_cutoff, log_table
+from frappe.utils.logging import delete_old_records_in_batches, get_log_db, log_cutoff, log_table
 from frappe.utils.sqlite_document import SQLiteLogDocument
 
 
@@ -46,11 +46,10 @@ class ErrorLog(SQLiteLogDocument):
 
 	@staticmethod
 	def clear_old_logs(days=30):
+		log_table("Error Log")
 		db = get_log_db()
-		qb, table = log_table("Error Log")
 
-		db.sql(qb.from_(table).where(table.creation < log_cutoff(days)).delete())
-		db.commit()
+		delete_old_records_in_batches(db, "Error Log", log_cutoff(days))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -59,12 +58,10 @@ def clear_error_logs():
 	frappe.only_for("System Manager")
 
 	# `frappe.db.truncate` would target the primary database, where Error Log no longer has a
-	# table. A DELETE on the log connection is the equivalent operation here.
+	# table. Batched DELETEs on the log connection are the equivalent operation here.
+	log_table("Error Log")
 	db = get_log_db()
-	qb, table = log_table("Error Log")
-
-	db.sql(qb.from_(table).delete())
-	db.commit()
+	delete_old_records_in_batches(db, "Error Log")
 
 
 @frappe.whitelist(methods=["GET", "POST"])

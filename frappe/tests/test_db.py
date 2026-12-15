@@ -67,7 +67,7 @@ class TestDB(IntegrationTestCase):
 				)
 
 	@run_only_if(db_type_is.SQLITE)
-	def test_sqlite_write_request_takes_writer_lock_at_begin(self):
+	def test_sqlite_write_request_does_not_take_writer_lock_at_connect(self):
 		previous_request = getattr(frappe.local, "request", None)
 		self.addCleanup(setattr, frappe.local, "request", previous_request)
 		set_request(method="POST", path="/api/method/ping")
@@ -78,8 +78,17 @@ class TestDB(IntegrationTestCase):
 		other = sqlite3.connect(db.get_db_path(), timeout=0)
 		self.addCleanup(other.close)
 
+		self.assertFalse(db.in_transaction)
+		db.sql("SELECT 1")
+		self.assertFalse(db.in_transaction)
+		other.execute("BEGIN IMMEDIATE")
+		other.rollback()
+
+		db.sql("UPDATE `tabUser` SET `modified` = `modified` WHERE `name` = %s", ("Administrator",))
+		self.assertTrue(db.in_transaction)
 		with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
 			other.execute("BEGIN IMMEDIATE")
+		db.rollback()
 
 	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_read_request_does_not_take_writer_lock(self):
@@ -93,11 +102,12 @@ class TestDB(IntegrationTestCase):
 		other = sqlite3.connect(db.get_db_path(), timeout=0)
 		self.addCleanup(other.close)
 
+		self.assertFalse(db.in_transaction)
 		other.execute("BEGIN IMMEDIATE")
 		other.rollback()
 
 	@run_only_if(db_type_is.SQLITE)
-	def test_sqlite_write_request_callbacks_run_before_writer_lock_is_retaken(self):
+	def test_sqlite_transaction_end_callbacks_run_without_retaking_writer_lock(self):
 		previous_request = getattr(frappe.local, "request", None)
 		self.addCleanup(setattr, frappe.local, "request", previous_request)
 		set_request(method="POST", path="/api/method/ping")
@@ -118,8 +128,9 @@ class TestDB(IntegrationTestCase):
 			callbacks.add(lambda: ran.append(1))
 			end_transaction()
 			self.assertEqual(ran, [1])
-			with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
-				other.execute("BEGIN IMMEDIATE")
+			self.assertFalse(db.in_transaction)
+			other.execute("BEGIN IMMEDIATE")
+			other.rollback()
 
 	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_handled_write_request_does_not_retake_writer_lock(self):
@@ -136,6 +147,7 @@ class TestDB(IntegrationTestCase):
 
 		frappe.local.flags.request_handled = True
 		db.commit()
+		self.assertFalse(db.in_transaction)
 		other.execute("BEGIN IMMEDIATE")
 		other.rollback()
 
@@ -1856,6 +1868,95 @@ class TestDDLCommandsMaria(IntegrationTestCase):
 
 
 @run_only_if(db_type_is.SQLITE)
+class TestSQLiteLazyTransactions(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.rollback()
+
+	def _connect(self):
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		return db
+
+	def test_write_limits_and_raw_commands(self):
+		db = self._connect()
+		update = "UPDATE `tabUser` SET `modified` = `modified` WHERE `name` = %s"
+		db.MAX_WRITES_PER_TRANSACTION = 0
+		self.assertRaises(frappe.TooManyWritesError, db.sql, update, ("Administrator",))
+		self.assertFalse(db.in_transaction)
+		db.auto_commit_on_many_writes = 1
+		db.sql(update, ("Administrator",))
+		self.assertFalse(db.in_transaction)
+		for command in ("COMMIT", "END", "ROLLBACK", "COMMIT TRANSACTION", "END TRANSACTION", "ROLLBACK TRANSACTION"):
+			db.sql(command)
+		self.assertFalse(db.in_transaction)
+
+	def test_for_update_nowait_and_lock_intent(self):
+		db = self._connect()
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+		other.execute("BEGIN IMMEDIATE")
+		self.addCleanup(other.rollback)
+		with self.assertRaises(frappe.QueryTimeoutError):
+			db.sql("SELECT `name` FROM `tabUser` WHERE `name` = %s FOR UPDATE OF `tabUser` NOWAIT", ("Administrator",))
+		self.assertFalse(db.in_transaction)
+		self.assertEqual(db.sql("PRAGMA busy_timeout")[0][0], 15_000)
+		other.rollback()
+		user = frappe.qb.DocType("User")
+		for query, connection in (
+			(lambda: db.get_value("User", "Administrator", "name", for_update=True), db),
+			(lambda: frappe.get_doc("User", "Administrator", for_update=True), frappe.db),
+			(lambda: db.sql(db.qb.get_query("User", fields=["name"], for_update=True)), db),
+			(lambda: frappe.qb.from_(user).select(user.name).where(user.name == "Administrator").for_update().run(), frappe.db),
+		):
+			db.rollback()
+			frappe.db.rollback()
+			query()
+			self.assertTrue(connection.in_transaction)
+			connection.rollback()
+		db.rollback()
+
+	def test_log_database_autocommit_and_chunked_delete(self):
+		from frappe.utils.logging import LogDatabase, delete_old_records_in_batches
+		previous_read_only = frappe.flags.read_only
+		self.addCleanup(setattr, frappe.flags, "read_only", previous_read_only)
+		frappe.flags.read_only = True
+		log_db = LogDatabase()
+		log_db.connect()
+		self.addCleanup(log_db.close)
+		table = f"__chunked_{frappe.generate_hash(length=8)}"
+		log_db.sql_ddl(f"CREATE TABLE `{table}` (`name` TEXT PRIMARY KEY, `creation` TIMESTAMP)")
+		self.addCleanup(log_db.sql_ddl, f"DROP TABLE IF EXISTS `{table}`")
+		for i in range(5):
+			log_db.sql(f"INSERT INTO `{table}` (`name`, `creation`) VALUES (%s, %s)", (f"old-{i}", add_days(now(), -40)))
+		log_db.sql(f"INSERT INTO `{table}` (`name`, `creation`) VALUES (%s, %s)", ("recent", now()))
+		self.assertFalse(log_db.in_transaction)
+		with sqlite3.connect(log_db.get_db_path()) as observer:
+			self.assertEqual(observer.execute(f"SELECT count(*) FROM `{table}`").fetchone(), (6,))
+		with patch.object(log_db, "commit", wraps=log_db.commit) as commit:
+			deleted = delete_old_records_in_batches(log_db, table, add_days(now(), -30), batch_size=2)
+		self.assertEqual((deleted, commit.call_count), (5, 3))
+		self.assertEqual(log_db.sql(f"SELECT `name` FROM `{table}`"), (("recent",),))
+
+	def test_checkpoint_wal_and_primary_chunked_delete_guard(self):
+		from frappe.database.sqlite.maintenance import checkpoint_wal
+		from frappe.utils.logging import delete_old_records_in_batches
+		with patch("frappe.database.sqlite.maintenance.DEFAULT_BUSY_TIMEOUT_SECONDS", 0):
+			checkpoint_wal()
+		db = self._connect()
+		table = f"__primary_chunked_{frappe.generate_hash(length=8)}"
+		db.sql_ddl(f"CREATE TABLE `{table}` (`name` TEXT PRIMARY KEY, `creation` TIMESTAMP)")
+		self.addCleanup(db.sql_ddl, f"DROP TABLE IF EXISTS `{table}`")
+		db.sql(f"INSERT INTO `{table}` (`name`, `creation`) VALUES (%s, %s)", ("old", add_days(now(), -40)))
+		db.commit()
+		db.sql("UPDATE `tabUser` SET `modified` = `modified` WHERE `name` = %s", ("Administrator",))
+		delete_old_records_in_batches(db, table, add_days(now(), -30), batch_size=2)
+		self.assertTrue(db.in_transaction)
+		checkpoint_wal()
+		db.rollback()
+
+
+@run_only_if(db_type_is.SQLITE)
 class TestDDLCommandsSQLite(IntegrationTestCase):
 	def setUp(self) -> None:
 		suffix = frappe.generate_hash(length=8)
@@ -1882,15 +1983,16 @@ class TestDDLCommandsSQLite(IntegrationTestCase):
 			)"""
 		)
 
-	def test_connection_starts_an_enclosing_transaction(self) -> None:
+	def test_connection_starts_an_enclosing_transaction_on_savepoint(self) -> None:
 		from frappe.database import get_db
 
 		database = get_db(cur_db_name=frappe.conf.db_name)
 		self.addCleanup(database.close)
 		database.connect()
 
-		self.assertTrue(database._conn.in_transaction)
+		self.assertFalse(database.in_transaction)
 		database.savepoint("nested_write")
+		self.assertTrue(database.in_transaction)
 		database.sql(f"CREATE TABLE `{self.table_name}` (`name` TEXT)")
 		database.release_savepoint("nested_write")
 		database.rollback()
@@ -3025,7 +3127,7 @@ class TestConcurrency(IntegrationTestCase):
 
 		with self.primary_connection():
 			stale_note.content = "stale value"
-			with self.assertRaises(frappe.QueryDeadlockError):
+			with self.assertRaises(frappe.TimestampMismatchError):
 				stale_note.save()
 			frappe.db.rollback()
 

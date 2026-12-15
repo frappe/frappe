@@ -31,16 +31,12 @@ class LogDatabase(SQLiteDatabase):
 	Where the file lives: the base class keeps site databases in `<site>/db/`, while log
 	data lives in `<site>/private/files/`.
 
-	And how it treats transactions. The base class wraps work in a transaction and opens a
-	fresh one after every commit, which is right for a site's primary database, where a
-	request is one atomic unit. A log database is the opposite: each record is independent
-	and has to be durable the moment it is written -- an Error Log describing a failure is
-	worthless if it rolls back with the failure. Grouping log writes into a transaction also
-	makes them share a lock, so a single write that never reaches its commit holds `sqlite.db`
-	against every other process for the life of the connection. Running in autocommit
-	removes both problems: every statement is its own transaction, and no lock outlives the
-	statement that took it.
+	And how it treats transactions. The base class defers a write transaction until needed,
+	which fits a site's primary database. A log database is the opposite: each record is
+	independent and must be durable immediately, and autocommit keeps no lock past its statement.
 	"""
+
+	supports_transactions = False
 
 	def __init__(self):
 		super().__init__(cur_db_name=LOG_DB_NAME)
@@ -49,27 +45,16 @@ class LogDatabase(SQLiteDatabase):
 		"""Return `<site>/private/files/sqlite.db`."""
 		return Path(frappe.get_site_path("private", "files")) / f"{self.cur_db_name}.db"
 
+	def _should_open_read_only(self) -> bool:
+		return False
+
 	def connect(self):
 		# sqlite3 creates the database file on connect, but not its parent directory.
 		self.get_db_path().parent.mkdir(parents=True, exist_ok=True)
 		super().connect()
 
-	def get_connection(self, read_only: bool = False):
-		"""Connect in autocommit mode. See the class docstring."""
-		conn = super().get_connection(read_only=read_only)
-
-		# `None` is sqlite3's autocommit: it stops opening an implicit transaction before
-		# a write, so each statement commits itself.
-		conn.isolation_level = None
-
-		return conn
-
 	def begin(self, *, read_only=False, defer_writer_lock=False):
-		"""No-op: this connection never opens an explicit transaction.
-
-		`SQLiteDatabase.commit` calls `begin` to re-open one straight after committing, which
-		would leave the connection permanently mid-transaction and defeat autocommit.
-		"""
+		"""No-op: this connection never opens an explicit transaction."""
 
 	def clear_db_table_cache(self, query_type: str) -> None:
 		"""No-op: the schema cache belongs to the primary database.
@@ -121,9 +106,7 @@ def _enqueue_connection_closure():
 	else:
 		# A console, a patch, a `bench execute` or a test runner: there is no request or job
 		# to hang the cleanup on, and `frappe.destroy` closes `frappe.db` without knowing
-		# about this connection. `SQLiteDatabase.commit` opens a fresh transaction straight
-		# after committing, so a connection left open holds one for the life of the process
-		# and every other writer queues behind it. Fall back to interpreter shutdown.
+		# about this connection. Fall back to interpreter shutdown.
 		import atexit
 
 		atexit.register(close_log_db)
@@ -254,6 +237,34 @@ def log_table(doctype: str):
 
 	qb = get_query_builder("sqlite")
 	return qb, qb.DocType(doctype)
+
+
+def delete_old_records_in_batches(connection, doctype, cutoff=None, *, batch_size=500, include_cutoff=False, commit=True):
+	from frappe.utils import get_table_name
+
+	if batch_size <= 0:
+		raise ValueError("batch_size must be positive")
+
+	table = get_table_name(doctype)
+	condition = "" if cutoff is None else f" WHERE `creation` {'<=' if include_cutoff else '<'} %s"
+	select_values = (batch_size,) if cutoff is None else (cutoff, batch_size)
+	select_sql = f"SELECT `name` FROM `{table}`{condition} LIMIT %s"  # nosemgrep
+	delete_sql = f"DELETE FROM `{table}` WHERE `name` IN %s"  # nosemgrep
+	supports_txn = getattr(connection, "supports_transactions", True)
+	nested = getattr(connection, "in_transaction", False) or (
+		supports_txn and getattr(connection, "transaction_writes", 0)
+	)
+	commit = commit and not nested
+
+	deleted = 0
+	while keys := connection.sql(select_sql, select_values, pluck=True):
+		connection.sql(delete_sql, (list(keys),))
+		if commit:
+			connection.commit()
+		deleted += len(keys)
+		if len(keys) < batch_size:
+			break
+	return deleted
 
 
 def connection_for(doctype: str):

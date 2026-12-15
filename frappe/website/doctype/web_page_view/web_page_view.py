@@ -7,7 +7,13 @@ import frappe
 import frappe.utils
 from frappe.rate_limiter import rate_limit
 from frappe.utils.caching import redis_cache
-from frappe.utils.logging import ensure_log_table, get_log_db, log_cutoff, log_table
+from frappe.utils.logging import (
+	delete_old_records_in_batches,
+	ensure_log_table,
+	get_log_db,
+	log_cutoff,
+	log_table,
+)
 from frappe.utils.sqlite_document import SQLiteLogDocument
 
 
@@ -51,11 +57,10 @@ class WebPageView(SQLiteLogDocument):
 
 	@staticmethod
 	def clear_old_logs(days=180):
+		log_table("Web Page View")
 		db = get_log_db()
-		qb, table = log_table("Web Page View")
 
-		db.sql(qb.from_(table).where(table.creation < log_cutoff(days)).delete())
-		db.commit()
+		delete_old_records_in_batches(db, "Web Page View", log_cutoff(days))
 
 
 # Guests are the subject of this endpoint: an anonymous visitor's page view is the thing

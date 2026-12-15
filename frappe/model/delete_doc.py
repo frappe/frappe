@@ -18,7 +18,7 @@ from frappe.query_builder import DocType
 from frappe.utils.data import get_link_to_form
 from frappe.utils.file_manager import remove_all
 from frappe.utils.global_search import delete_for_document
-from frappe.utils.logging import connection_for
+from frappe.utils.logging import connection_for, is_log_doctype
 from frappe.utils.password import delete_all_passwords_for, delete_child_row_passwords
 
 
@@ -252,7 +252,11 @@ def delete_doc(
 
 def add_to_deleted_document(doc):
 	"""Add this document to Deleted Document table. Called after delete"""
-	if doc.doctype != "Deleted Document" and frappe.flags.in_install != "frappe":
+	if (
+		doc.doctype != "Deleted Document"
+		and frappe.flags.in_install != "frappe"
+		and not is_log_doctype(doc.doctype)
+	):
 		frappe.get_doc(
 			doctype="Deleted Document",
 			deleted_doctype=doc.doctype,

@@ -4,7 +4,7 @@
 import frappe
 from frappe.core.utils import set_timeline_doc
 from frappe.utils import get_fullname, now, strip_html
-from frappe.utils.logging import get_log_db, log_cutoff, log_table
+from frappe.utils.logging import delete_old_records_in_batches, get_log_db, log_cutoff, log_table
 from frappe.utils.sqlite_document import SQLiteLogDocument
 
 
@@ -61,11 +61,10 @@ class ActivityLog(SQLiteLogDocument):
 		if not days:
 			days = 90
 
+		log_table("Activity Log")
 		db = get_log_db()
-		qb, table = log_table("Activity Log")
 
-		db.sql(qb.from_(table).where(table.creation < log_cutoff(days)).delete())
-		db.commit()
+		delete_old_records_in_batches(db, "Activity Log", log_cutoff(days))
 
 
 def on_doctype_update():

@@ -6,7 +6,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt
 
 import frappe
 from frappe.utils import cstr
-from frappe.utils.logging import get_log_db, log_cutoff, log_table
+from frappe.utils.logging import delete_old_records_in_batches, get_log_db, log_cutoff, log_table
 from frappe.utils.sqlite_document import SQLiteLogDocument
 
 
@@ -35,11 +35,10 @@ class AccessLog(SQLiteLogDocument):
 
 	@staticmethod
 	def clear_old_logs(days=30):
+		log_table("Access Log")
 		db = get_log_db()
-		qb, table = log_table("Access Log")
 
-		db.sql(qb.from_(table).where(table.creation < log_cutoff(days)).delete())
-		db.commit()
+		delete_old_records_in_batches(db, "Access Log", log_cutoff(days))
 
 
 @frappe.whitelist(methods=["POST"])

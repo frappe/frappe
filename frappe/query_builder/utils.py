@@ -189,6 +189,8 @@ def execute_query(query, *args, _db=None, **kwargs):
 	fields = query.__dict__.get("_fields_list", [])
 	child_queries = query.__dict__.get("_child_queries")
 	name_field_injected = query.__dict__.get("_name_field_injected", False)
+	if (wait := query.__dict__.get("_sqlite_for_update_wait")) is not None and db.db_type == "sqlite" and kwargs.get("run", True):
+		db.ensure_write_transaction(wait=wait)
 	query, params = prepare_query(query)
 	if db.db_type == "sqlite":
 		# The SQLite query builder already emitted the target dialect.

@@ -242,6 +242,9 @@ class Database:
 	def _transform_query(self, query: Query, values: QueryValues) -> tuple:
 		return query, values
 
+	def prepare_transaction_for_query(self, query: str, query_type: str, *, lock_wait=None) -> None:
+		"""Hook for backends that start transactions lazily, before the query is executed."""
+
 	def _transform_result(self, result: list[tuple] | tuple[tuple]) -> tuple[tuple]:
 		return result
 
@@ -263,6 +266,8 @@ class Database:
 		run=True,
 		pluck=False,
 		as_iterator=False,
+		_transaction_query=None,
+		_for_update_wait=None,
 	):
 		"""Execute a SQL query and fetch all rows.
 
@@ -305,6 +310,7 @@ class Database:
 		debug = debug or getattr(self, "debug", False)
 		query = str(query)
 		assert isinstance(query, str), "query must be a string after coercion"
+		transaction_query = str(_transaction_query) if _transaction_query is not None else query
 
 		if not run:
 			return query
@@ -324,11 +330,13 @@ class Database:
 			self.connect()
 
 		# in transaction validations
-		self.check_transaction_status(query, query_type)
+		commit_after_query = self.check_transaction_status(query, query_type)
 		self.clear_db_table_cache(query_type)
 
 		if auto_commit:
 			self.commit()
+
+		self.prepare_transaction_for_query(transaction_query, query_type, lock_wait=_for_update_wait)
 
 		if debug:
 			time_start = time()
@@ -391,7 +399,7 @@ class Database:
 			time_end = time()
 			frappe.log(f"Execution time: {(time_end - time_start) * 1000:.3f} ms")
 
-		if auto_commit:
+		if auto_commit or commit_after_query:
 			self.commit()
 
 		if not self._cursor.description:
@@ -530,10 +538,10 @@ class Database:
 		self.sql(query, debug=debug)
 		self._disable_transaction_control = transaction_control
 
-	def check_transaction_status(self, query: str, query_type: str | None = None):
+	def check_transaction_status(self, query: str, query_type: str | None = None) -> bool:
 		"""Raises exception if more than 200,000 `INSERT`, `UPDATE` queries are
 		executed in one transaction. This is to ensure that writes are always flushed otherwise this
-		could cause the system to hang."""
+		could cause the system to hang. Returns whether the query should be committed after execution."""
 
 		if not query_type:
 			query_type = get_query_type(query)
@@ -542,7 +550,7 @@ class Database:
 
 		if query_type in COMMIT_OR_ROLLBACK:
 			self.transaction_writes = 0
-			return
+			return False
 
 		if query_type in WRITE_QUERY_TYPES:
 			self.transaction_writes += 1
@@ -551,11 +559,12 @@ class Database:
 
 			if self.transaction_writes > self.MAX_WRITES_PER_TRANSACTION:
 				if self.auto_commit_on_many_writes:
-					self.commit()
-				else:
-					msg = "<br><br>" + _("Too many changes to database in single action.") + "<br>"
-					msg += _("The changes have been reverted.") + "<br>"
-					raise frappe.TooManyWritesError(msg)
+					return True
+				msg = "<br><br>" + _("Too many changes to database in single action.") + "<br>"
+				msg += _("The changes have been reverted.") + "<br>"
+				raise frappe.TooManyWritesError(msg)
+
+		return False
 
 	def check_implicit_commit(self, query: str, query_type: str):
 		if query_type in IMPLICIT_COMMIT_QUERY_TYPES and self.transaction_writes:
@@ -727,7 +736,7 @@ class Database:
 						limit=limit,
 						for_update=for_update,
 						skip_locked=skip_locked,
-						wait=True,
+						wait=wait,
 					),
 					debug=debug,
 					run=run,
@@ -779,6 +788,7 @@ class Database:
 					run=run,
 					pluck=pluck,
 					distinct=distinct,
+					for_update=for_update,
 				)
 			else:
 				return None
@@ -800,6 +810,7 @@ class Database:
 		run=True,
 		pluck=False,
 		distinct=False,
+		for_update=False,
 	):
 		"""Get values from `tabSingles` (Single DocTypes) (internal).
 
@@ -820,7 +831,7 @@ class Database:
 
 		if fields == "*" or isinstance(filters, dict):
 			# check if single doc matches with filters
-			values = self.get_singles_dict(doctype, cast=True)
+			values = self.get_singles_dict(doctype, cast=True, for_update=for_update)
 			if isinstance(filters, dict):
 				for key, value in filters.items():
 					if values.get(key) != value:
@@ -838,6 +849,7 @@ class Database:
 				filters={"field": ("in", tuple(fields)), "doctype": doctype},
 				fields=["field", "value"],
 				distinct=distinct,
+				for_update=for_update,
 			).run(pluck=pluck, debug=debug, as_dict=False)
 
 			if not run:

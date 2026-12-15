@@ -40,9 +40,40 @@ from frappe.database.sqlite.query_parameters import (
 )
 from frappe.database.sqlite.schema import SQLiteTable, quote_identifier
 from frappe.database.utils import FallBackDateTimeStr, convert_backtick_identifiers
-from frappe.utils import CallbackManager, format_timedelta, get_datetime, get_table_name, now
+from frappe.utils import format_timedelta, get_datetime, get_table_name, now
 
 _TRANSPILABLE_STATEMENTS = (exp.Select, exp.Insert, exp.Update, exp.Delete, exp.Union)
+
+_SQL_SKIPPED_SPAN_PATTERN = re.compile(
+	r"""'(?:[^']|'')*'?|"(?:[^"]|"")*"?|`(?:[^`]|``)*`?|\[[^\]]*\]?|--[^\n]*|/\*.*?(?:\*/|\Z)""",
+	re.DOTALL,
+)
+_SQL_TOKEN_PATTERN = re.compile(r"[()]|[A-Za-z_][A-Za-z0-9_]*")
+_SQL_WRITE_KEYWORDS = frozenset("INSERT UPDATE DELETE REPLACE CREATE ALTER DROP RENAME TRUNCATE REINDEX ANALYZE".split())
+_SQL_CTE_WRITE_KEYWORDS = frozenset(("INSERT", "UPDATE", "DELETE", "REPLACE"))
+_SQL_NON_TRANSACTIONAL_KEYWORDS = frozenset("VACUUM PRAGMA BEGIN COMMIT END ROLLBACK SAVEPOINT RELEASE".split())
+
+
+def _query_write_intent(query: str) -> tuple[bool, bool]:
+	"""Return ``(needs_write_transaction, wait)`` for a raw query, ignoring strings/comments."""
+	top, flat, depth = [], [], 0
+	for token in _SQL_TOKEN_PATTERN.findall(_SQL_SKIPPED_SPAN_PATTERN.sub(" ", query).upper()):
+		if token == "(":
+			depth += 1
+		elif token == ")":
+			depth = max(depth - 1, 0)
+		else:
+			flat.append(token)
+			if depth == 0:
+				top.append(token)
+	if not top or top[0] in _SQL_NON_TRANSACTIONAL_KEYWORDS:
+		return False, True
+	lock = next((i for i in range(len(flat) - 1) if flat[i : i + 2] == ["FOR", "UPDATE"]), None)
+	first = top[0]
+	writes = first in _SQL_WRITE_KEYWORDS or (
+		first == "WITH" and any(w in _SQL_CTE_WRITE_KEYWORDS for w in top[1:])
+	)
+	return writes or lock is not None, lock is None or "NOWAIT" not in flat[lock + 2 :]
 
 
 class SequenceGeneratorLimitExceeded(sqlite3.Error):
@@ -146,17 +177,23 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 	default_port = None
 	MAX_ROW_SIZE_LIMIT = None
 	SequenceGeneratorLimitExceeded = SequenceGeneratorLimitExceeded
+	supports_transactions = True
+	_read_only_connection = False
+
+	def _should_open_read_only(self) -> bool:
+		return bool(frappe.flags.read_only or self.in_read_only_transaction)
 
 	def connect(self):
+		self._read_only_connection = self._should_open_read_only()
 		super().connect()
-		self.begin()
 
 	def _get_max_query_parameters(self) -> int:
 		if not self._conn:
 			self.connect()
 		return self._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
 
-	def get_connection(self, read_only: bool = False):
+	def get_connection(self, read_only: bool | None = None):
+		read_only = self._should_open_read_only() if read_only is None else read_only
 		if not hasattr(self, "_session_time_zone"):
 			self._session_time_zone = ZoneInfo("UTC")
 		conn = self.create_connection(read_only)
@@ -172,19 +209,19 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		conn.create_function("frappe_unix_timestamp", 1, self._convert_to_unix_timestamp)
 		conn.create_function("now", 0, now)
 		pragmas = {
-			"journal_mode": "WAL",
 			"synchronous": "OFF" if frappe.in_test else "NORMAL",
 			"busy_timeout": DEFAULT_BUSY_TIMEOUT_SECONDS * 1000,
+			"cache_size": -65536 if frappe.in_test else -16384,
+			"mmap_size": 268435456,
+			"temp_store": "MEMORY" if frappe.in_test else "FILE",
+			"wal_autocheckpoint": 4000,
+			"journal_size_limit": 67108864,
 		}
-		if frappe.in_test:
-			pragmas.update(
-				{
-					"temp_store": "MEMORY",
-					"cache_size": -65536,
-					"mmap_size": 268435456,
-				}
-			)
 		cursor = conn.cursor()
+		if not read_only and not (
+			(mode := cursor.execute("PRAGMA journal_mode").fetchone()) and str(mode[0]).lower() == "wal"
+		):
+			cursor.execute("PRAGMA journal_mode=WAL")
 		for pragma, value in pragmas.items():
 			cursor.execute(f"PRAGMA {pragma}={value}")
 		cursor.close()
@@ -199,19 +236,19 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		sqlite3.register_adapter(timedelta, format_timedelta)
 		sqlite3.register_adapter(time, adapt_sqlite_time)
 		sqlite3.register_adapter(Decimal, str)
+		connect_kwargs = {
+			"detect_types": sqlite3.PARSE_DECLTYPES,
+			"timeout": DEFAULT_BUSY_TIMEOUT_SECONDS,
+			"isolation_level": None,
+		}
 		if read_only:
 			return sqlite3.connect(
 				f"file:{db_path}?mode=ro",
 				uri=True,
-				detect_types=sqlite3.PARSE_DECLTYPES,
-				timeout=DEFAULT_BUSY_TIMEOUT_SECONDS,
 				check_same_thread=False,
+				**connect_kwargs,
 			)
-		return sqlite3.connect(
-			db_path,
-			detect_types=sqlite3.PARSE_DECLTYPES,
-			timeout=DEFAULT_BUSY_TIMEOUT_SECONDS,
-		)
+		return sqlite3.connect(db_path, **connect_kwargs)
 
 	def get_db_path(self):
 		return Path(frappe.get_site_path()) / "db" / f"{self.cur_db_name}.db"
@@ -574,11 +611,15 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		raise NotImplementedError("SQLite does not support getting row size directly.")
 
 	def execute_query(self, query, values=None):
-		if self._is_raw_commit_statement(query):
+		command = self._raw_transaction_command(query)
+		if command in ("COMMIT", "END"):
 			# sqlite3's SQL parser raises when COMMIT is repeated without an
 			# active transaction. Connection.commit() has the same commit
 			# semantics, but is safely a no-op when no transaction is active.
 			self._conn.commit()
+			return self._cursor
+		if command == "ROLLBACK":
+			self._conn.rollback()
 			return self._cursor
 		return self._cursor.execute(query, values)
 
@@ -598,9 +639,10 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 			streaming_cursor.close()
 
 	@staticmethod
-	def _is_raw_commit_statement(query: str) -> bool:
-		query_without_trace_id = query.partition("/* FRAPPE_TRACE_ID:")[0]
-		return query_without_trace_id.strip().removesuffix(";").strip().upper() == "COMMIT"
+	def _raw_transaction_command(query: str) -> str | None:
+		command = " ".join(query.partition("/* FRAPPE_TRACE_ID:")[0].split()).upper()
+		command = command.removesuffix(";").strip().removesuffix(" TRANSACTION")
+		return command if command in ("COMMIT", "END", "ROLLBACK") else None
 
 	def _transform_query(self, query, values):
 		return convert_frappe_query_parameters(query, values)
@@ -620,9 +662,11 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 	def sql(self, *args, **kwargs):
 		query = args[0] if args else kwargs.get("query")
-		skip_transpilation = kwargs.pop("_skip_sqlite_transpilation", False) or isinstance(
-			query, QueryBuilder
-		)
+		is_query_builder = isinstance(query, QueryBuilder)
+		raw_query = None if is_query_builder or query is None else str(query)
+		if is_query_builder and (wait := query.__dict__.get("_sqlite_for_update_wait")) is not None:
+			kwargs["_for_update_wait"] = wait
+		skip_transpilation = kwargs.pop("_skip_sqlite_transpilation", False) or is_query_builder
 		if args and not skip_transpilation:
 			# since tuple is immutable
 			args = list(args)
@@ -641,6 +685,8 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 					kwargs["values"], positional_parameter_order
 				)
 
+		if raw_query is not None:
+			kwargs["_transaction_query"] = raw_query
 		return super().sql(*args, **kwargs)
 
 	def sql_ddl(self, query, *args, **kwargs):
@@ -649,45 +695,79 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		self.commit()
 
 	@property
-	def is_write_request(self) -> bool:
-		"""Whether the current web request may write.
+	def in_transaction(self) -> bool:
+		return bool(self._conn and self._conn.in_transaction)
 
-		Such requests take the writer lock when their transaction begins, so a concurrent writer
-		makes them wait up to the busy timeout instead of failing at their first write.
-		Once the request is handled, its next transaction does not take the lock: the connection
-		stays open until after the response is sent, and the lock would block other writers.
-		"""
-		request = getattr(frappe.local, "request", None)
-		return (
-			request is not None
-			and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
-			and not frappe.local.flags.request_handled
-		)
+	def _is_read_only_connection_mode(self) -> bool:
+		return bool(self._read_only_connection or self.in_read_only_transaction or frappe.flags.read_only)
+
+	def ensure_write_transaction(self, wait: bool = True):
+		"""Start a write transaction on first write or locking read."""
+		if not self.supports_transactions or self.in_transaction or self._is_read_only_connection_mode():
+			return
+		if not self._conn:
+			self.connect()
+		self.value_cache.clear()
+		try:
+			if wait:
+				self._conn.execute("BEGIN IMMEDIATE")
+				return
+			busy_timeout = self._conn.execute("PRAGMA busy_timeout").fetchone()[0]
+			self._conn.execute("PRAGMA busy_timeout = 0")
+			try:
+				self._conn.execute("BEGIN IMMEDIATE")
+			finally:
+				self._conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout)}")
+		except sqlite3.Error as e:
+			if self.is_deadlocked(e):
+				raise frappe.QueryDeadlockError(e) from e
+			if self.is_timedout(e):
+				raise frappe.QueryTimeoutError(e) from e
+			raise
+
+	def prepare_transaction_for_query(self, query: str, query_type: str, *, lock_wait=None) -> None:
+		if not self.supports_transactions:
+			return
+		needs_write, wait = (True, lock_wait) if lock_wait is not None else _query_write_intent(query)
+		if needs_write:
+			self.ensure_write_transaction(wait=wait)
 
 	def begin(self, *, read_only=False, defer_writer_lock=False):
-		if read_only or frappe.flags.read_only or self.in_read_only_transaction:
-			if self._conn:
-				self._conn.close()
+		if not self._conn:
+			self.connect()
+		read_only = read_only or self._is_read_only_connection_mode()
+		if read_only:
+			self._set_session_read_only(True)
+			if not self.in_transaction:
+				self._conn.execute("BEGIN")
+			return
+		if self._read_only_connection:
+			self._set_session_read_only(False)
+		if self.in_transaction:
+			return
+		if defer_writer_lock:
+			self._conn.execute("BEGIN")
+		else:
+			self.ensure_write_transaction()
+
+	def _set_session_read_only(self, read_only: bool) -> None:
+		if not self._conn:
+			self.connect()
+		if read_only:
+			if self._read_only_connection:
+				return
+			self._conn.close()
 			self._conn = self.get_connection(read_only=True)
 			self._cursor = self._conn.cursor()
 			self._read_only_connection = True
-
-		elif getattr(self, "_read_only_connection", False):
+		else:
+			if not self._read_only_connection or frappe.flags.read_only:
+				return
 			self._conn.close()
-			self._conn = self.get_connection()
+			self._conn = self.get_connection(read_only=False)
 			self._cursor = self._conn.cursor()
 			self._read_only_connection = False
-
-		try:
-			immediate = (
-				self.is_write_request
-				and not defer_writer_lock
-				and not getattr(self, "_read_only_connection", False)
-			)
-			self.sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
-		except sqlite3.OperationalError as e:
-			if not self.is_nested_transaction_error(e):
-				raise e
+		self.value_cache.clear()
 
 	def commit(self, chain=None):
 		"""Commit current transaction. Calls SQL `COMMIT`."""
@@ -710,24 +790,10 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		self.transaction_writes = 0
 		self._invalidate_transactional_schema_cache()
 		self._transaction_has_schema_changes = False
-		self.start_next_transaction(self.after_commit)
-
-	def start_next_transaction(self, callbacks: CallbackManager) -> None:
-		"""Begin the next transaction and run `callbacks`, then retake the writer lock for a write request.
-
-		The callbacks run before the lock wait, so a busy writer can not stop them after the transaction settled.
-		"""
-		self.begin(defer_writer_lock=True)
 		self.value_cache.clear()
-		changes_before_callbacks = self._conn.total_changes
-		self.run_after_transaction_callbacks(callbacks)
-		if (
-			self.is_write_request
-			and not getattr(self, "_read_only_connection", False)
-			and self._conn.total_changes == changes_before_callbacks
-		):
-			self._conn.rollback()
-			self.begin()
+		if self._read_only_connection and not self.in_read_only_transaction and not frappe.flags.read_only:
+			self._set_session_read_only(False)
+		self.run_after_transaction_callbacks(self.after_commit)
 
 	def rollback(self, *, save_point=None, chain=None):
 		"""`ROLLBACK` current transaction. Optionally rollback to a known save_point."""
@@ -747,9 +813,17 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 			self.transaction_writes = 0
 			self._invalidate_transactional_schema_cache()
 			self._transaction_has_schema_changes = False
-			self.start_next_transaction(self.after_rollback)
+			self.value_cache.clear()
+			if self._read_only_connection and not self.in_read_only_transaction and not frappe.flags.read_only:
+				self._set_session_read_only(False)
+			self.run_after_transaction_callbacks(self.after_rollback)
 		else:
 			warnings.warn(message=TRANSACTION_DISABLED_MSG, stacklevel=2)
+
+	def savepoint(self, save_point):
+		if not self._is_read_only_connection_mode():
+			self.ensure_write_transaction()
+		self.sql(f"savepoint {save_point}")
 
 	def clear_db_table_cache(self, query_type: str) -> None:
 		"""Track cache entries that may become stale if transactional DDL is rolled back."""

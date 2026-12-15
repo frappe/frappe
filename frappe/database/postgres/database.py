@@ -1055,7 +1055,8 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		query = copy_sql.as_string(self._conn)
 		try:
 			for chunk in batched(values, chunk_size, strict=False):
-				self.check_transaction_status(query, "insert")
+				if self.check_transaction_status(query, "insert"):
+					self.commit()
 				with cursor.copy(copy_sql) as copy:
 					for row in chunk:
 						copy.write_row(_integral_floats_as_ints(row, integer_positions))

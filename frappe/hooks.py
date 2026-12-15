@@ -323,6 +323,10 @@ scheduler_events = {
 			"frappe.model.utils.link_count.update_link_count",
 			"frappe.utils.telemetry.pulse.client.send_queued_events",
 		],
+		# 15 minutes
+		"*/15 * * * *": [
+			"frappe.database.sqlite.maintenance.checkpoint_wal",
+		],
 		# 10 minutes
 		"0/10 * * * *": [
 			"frappe.email.doctype.email_account.email_account.pull",
@@ -365,6 +369,7 @@ scheduler_events = {
 		"frappe.desk.form.document_follow.send_daily_updates",
 		"frappe.storage.gc.collect_garbage",
 		"frappe.flow.knowledge.ingest.sync_due_sources",
+		"frappe.database.sqlite.maintenance.daily_maintenance",
 	],
 	"daily_long": [],
 	"daily_maintenance": [

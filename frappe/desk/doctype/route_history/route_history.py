@@ -6,7 +6,7 @@ from typing import Any
 import frappe
 from frappe.deferred_insert import deferred_insert as _deferred_insert
 from frappe.utils import cstr
-from frappe.utils.logging import get_log_db, log_cutoff, log_table
+from frappe.utils.logging import delete_old_records_in_batches, get_log_db, log_cutoff, log_table
 from frappe.utils.sqlite_document import SQLiteLogDocument
 
 
@@ -27,11 +27,10 @@ class RouteHistory(SQLiteLogDocument):
 
 	@staticmethod
 	def clear_old_logs(days=30):
+		log_table("Route History")
 		db = get_log_db()
-		qb, table = log_table("Route History")
 
-		db.sql(qb.from_(table).where(table.creation < log_cutoff(days)).delete())
-		db.commit()
+		delete_old_records_in_batches(db, "Route History", log_cutoff(days))
 
 
 MAX_ROUTES_PER_REQUEST = 100
