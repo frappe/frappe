@@ -697,6 +697,33 @@ result = [
 		self.assertIn("cannot replace frappe.flags", str(raised.exception))
 		self.assertNotIn("frappe.response", str(raised.exception))
 
+	def test_file_script_report_code_shows_to_its_editors(self):
+		report = frappe.get_doc(
+			doctype="Report",
+			ref_doctype="User",
+			report_name="Test File Script Editors",
+			report_type="Script Report",
+			is_standard="No",
+			script_source="File",
+		).insert(ignore_permissions=True)
+		self.addCleanup(report.delete)
+		with open(report.get_file_path(), "w") as f:
+			f.write("result = []\n")
+		report_manager = frappe.get_doc(
+			doctype="User",
+			email="test-report-manager@example.com",
+			first_name="Report Manager",
+			send_welcome_email=0,
+			roles=[{"role": "Report Manager"}],
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", report_manager.name, force=True)
+
+		for user, expected in ((report_manager.name, "result = []\n"), ("Guest", "")):
+			with self.set_user(user):
+				form = frappe.get_doc("Report", report.name)
+				form.run_method("onload")
+				self.assertEqual(form.report_script, expected)
+
 	def test_only_script_reports_keep_their_script_in_a_file(self):
 		report = frappe.get_doc(
 			doctype="Report",

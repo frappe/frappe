@@ -8,6 +8,14 @@ frappe.ui.form.file_script = {
 			frm.saved_script_name = frm.doc.name;
 		}
 		this.toggle(frm, fieldname);
+		if (frm.is_new() && frm.doc.__onload?.is_file_script_allowed === undefined) {
+			frappe
+				.xcall("frappe.model.file_script.is_file_script_allowed", undefined, "GET")
+				.then((is_allowed) => {
+					frm.doc.__onload = { ...frm.doc.__onload, is_file_script_allowed: is_allowed };
+					this.toggle(frm, fieldname);
+				});
+		}
 
 		const editor_url = frm.doc.script_source === "File" && frm.doc.__onload?.editor_url;
 		const is_embedded = Boolean(editor_url && frm.doc.__onload.is_editor_embeddable);
@@ -50,6 +58,10 @@ frappe.ui.form.file_script = {
 
 	toggle(frm, fieldname) {
 		const is_file = frm.doc.script_source === "File";
+		frm.toggle_display(
+			"script_source",
+			is_file || Boolean(frm.doc.__onload?.is_file_script_allowed)
+		);
 		frm.set_df_property(fieldname, "read_only", is_file ? 1 : 0);
 		frm.set_df_property(
 			"script_source",

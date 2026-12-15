@@ -16,11 +16,17 @@ PILOT_MOUNT = "/_pilot"
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
 
 
+@frappe.whitelist(methods=["GET"])
+def is_file_script_allowed() -> bool:
+	"""File needs server scripts enabled on the bench and a System Manager to move code out of Desk."""
+	return is_safe_exec_enabled() and "System Manager" in frappe.get_roles()
+
+
 class FileScriptMixin:
 	"""Keeps a Python code field in `sites/<site>/scripts/<doctype>/<name>.py` when `script_source` is File.
 
 	Set `file_script_field` to the code field and `file_script_trigger_fields` to the fields only
-	Administrator may change on a File script. The doctype calls the hooks below from its own events."""
+	a System Manager may change on a File script. The doctype calls the hooks below from its own events."""
 
 	file_script_field: str
 	file_script_trigger_fields: tuple[str, ...] = ()
@@ -39,28 +45,33 @@ class FileScriptMixin:
 	def validate_script_source_change(self):
 		"""File is one-way: Database -> File moves the code to disk, never back."""
 		before = self.get_doc_before_save()
-		if not before:
-			return
-		was_file = before.script_source == "File"
+		was_file = bool(before) and before.script_source == "File"
 		if was_file and not self.is_file_script:
 			frappe.throw(_("A File script cannot be switched back to Database"))
-		if not was_file and self.is_file_script:
-			if frappe.session.user != "Administrator":
-				frappe.throw(_("Only Administrator can switch a script to File"), frappe.PermissionError)
-			path = self.get_file_path()
-			if os.path.exists(path):
-				frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
-			self.flags.code_to_migrate = self.get(self.file_script_field) or before.get(
-				self.file_script_field
+		if was_file or not self.is_file_script:
+			return
+		if not is_safe_exec_enabled():
+			frappe.throw(
+				_("Server Scripts are disabled on this site, so a script cannot be moved to File"),
+				ServerScriptNotEnabled,
 			)
+		if not is_file_script_allowed():
+			frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
+		self.flags.code_to_migrate = self.get(self.file_script_field)
+		if not before:
+			return
+		path = self.get_file_path()
+		if os.path.exists(path):
+			frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
+		self.flags.code_to_migrate = self.flags.code_to_migrate or before.get(self.file_script_field)
 
 	def validate_file_script_triggers(self):
-		"""File code runs unrestricted, so only Administrator changes what runs it and who can."""
-		if not self.is_file_script or self.is_new() or frappe.session.user == "Administrator":
+		"""File code runs unrestricted, so only a System Manager changes what runs it and who can."""
+		if not self.is_file_script or self.is_new() or "System Manager" in frappe.get_roles():
 			return
 		if changed := [field for field in self.file_script_trigger_fields if self.has_value_changed(field)]:
 			frappe.throw(
-				_("Only Administrator can change {0} of a File script").format(
+				_("Only a System Manager can change {0} of a File script").format(
 					", ".join(_(self.meta.get_label(field)) for field in changed)
 				),
 				frappe.PermissionError,
@@ -68,13 +79,14 @@ class FileScriptMixin:
 
 	def load_file_script(self):
 		"""Show a File script's code read-only; `validate_file_script` blanks it again on save."""
+		self.set_onload("is_file_script_allowed", is_file_script_allowed())
 		if not self.is_file_script:
 			return
 		path = self.get_file_path()
 		self.set_onload("file_path", path)
 		self.set_onload("editor_url", self.get_editor_url())
 		self.set_onload("is_editor_embeddable", self.is_editor_embeddable)
-		if "Script Manager" in frappe.get_roles() and os.path.exists(path):
+		if frappe.has_permission(self.doctype, "write", self) and os.path.exists(path):
 			self.set(self.file_script_field, Path(path).read_text())
 
 	@property

@@ -672,7 +672,6 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script_source="File",
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
-			script="frappe.throw('from db')",
 		).insert()
 		self.addCleanup(script.delete)
 		path = script.get_file_path()
@@ -883,13 +882,10 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		script.delete()
 		self.assertTrue(os.path.exists(path))
 
-	def test_only_administrator_can_switch_script_to_file(self):
-		user = frappe.get_doc("User", "test@example.com")
-		user.add_roles("Script Manager")
-		self.addCleanup(user.remove_roles, "Script Manager")
+	def make_database_script(self, name):
 		script = frappe.get_doc(
 			doctype="Server Script",
-			name="test_switch_needs_admin",
+			name=name,
 			script_type="DocType Event",
 			script_source="Database",
 			reference_doctype="ToDo",
@@ -897,12 +893,81 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script="doc.status = 'Closed'",
 		).insert()
 		self.addCleanup(script.delete)
+		return script
 
-		with self.set_user("test@example.com"):
+	def make_script_manager_user(self) -> str:
+		"""A Script Manager without System Manager."""
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-script-manager@example.com",
+			first_name="Script Manager",
+			send_welcome_email=0,
+			roles=[{"role": "Script Manager"}],
+		).insert()
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+		return user.name
+
+	def test_only_system_manager_can_move_script_to_file(self):
+		script = self.make_database_script("test_switch_needs_system_manager")
+
+		with self.set_user(self.make_script_manager_user()):
 			script.script_source = "File"
 			with self.assertRaises(frappe.PermissionError):
 				script.save()
+			new_script = frappe.get_doc(
+				doctype="Server Script",
+				name="test_new_file_needs_system_manager",
+				script_type="API",
+				api_method="test_new_file_needs_system_manager",
+				script_source="File",
+			)
+			with self.assertRaises(frappe.PermissionError):
+				new_script.insert()
 		self.assertEqual(frappe.db.get_value("Server Script", script.name, "script_source"), "Database")
+		self.assertFalse(frappe.db.exists("Server Script", "test_new_file_needs_system_manager"))
+
+	def test_new_file_script_keeps_the_code_typed_in_desk(self):
+		from pathlib import Path
+
+		script = frappe.get_doc(
+			doctype="Server Script",
+			name="test_new_file_keeps_code",
+			script_type="API",
+			api_method="test_new_file_keeps_code",
+			script_source="File",
+			script="frappe.response['message'] = 'typed in desk'",
+		).insert()
+		self.addCleanup(script.delete)
+
+		self.assertEqual(
+			Path(script.get_file_path()).read_text(), "frappe.response['message'] = 'typed in desk'"
+		)
+		self.assertEqual(frappe.db.get_value("Server Script", script.name, "script"), "")
+
+	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
+		from unittest.mock import patch
+
+		from frappe.model.file_script import is_file_script_allowed
+		from frappe.utils.safe_exec import ServerScriptNotEnabled
+
+		self.assertTrue(is_file_script_allowed())
+		script = self.make_database_script("test_switch_needs_server_scripts")
+		new_script = frappe.get_doc(
+			doctype="Server Script",
+			name="test_new_file_needs_server_scripts",
+			script_type="API",
+			api_method="test_new_file_needs_server_scripts",
+			script_source="File",
+		)
+		with patch("frappe.get_common_site_config", return_value={}):
+			script.script_source = "File"
+			with self.assertRaises(ServerScriptNotEnabled):
+				script.save()
+			with self.assertRaises(ServerScriptNotEnabled):
+				new_script.insert()
+			self.assertFalse(is_file_script_allowed())
+		self.assertEqual(frappe.db.get_value("Server Script", script.name, "script_source"), "Database")
+		self.assertFalse(frappe.db.exists("Server Script", "test_new_file_needs_server_scripts"))
 
 	def make_file_script(self, name, body="", **fields):
 		script = frappe.get_doc(doctype="Server Script", name=name, script_source="File", **fields).insert()
@@ -1219,15 +1284,12 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "after")
 
-	def test_only_administrator_changes_file_script_triggers(self):
-		user = frappe.get_doc("User", "test@example.com")
-		user.add_roles("Script Manager")
-		self.addCleanup(user.remove_roles, "Script Manager")
+	def test_only_system_manager_changes_file_script_triggers(self):
 		script = self.make_file_script(
 			"test_file_triggers", "pass\n", script_type="API", api_method="test_file_triggers"
 		)
 
-		with self.set_user("test@example.com"):
+		with self.set_user(self.make_script_manager_user()):
 			script = frappe.get_doc("Server Script", script.name)
 			script.allow_guest = 1
 			self.assertRaisesRegex(frappe.PermissionError, "Allow Guest", script.save)
@@ -1236,9 +1298,14 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script.disabled = 1
 			script.save()
 
-		script.reload()
-		script.allow_guest = 1
-		script.enable_rate_limit = 1
-		script.rate_limit_count = 1000
-		script.save()
+		user = frappe.get_doc("User", "test@example.com")
+		user.add_roles("Script Manager")
+		self.addCleanup(user.remove_roles, "Script Manager")
+		self.assertIn("System Manager", frappe.get_roles(user.name))
+		with self.set_user(user.name):
+			script.reload()
+			script.allow_guest = 1
+			script.enable_rate_limit = 1
+			script.rate_limit_count = 1000
+			script.save()
 		self.assertEqual(frappe.db.get_value("Server Script", script.name, "allow_guest"), 1)
