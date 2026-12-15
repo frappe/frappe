@@ -150,14 +150,9 @@ jobs:
         background: true
         uses: actions/cache/restore@v4
         with:
-          # Same paths as the save step: they are part of the cache version.
-          path: |
-            /home/runner/pilot
-            !/home/runner/pilot/benches/ci/sites/test_site*
-            !/home/runner/pilot/benches/ci/logs
-            !/home/runner/pilot/benches/ci/pids
-          key: pilot-bench-v3-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
-          restore-keys: pilot-bench-v3-${{ runner.os }}-${{ env.PILOT_SHA }}-
+          path: /home/runner/pilot
+          key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
+          restore-keys: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-
 
       # The apt cache step below resolves package versions from these lists.
       - id: apt-update
@@ -220,7 +215,7 @@ jobs:
 
           # Signals do not reach a `pilot frappe` child, so `bench` skips Pilot.
           mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\ncd "%s/sites" && exec ../env/bin/python -P -m frappe.utils.bench_helper frappe "$@"\n' "$BENCH" > "$RUNNER_TEMP/bin/bench"
+          printf '#!/bin/sh\ncd "%s/sites" && exec "%s/env/bin/python" -P -m frappe.utils.bench_helper frappe "$@"\n' "$BENCH" "$BENCH" > "$RUNNER_TEMP/bin/bench"
           chmod +x "$RUNNER_TEMP/bin/bench"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
@@ -228,7 +223,7 @@ jobs:
           python=$(python -c 'import platform; print(platform.python_version())')
           bench_packages="py${python}-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}"
           echo "bench-packages=$bench_packages" >> "$GITHUB_OUTPUT"
-          echo "bench-key=pilot-bench-v3-${{ runner.os }}-${PILOT_SHA}-${bench_packages}" >> "$GITHUB_OUTPUT"
+          echo "bench-key=pilot-bench-v4-${{ runner.os }}-${PILOT_SHA}-${bench_packages}" >> "$GITHUB_OUTPUT"
 
           # The restored bench is current, outdated (other packages) or missing.
           restored=$(cat "$BENCH/.ci-packages" 2> /dev/null || true)
@@ -299,6 +294,7 @@ jobs:
             install_test_packages
             yarn --cwd "$BENCH/apps/frappe/studio/frontend" install --frozen-lockfile
             (cd "$BENCH/apps/frappe" && node ui/vite/island/install-toolchain.js)
+            pilot -b ci frappe setup-chrome
             echo "$BENCH_PACKAGES" > "$BENCH/.ci-packages"
             exit 0
           fi
@@ -367,7 +363,16 @@ jobs:
             '. + {root_login: "root", root_password: $password, admin_password: "admin", server_script_enabled: 1}' \
             "$BENCH/sites/common_site_config.json" > "$RUNNER_TEMP/common_site_config.json"
           mv "$RUNNER_TEMP/common_site_config.json" "$BENCH/sites/common_site_config.json"
+          pilot -b ci frappe setup-chrome
           echo "$BENCH_PACKAGES" > "$BENCH/.ci-packages"
+
+      # Saved before the site exists. A manual run saves too.
+      - name: Save the Pilot bench
+        if: ${{ steps.runner.outputs.bench-state != 'current' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/pilot
+          key: ${{ steps.runner.outputs.bench-key }}
 
       - name: Wait for the site snapshot
         wait: snapshot
@@ -436,7 +441,7 @@ jobs:
 
           wait_for_redis
 
-      # A restored bench has Chromium, unless frappe now needs another version.
+      # A current bench has Chromium, unless frappe now needs another version.
       - id: chrome
         name: Set up Chromium
         background: true
@@ -479,7 +484,7 @@ jobs:
               rm -rf "sites/assets/$name"
               mv "$source" "sites/assets/$name"
             done
-            (cd sites && ../env/bin/python -c "import frappe; frappe.init(''); from frappe.bundler import make_asset_dirs, setup; setup(); make_asset_dirs()")
+            (cd sites && "$BENCH/env/bin/python" -c "import frappe; frappe.init(''); from frappe.bundler import make_asset_dirs, setup; setup(); make_asset_dirs()")
           elif [ "$BENCH_STATE" != "missing" ]; then
             # The restored bench has the assets of another commit.
             CI=Yes pilot -b ci build --force
@@ -507,18 +512,6 @@ jobs:
 
       - name: Wait for the site and Chromium
         wait: [site, chrome]
-
-      # Saved once no step writes to the bench. A manual run saves too.
-      - name: Save the Pilot bench
-        if: ${{ steps.runner.outputs.bench-state != 'current' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            /home/runner/pilot
-            !/home/runner/pilot/benches/ci/sites/test_site*
-            !/home/runner/pilot/benches/ci/logs
-            !/home/runner/pilot/benches/ci/pids
-          key: ${{ steps.runner.outputs.bench-key }}
 
       - name: Download test timings
         uses: actions/download-artifact@v8.0.2
