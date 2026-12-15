@@ -564,6 +564,14 @@ def validate_ip_address(user):
 	Certain methods called from our socketio backend need direct access, and so the IP is not
 	checked for those
 	"""
+	if not is_ip_allowed(user):
+		frappe.throw(
+			_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",
+			frappe.AuthenticationError,
+		)
+
+
+def is_ip_allowed(user) -> bool:
 	request = getattr(frappe.local, "request", None)
 	if request is not None and request.path.startswith("/api/method/frappe.realtime."):
 		return True
@@ -571,17 +579,17 @@ def validate_ip_address(user):
 	try:
 		user_info = frappe.get_cached_doc("User", user)
 	except frappe.DoesNotExistError:
-		return
+		return True
 
 	ip_list = user_info.get_restricted_ip_list()
 
 	if not ip_list:
-		return
+		return True
 
 	check_request_ip()
 	for ip in ip_list:
 		if frappe.local.request_ip.startswith(ip):
-			return
+			return True
 
 	# check if bypass restrict ip is enabled for all users
 	bypass_restrict_ip_check = frappe.get_system_settings("bypass_restrict_ip_check_if_2fa_enabled")
@@ -591,13 +599,7 @@ def validate_ip_address(user):
 		# check if bypass restrict ip is enabled for login user
 		bypass_restrict_ip_check = user_info.bypass_restrict_ip_check_if_2fa_enabled
 
-	if bypass_restrict_ip_check:
-		return
-
-	frappe.throw(
-		_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",
-		frappe.AuthenticationError,
-	)
+	return bool(bypass_restrict_ip_check)
 
 
 def get_login_attempt_tracker(key: str, raise_locked_exception: bool = True, unknown_user: bool = False):
