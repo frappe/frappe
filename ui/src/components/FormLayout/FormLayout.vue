@@ -225,7 +225,6 @@ function update(fieldname: string, value: any) {
 	doc.value[fieldname] = value;
 }
 
-// In the card, the strip lines up with the sections' padding.
 const TAB_STRIP =
 	"[&_[role='tablist']]:min-h-10 [&_[role='tablist']]:px-3 sm:[&_[role='tablist']]:px-5";
 
