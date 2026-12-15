@@ -39,7 +39,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.utils import delete_committed_docs, toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
 	add_days,
@@ -61,18 +61,37 @@ from frappe.www.login import sanitize_redirect
 user_module = frappe.core.doctype.user.user
 
 
+PASSWORD_SETTINGS = ("enable_password_policy", "minimum_password_score", "password_reset_limit")
+
+
 class TestUser(IntegrationTestCase):
 	def setUp(self):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
+		self.password_settings = get_password_settings()
+		# the tests expect no password policy, and the rollback after each test turns it back on
+		frappe.db.set_single_value(
+			"System Settings", {"enable_password_policy": 0, "minimum_password_score": ""}
+		)
 
 	def tearDown(self):
-		# disable password strength test
-		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
-		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
-		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
+		# code under test that commits also commits these settings, and the rollback then undoes
+		# their restore, so put back the values the test found
+		frappe.db.rollback()
+		frappe.clear_document_cache("System Settings", "System Settings")
 		frappe.set_user("Administrator")
+		if changed := {
+			field: value
+			for field, value in get_password_settings().items()
+			if value != self.password_settings[field]
+		}:
+			for field in changed:
+				value, default = self.password_settings[field]
+				frappe.db.set_single_value("System Settings", field, value)
+				# saving System Settings also copies the field to the site defaults
+				frappe.db.set_default(field, default)
+			frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
@@ -522,8 +541,6 @@ class TestUser(IntegrationTestCase):
 		frappe.delete_doc("User", new_name)
 
 	def test_user_rename_refuses_another_users_email(self):
-		frappe.db.savepoint("rename_email_clash")
-		self.addCleanup(frappe.db.rollback, save_point="rename_email_clash")
 		with test_user(roles=[], generated_id=True) as other:
 			user = frappe.new_doc(
 				"User", email="rename-clash@example.com", first_name="Clash", send_welcome_email=0
@@ -1060,12 +1077,12 @@ class TestUser(IntegrationTestCase):
 			user.save()
 			self.assertFalse(user.default_app)
 
-			frappe.set_user(user.name)
-			user.db_set("default_app", "next_erp")
-			user.reload()
-			self.assertTrue(user.default_app)
+			with self.set_user(user.name):
+				user.db_set("default_app", "next_erp")
+				user.reload()
+				self.assertTrue(user.default_app)
 
-			get_default_path()  # defaults will also trigger hooks logic
+				get_default_path()  # defaults will also trigger hooks logic
 
 	def test_reset_password_finds_the_user_by_email(self):
 		from frappe.core.doctype.user.user import reset_password
@@ -1285,6 +1302,7 @@ class TestUser(IntegrationTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			self.addCleanup(delete_alerts_for, user.name)
 			response = self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
 				{"user": user.name, "reason": "test", "sid": self.sid},
@@ -1292,6 +1310,23 @@ class TestImpersonation(FrappeAPITestCase):
 			self.assertEqual(response.status_code, 200)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+def get_password_settings() -> dict:
+	return {
+		field: (
+			frappe.db.get_single_value("System Settings", field),
+			frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": field}, "defvalue"),
+		)
+		for field in PASSWORD_SETTINGS
+	}
+
+
+def delete_alerts_for(user):
+	frappe.db.rollback()
+	delete_committed_docs(
+		"Notification Log", *frappe.get_all("Notification Log", {"for_user": user}, pluck="name")
+	)
 
 
 class TestUserEmailHelpers(IntegrationTestCase):
@@ -1755,8 +1790,13 @@ def test_user(
 		yield user
 		commit and frappe.db.commit()
 	finally:
-		user.delete(force=True, ignore_permissions=True)
-		commit and frappe.db.commit()
+		if commit:
+			delete_committed_docs("User", user.name)
+		else:
+			contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
+			user.delete(force=True, ignore_permissions=True)
+			for contact in contacts:
+				frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
 
 
 def get_or_create_user(email: str) -> str:
