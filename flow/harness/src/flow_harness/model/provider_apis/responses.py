@@ -322,12 +322,24 @@ class _ResponseAssembler:
 			details = response.get("incomplete_details")
 			if isinstance(details, Mapping):
 				self.incomplete_reason = _string(details.get("reason")) or None
+			self._fill_encrypted_reasoning(response.get("output"))
 		if not truncated:
 			self.finish_reason = "stop"
 		elif self.incomplete_reason in {None, "max_output_tokens"}:
 			self.finish_reason = "length"
 		else:
 			self.finish_reason = "error"  # the content filter
+
+	def _fill_encrypted_reasoning(self, output: Any) -> None:
+		"""Azure may leave a reasoning item's encrypted content out of its done event and send
+		it in the finished response alone (pi). Without it the item cannot go back."""
+		for item in output if isinstance(output, list) else ():
+			if not isinstance(item, Mapping) or not item.get("encrypted_content"):
+				continue
+			block = self._block_at(_string(item.get("id")), ThinkingContent)
+			stored = block.provider_state.get("item") if block and block.provider_state else None
+			if isinstance(stored, dict) and not stored.get("encrypted_content"):
+				stored["encrypted_content"] = item["encrypted_content"]
 
 	def assistant_message(self, model: ProviderApiModel) -> AssistantMessage:
 		content = [block.build() if isinstance(block, _ToolCallBuilder) else block for block in self.content]

@@ -265,6 +265,18 @@ def test_a_good_turn_keeps_its_result_when_a_failed_turn_used_its_call_id():
 	assert items[-1]["output"] == "A"
 
 
+async def test_encrypted_reasoning_sent_only_in_the_finished_response_is_kept():
+	# as Azure does
+	reasoning = {"type": "reasoning", "id": "rs_1", "summary": []}
+	sealed = {**reasoning, "encrypted_content": "opaque"}
+	done = {"type": "response.output_item.done", "item": reasoning}
+	completed = {"type": "response.completed", "response": {"id": "resp_1", "output": [sealed]}}
+
+	message = (await _collect(_model(_sse(done, _text("ok"), completed))))[-2]
+
+	assert message.content[0].provider_state == {"item": sealed}
+
+
 async def test_the_response_says_how_the_turn_stopped():
 	def incomplete(reason: str | None) -> dict:
 		details = {"incomplete_details": {"reason": reason}} if reason else {}

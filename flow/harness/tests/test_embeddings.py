@@ -66,6 +66,30 @@ def test_each_provider_embeds_at_its_address_and_the_vectors_come_back_in_order(
 	assert json.loads(sent[3].content) == {"model": "openai/text-embedding-3-small", "input": ["a", "b"]}
 
 
+def test_azure_embeds_at_the_resources_address_with_its_own_key_header():
+	sent, served = _served(_vectors)
+	with served:
+		for api_base in ("https://acme.openai.azure.com/", "https://gw.test/v1"):
+			assert embed("azure/embed-x", ["a", "b"], api_key=" key\n", api_base=api_base) == [[0.0], [1.0]]
+		with pytest.raises(ValueError, match="resource's URL"):
+			embed("azure/embed-x", ["a"], api_key="key")
+	assert [str(request.url) for request in sent] == [
+		"https://acme.openai.azure.com/openai/v1/embeddings",
+		"https://gw.test/v1/embeddings",
+	]
+	assert [request.headers["api-key"] for request in sent] == ["key", "key"]
+	assert not any("authorization" in request.headers for request in sent)
+	assert json.loads(sent[0].content) == {"model": "embed-x", "input": ["a", "b"]}
+
+
+def test_azure_embeds_with_the_deployment_named_in_the_params():
+	sent, served = _served(_vectors)
+	with served:
+		params = {"deployment": "prod", "dimensions": 256}
+		embed("azure/embed-x", ["a"], api_key="key", api_base="https://acme.openai.azure.com", params=params)
+	assert json.loads(sent[0].content) == {"model": "prod", "input": ["a"], "dimensions": 256}
+
+
 def test_params_go_in_the_body_but_headers_and_timeout():
 	sent, served = _served(_vectors)
 	with served:

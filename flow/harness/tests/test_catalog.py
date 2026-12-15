@@ -219,10 +219,46 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 	assert listed["openrouter"]["openai/gpt-6-luna"]["context"] == 1_050_000
 
 
+def test_the_refresh_script_names_the_api_of_each_azure_model(script):
+	served = {
+		"gpt-x": {},
+		"grok-x": {"provider": {"shape": "completions"}},
+		"deepseek-x": {"provider": {"npm": "@ai-sdk/openai-compatible"}},
+		"deepseek-v4-x": {
+			"provider": {"shape": "completions"},
+			"reasoning": True,
+			"reasoning_options": [{"type": "effort", "values": ["none", "low", "high", "max"]}],
+		},
+		"claude-x": {
+			"provider": {"npm": "@ai-sdk/anthropic"},
+			"reasoning": True,
+			"reasoning_options": [{"type": "effort", "values": ["low"]}],
+		},
+	}
+	models_dev = {source: {"models": {}} for source in script.MODELS_DEV_PROVIDERS.values()}
+	priced = {model_id: {"cost": {"input": 2}, **model} for model_id, model in served.items()}
+	models_dev["azure"] = {"models": priced}
+	models_dev["openrouter"] = {"models": {}}
+
+	listed = script.build(models_dev, [])["azure"]
+
+	assert {model_id: row["api"] for model_id, row in listed.items()} == {
+		"gpt-x": "responses",
+		"grok-x": "chat_completions",
+		"deepseek-x": "chat_completions",
+		"deepseek-v4-x": "chat_completions",
+		"claude-x": "anthropic_messages",
+	}
+	assert listed["gpt-x"]["cost"] == {"input": 2}  # priced, unlike a subscription
+	# Azure refuses DeepSeek's own "max"
+	assert listed["deepseek-v4-x"]["reasoning"] == [{"type": "effort", "values": ["none", "low", "high"]}]
+
+
 def test_the_bundled_list_is_well_formed():
 	bundled = catalog._bundled_models()
 
-	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex"}
+	# Azure needs its resource's address, which the flow server's own settings do not store yet
+	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex"} | {"azure"}
 	for provider, models in bundled.items():
 		assert models, provider
 		for model_id, row in models.items():
