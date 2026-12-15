@@ -71,6 +71,8 @@ class TestWebForm(IntegrationTestCase):
 	def test_empty_introduction_text_is_saved_as_empty(self):
 		cases = {
 			'<div class="ql-editor read-mode"><p><br></p></div>': "",
+			"<p>&nbsp;&nbsp;</p>": "",
+			"<h2><br></h2><ul><li><strong><em><u></u></em></strong></li></ul>": "",
 			"<p>Fill this in</p>": "<p>Fill this in</p>",
 			'<p><img src="/files/banner.png"></p>': '<p><img src="/files/banner.png"></p>',
 			'<iframe class="ql-video" src="https://example.com/v"></iframe>': '<iframe class="ql-video" src="https://example.com/v"></iframe>',
@@ -86,7 +88,7 @@ class TestWebForm(IntegrationTestCase):
 
 		empty = self.make_temp_web_form(route="test-empty-intro")
 		filled = self.make_temp_web_form(title="_Test Filled Intro Web Form", route="test-filled-intro")
-		frappe.db.set_value("Web Form", empty.name, "introduction_text", "<p><br></p>")
+		frappe.db.set_value("Web Form", empty.name, "introduction_text", "<h2>&nbsp;</h2>")
 		video = self.make_temp_web_form(title="_Test Video Intro Web Form", route="test-video-intro")
 		video_html = '<iframe class="ql-video" src="https://example.com/v"></iframe>'
 		frappe.db.set_value("Web Form", filled.name, "introduction_text", "<p>Hi</p>")

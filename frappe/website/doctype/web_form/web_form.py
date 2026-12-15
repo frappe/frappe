@@ -4,6 +4,7 @@
 import json
 import os
 import re
+from html import unescape
 from typing import TYPE_CHECKING
 
 import frappe
@@ -1833,14 +1834,16 @@ def get_permitted_link_values(web_form, link_doctype):
 	)
 
 
-BLANK_EDITOR_TAGS = {"p", "br", "div", "span"}
+BLANK_EDITOR_TAGS = set(
+	"p br div span a blockquote pre code sub sup h1 h2 h3 h4 h5 h6 ul ol li strong b em i u s".split()
+)
 
 
 def is_empty_html(text: str | None) -> bool:
-	"""True when the HTML has no text and no tag other than p, br, div or span."""
+	"""True when the HTML has no text and only text-formatting tags."""
 	text = text or ""
 	tags = {tag.lower() for tag in re.findall(r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9]*)", text)}
-	return not strip_html(text).strip() and tags <= BLANK_EDITOR_TAGS
+	return not unescape(strip_html(text)).strip() and tags <= BLANK_EDITOR_TAGS
 
 
 @redis_cache(ttl=60 * 60)
