@@ -271,6 +271,7 @@ const controlField = computed(() => ({
 // A Text Editor row shows the text of its HTML and a Markdown Editor row its source, over the
 // lines the open editor shows; the summary read views show one line.
 const display = computed(() => {
+	if (props.field.masked) return displayField(props.field, value.value);
 	if (props.field.fieldtype === "Text Editor") return richTextLine(value.value);
 	if (props.field.fieldtype === "Markdown Editor") return String(value.value ?? "");
 	return displayField(props.field, value.value, { doc: doc.value });
@@ -283,8 +284,8 @@ function richTextLine(html: string | null | undefined) {
 	return /<img\b/i.test(html ?? "") ? __("Image") : __("Media");
 }
 
-const phone = computed(() => isPhoneField(props.field));
-const email = computed(() => isEmailField(props.field));
+const phone = computed(() => !props.field.masked && isPhoneField(props.field));
+const email = computed(() => !props.field.masked && isEmailField(props.field));
 const actionRecord = computed(() =>
 	props.record
 		? { doctype: props.record.doctype, name: props.record.name, surface: "record" as const }
@@ -302,7 +303,10 @@ const hasActions = computed(
 	() => summary.value || opensAddress.value || phone.value || email.value
 );
 
-const recordLink = useRecordLink(linkedDoctype, () => value.value || null);
+// a masked Link holds a placeholder, which names no record
+const recordLink = useRecordLink(linkedDoctype, () =>
+	props.field.masked ? null : value.value || null
+);
 const openLabel = computed(() => {
 	const title = titles?.value[`${linkedDoctype()}::${value.value}`];
 	return __("Open {0}", [title ?? display.value]);

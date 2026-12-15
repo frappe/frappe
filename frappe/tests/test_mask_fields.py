@@ -492,6 +492,26 @@ class TestMaskFieldsInChildTable(IntegrationTestCase):
 		finally:
 			self._revoke_mask_permission()
 
+	def test_form_meta_flags_each_masked_field(self):
+		"""The form meta bundle marks each masked field itself, so a client reading only the
+		fields (such as the UI field kit) knows to show the placeholder as read-only text."""
+		from frappe.desk.form.load import get_meta_bundle
+
+		def flagged(user):
+			frappe.set_user(user)
+			bundle = {d["name"]: d for d in get_meta_bundle(self.dt)}
+			return {f["fieldname"] for f in bundle[self.child_dt]["fields"] if f.get("masked")}
+
+		self.assertEqual(flagged(self.TEST_USER), {"secret_note", "rate"})
+		self.assertEqual(flagged("Administrator"), set())
+
+		self._grant_mask_permission()
+		try:
+			self.assertEqual(flagged(self.TEST_USER), set())
+		finally:
+			frappe.set_user("Administrator")
+			self._revoke_mask_permission()
+
 
 class TestMaskFieldsWithUserPermissions(IntegrationTestCase):
 	"""

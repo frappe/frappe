@@ -41,8 +41,9 @@ const PANEL_FIELDTYPES = [
   "Time",
 ];
 
-/** How a side panel row draws and opens one field. */
+/** How a side panel row draws and opens one field. A masked field draws its placeholder as one line. */
 export function rowKind(field: FieldNode) {
+  if (field.masked) return rowKind({ ...field, masked: false, fieldtype: "Data", ui: undefined });
   const own = !!field.ui?.component;
   const inPlace = !own && IN_PLACE.includes(field.fieldtype);
   const textEditor = TEXT_EDITORS.includes(field.fieldtype);
