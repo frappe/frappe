@@ -779,6 +779,15 @@ const useStudioStore = defineStore("store", () => {
 
 	const codeStore = useCodeStore()
 	const pageScope = usePageScope()
+	watch(
+		() => activeApp.value?.data_source_version,
+		(version) => {
+			codeStore.usesDataSourceV2 = version === "v2"
+			if (activePage.value) resetState()
+		},
+		// sync: the value must be set before the app's first page loads its data sources
+		{ immediate: true, flush: "sync" },
+	)
 	codeStore.setRouteObject(routeObject)
 	// Keep currentRoute as a ref so scripts can use router.currentRoute.value.
 	// A deep readonly proxy would unwrap it.

@@ -91,6 +91,27 @@
 			/>
 		</div>
 
+		<hr class="w-full border-outline-gray-2" />
+
+		<div class="flex items-center justify-between gap-5">
+			<div class="flex flex-col gap-1.5">
+				<span class="text-md-semibold text-ink-gray-9">Data Source Version</span>
+				<span class="text-p-sm text-ink-gray-6">
+					v1: data sources are createResource, createListResource and createDocumentResource objects from
+					Frappe UI. v2: they are useCall, useList and useDoc objects
+				</span>
+			</div>
+			<TabButtons
+				aria-label="Data Source Version"
+				:options="[
+					{ label: 'v1', value: 'v1' },
+					{ label: 'v2', value: 'v2' },
+				]"
+				:modelValue="app.data_source_version || 'v1'"
+				@update:modelValue="(value: string) => update('data_source_version', value)"
+			/>
+		</div>
+
 		<template v-if="isDeveloperMode">
 			<hr class="w-full border-outline-gray-2" />
 			<div class="flex items-center justify-between gap-5">
@@ -111,7 +132,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { Button, FileUploader, Switch, toast } from "frappe-ui"
+import { Button, FileUploader, Switch, TabButtons, toast } from "frappe-ui"
 import Input from "@/components/Input.vue"
 import AppRenameDialog from "@/components/Settings/AppRenameDialog.vue"
 import ExportAppDialog from "@/components/ExportAppDialog.vue"
@@ -138,6 +159,7 @@ const FIELD_LABELS = {
 	favicon: "Favicon",
 	show_on_desktop: "Show on Desktop",
 	publish_as_island: "Publish as Island",
+	data_source_version: "Data Source Version",
 }
 
 function update(field: keyof typeof FIELD_LABELS, value: string | number) {

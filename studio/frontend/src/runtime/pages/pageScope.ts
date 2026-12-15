@@ -3,6 +3,7 @@ import {
 	type ComputedRef, h,
 } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
+import { addLegacyPageResource } from "@/runtime/pages/legacyResources"
 import { studioPageResources } from "@/runtime/data/studioResources"
 import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
@@ -31,6 +32,7 @@ import type { Router, RouteLocationNormalized } from "vue-router"
 export function createPageScope(
 	routeObject: Ref<ComputedRef | RouteLocationNormalized | undefined>,
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
+	usesDataSourceV2: () => boolean = () => true,
 	registeredComponents: Record<string, any> = {},
 	socket: Socket | null = null,
 	boot?: Record<string, unknown>,
@@ -93,6 +95,16 @@ export function createPageScope(
 
 	async function addPageResource(resource: Resource, pageResources: Record<string, any>) {
 		return resourceScope.run(() => {
+			if (!usesDataSourceV2()) {
+				return addLegacyPageResource(resource, pageResources, {
+					getEvaluatedFilters,
+					getAPIParams,
+					getTransforms,
+					getSuccessErrorHandlers,
+					getWhitelistedMethods,
+					resolveDocnameFromFilters,
+				})
+			}
 			switch (resource.resource_type) {
 				case "Document":
 					return addDocumentResource(resource, pageResources)

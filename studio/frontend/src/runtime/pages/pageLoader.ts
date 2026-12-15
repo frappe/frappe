@@ -35,7 +35,14 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	if (!page) return redirectToNotFound(router, to)
 
 	const pageRoute = shallowRef(to)
-	const scope = createPageScope(pageRoute, shallowRef(router), registeredComponents, socket, boot)
+	const scope = createPageScope(
+		pageRoute,
+		shallowRef(router),
+		() => page.data_source_version === "v2",
+		registeredComponents,
+		socket,
+		boot,
+	)
 	try {
 		await scope.setPageVariables(page, page.variables)
 		await scope.setPageResources(page, false, page.resources)

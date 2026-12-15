@@ -4,7 +4,7 @@ import { setActivePinia } from "pinia"
 import { nextTick } from "vue"
 
 import "@/runtime/setupFrappeUIResource"
-import { usePageScope } from "@/runtime/stores/codeStore"
+import useCodeStore, { usePageScope } from "@/runtime/stores/codeStore"
 import type { Resource } from "@/runtime/types/Studio/StudioResource"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
 import type { Variable } from "@/runtime/types/Studio/StudioPageVariable"
@@ -73,6 +73,7 @@ describe("data source fetching", () => {
 		cy.login()
 		cy.intercept(/\/api\/v2\/document\/User(\?|$)/).as("getList")
 		cy.intercept(/\/api\/v2\/document\/User\/[^/?]+$/).as("getDoc")
+		useCodeStore().usesDataSourceV2 = true
 	})
 
 	afterEach(() => usePageScope().teardownPage())
@@ -208,6 +209,54 @@ describe("data source fetching", () => {
 			cy.wrap(loadPage([resource])).then((pageScope: any) => {
 				waitForResponse("@getList")
 				cy.wrap(pageScope.resources).should("have.property", "user", undefined)
+			})
+		})
+	})
+
+	describe("with data source version v1", () => {
+		beforeEach(() => {
+			useCodeStore().usesDataSourceV2 = false
+			cy.intercept("/api/method/frappe.client.get_list*").as("getListLegacy")
+			cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/).as("getDocLegacy")
+		})
+
+		it("fetches a Document List as a list resource", () => {
+			cy.wrap(loadPage([listResource()])).then((pageScope: any) => {
+				requestBody("@getListLegacy").should("deep.include", {
+					doctype: "User",
+					fields: ["name", "full_name"],
+					filters: { name: "Administrator" },
+				})
+				cy.wrap(pageScope.resources).its("users.data").should("deep.equal", [ADMINISTRATOR])
+				cy.wrap(pageScope.resources).its("users.list.loading").should("equal", false)
+				cy.get("@getList.all").should("have.length", 0)
+			})
+		})
+
+		it("fetches an API Resource from the saved URL", () => {
+			cy.intercept("/api/method/frappe.client.get_count*").as("getCountLegacy")
+			const resource = {
+				resource_name: "userCount",
+				resource_type: "API Resource",
+				url: "frappe.client.get_count",
+				method: "POST",
+				params: JSON.stringify({ doctype: "User", filters: { name: "Administrator" } }),
+				auto: true,
+			} as Resource
+
+			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+				waitForResponse("@getCountLegacy")
+				cy.wrap(pageScope.resources).its("userCount.data").should("equal", 1)
+				cy.wrap(pageScope.resources).its("userCount.fetched").should("equal", true)
+			})
+		})
+
+		it("fetches a Document as a document resource", () => {
+			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
+				waitForResponse("@getDocLegacy")
+				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "System User")
+				cy.wrap(pageScope.resources).its("user.save.submit").should("be.a", "function")
+				cy.get("@getDoc.all").should("have.length", 0)
 			})
 		})
 	})
