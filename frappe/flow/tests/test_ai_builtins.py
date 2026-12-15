@@ -478,9 +478,47 @@ class TestReadRecords(IntegrationTestCase):
 			ValueError, r"^Not returned: roles\. You may not read this table of User"
 		):
 			read_records(doctype="User", filters={"name": user}, fields=["name", "roles"], ctx=CTX)
-		# a plain field get_list leaves out is not an error
-		[record] = read_records(doctype="Contact", fields=["name", "email_idz"], ctx=CTX)["records"]
+		# a plain field the user may not read is left out, as get_list does
+		[record] = read_records(
+			doctype="User", filters={"name": user}, fields=["name", "user_type"], ctx=CTX
+		)["records"]
 		self.assertEqual(set(record), {"name"})
+
+	def test_an_unknown_field_is_named(self):
+		for doctype, fields, unknown in (
+			("Contact", ["name", "organization"], "organization"),
+			# execute's sandbox can pass a string, and Name is not name
+			("Contact", "Name, email_idz", "Name, email_idz"),
+			("System Settings", ["time_zone", "timezone"], "timezone"),
+			# a section has no value, and Contact does not track who has seen it
+			("Contact", ["contact_section", "_seen"], "contact_section, _seen"),
+		):
+			with (
+				self.subTest(doctype=doctype, fields=fields),
+				self.assertRaisesRegex(
+					ValueError, rf"^Unknown field\(s\) on {doctype}: {unknown}\. Use describe\.$"
+				),
+			):
+				read_records.func(doctype=doctype, fields=fields, ctx=CTX)
+
+		user = _user("flow-fields-probe@example.com")  # reads only the Contacts they own
+		contact = _contact_with_emails(user, "ben@example.com")
+		frappe.set_user(user)
+		# standard, optional, child, aliased and quoted fields still read
+		[record] = read_records(
+			doctype="Contact",
+			filters={"name": contact},
+			fields=["name", "owner", "_assign", "email_ids", "full_name as title", "`tabContact`.`status`"],
+			ctx=CTX,
+		)["records"]
+		[row] = read_records(
+			doctype="Contact Email",
+			filters={"parent": contact},
+			fields=["parent", "idx", "email_id"],
+			ctx=CTX,
+		)["records"]
+		self.assertEqual(set(record), {"name", "owner", "_assign", "email_ids", "title", "status"})
+		self.assertEqual(row, {"parent": contact, "idx": 1, "email_id": "ben@example.com"})
 
 
 class TestRunReport(IntegrationTestCase):
