@@ -35,7 +35,12 @@ const GROUP_ICONS = {
 	Actions: "zap",
 };
 
-const icon_for = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
+// what fits on a tile; screen readers still get the full label
+const SHORT_LABELS = {
+	"Copy to Clipboard": "Copy",
+};
+
+const lookup = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
 
 /**
  * The form's "..." menu on a phone: one bottom sheet with the doctype's own
@@ -53,7 +58,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const flat = (rows || [])
 			.flatMap((row) => (row && row.options ? row.options : [row]))
 			.filter(Boolean)
-			.map((row) => ({ ...row, icon: row.icon || icon_for(ROW_ICONS, row.label) }));
+			.map((row) => ({ ...row, icon: row.icon || lookup(ROW_ICONS, row.label) }));
 		const own = flat.filter((row) => row.user_action);
 		const keyboard_only = [__("Jump to field"), __("Undo"), __("Redo")];
 		const standard = flat.filter(
@@ -62,7 +67,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const found = standard.find((row) => row.label === __("Delete"));
 		const del = found && { ...found, theme: "red" };
 		const found_new = standard.find((row) => row.label === __("New {0}", [__(frm.doctype)]));
-		const new_doc = found_new && { ...found_new, icon: "plus" };
+		const new_doc = found_new && { ...found_new, icon: "plus", short_label: __("New") };
 		const primary_labels = [
 			__("Print"),
 			__("Email"),
@@ -110,18 +115,18 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		this.refresh_details();
 
 		const like = this.like_row();
-		const actions = like ? [...primary, like] : primary;
-		if (actions.length) root.append(sheet.build_options(actions));
+		const actions = [new_doc, ...primary, like].filter(Boolean);
+		if (actions.length) root.append(this.tiles(actions, "form-menu-sheet__strip flex"));
 
-		const rest = document.createElement("div");
-		rest.className = "flex flex-col";
-		if (new_doc) rest.append(sheet.build_options([new_doc]));
 		if (more.length) {
-			rest.append(
-				this.disclosure({ label: __("More"), icon: "ellipsis", body: this.tiles(more) })
+			root.append(
+				this.disclosure({
+					label: __("More"),
+					icon: "ellipsis",
+					body: this.tiles(more, "form-menu-sheet__tiles"),
+				})
 			);
 		}
-		if (rest.childElementCount) root.append(rest);
 
 		if (del) root.append(sheet.build_options([del]));
 		if (!this.frm.is_new()) root.append(this.meta_lines());
@@ -152,7 +157,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			wrap.append(
 				this.disclosure({
 					label: row.label,
-					icon: icon_for(GROUP_ICONS, row.label) || "square-mouse-pointer",
+					icon: lookup(GROUP_ICONS, row.label) || "square-mouse-pointer",
 					summary: String(row.submenu.length),
 					body: this.sheet.build_options(row.submenu),
 					open: row === folded,
@@ -396,22 +401,25 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return wrap;
 	}
 
-	tiles(rows) {
-		const grid = document.createElement("div");
-		grid.className = "form-menu-sheet__tiles";
+	tiles(rows, class_name) {
+		const wrap = document.createElement("div");
+		wrap.className = class_name;
 		for (const row of rows) {
 			const button = document.createElement("button");
 			button.type = "button";
-			button.className = "form-menu-sheet__tile flex items-center";
+			button.className = "form-menu-sheet__tile flex flex-col items-center justify-center";
+			if (row.css_class) button.classList.add(row.css_class);
 			button.innerHTML = `${row.icon ? frappe.utils.icon(row.icon, "sm") : ""}<span></span>`;
-			button.querySelector("span").textContent = row.label;
+			const short_label = row.short_label || __(lookup(SHORT_LABELS, row.label));
+			button.querySelector("span").textContent = short_label || row.label;
+			if (short_label) button.setAttribute("aria-label", row.label);
 			button.disabled = !!row.disabled;
 			button.addEventListener("click", (e) => {
 				if (row.onclick?.(e, this.sheet) !== false) this.sheet?.close("option");
 			});
-			grid.append(button);
+			wrap.append(button);
 		}
-		return grid;
+		return wrap;
 	}
 
 	like_row() {

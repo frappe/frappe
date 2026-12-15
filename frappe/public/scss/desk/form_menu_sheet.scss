@@ -11,8 +11,7 @@
 			color: var(--ink-gray-6);
 		}
 
-		&[data-theme="red"] > svg,
-		&.form-menu-sheet__liked > svg {
+		&[data-theme="red"] > svg {
 			color: var(--ink-red-5);
 		}
 	}
@@ -104,24 +103,35 @@
 	padding-inline-start: 0;
 }
 
+// buttons share the width; when the labels don't fit, the strip scrolls sideways
+.form-menu-sheet__strip {
+	gap: calc(var(--spacing) * 1.5);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+	overflow-x: auto;
+	scrollbar-width: none;
+
+	> .form-menu-sheet__tile {
+		flex: 1 0 auto;
+	}
+}
+
 .form-menu-sheet__tiles {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: calc(var(--spacing) * 1.5);
 	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
 }
 
 .form-menu-sheet__tile {
 	min-width: 0;
-	height: calc(var(--spacing) * 10);
-	gap: calc(var(--spacing) * 2);
-	padding-inline: calc(var(--spacing) * 3);
+	height: calc(var(--spacing) * 14);
+	gap: calc(var(--spacing) * 1.5);
+	padding-inline: calc(var(--spacing) * 1.5);
 	border: 1px solid var(--outline-gray-2);
 	border-radius: var(--radius-md);
 	background: transparent;
-	font-size: var(--text-sm);
+	font-size: var(--text-xs);
 	color: var(--ink-gray-7);
-	text-align: start;
 	-webkit-tap-highlight-color: transparent;
 
 	> svg {
@@ -130,8 +140,12 @@
 		color: var(--ink-gray-6);
 	}
 
+	&.form-menu-sheet__liked > svg {
+		color: var(--ink-red-5);
+	}
+
 	> span {
-		min-width: 0;
+		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
