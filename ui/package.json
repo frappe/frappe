@@ -33,6 +33,10 @@
       "import": "./src/components/IconPicker/index.ts",
       "types": "./src/components/IconPicker/index.ts"
     },
+    "./FlowSettings": {
+      "import": "./src/components/FlowSettings/index.ts",
+      "types": "./src/components/FlowSettings/index.ts"
+    },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"
