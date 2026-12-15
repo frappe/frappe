@@ -1,4 +1,5 @@
 import "./controls.bundle.js";
+import "./text_editor.bundle.js";
 import "./dialog.bundle.js";
 import "./lib/moment.js";
 import "./frappe/ui/keyboard.js";
