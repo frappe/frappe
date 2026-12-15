@@ -29,15 +29,19 @@ export default class ListSettings {
 			.filter((field) => field.df.fieldtype === "Check" && field.df.description)
 			.forEach((field) => {
 				field.$wrapper.find(".help-box").hide();
-				const $icon = $(frappe.utils.icon("info", "xs", "", "", "ml-1 text-muted"));
-				$icon.on("mousedown click", (e) => e.preventDefault());
-				$(field.label_area).append(
-					frappe.ui.tooltip($icon, {
-						text: __(field.df.description, null, field.df.parent),
-						delay: 0,
-						side: "bottom",
-					})
-				);
+				const hint = __(field.df.description, null, field.df.parent);
+				const $icon = $(`<span class="ml-1 text-muted" tabindex="0" role="img"></span>`)
+					.attr("aria-label", hint)
+					.append(frappe.utils.icon("info", "xs"));
+				$(field.label_area)
+					.closest("label")
+					.after(
+						frappe.ui.tooltip($icon, {
+							text: hint,
+							delay: 0,
+							side: "bottom",
+						})
+					);
 			});
 	}
 
