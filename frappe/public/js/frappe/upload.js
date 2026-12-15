@@ -99,10 +99,11 @@ frappe.ui.FileUploader = class FileUploader {
 					}),
 			})),
 		};
+		const initial_files = Array.from(files || []);
 		const mount = () => {
 			frappe.ui.mount_file_uploader(this, props);
-			if (files && files.length) {
-				this.uploader.add_files(files);
+			if (initial_files.length) {
+				this.uploader.add_files(initial_files);
 			}
 		};
 		this.ready = frappe.ui.mount_file_uploader
