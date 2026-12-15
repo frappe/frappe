@@ -1584,6 +1584,7 @@ class Database:
 		:param fields: list of fields
 		:params values: iterable of values
 		"""
+		frappe.qb.validate_doctype(doctype)
 		options = {"_skip_sqlite_transpilation": True} if self.db_type == "sqlite" else {}
 		rows_per_query = self._get_bulk_insert_rows_per_query(len(fields), chunk_size)
 		value_iterator = iter(values)
@@ -1605,7 +1606,6 @@ class Database:
 		if ignore_duplicates:
 			insert, conflict_handler = BULK_INSERT_IGNORE_DUPLICATES[self.db_type]
 
-		frappe.qb.validate_doctype(doctype)
 		table = get_table_name(doctype, wrap_in_backticks=True)
 		columns = ", ".join("`{}`".format(field.replace("`", "``")) for field in fields)
 		row = "(" + ", ".join(["%s"] * len(fields)) + ")"
