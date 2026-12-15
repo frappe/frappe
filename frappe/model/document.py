@@ -3851,6 +3851,7 @@ class Document(_DocumentBase):
 	def _validate_data_fields(self):
 		from frappe.utils import (
 			has_unsafe_url_scheme,
+			is_safe_image_data_url,
 			split_emails,
 			validate_email_address,
 			validate_iban,
@@ -3866,7 +3867,11 @@ class Document(_DocumentBase):
 
 		for attach_field in self.meta.get("fields", {"fieldtype": ["in", ["Attach", "Attach Image"]]}):
 			file_url = self.get(attach_field.fieldname)
-			if isinstance(file_url, str) and has_unsafe_url_scheme(file_url):
+			if (
+				isinstance(file_url, str)
+				and has_unsafe_url_scheme(file_url)
+				and not (attach_field.fieldtype == "Attach Image" and is_safe_image_data_url(file_url))
+			):
 				frappe.throw(
 					_("'{0}' is not a valid URL").format(frappe.bold(file_url)), title=_("Invalid URL")
 				)

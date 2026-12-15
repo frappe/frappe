@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import base64
 import functools
 import importlib
 import io
@@ -349,6 +350,33 @@ def validate_url(
 def has_unsafe_url_scheme(txt: str) -> bool:
 	"""Return True if `txt` has a scheme that runs code when the URL is opened."""
 	return urlparse(txt).scheme in ("javascript", "vbscript", "data")
+
+
+_IMAGE_DATA_URL_PATTERN = re.compile(r"data:(image/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/]+={0,2})")
+_IMAGE_SIGNATURES = {
+	"image/png": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
+	"image/jpeg": lambda data: data.startswith(b"\xff\xd8\xff"),
+	"image/gif": lambda data: data.startswith((b"GIF87a", b"GIF89a")),
+	"image/webp": lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+}
+
+
+def is_safe_image_data_url(txt: str, max_size: int = 1024 * 1024) -> bool:
+	"""Return True if `txt` is a base64 PNG, JPEG, GIF or WebP data URL of at most `max_size` bytes."""
+	if not isinstance(txt, str) or len(txt) > max_size * 4 // 3 + 64:
+		return False
+
+	match = _IMAGE_DATA_URL_PATTERN.fullmatch(txt)
+	if not match:
+		return False
+
+	mime_type, encoded = match.groups()
+	try:
+		data = base64.b64decode(encoded, validate=True)
+	except ValueError:
+		return False
+
+	return len(data) <= max_size and _IMAGE_SIGNATURES[mime_type](data)
 
 
 def validate_iban(iban: str, throw: bool = False) -> bool:

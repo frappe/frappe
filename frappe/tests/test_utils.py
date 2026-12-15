@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import base64
 import io
 import json
 import os
@@ -37,6 +38,7 @@ from frappe.utils import (
 	get_site_info,
 	get_sites,
 	get_url,
+	is_safe_image_data_url,
 	is_valid_iban,
 	money_in_words,
 	parse_and_map_trackers_from_url,
@@ -698,6 +700,54 @@ class TestValidationUtils(IntegrationTestCase):
 			valid_schemes="https",
 			throw=True,
 		)
+
+	def test_safe_image_data_url(self):
+		def data_url(mime_type, content):
+			return f"data:{mime_type};base64,{base64.b64encode(content).decode()}"
+
+		def image(format):
+			buffer = io.BytesIO()
+			Image.new("RGB", (1, 1)).save(buffer, format=format)
+			return buffer.getvalue()
+
+		png = image("PNG")
+		for format in ("PNG", "JPEG", "GIF", "WEBP"):
+			mime_type = f"image/{format.lower()}"
+			self.assertTrue(is_safe_image_data_url(data_url(mime_type, image(format))), mime_type)
+
+		self.assertFalse(is_safe_image_data_url(""))
+		self.assertFalse(is_safe_image_data_url(None))
+		self.assertFalse(is_safe_image_data_url("https://example.com/image.png"))
+		self.assertFalse(is_safe_image_data_url("javascript:alert(1)"))
+		self.assertFalse(
+			is_safe_image_data_url(data_url("image/svg+xml", b"<svg><script>alert(1)</script></svg>"))
+		)
+		self.assertFalse(is_safe_image_data_url(data_url("text/html", b"<script>alert(1)</script>")))
+		self.assertFalse(is_safe_image_data_url(data_url("image/png", b"<script>alert(1)</script>")))
+		self.assertFalse(is_safe_image_data_url(data_url("image/jpeg", png)))
+		self.assertFalse(is_safe_image_data_url("data:image/png;base64,not base64!"))
+		self.assertFalse(is_safe_image_data_url(data_url("image/png", png).replace(";base64", "")))
+		self.assertFalse(is_safe_image_data_url(data_url("image/png", png) + "\n<script>"))
+		self.assertFalse(is_safe_image_data_url(data_url("image/png", png), max_size=len(png) - 1))
+
+	def test_attach_image_accepts_safe_image_data_url(self):
+		buffer = io.BytesIO()
+		Image.new("RGB", (1, 1)).save(buffer, format="PNG")
+		png_data_url = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+
+		user = frappe.new_doc("User", user_image=png_data_url)
+		user._validate_data_fields()
+
+		for unsafe_url in (
+			"data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+",
+			"data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==",
+			"javascript:alert(1)",
+		):
+			user.user_image = unsafe_url
+			self.assertRaises(frappe.ValidationError, user._validate_data_fields)
+
+		data_import = frappe.new_doc("Data Import", import_file=png_data_url)
+		self.assertRaises(frappe.ValidationError, data_import._validate_data_fields)
 
 	def test_valid_email(self):
 		# Edge cases
