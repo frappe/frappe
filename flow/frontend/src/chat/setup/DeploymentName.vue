@@ -20,14 +20,14 @@
 	</form>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref } from "vue";
 import { Button, FormControl } from "frappe-ui";
-import { __ } from "@flow/ui-core/translate.js";
+import { translate as __ } from "../../utils/translate";
 
 // `model` is the model's own name; `add` carries the deployment's. `disabled` while that is checked.
-defineProps({ model: { type: String, required: true }, disabled: { type: Boolean, default: false } });
-const emit = defineEmits(["add"]);
+withDefaults(defineProps<{ model: string; disabled?: boolean }>(), { disabled: false });
+const emit = defineEmits<{ add: [deployment: string] }>();
 
 const name = ref("");
 </script>

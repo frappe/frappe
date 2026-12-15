@@ -16,12 +16,16 @@ for (const name of [
 	globalThis[name] = dom.window[name];
 const { createApp, nextTick, reactive } = await import("vue");
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 const { dialog, loadComponent, loadModule, toast, transport } = await import(
 	"./helpers/components.js"
 );
 const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocPanel.vue");
 const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
 const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
+<<<<<<< HEAD
 const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
 =======
 const { dialog, loadComponent, toast, transport } = await import("./helpers/components.js");
@@ -31,6 +35,10 @@ const FieldControl = await loadComponent("settings/FieldControl.vue");
 const ConnectSetup = await loadComponent("chat/setup/ConnectSetup.vue");
 const { SPECS, newDoc } = await import("../src/settings/specs.js");
 >>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
+=======
+const ConnectSetup = await loadComponent("@framework/ui/components/FlowSettings/ConnectSetup.vue");
+const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
+>>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 
 const changes = [];
 const renames = [];
@@ -680,7 +688,7 @@ test("the Models tab lists each provider's models, switches one on without askin
 });
 
 test("an Azure model deployed under another name is added once that name is given", async (t) => {
-	const ModelsPanel = await loadComponent("settings/ModelsPanel.vue");
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	transport.answers["frappe.flow.api.setup.services"] = () => ({

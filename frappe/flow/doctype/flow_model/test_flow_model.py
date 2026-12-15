@@ -150,7 +150,11 @@ class TestProviderModels(IntegrationTestCase):
 		frappe.db.rollback()
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 	def test_grove_lists_both_its_apis_with_the_site_key_and_never_loads_litellm(self):
+=======
+	def test_grove_lists_both_its_apis_with_the_site_key(self):
+>>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 		site_key = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
 		lists = {
 			"https://ai.example.com/openai/v1/models": {
@@ -166,7 +170,10 @@ class TestProviderModels(IntegrationTestCase):
 			},
 		}
 		with (
+<<<<<<< HEAD
 			patch.dict(sys.modules, {"litellm": None}),  # makes `import litellm` fail
+=======
+>>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 			patch.dict(frappe.conf, site_key),
 			patch("requests.get", side_effect=lambda url, **_: _response(lists[url])) as get,
 		):
@@ -183,10 +190,13 @@ class TestProviderModels(IntegrationTestCase):
 
 		with patch.dict(frappe.conf, {"ai_keys": []}), patch("frappe.get_site_config", return_value={}):
 			self.assertEqual(get_provider_models("grove"), [], "a site without a key")
+<<<<<<< HEAD
 =======
 	def test_grove_has_no_list(self):
 		self.assertEqual(get_provider_models("grove"), [])
 >>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
+=======
+>>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 
 	def test_a_providers_models_are_asked_live_and_saved_with_its_prefix(self):
 		frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "api_key": "test-key"}).insert()
