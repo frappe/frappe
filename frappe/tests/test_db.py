@@ -868,6 +868,26 @@ class TestDB(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("ToDo", name, "description"), "first")
 		self.assertEqual(frappe.db.get_value("ToDo", f"{name} new", "description"), "third")
 
+	def test_bulk_insert_rejects_a_doctype_that_is_not_a_plain_name(self):
+		name = f"test_bulk_insert_names {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.db.bulk_insert(
+				f"ToDo` (`name`, `description`) SELECT '{name} extra', 'extra' -- x",
+				["name", "description"],
+				[[name, "first"]],
+			)
+
+		self.assertEqual(frappe.db.count("ToDo", {"name": ("like", f"{name}%")}), 0)
+
+	def test_bulk_insert_keeps_each_field_as_one_column_name(self):
+		query = frappe.db._get_bulk_insert_query("__Auth", ["field name", "field`) SELECT 1 -- x"], 1, False)
+
+		self.assertEqual(
+			query, "INSERT INTO `__Auth` (`field name`, `field``) SELECT 1 -- x`) VALUES (%s, %s)"
+		)
+
 	def test_bulk_update(self):
 		test_body = f"test_bulk_update - {random_string(10)}"
 
