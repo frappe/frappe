@@ -289,7 +289,7 @@ def get_permission_query_condition(user):
 
 	user_perms = UserPermissions(user)
 
-	if "System Manager" in user_perms.roles:
+	if "System Manager" in user_perms.get_roles():
 		return None
 
 	reports = [frappe.db.escape(report) for report in user_perms.get_all_reports().keys()]
@@ -310,7 +310,7 @@ def has_permission(doc, user):
 
 	user = UserPermissions(user)
 
-	if "System Manager" in user.roles:
+	if "System Manager" in user.get_roles():
 		return True
 
 	return doc.report_name in user.get_all_reports().keys() and doc.owner == user.name
