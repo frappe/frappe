@@ -604,7 +604,8 @@ function cardText(field: FieldNode, row: Record<string, any>): string {
 	const value = row[field.fieldname];
 	if (isSummaryField(field)) return cellSummary(field, value, row);
 	const unset = value == null || value === "";
-	const shown = unset && NUMBER_FIELDTYPES.includes(field.fieldtype) ? 0 : value;
+	const zero = unset && !field.masked && NUMBER_FIELDTYPES.includes(field.fieldtype);
+	const shown = zero ? 0 : value;
 	return display(field, shown, { doc: parentDoc?.value, row, parentDoc: parentDoc?.value });
 }
 

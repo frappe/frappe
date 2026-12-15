@@ -24,7 +24,7 @@ export function useLinkMark(field: () => FieldMeta, value: () => unknown) {
   const provided = inject(LinkMarksKey, null);
   const keyOf = () => {
     const target = field().options;
-    return value() && target ? `${target}::${value()}` : undefined;
+    return value() && target && !field().masked ? `${target}::${value()}` : undefined;
   };
   const wanted = () => {
     const key = keyOf();

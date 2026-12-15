@@ -156,7 +156,7 @@ def send_queued_events():
 	EventQueue().batch_process(post_batch, batch_size=100, max_batches=10)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_debug_info(
 	fetch_events: int | str | bool | None = None, fetch_rate_limited_events: int | str | bool | None = None
 ):

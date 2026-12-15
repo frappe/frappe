@@ -1113,7 +1113,9 @@ class TestQuery(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		note.delete(ignore_permissions=True)
 		test_user.remove_roles(test_role)
+		frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
 		frappe.delete_doc("Role", test_role, force=True)
+		frappe.clear_cache(doctype="Note")
 
 	def test_filter_with_select_permission_allows_permlevel_0_fields(self):
 		"""Test that users with only select permission can filter by all permlevel 0 fields."""
@@ -1145,7 +1147,9 @@ class TestQuery(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			frappe.delete_doc("Note", note.name, ignore_missing=True, force=True)
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="Note")
 
 		self.addCleanup(cleanup)
 
@@ -1180,7 +1184,9 @@ class TestQuery(IntegrationTestCase):
 		def cleanup():
 			frappe.set_user("Administrator")
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="User")
 
 		self.addCleanup(cleanup)
 
@@ -1214,7 +1220,9 @@ class TestQuery(IntegrationTestCase):
 		def cleanup():
 			frappe.set_user("Administrator")
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="User")
 
 		self.addCleanup(cleanup)
 

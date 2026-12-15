@@ -344,19 +344,15 @@ test.describe("Report View group by button", () => {
 	test("keeps keyboard focus in the group by popover", async ({ page }) => {
 		const button = page.locator(".group-by-button");
 		const popover = page.locator(".group-by-popover");
-		const field = popover.locator(".group-by-field-select .es-combobox").first();
+		const field = popover.locator(".group-by-field-select input.es-combobox__value").first();
 		// the field picker's list opens in <body>
 		const picker = page.locator(".es-combobox__panel[data-state='open']");
 		await page.evaluate(() => window.cur_list.group_by_control.remove_group_by());
 
-		// the picker opens on every field, with the keyboard in it
+		// the picker opens on every field, with the keyboard in its search field
 		await button.click();
 		await expect(picker.getByRole("option", { name: label })).toBeVisible();
-		await expect
-			.poll(() =>
-				page.evaluate(() => !!document.activeElement.closest(".es-combobox__panel"))
-			)
-			.toBe(true);
+		await expect(field).toBeFocused();
 
 		// picking the first group by re-renders the popover, focus moves on to the row
 		await page.keyboard.press("Enter");
@@ -370,7 +366,7 @@ test.describe("Report View group by button", () => {
 		await page.keyboard.press("Tab");
 		await expect(field).toBeFocused();
 		await page.keyboard.press("Tab");
-		await expect(field).toContainText(label);
+		await expect(field).toHaveValue(label);
 		expect(
 			await page.evaluate(() => window.cur_list.group_by_control.get_group_bys())
 		).toEqual([{ doctype, fieldname: "category" }]);

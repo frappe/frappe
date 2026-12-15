@@ -468,7 +468,7 @@ class TestCollectGarbage(IntegrationTestCase):
 	def test_discovers_standard_child_custom_property_setter_and_single_links(self):
 		fields = {
 			doctype: f"gc_blob_{frappe.generate_hash(length=8).lower()}"
-			for doctype in ("ToDo", "Role Profile Role", "System Settings", "RQ Job")
+			for doctype in ("ToDo", "Has Role", "System Settings", "RQ Job")
 		}
 		for doctype, fieldname in fields.items():
 			self.insert_metadata_row(
@@ -496,7 +496,7 @@ class TestCollectGarbage(IntegrationTestCase):
 		expected = {
 			("File", "blob", 0),
 			("ToDo", fields["ToDo"], 0),
-			("Role Profile Role", fields["Role Profile Role"], 0),
+			("Has Role", fields["Has Role"], 0),
 			("ToDo", "assignment_rule", 0),
 			("System Settings", fields["System Settings"], 1),
 		}

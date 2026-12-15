@@ -24,3 +24,11 @@ test("a chat that has the page to itself hears every event", () => {
 	assert.equal(isPageEvent(event("x"), { getRootNode: () => ({}) }), false)
 	assert.equal(isPageEvent(event("x"), null), false)
 })
+
+test("on an app's page, an event from outside the chat's root is the app's", () => {
+	const root = "chatRoot"
+	const el = { getRootNode: () => ({}), closest: (sel) => (sel === "[data-flow-embedded]" ? root : null) }
+	assert.equal(isPageEvent(event("appHeader", "body"), el), true)
+	assert.equal(isPageEvent(event("body"), el), true)
+	assert.equal(isPageEvent(event("textarea", root, "body"), el), false)
+})

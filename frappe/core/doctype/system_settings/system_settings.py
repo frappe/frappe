@@ -32,6 +32,7 @@ class SystemSettings(Document):
 		allow_login_after_fail: DF.Int
 		allow_login_using_mobile_number: DF.Check
 		allow_login_using_user_name: DF.Check
+		allow_multiple_accounts: DF.Check
 		allowed_doctypes_for_guest_uploads: DF.SmallText | None
 		allowed_file_extensions: DF.SmallText | None
 		app_name: DF.Data | None
@@ -83,6 +84,7 @@ class SystemSettings(Document):
 		login_with_email_link: DF.Check
 		login_with_email_link_expiry: DF.Int
 		logout_on_password_reset: DF.Check
+		max_accounts_per_browser: DF.Int
 		max_auto_email_report_per_user: DF.Int
 		max_file_size: DF.Int
 		max_report_rows: DF.Int
@@ -170,6 +172,7 @@ class SystemSettings(Document):
 		self.validate_backup_limit()
 		self.validate_file_extensions()
 		self.validate_otp_sms_template()
+		self.validate_max_accounts_per_browser()
 
 		if not self.link_field_results_limit:
 			self.link_field_results_limit = 10
@@ -192,6 +195,15 @@ class SystemSettings(Document):
 				_("OTP SMS Template must contain <code>{0}</code> placeholder to insert the OTP.").format(
 					"{{otp}}"
 				)
+			)
+
+	def validate_max_accounts_per_browser(self):
+		if self.allow_multiple_accounts and cint(self.max_accounts_per_browser) < 2:
+			frappe.throw(
+				_("{0} must be at least 2.").format(
+					self.meta.get_translated_label("max_accounts_per_browser")
+				),
+				title=_("Invalid Value"),
 			)
 
 	def validate_user_pass_login(self):
@@ -265,7 +277,7 @@ def update_last_reset_password_date():
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def load():
 	from frappe.utils.momentjs import get_all_timezones
 

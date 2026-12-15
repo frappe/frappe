@@ -9,7 +9,7 @@ from frappe.core.doctype.user_permission.user_permission import (
 	get_user_permissions,
 	remove_applicable,
 )
-from frappe.permissions import add_permission, has_user_permission
+from frappe.permissions import add_permission, add_user_permission, has_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.utils import get_user_by_email
@@ -346,6 +346,15 @@ class TestUserPermission(IntegrationTestCase):
 
 		with self.set_user(user.name):
 			self.assertIn(doctype, get_user_permissions())
+
+	def test_child_tables_without_restricted_links_are_not_loaded(self):
+		target = create_user("test_user_perm_target@example.com")
+		user = create_user("test_user_perm1@example.com")
+		add_user_permission("Role", "Blogger", user.name)
+
+		lazy_target = frappe.get_lazy_doc("User", target.name)
+		self.assertFalse(has_user_permission(lazy_target, user.name))
+		self.assertNotIn("role_profiles", lazy_target.__dict__)
 
 
 def create_person_tree_doctype():

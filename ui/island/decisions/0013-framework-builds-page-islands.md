@@ -16,6 +16,8 @@ One build and not one per app, for the reason in [0002](0002-an-app-builds-its-i
 
 Amended by [0015](0015-framework-builds-its-own-islands.md). Framework's own islands, such as `frappe.chart`, are a second build that `bench build` runs itself, and its failure fails the command.
 
+Amended by [0018](0018-each-app-builds-its-page-islands.md). The build runs once per app, into that app's `dist/island/pages/`, so the app's prebuilt assets carry its pages.
+
 Output is `sites/assets/frappe/dist/page-island/`, not `dist/island/`. A build owns every assets.json key pointing into its own directory, so framework's build and an app's own build need two directories or they drop each other's keys.
 
 Discovery reads each page's json for its name and its type, rather than reading the folder. The folder is the scrubbed name, and scrubbing is not reversible: `sales_dashboard` could be either `sales-dashboard` or `sales_dashboard`, and the name the build picks has to be the one `page_island_name` picks in Python.

@@ -24,7 +24,7 @@ ZONE_PAGE_CLASSES = {
 OVERLAY_VALUE_SELECTOR = ".page, .topage, .date, .isodate, .time"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_jinja_template(
 	template: str, doctype: str, docname: str, global_variables: str | None = None
 ) -> str:
@@ -70,7 +70,7 @@ def global_variables_context(template: str | None, doc) -> dict:
 	return {key: value for key, value in vars(module).items() if not key.startswith("_")}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def download_pdf(
 	doctype: str,
@@ -162,7 +162,7 @@ def is_qr_barcode_options(options: str | None) -> bool:
 		return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_qr_code(value: str) -> str | None:
 	"""Return a QR code for `value` as an SVG data URI (used by Barcode print elements)."""
 	import io
@@ -193,7 +193,7 @@ LINEAR_BARCODE_FORMATS = {
 }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = True) -> str | None:
 	"""Return `value` as a barcode SVG data URI, or None when the format cannot encode it."""
 	from html import escape
@@ -264,7 +264,7 @@ def format_field_value(doc, df) -> str:
 	return doc.get_formatted(fieldname)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_formatted_field_values(doctype: str, name: str) -> dict:
 	"""Return the same formatted value each field prints (`doc.get_formatted`) so the
 	builder canvas shows the server's output instead of re-formatting client-side.
@@ -340,7 +340,7 @@ def _builder_preview_generator(
 	return PrintFormatGenerator(pf, doc, letterhead, settings=frappe.parse_json(settings))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_builder_preview(
 	print_format: str | dict,
 	doctype: str,
@@ -359,7 +359,7 @@ def render_builder_preview(
 	return generator.get_html_preview() if generator else ""
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_builder_preview_pdf(
 	print_format: str | dict,
 	doctype: str,
@@ -469,7 +469,7 @@ def layout_page_settings(layout: dict | list | None) -> dict:
 	return settings
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
 	settings = frappe.get_cached_doc("Print Settings").as_dict()
@@ -483,7 +483,7 @@ STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
 MAX_CONDITIONS = 200
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def check_conditions(doctype: str, name: str, conditions: list[str] | str):
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS

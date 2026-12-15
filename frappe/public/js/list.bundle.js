@@ -6,7 +6,6 @@ import "./frappe/ui/filters/filter_list.js";
 import "./frappe/ui/filters/field_select.js";
 import "./frappe/ui/tags.js";
 import "./frappe/ui/tag_editor.js";
-import "./frappe/ui/like.js";
 // import "./frappe/ui/liked_by.html";
 import "../html/print_template.html";
 

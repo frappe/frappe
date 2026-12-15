@@ -113,7 +113,7 @@ class StudioComponent(Document):
 				indicator="orange",
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_app(self, studio_app: str | None = None) -> dict:
 		"""Move a global component to `studio_app`, or make an app's component global when no app
 		is given. The id stays, so the docname changes and the blocks that use it do not.
@@ -142,7 +142,7 @@ class StudioComponent(Document):
 			moved.export_to_folder(folder)
 		return {"name": moved.name, "is_global_kept": is_global_kept}
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_usages(self) -> list[str | None]:
 		"""Titles of the pages and components that have a block which still means this component.
 		The title is None for one that the user cannot read."""

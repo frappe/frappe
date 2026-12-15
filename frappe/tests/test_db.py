@@ -3,6 +3,7 @@
 
 import datetime
 import sqlite3
+from decimal import Decimal
 from math import ceil
 from random import choice
 from unittest.mock import patch
@@ -119,6 +120,24 @@ class TestDB(IntegrationTestCase):
 			self.assertEqual(ran, [1])
 			with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
 				other.execute("BEGIN IMMEDIATE")
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_sqlite_handled_write_request_does_not_retake_writer_lock(self):
+		previous_request = getattr(frappe.local, "request", None)
+		self.addCleanup(setattr, frappe.local, "request", previous_request)
+		self.addCleanup(frappe.local.flags.pop, "request_handled", None)
+		set_request(method="POST", path="/api/method/ping")
+
+		db = get_db(cur_db_name=frappe.conf.db_name)
+		db.connect()
+		self.addCleanup(db.close)
+		other = sqlite3.connect(db.get_db_path(), timeout=0)
+		self.addCleanup(other.close)
+
+		frappe.local.flags.request_handled = True
+		db.commit()
+		other.execute("BEGIN IMMEDIATE")
+		other.rollback()
 
 	@run_only_if(db_type_is.SQLITE)
 	def test_sqlite_add_index_keeps_single_quoted_column_index(self):
@@ -850,6 +869,215 @@ class TestDB(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.transaction_writes - writes, 3)
 		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 27)
+
+	def test_bulk_insert_keeps_quotes_percent_signs_and_nulls(self):
+		prefix = f"test_bulk_insert_values {random_string(10)}"
+		descriptions = ["it's", "back\\slash", "100% done %s %(name)s", None]
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{prefix}%")})
+
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description", "date"],
+			[[f"{prefix} {i}", description, "2026-12-07"] for i, description in enumerate(descriptions)],
+		)
+
+		rows = frappe.get_all(
+			"ToDo",
+			filters={"name": ("like", f"{prefix}%")},
+			fields=["description", "date"],
+			order_by="name asc",
+		)
+		self.assertEqual([row.description for row in rows], descriptions)
+		self.assertEqual({str(row.date) for row in rows}, {"2026-12-07"})
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_stays_under_the_sqlite_parameter_limit(self):
+		test_body = f"test_bulk_insert_sqlite_limit {random_string(10)}"
+		limit = frappe.db._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+		self.addCleanup(frappe.db._conn.setlimit, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, limit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		frappe.db._conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 50)
+
+		frappe.db.bulk_insert(
+			"ToDo", ["name", "description"], [[f"{test_body} {i}", test_body] for i in range(40)]
+		)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 40)
+
+	@run_only_if(db_type_is.SQLITE)
+	def test_bulk_insert_keeps_the_chunk_size_checks_on_sqlite(self):
+		test_body = f"test_bulk_insert_chunk_size {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		rows = [[f"{test_body} {i}", test_body] for i in range(3)]
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=0)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert("ToDo", ["name", "description"], rows, chunk_size=-1)
+
+	def test_bulk_insert_rejects_a_row_with_the_wrong_number_of_values(self):
+		test_body = f"test_bulk_insert_row_length {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+
+		with self.assertRaises(ValueError):
+			frappe.db.bulk_insert(
+				"ToDo",
+				["name", "description"],
+				[[f"{test_body} short"], [f"{test_body} long", test_body, test_body]],
+				ignore_duplicates=True,
+			)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 0)
+
+	def test_bulk_insert_takes_time_and_decimal_values(self):
+		test_body = f"test_bulk_insert_types {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "Event Notifications", {"parent": test_body})
+		self.addCleanup(frappe.db.delete, "Currency", {"name": ("like", f"{test_body}%")})
+
+		for ignore_duplicates in (False, True):
+			frappe.db.bulk_insert(
+				"Event Notifications",
+				["name", "parent", "time"],
+				[
+					[
+						f"{test_body} {ignore_duplicates} 1",
+						test_body,
+						datetime.timedelta(hours=9, minutes=30),
+					],
+					[f"{test_body} {ignore_duplicates} 2", test_body, datetime.time(18, 15, 5)],
+				],
+				ignore_duplicates=ignore_duplicates,
+			)
+			frappe.db.bulk_insert(
+				"Currency",
+				["name", "smallest_currency_fraction_value"],
+				[[f"{test_body} {ignore_duplicates}", Decimal("0.05")]],
+				ignore_duplicates=ignore_duplicates,
+			)
+
+		self.assertCountEqual(
+			frappe.get_all("Event Notifications", filters={"parent": test_body}, pluck="time"),
+			[datetime.timedelta(hours=9, minutes=30), datetime.timedelta(hours=18, minutes=15, seconds=5)]
+			* 2,
+		)
+		self.assertEqual(
+			frappe.get_all(
+				"Currency",
+				filters={"name": ("like", f"{test_body}%")},
+				pluck="smallest_currency_fraction_value",
+			),
+			[0.05, 0.05],
+		)
+
+	def test_bulk_insert_saves_a_time_with_a_utc_offset_as_the_time_of_day(self):
+		test_body = f"test_bulk_insert_time_offset {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "Event Notifications", {"parent": test_body})
+		time_with_offset = datetime.time(
+			18, 15, 5, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+		)
+
+		for ignore_duplicates in (False, True):
+			frappe.db.bulk_insert(
+				"Event Notifications",
+				["name", "parent", "time"],
+				[[f"{test_body} {ignore_duplicates}", test_body, time_with_offset]],
+				ignore_duplicates=ignore_duplicates,
+			)
+
+		self.assertEqual(
+			frappe.get_all("Event Notifications", filters={"parent": test_body}, pluck="time"),
+			[datetime.timedelta(hours=18, minutes=15, seconds=5)] * 2,
+		)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_bulk_insert_skipping_duplicates_takes_more_values_than_postgres_binds(self):
+		test_body = f"test_bulk_insert_postgres_limit {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+		fields = ["name", "description", "status", "priority", "date", "role", "color"]
+
+		frappe.db.bulk_insert(
+			"ToDo",
+			fields,
+			[
+				[f"{test_body} {i}", test_body, "Open", "Medium", "2026-12-08", None, None]
+				for i in range(9400)
+			],
+			ignore_duplicates=True,
+		)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 9400)
+
+	def test_bulk_insert_skips_duplicates_when_asked(self):
+		name = f"test_bulk_insert_duplicate {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
+
+		frappe.db.bulk_insert("ToDo", ["name", "description"], [[name, "first"]])
+		frappe.db.bulk_insert(
+			"ToDo",
+			["name", "description"],
+			[[name, "second"], [f"{name} new", "third"]],
+			ignore_duplicates=True,
+		)
+
+		self.assertEqual(frappe.db.get_value("ToDo", name, "description"), "first")
+		self.assertEqual(frappe.db.get_value("ToDo", f"{name} new", "description"), "third")
+
+	def test_bulk_insert_rejects_a_doctype_that_is_not_a_plain_name(self):
+		name = f"test_bulk_insert_names {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("like", f"{name}%")})
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.db.bulk_insert(
+				f"ToDo` (`name`, `description`) SELECT '{name} extra', 'extra' -- x",
+				["name", "description"],
+				[[name, "first"]],
+			)
+
+		self.assertEqual(frappe.db.count("ToDo", {"name": ("like", f"{name}%")}), 0)
+
+	def test_bulk_insert_keeps_each_field_as_one_column_name(self):
+		query = frappe.db._get_bulk_insert_query("__Auth", ["field name", "field`) SELECT 1 -- x"], 1, False)
+
+		self.assertEqual(
+			query, "INSERT INTO `__Auth` (`field name`, `field``) SELECT 1 -- x`) VALUES (%s, %s)"
+		)
+
+	def test_bulk_insert_stops_at_the_transaction_write_limit(self):
+		test_body = f"test_bulk_insert_write_limit - {random_string(10)}"
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": test_body})
+
+		with patch.object(frappe.db, "MAX_WRITES_PER_TRANSACTION", frappe.db.transaction_writes + 1):
+			with self.assertRaises(frappe.TooManyWritesError):
+				frappe.db.bulk_insert(
+					"ToDo",
+					["name", "description"],
+					[[f"{test_body} {i}", test_body] for i in range(20)],
+					chunk_size=10,
+				)
+
+		self.assertEqual(frappe.db.count("ToDo", {"description": test_body}), 10)
+
+	@run_only_if(db_type_is.POSTGRES)
+	def test_bulk_insert_raises_query_timeout_error_for_a_locked_row(self):
+		name = f"test_bulk_insert_locked {random_string(10)}"
+		other = get_db(
+			socket=frappe.db.socket,
+			host=frappe.db.host,
+			port=frappe.db.port,
+			user=frappe.db.user,
+			password=frappe.db.password,
+			cur_db_name=frappe.db.cur_db_name,
+		)
+		self.addCleanup(other.close)
+		other.sql('INSERT INTO "tabToDo" ("name") VALUES (%s)', name)
+
+		frappe.db.savepoint("test_bulk_insert_locked")
+		self.addCleanup(frappe.db.rollback, save_point="test_bulk_insert_locked")
+		frappe.db.sql("SET LOCAL lock_timeout = '100ms'")
+
+		with self.assertRaises(frappe.QueryTimeoutError):
+			frappe.db.bulk_insert("ToDo", ["name"], [[name]])
 
 	def test_bulk_update(self):
 		test_body = f"test_bulk_update - {random_string(10)}"

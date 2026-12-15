@@ -1716,7 +1716,7 @@ class TestReportView(IntegrationTestCase):
 		user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 		add_child_table_to_blog_post()
 
-		user_roles = frappe.get_roles()
+		user_roles = [role.role for role in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Blogger")
 

@@ -429,7 +429,7 @@ def get_file_name(fname, optional_suffix):
 	return fname
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_attachments(doctype: str, name: str | int, attachments: str | list[str]):
 	"""Add attachments to the given DocType"""
 	if not frappe.has_permission(doctype, "write", doc=name):

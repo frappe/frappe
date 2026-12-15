@@ -14,7 +14,7 @@ from frappe.printing.doctype.print_format.print_designer_converter import (
 from frappe.printing.doctype.print_format.print_format import printable_sample
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_print_designer_formats() -> list[dict]:
 	frappe.only_for("System Manager")
 	meta = frappe.get_meta("Print Format")
@@ -80,7 +80,7 @@ def convert_all() -> dict:
 	return {"converted": converted, "failed": failed}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def preview_conversion(print_format: str, name: str | None = None) -> None:
 	from frappe.utils.print_format_generator import download_builder_preview_pdf
 
@@ -91,7 +91,7 @@ def preview_conversion(print_format: str, name: str | None = None) -> None:
 	download_builder_preview_pdf(converted, doc.doc_type, name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def preview_print_designer(print_format: str, name: str) -> None:
 	from frappe.utils.print_format import download_pdf
 

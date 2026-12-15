@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 
 import frameworkUI from "../index.js";
 import {
+	ISLAND_BUILD_FOLDERS,
 	benchPaths,
 	findBenchRoot,
 	islandCssKey,
@@ -24,6 +25,7 @@ import {
 	notifyRebuild,
 	writeIslandAssets,
 } from "./assets.js";
+import containerQueries from "./container-queries.js";
 import deskFonts from "./desk-fonts.js";
 import { writeInputsStamp } from "./inputs.js";
 import rootToHost from "./root-to-host.js";
@@ -78,6 +80,8 @@ const SHEET_PLACEHOLDER_RULE =
  * @param {import('vite').PluginOption[]} [options.plugins]  extra plugins
  * @param {boolean} [options.production]
  * @param {boolean} [options.watch]
+ * @param {boolean} [options.containerQueries]  lay each island out by its own
+ *        width: width media queries become container queries on the island's host
  * @param {boolean} [options.stampInputs]  record the build's inputs beside its
  *        output, for `islandsUnchanged` in ./inputs.js
  */
@@ -155,22 +159,23 @@ export function islandConfig(context) {
 			...frameworkUI(),
 			// `pre`, so this plugin claims `~icons/lucide/<name>` first.
 			{ ...tools.lucideIcons.lucideIconsPlugin(), enforce: "pre" },
-			tailwindEntry(entryPaths),
+			tailwindEntry(entryPaths, context.containerQueries),
+			ownFrappeUIState(`${context.app}/${context.subdir ?? ""}`),
 			...(context.forbiddenImports?.length
 				? [forbiddenImports(context.forbiddenImports)]
 				: []),
 			islandVue(interop(tools.vue)),
 			hoistTransitiveImports(),
 			islandStylesheet(context),
+			...(context.stampInputs ? [cssImports(context)] : []),
+			emptyOwnOutput(context.paths.distDir),
 			emitIslands(context),
 			...(context.plugins ?? []),
 		],
 		build: {
 			outDir: context.paths.distDir,
-			// The app's islands own this directory, so emptying it cannot touch
-			// the legacy pipeline's output or another app's islands. An entry
-			// the app dropped leaves in the same build.
-			emptyOutDir: true,
+			// `emptyOwnOutput` empties it instead, around a nested build's folder.
+			emptyOutDir: false,
 			minify: context.mode === "production",
 			sourcemap: false,
 			// One stylesheet for the app, adopted into every island's shadow
@@ -203,13 +208,34 @@ export function islandConfig(context) {
 }
 
 /**
+ * Empty the build's own output before it is written: the files in its
+ * directory, `chunks/` and `assets/`. An entry the app dropped leaves in the
+ * same build. Any other folder holds another build's output, such as an app's
+ * page islands in `island/pages/`, and stays.
+ */
+function emptyOwnOutput(distDir) {
+	return {
+		name: "island-empty-own-output",
+		renderStart() {
+			if (!fs.existsSync(distDir)) return;
+			for (const entry of fs.readdirSync(distDir, { withFileTypes: true }))
+				if (!entry.isDirectory() || ISLAND_BUILD_FOLDERS.has(entry.name))
+					fs.rmSync(path.join(distDir, entry.name), { recursive: true, force: true });
+		},
+	};
+}
+
+/**
  * Give every entry the place of the app's Tailwind sheet. The preset owns what
  * the sheet holds, so the app writes no directives.
  *
  * All entries import the same virtual module, and `cssCodeSplit: false` collects
  * the build's CSS into one file, so the stylesheet holds the place once.
  */
-function tailwindEntry(entryPaths) {
+function tailwindEntry(entryPaths, hostContainer) {
+	const source = hostContainer
+		? `${SHEET_PLACEHOLDER}\n:host{container-type:inline-size}\n`
+		: `${SHEET_PLACEHOLDER}\n`;
 	return {
 		name: "island-tailwind-entry",
 		enforce: "pre",
@@ -217,7 +243,7 @@ function tailwindEntry(entryPaths) {
 			return source === TAILWIND_ENTRY ? TAILWIND_ENTRY : null;
 		},
 		load(id) {
-			return id === TAILWIND_ENTRY ? `${SHEET_PLACEHOLDER}\n` : null;
+			return id === TAILWIND_ENTRY ? source : null;
 		},
 		transform(code, id) {
 			if (!entryPaths.has(id.split("?")[0])) return null;
@@ -234,6 +260,7 @@ function stylePlugins(context, tailwindConfig) {
 		interop(tools.autoprefixer),
 		rootToHost,
 		deskFonts,
+		...(context.containerQueries ? [containerQueries] : []),
 	];
 }
 
@@ -375,6 +402,36 @@ function hoistTransitiveImports() {
 	};
 }
 
+/**
+ * The files a stylesheet pulls in with `@import`, for the input stamp. PostCSS
+ * inlines them, so they never become modules, and rolldown has no
+ * `getWatchFiles` to list them after the build.
+ */
+function cssImports(context) {
+	const IMPORT = /@import\s+(?:url\()?["']([^"']+)["']/g;
+	return {
+		name: "island-css-imports",
+		enforce: "pre",
+		buildStart() {
+			context.cssImports = new Set();
+		},
+		async transform(code, id) {
+			if (!/\.css(\?|$)/.test(id)) return null;
+			const queue = [[code, id.split("?")[0]]];
+			while (queue.length) {
+				const [source, importer] = queue.pop();
+				for (const [, spec] of source.matchAll(IMPORT)) {
+					const file = (await this.resolve(spec, importer))?.id.split("?")[0];
+					if (!file || context.cssImports.has(file) || !fs.existsSync(file)) continue;
+					context.cssImports.add(file);
+					queue.push([fs.readFileSync(file, "utf-8"), file]);
+				}
+			}
+			return null;
+		},
+	};
+}
+
 /** Optional and app-local. Refuses an import the app decided not to allow. */
 function forbiddenImports(patterns) {
 	const matches = (source) =>
@@ -437,7 +494,8 @@ function emitIslands(context) {
 			}
 
 			const urls = await writeIslandAssets(paths, relMap);
-			if (context.stampInputs) writeInputsStamp(context, this.getModuleIds(), urls);
+			if (context.stampInputs)
+				writeInputsStamp(context, [...this.getModuleIds(), ...context.cssImports], urls);
 			await notifyRebuild(paths, urls, context.watch);
 		},
 	};
@@ -487,3 +545,22 @@ const sum = (sizes) =>
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
 const report = ({ raw, gzip }) => `${kb(raw)} raw / ${kb(gzip)} gzip`;
+
+const SINGLETON_KEY = "Symbol.for(`frappe-ui.${key}`)";
+
+// an island's own Vue can't draw a dialog stack shared with the host page; drop this
+// patch once frappe-ui scopes its state: https://github.com/frappe/frappe-ui/issues/1438
+function ownFrappeUIState(scope) {
+	return {
+		name: "island-own-frappe-ui-state",
+		// `pre`: the key is matched in the TypeScript source, before esbuild rewrites it
+		enforce: "pre",
+		transform(code, id) {
+			if (!id.split("?")[0].endsWith("/frappe-ui/src/utils/moduleSingleton.ts")) return null;
+			if (!code.includes(SINGLETON_KEY))
+				this.error("frappe-ui's moduleSingleton key changed; update ownFrappeUIState");
+			const own = SINGLETON_KEY.replace("frappe-ui.", `frappe-ui.island:${scope}.`);
+			return { code: code.replace(SINGLETON_KEY, own), map: null };
+		},
+	};
+}

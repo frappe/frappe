@@ -138,7 +138,7 @@ class FlowModel(Document):
 			title=_("Invalid Model ID"),
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def test_connection(self):
 		self.check_permission("write")
 
@@ -161,7 +161,7 @@ def _detect_context_window(model_id: str) -> int:
 	return model_limits(model_id)[0] or 0
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_provider_models(provider: str | None = None) -> list[str]:
 	"""A provider's model IDs as they are saved: asked live, else from the bundled list."""
 	from frappe.flow.lib.model import SITE_PROVIDER
@@ -181,6 +181,30 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		except Exception:
 			pass
 	return [prefix + model for model in bundled_model_ids(provider)]
+
+
+def _grove_models() -> list[str]:
+	"""The models the site key may use, from the gateway's OpenAI and Anthropic lists."""
+	from flow_harness.model.providers.grove import is_claude
+
+	from frappe.flow.lib.model import SITE_PROVIDER, site_key
+
+	key = site_key()
+	if not key:
+		return []
+	gateway = key["gateway_url"].rstrip("/")
+	headers = {"Authorization": f"Bearer {key['api_key']}"}
+	models = set()
+	for path, claude in (("openai/v1/models", False), ("anthropic/v1/models", True)):
+		try:
+			response = requests.get(f"{gateway}/{path}", headers=headers, timeout=10)
+			response.raise_for_status()
+			# Flow sends Claude to the Anthropic API and the rest to OpenAI's: each list gives those alone
+			rows = response.json()["data"]
+			models.update(f"{SITE_PROVIDER}/{row['id']}" for row in rows if is_claude(row["id"]) == claude)
+		except (requests.RequestException, ValueError, KeyError, TypeError):
+			frappe.logger("flow").warning(f"Grove did not list its models at /{path}", exc_info=True)
+	return sorted(models)
 
 
 def _live_models(provider: str) -> list[str]:

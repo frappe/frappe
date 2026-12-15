@@ -280,7 +280,7 @@ class User(Document):
 		self.validate_allowed_modules()
 		self.validate_user_image()
 		self.set_time_zone()
-		if self.restrict_ip:
+		if self.restrict_ip and self.has_value_changed("restrict_ip"):
 			self.validate_ip_addr()
 
 		if self.language == "Loading...":
@@ -297,7 +297,7 @@ class User(Document):
 			self.send_me_a_copy = 0
 			self.allowed_in_mentions = 0
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def populate_role_profile_roles(self):
 		if not self.role_profiles:
 			return
@@ -1074,6 +1074,11 @@ class User(Document):
 	def get_restricted_ip_list(self):
 		return get_restricted_ip_list(self)
 
+	def is_ip_in_restricted_networks(self, ip: str | None) -> bool:
+		from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
+
+		return is_ip_in_networks(ip, get_ip_networks(self.restrict_ip or ""))
+
 	@classmethod
 	def find_by_credentials(cls, user_name: str, password: str, validate_password: bool = True):
 		"""Find the user by credentials.
@@ -1147,7 +1152,10 @@ class User(Document):
 		)
 
 	def validate_ip_addr(self):
-		self.restrict_ip = ",".join(self.get_restricted_ip_list())
+		from frappe.utils.ip_network import validate_ip_networks
+
+		networks = validate_ip_networks(self.get_restricted_ip_list())
+		self.restrict_ip = ", ".join(str(network) for network in networks)
 
 
 def email_as_user_id_in_tests() -> bool:
@@ -1156,7 +1164,7 @@ def email_as_user_id_in_tests() -> bool:
 	return any(frappe.get_hooks("email_as_user_id_in_tests"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_timezones():
 	return {"timezones": _get_timezones()}
 
@@ -1168,7 +1176,7 @@ def _get_timezones():
 	return sorted(pytz.common_timezones)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_roles():
 	"""return all roles"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1193,7 +1201,7 @@ def get_all_roles():
 	return sorted([role.get("name") for role in roles])
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_current_user_roles() -> list[str]:
 	"""Return the logged-in user's roles.
 
@@ -1203,7 +1211,7 @@ def get_current_user_roles() -> list[str]:
 	return frappe.get_roles()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_perm_info(role: str):
 	"""get permission info"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1323,12 +1331,12 @@ def test_password_strength(
 		return {"score": result["score"], "feedback": result["feedback"]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_email_account(email: str):
 	return frappe.get_list("Email Account", filters={"email_id": email})
 
 
-@frappe.whitelist(allow_guest=False)
+@frappe.whitelist(allow_guest=False, methods=["GET", "POST"])
 def get_email_awaiting(user: str):
 	if user != frappe.session.user:
 		frappe.has_permission("User", "read", doc=user, throw=True)
@@ -1476,10 +1484,10 @@ def sign_up(email: str, full_name: str, redirect_to: str) -> tuple[int, str]:
 	user.flags.ignore_password_policy = True
 	user.insert()
 
-	# set default signup role as per Portal Settings
-	default_role = frappe.get_single_value("Portal Settings", "default_role")
-	if default_role:
-		user.add_roles(default_role)
+	from frappe.website.doctype.website_settings.website_settings import get_signup_roles
+
+	if signup_roles := get_signup_roles():
+		user.add_roles(*signup_roles)
 
 	if redirect_to:
 		frappe.cache.hset("redirect_after_login", user.name, sanitize_redirect(redirect_to))
@@ -1574,7 +1582,7 @@ def change_password(user: str, new_password: str, logout_all_sessions: int = 1) 
 	user_doc.save()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]):
 	doctype = "User"
@@ -1741,7 +1749,7 @@ def throttle_user_creation():
 		frappe.throw(_("Throttled"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_module_profile(module_profile: str):
 	frappe.has_permission("Module Profile", "read", throw=True)
 	module_profile = frappe.get_doc("Module Profile", {"module_profile_name": module_profile})
@@ -1862,11 +1870,11 @@ def get_user_contact(user: User, old_email: str | None = None) -> str | None:
 			return candidate.name
 
 
-def get_restricted_ip_list(user):
+def get_restricted_ip_list(user) -> list[str] | None:
 	if not user.restrict_ip:
 		return
 
-	return [i.strip() for i in user.restrict_ip.strip().split(",")]
+	return [entry.strip() for entry in user.restrict_ip.split(",") if entry.strip()]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1889,7 +1897,7 @@ def generate_keys(user: str):
 	return {"api_key": user_details.api_key, "api_secret": api_secret}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def switch_theme(theme: str):
 	if theme in ["Dark", "Light", "Automatic"]:
 		frappe.db.set_value("User", frappe.session.user, "desk_theme", theme)
@@ -1944,7 +1952,7 @@ def impersonate(user: str, reason: str):
 	frappe.local.login_manager.impersonate(user)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @rate_limit(limit=10, seconds=60 * 60, methods="POST")
 def clear_session(sid_hash: str):
 	from frappe.sessions import delete_session
