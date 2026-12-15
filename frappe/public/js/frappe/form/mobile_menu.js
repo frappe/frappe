@@ -35,12 +35,6 @@ const GROUP_ICONS = {
 	Actions: "zap",
 };
 
-const THEMES = [
-	{ name: "light", label: "Light", icon: "sun" },
-	{ name: "dark", label: "Dark", icon: "moon" },
-	{ name: "automatic", label: "Automatic", icon: "monitor" },
-];
-
 const icon_for = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
 
 /**
@@ -122,10 +116,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const rest = document.createElement("div");
 		rest.className = "flex flex-col";
 		if (new_doc) rest.append(sheet.build_options([new_doc]));
-		rest.append(
-			this.disclosure({ label: __("More"), icon: "ellipsis", body: this.tiles(more) })
-		);
-		root.append(rest);
+		if (more.length) {
+			rest.append(
+				this.disclosure({ label: __("More"), icon: "ellipsis", body: this.tiles(more) })
+			);
+		}
+		if (rest.childElementCount) root.append(rest);
 
 		if (del) root.append(sheet.build_options([del]));
 		if (!this.frm.is_new()) root.append(this.meta_lines());
@@ -403,39 +399,18 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	tiles(rows) {
 		const grid = document.createElement("div");
 		grid.className = "form-menu-sheet__tiles";
-		const tile = (icon, label) => {
+		for (const row of rows) {
 			const button = document.createElement("button");
 			button.type = "button";
 			button.className = "form-menu-sheet__tile flex items-center";
-			button.innerHTML = `${icon ? frappe.utils.icon(icon, "sm") : ""}<span></span>`;
-			button.querySelector("span").textContent = label;
-			grid.append(button);
-			return button;
-		};
-		for (const row of rows) {
-			const button = tile(row.icon, row.label);
+			button.innerHTML = `${row.icon ? frappe.utils.icon(row.icon, "sm") : ""}<span></span>`;
+			button.querySelector("span").textContent = row.label;
 			button.disabled = !!row.disabled;
 			button.addEventListener("click", (e) => {
 				if (row.onclick?.(e, this.sheet) !== false) this.sheet?.close("option");
 			});
+			grid.append(button);
 		}
-		const current = () => document.documentElement.getAttribute("data-theme-mode") || "light";
-		const theme_tiles = THEMES.map((theme) => {
-			const button = tile(theme.icon, __(theme.label));
-			button.addEventListener("click", () => {
-				if (current() === theme.name) return;
-				frappe.theme_switcher ||= new frappe.ui.ThemeSwitcher();
-				frappe.theme_switcher.toggle_theme(theme.name);
-				mark();
-			});
-			return [theme, button];
-		});
-		const mark = () => {
-			for (const [theme, button] of theme_tiles) {
-				button.setAttribute("aria-pressed", String(current() === theme.name));
-			}
-		};
-		mark();
 		return grid;
 	}
 

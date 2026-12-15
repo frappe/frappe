@@ -146,11 +146,6 @@
 		outline: none;
 	}
 
-	&[aria-pressed="true"] {
-		border-color: var(--outline-gray-5);
-		color: var(--ink-gray-9);
-	}
-
 	&:disabled {
 		color: var(--ink-gray-4);
 	}
