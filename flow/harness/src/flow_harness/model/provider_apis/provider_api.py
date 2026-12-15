@@ -54,7 +54,7 @@ class ProviderApiModel(Model):
 		name: str,
 		*,
 		provider: str,
-		model_id: str,
+		unprefixed_model_id: str,
 		api_base: str,
 		api_key: str | None = None,
 		headers: dict[str, str] | None = None,
@@ -65,7 +65,7 @@ class ProviderApiModel(Model):
 		self.name = name
 		self.model = name
 		self.provider = provider
-		self._model_id = model_id  # the provider's own name for the model
+		self._unprefixed_model_id = unprefixed_model_id  # the provider's own name for the model
 		base = api_base.rstrip("/").removesuffix(self.path)
 		if self.path.startswith("/v1/"):
 			base = base.removesuffix("/v1")

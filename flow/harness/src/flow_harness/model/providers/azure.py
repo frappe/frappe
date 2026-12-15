@@ -28,8 +28,8 @@ def azure_model(
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
 ) -> Model:
-	model_id = name.partition("/")[2]
-	if not model_id or not api_base:
+	unprefixed_model_id = name.partition("/")[2]
+	if not unprefixed_model_id or not api_base:
 		raise ValueError("Azure models are named `azure/<model>` and need the resource's URL as api_base")
 	params = dict(params or {})
 	deployment = params.pop("deployment", None)
@@ -39,7 +39,7 @@ def azure_model(
 	facts = model_facts(name)
 	if facts is None or not facts.api:
 		raise ValueError(
-			f"Flow doesn't know the Azure model `{model_id}`. Use the model's own name, not its deployment's."
+			f"Flow doesn't know the Azure model `{unprefixed_model_id}`. Use the model's own name, not its deployment's."
 		)
 	build = APIS[facts.api]
 	if build is AnthropicMessagesModel:
@@ -52,7 +52,7 @@ def azure_model(
 	return build(
 		name,
 		provider=PREFIX,
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		api_base=base,
 		api_key=api_key,
 		headers=headers,

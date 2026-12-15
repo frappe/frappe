@@ -146,12 +146,12 @@ def _validated_custom_provider_fields(
 		)
 	# a prefix Flow has a client for keeps it, so an API other than its own would go unused
 	for model in models:
-		prefix, _, model_id = model.partition("/")
+		prefix, _, unprefixed_model_id = model.partition("/")
 		if prefix in registered_providers() and builtin_api(prefix, base_url) != req.api:
 			raise HTTPException(
 				status_code=422,
 				detail=f"Flow sends {prefix}/ models its own way, not on the API picked here: "
-				f"give them another prefix, for example my-server/{model_id}",
+				f"give them another prefix, for example my-server/{unprefixed_model_id}",
 			)
 	name = req.name.strip()
 	if not name:

@@ -64,7 +64,7 @@ def _model(handler, **kwargs) -> ResponsesModel:
 	return ResponsesModel(
 		"openai/gpt-x",
 		provider="openai",
-		model_id="gpt-x",
+		unprefixed_model_id="gpt-x",
 		api_base="https://api.example.com/v1/",
 		api_key="key",
 		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),

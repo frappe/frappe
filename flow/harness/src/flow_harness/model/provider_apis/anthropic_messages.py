@@ -77,7 +77,7 @@ class AnthropicMessagesModel(ProviderApiModel):
 		if "thinking" not in params and "output_config" not in params:
 			params = {**params, **_thinking_params(effort, self)}
 		payload: dict[str, Any] = {
-			"model": self._model_id,
+			"model": self._unprefixed_model_id,
 			"max_tokens": self.max_output_tokens or DEFAULT_MAX_TOKENS,
 			"messages": _anthropic_messages(request, self),
 			**params,
@@ -151,7 +151,7 @@ def _thinking_params(effort: Any, model: AnthropicMessagesModel) -> dict[str, An
 def _thinks_on_token_budget(model: AnthropicMessagesModel) -> bool:
 	"""Claude 3.7 and 4.0 to 4.5 (opencode). A name without a Claude version goes by the
 	bundled list: no "max" means a budget."""
-	named = _CLAUDE_VERSION.search(model._model_id)
+	named = _CLAUDE_VERSION.search(model._unprefixed_model_id)
 	if named is None:
 		return model._facts is not None and "max" not in model._facts.efforts
 	major = int(named["major"] or named["old_major"])
@@ -295,7 +295,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=self.response_model if self.response_model != model._model_id else None,
+			response_model=self.response_model if self.response_model != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.refusal or self.finish_reason}"

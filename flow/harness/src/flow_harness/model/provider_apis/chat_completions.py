@@ -51,7 +51,7 @@ class ChatCompletionsModel(ProviderApiModel):
 
 	@property
 	def _compatibility(self) -> ChatCompletionsCompatibility:
-		return chat_completions_compatibility(self.provider, self._model_id, self._url)
+		return chat_completions_compatibility(self.provider, self._unprefixed_model_id, self._url)
 
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
 		compatibility = self._compatibility
@@ -62,7 +62,7 @@ class ChatCompletionsModel(ProviderApiModel):
 		if compatibility.needs_cache_marks:
 			_mark_cache_breakpoints(messages)
 		payload: dict[str, Any] = {
-			"model": self._model_id,
+			"model": self._unprefixed_model_id,
 			"messages": messages,
 			**params,
 			"stream": True,
@@ -108,11 +108,13 @@ class ChatCompletionsCompatibility:
 	needs_short_call_ids: bool = False
 
 
-def chat_completions_compatibility(provider: str, model_id: str, url: str) -> ChatCompletionsCompatibility:
+def chat_completions_compatibility(
+	provider: str, unprefixed_model_id: str, url: str
+) -> ChatCompletionsCompatibility:
 	"""Found from the provider, the model and the address, as pi does."""
 	# who serves the model; behind Grove, the vendor in the model id
-	vendor = model_id.partition("/")[0] if provider == "grove" else provider
-	model_name = model_id.lower()
+	vendor = unprefixed_model_id.partition("/")[0] if provider == "grove" else provider
+	model_name = unprefixed_model_id.lower()
 	# a provider of one's own at a known service's address is that service (pi)
 	is_mistral = provider == "mistral" or "api.mistral.ai" in url
 	is_openrouter = vendor == "openrouter" or "openrouter.ai" in url
@@ -130,7 +132,7 @@ def chat_completions_compatibility(provider: str, model_id: str, url: str) -> Ch
 	else:
 		thinking_style = "openai"
 	# behind a proxy under OpenAI's name; another model there is a server of one's own
-	is_openai_model = provider == "openai" and model_facts(f"openai/{model_id}") is not None
+	is_openai_model = provider == "openai" and model_facts(f"openai/{unprefixed_model_id}") is not None
 	uses_max_completion_tokens = provider in {"grove", "azure"} or is_openai_model or "api.openai.com" in url
 	needs_cache_marks = is_openrouter and any(name in model_name for name in ("claude", "gemini", "minimax"))
 	return ChatCompletionsCompatibility(
@@ -342,7 +344,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=self.response_model if self.response_model != model._model_id else None,
+			response_model=self.response_model if self.response_model != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.finish_reason}"

@@ -33,7 +33,7 @@ def embed(
 	"""One vector per text, in order. `params` go into the body, but `headers`, `timeout` and
 	Azure's `deployment`.
 	`retries` is how often a passing fault is tried again."""
-	provider, _, model_id = name.partition("/")
+	provider, _, unprefixed_model_id = name.partition("/")
 	if provider == GROVE:
 		if not api_base:
 			raise ValueError("Grove models need the gateway's URL as api_base")
@@ -50,16 +50,16 @@ def embed(
 	headers = dict(params.pop("headers", None) or {})
 	timeout = float(params.pop("timeout", None) or timeout)
 	if provider == azure.PREFIX:
-		model_id = params.pop("deployment", None) or model_id
+		unprefixed_model_id = params.pop("deployment", None) or unprefixed_model_id
 	api_key = api_key.strip() if api_key else None
 	base = base.rstrip("/")
 	if api == "gemini":
-		model_id = model_id.removeprefix("models/")
-		url = f"{base}/models/{model_id}:batchEmbedContents"
+		unprefixed_model_id = unprefixed_model_id.removeprefix("models/")
+		url = f"{base}/models/{unprefixed_model_id}:batchEmbedContents"
 		if api_key:
 			headers["x-goog-api-key"] = api_key
 		requests = [
-			{"model": f"models/{model_id}", "content": {"parts": [{"text": text}]}, **params}
+			{"model": f"models/{unprefixed_model_id}", "content": {"parts": [{"text": text}]}, **params}
 			for text in texts
 		]
 		body: dict[str, Any] = {"requests": requests}
@@ -70,7 +70,7 @@ def embed(
 			headers[azure.KEY_HEADER] = api_key
 		elif api_key:
 			headers["Authorization"] = f"Bearer {api_key}"
-		body = {"model": model_id, "input": texts, **params}
+		body = {"model": unprefixed_model_id, "input": texts, **params}
 	data = _post(url, body, headers, timeout, provider, retries)
 	try:
 		if api == "gemini":

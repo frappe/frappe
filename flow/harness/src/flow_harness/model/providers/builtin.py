@@ -47,14 +47,14 @@ def provider_model(
 	params: dict[str, Any] | None = None,
 ) -> Model:
 	"""`api` is for a custom provider, which must give its address."""
-	provider, _, model_id = name.partition("/")
+	provider, _, unprefixed_model_id = name.partition("/")
 	api, base = provider_address(name, api, api_base)
 	# fall back to the id after the prefix (custom/openai/gpt-x)
-	facts = model_facts(name) or model_facts(model_id)
+	facts = model_facts(name) or model_facts(unprefixed_model_id)
 	return APIS[api](
 		name,
 		provider=provider,
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		api_base=base,
 		api_key=api_key,
 		headers=headers,
@@ -65,14 +65,14 @@ def provider_model(
 
 def provider_address(name: str, api: str | None, api_base: str | None) -> tuple[str, str]:
 	"""(API, base URL) of `<provider>/<model-id>`; `api` is a custom provider's."""
-	provider, _, model_id = name.partition("/")
+	provider, _, unprefixed_model_id = name.partition("/")
 	api = builtin_api(provider, api_base) or api
 	base = api_base or PROVIDERS.get(provider, (None, None))[1]
 	if api is None:
 		raise ValueError(f"Flow doesn't know the provider {provider!r}: give a server of your own its API")
 	if api not in APIS:
 		raise ValueError(f"Unknown API {api!r}: use one of {', '.join(APIS)}")
-	if not model_id or not base:
+	if not unprefixed_model_id or not base:
 		raise ValueError(f"{provider} models are named `{provider}/<model-id>` and need a base URL")
 	if provider.startswith("ollama"):
 		# Ollama's OpenAI API is under /v1

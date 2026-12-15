@@ -42,8 +42,8 @@ def opencode_go_model(
 	params: dict[str, Any] | None = None,
 	session_id: str | None = None,
 ) -> Model:
-	model_id = name.split("/", 1)[1] if "/" in name else ""
-	if not model_id:
+	unprefixed_model_id = name.split("/", 1)[1] if "/" in name else ""
+	if not unprefixed_model_id:
 		raise ValueError("OpenCode Go models are named `opencode-go/<model-id>`")
 	facts = model_facts(name)
 	# unlisted models use chat completions
@@ -55,7 +55,7 @@ def opencode_go_model(
 	return build(
 		name,
 		provider=PREFIX,
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		# a given base is the versioned root
 		api_base=api_base or f"{INFERENCE_URL}{_API_PATHS[build]}",
 		api_key=api_key,
