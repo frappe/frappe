@@ -392,7 +392,15 @@ body.modal-open[style^="padding-right"] {
 	}
 }
 
+.linked-docs-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .linked-docs-type {
+	flex-shrink: 0;
 	font-size: var(--text-sm);
 	color: var(--ink-gray-5);
 }

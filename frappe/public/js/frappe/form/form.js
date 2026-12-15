@@ -1194,7 +1194,9 @@ frappe.ui.form.Form = class FrappeForm {
 					link.doctype,
 					link.name
 				)}">
-					<span>${frappe.utils.escape_html(link.name)}</span>
+					<span class="linked-docs-name" title="${frappe.utils.escape_html(
+						link.name
+					)}">${frappe.utils.escape_html(link.name)}</span>
 					<span class="linked-docs-type">${__(link.doctype)}</span>
 				</a>`
 			)
