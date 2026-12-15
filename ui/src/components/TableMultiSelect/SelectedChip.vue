@@ -6,7 +6,7 @@
 			removable ? 'hover:border-outline-gray-2 hover:bg-surface-gray-1' : '',
 		]"
 	>
-		<span class="truncate">{{ label }}</span>
+		<span class="truncate" :title="label">{{ label }}</span>
 		<!-- A row at rest keeps the × as space, so opening it never rewraps the chips. -->
 		<span
 			v-if="removable !== undefined"

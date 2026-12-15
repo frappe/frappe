@@ -13,7 +13,7 @@ from frappe.modules.export_file import export_to_files
 FOLDER_NAME = "dashboard_chart_source"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_config(name: str) -> str:
 	doc: DashboardChartSource = frappe.get_doc("Dashboard Chart Source", name)
 	return doc.read_config()

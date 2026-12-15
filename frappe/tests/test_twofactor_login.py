@@ -133,10 +133,10 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			response = self.post_login({"tmp_id": tmp_id, "otp": "wrong-code"})
 			self.assertEqual(response.status_code, 401)
 
-		response = self.post_login({"tmp_id": tmp_id, "otp": code})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
-		response = self.post_login({"usr": self.email, "pwd": self.password})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
+		for credentials in ({"tmp_id": tmp_id, "otp": code}, {"usr": self.email, "pwd": self.password}):
+			response = self.post_login(credentials)
+			self.assertEqual(response.status_code, 429)
+			self.assertEqual(response.json.get("exc_type"), "SecurityException")
 
 	def test_otp_success_resets_attempt_limit(self):
 		tmp_id = self.start_login()
@@ -196,6 +196,7 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			for suffix in ("_otpsecret", "_otplogin"):
 				clear_default(user + suffix)
 			get_login_attempt_tracker(user, raise_locked_exception=False).add_success_attempt()
+			frappe.cache.delete_keys(f"2fa_used_totp:{user}:")
 			frappe.delete_doc("User", user, force=True)
 		for tmp_id in self.tmp_ids:
 			frappe.cache.delete_value(

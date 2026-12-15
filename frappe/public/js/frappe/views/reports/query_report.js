@@ -1,10 +1,5 @@
 // Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
-import DataTable from "frappe-datatable";
-
-// Expose DataTable globally to allow customizations.
-window.DataTable = DataTable;
-
 const ONE_MINUTE = 60000;
 
 frappe.provide("frappe.widget.utils");
@@ -2534,7 +2529,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const execution_time_msg = __("Execution Time: {0} sec", [this.execution_time || 0.1]);
 
 		this.$report_footer.append(`<div class="col-md-12">
-			<span">${message}</span><span class="pull-right">${execution_time_msg}</span>
+			<span">${message}</span><span class="float-right">${execution_time_msg}</span>
 		</div>`);
 	}
 

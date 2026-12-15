@@ -7,6 +7,7 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.test_user import delete_contact
 from frappe.core.doctype.user_permission.user_permission import get_applicable_for_doctype_list
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.database import savepoint
 from frappe.desk.form import linked_with
 from frappe.model.delete_doc import LinkedDocumentsOverflow, get_linked_docs
@@ -177,6 +178,22 @@ class TestLinkedWith(IntegrationTestCase):
 		child_record.delete()
 		parent_record.delete()
 
+	def test_get_skips_customizations_of_deleted_doctype(self):
+		deleted = new_doctype().insert()
+		create_custom_field(
+			deleted.name, {"fieldname": "parent_doctype", "fieldtype": "Link", "options": "Parent DocType"}
+		)
+		# what an app uninstall leaves behind: the table is dropped, its customizations stay
+		frappe.delete_doc("DocType", deleted.name)
+		frappe.db.sql_ddl(f"DROP TABLE `tab{deleted.name}`")
+
+		try:
+			parent_record = frappe.new_doc("Parent DocType").insert()
+			self.assertNotIn(deleted.name, linked_with.get("Parent DocType", parent_record.name))
+			parent_record.delete()
+		finally:
+			frappe.db.delete("Custom Field", {"dt": deleted.name})
+
 	def test_get_submitted_linked_docs(self):
 		parent_record = frappe.get_doc({"doctype": "Parent DocType"}).insert()
 
@@ -286,7 +303,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		# three attempts, two successful: only their hooks survive
@@ -316,7 +332,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		events = [
@@ -344,7 +359,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(compensated, ["blocked"])
@@ -369,7 +383,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(list(frappe.flags.currently_saving), before)
@@ -394,7 +407,6 @@ class TestLinkedWith(IntegrationTestCase):
 					{"doctype": "Parent DocType", "name": "free"},
 				],
 				process,
-				"Processing",
 			)
 			self.assertEqual(frappe.local.message_log, ["kept"])
 		finally:
@@ -416,7 +428,6 @@ class TestLinkedWith(IntegrationTestCase):
 				{"doctype": "Parent DocType", "name": "free"},
 			],
 			process,
-			"Processing",
 		)
 
 		self.assertEqual(attempts, ["locked", "free", "locked"])
@@ -839,9 +850,34 @@ class TestLinkedWith(IntegrationTestCase):
 		add_permission("Parent DocType", "All")
 		add_permission("Child DocType1", "All")
 
-		# a fresh user with no roles beyond the defaults, since fixture users
-		# accumulate roles on long-lived sites
-		restricted_user = frappe.get_doc(
+		with self.as_restricted_user():
+			docs = linked_with.get_linked_docs_to_delete(parent.doctype, parent.name)["docs"]
+
+		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name}])
+
+	def test_get_submitted_linked_docs_excludes_unreadable_docs(self):
+		"""Linked documents the user cannot read must stay hidden from the listing."""
+		from frappe.permissions import add_permission
+
+		parent = frappe.get_doc({"doctype": "Parent DocType"}).insert().submit()
+		child1 = (
+			frappe.get_doc({"doctype": "Child DocType1", "parent_doctype": parent.name}).insert().submit()
+		)
+		frappe.get_doc({"doctype": "Child DocType2", "parent_doctype": parent.name}).insert().submit()
+
+		add_permission("Parent DocType", "All")
+		add_permission("Child DocType1", "All")
+
+		with self.as_restricted_user():
+			docs = linked_with.get_submitted_linked_docs(parent.doctype, parent.name)["docs"]
+
+		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name, "docstatus": 1}])
+
+	@contextmanager
+	def as_restricted_user(self):
+		"""Run as a fresh user with only the default roles, since fixture users
+		accumulate roles on long-lived sites."""
+		user = frappe.get_doc(
 			{
 				"doctype": "User",
 				"email": f"restricted-{frappe.generate_hash(length=8)}@example.com",
@@ -851,12 +887,10 @@ class TestLinkedWith(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 
-		with self.set_user(restricted_user.name):
-			docs = linked_with.get_linked_docs_to_delete(parent.doctype, parent.name)["docs"]
-		delete_contact(restricted_user.name)
-		frappe.delete_doc("User", restricted_user.name)
-
-		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name}])
+		with self.set_user(user.name):
+			yield
+		delete_contact(user.name)
+		frappe.delete_doc("User", user.name)
 
 	def test_get_linked_docs_to_delete_truncates_large_graphs(self):
 		"""A graph larger than the cap returns no documents marked truncated, so

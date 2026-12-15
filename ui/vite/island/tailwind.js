@@ -18,24 +18,35 @@ const CONFIG_DIR = "node_modules/.island";
  * the app's own dependencies.
  *
  * `content` is the bundle's module list, not a glob the app keeps. See
- * `discoverSources` in ./index.js.
+ * `islandStylesheet` in ./index.js.
  *
  * @param {Object} context  from `islandContext`
  * @param {string[]} sources  absolute paths of the files to scan
  * @returns {string} the config's path
  */
 export function writeIslandTailwindConfig(context, sources) {
-	const { root, app, paths, tailwindPlugins = [] } = context;
-	const dir = path.join(root, CONFIG_DIR);
-	// One per build, not per app: two builds of one app on one root, such as
-	// framework's page islands and its own, would scan each other's sources.
-	const configPath = path.join(
-		dir,
-		`tailwind.${app}.${path.basename(paths.distDir)}.config.mjs`
-	);
+	return writeTailwindConfig(context, "config", sources);
+}
+
+/**
+ * Write the config the bundle's own CSS compiles against, and return its path.
+ * It resolves `@apply` and `theme()` and scans nothing, because the Tailwind
+ * sheet holds the utilities. The one raw entry keeps Tailwind from warning that
+ * `content` is empty.
+ *
+ * @param {Object} context  from `islandContext`
+ * @returns {string} the config's path
+ */
+export function writeIslandApplyConfig(context) {
+	return writeTailwindConfig(context, "apply.config", [{ raw: "" }]);
+}
+
+function writeTailwindConfig(context, kind, content) {
+	const { app, tailwindPlugins = [] } = context;
+	const dir = generatedDir(context);
+	const configPath = path.join(dir, `${generatedName(context)}.${kind}.mjs`);
 	const pluginNames = tailwindPlugins.map((_, index) => `plugin${index}`);
 
-	fs.mkdirSync(dir, { recursive: true });
 	// the one config per app that builds wrote before
 	fs.rmSync(path.join(dir, `tailwind.${app}.config.mjs`), { force: true });
 	fs.writeFileSync(
@@ -53,7 +64,7 @@ export function writeIslandTailwindConfig(context, sources) {
 			// The shadow root holds one theme container, and the island's own
 			// `dark:` utilities flip on the attribute the mount contract sets.
 			'	darkMode: ["selector", \'[data-theme="dark"]\'],',
-			`	content: ${JSON.stringify(sources, null, 1).replace(/\n/g, "\n\t")},`,
+			`	content: ${JSON.stringify(content, null, 1).replace(/\n/g, "\n\t")},`,
 			// The app's own plugins. Without them its `@container` and the like
 			// compile to nothing here, while they work in its SPA build.
 			`	plugins: [${pluginNames.join(", ")}],`,
@@ -64,4 +75,31 @@ export function writeIslandTailwindConfig(context, sources) {
 	);
 
 	return configPath;
+}
+
+/**
+ * Write the stylesheet the Tailwind sheet is compiled from, the directives
+ * alone, and return its path.
+ *
+ * @param {Object} context  from `islandContext`
+ * @returns {string} the stylesheet's path
+ */
+export function writeIslandTailwindEntry(context) {
+	const entryPath = path.join(generatedDir(context), `${generatedName(context)}.css`);
+	fs.writeFileSync(entryPath, "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n");
+	return entryPath;
+}
+
+function generatedDir({ root }) {
+	const dir = path.join(root, CONFIG_DIR);
+	fs.mkdirSync(dir, { recursive: true });
+	return dir;
+}
+
+/**
+ * One name per build, not per app: two builds of one app on one root, such as
+ * framework's page islands and its own, would scan each other's sources.
+ */
+function generatedName({ app, paths }) {
+	return `tailwind.${app}.${path.basename(paths.distDir)}`;
 }

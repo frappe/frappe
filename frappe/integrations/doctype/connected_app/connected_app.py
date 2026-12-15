@@ -54,7 +54,7 @@ class ConnectedApp(Document):
 	in a Token Cache.
 	"""
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_openid_configuration(self):
 		self.check_permission("write")
 		if not self.openid_configuration:
@@ -100,7 +100,7 @@ class ConnectedApp(Document):
 			scope=self.get_scopes(),
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def initiate_web_application_flow(self, user: str | None = None, success_uri: str | None = None):
 		"""Return an authorization URL for the user. Save state in Token Cache."""
 		user = user or frappe.session.user
@@ -269,7 +269,7 @@ def delete_token_cache(name: str, modified: datetime) -> None:
 		frappe.delete_doc("Token Cache", name, ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_token(connected_app: str, connected_user: str | None = None):
 	connected_user = connected_user or frappe.session.user
 	if connected_user != frappe.session.user and not frappe.get_list(

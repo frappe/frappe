@@ -1,4 +1,4 @@
-import type { ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
+import type { Component, ComputedRef, InjectionKey, MaybeRefOrGetter, Ref } from "vue";
 // Type-only (erased at build) — `FieldMeta`'s Table fields carry FormLayout's
 // richer node/schema, while `FieldNode extends FieldMeta`. The cycle is purely
 // at the type level, so it disappears in the compiled output.
@@ -32,6 +32,14 @@ export interface FieldMeta {
   choices?: OptionChoice[];
   /** Link search filters. */
   filters?: Record<string, unknown>;
+  /** Splits the Link's list into labelled sections, in this order. */
+  groups?: Array<{
+    label: string;
+    /** Records matching these, on top of the field's own filters. Leave out for "everything else". */
+    filters?: Record<string, unknown>;
+  }>;
+  /** The DocField's own `link_filters`, resolved against the record into `filters` on each render. */
+  linkFilters?: string | unknown[];
   /**
    * Child-table columns from the child's `in_list_view` fields. Used by `Table`
    * (grid columns) and `Table MultiSelect` (its single `Link` field gives the
@@ -39,18 +47,18 @@ export interface FieldMeta {
    * carry a `ui` overlay too — back-compatible since `FieldNode extends FieldMeta`.
    */
   childFields?: FieldNode[];
-  /**
-   * Full render-ready layout of the child doctype, for the `Table` row-edit
-   * dialog which shows every field (desk grid-row form), not just the
-   * `in_list_view` columns in `childFields`.
-   */
+  /** Every child field from the meta; the row dialog draws it without a `rowLayout`, and a new row takes its defaults. */
   childLayout?: FormLayoutSchema;
+  /** The row dialog's layout for one row, from the child doctype's Details layouts; absent when it has none. */
+  rowLayout?: (row: Record<string, any>) => FormLayoutSchema;
   /** Whether the field is mandatory. */
   reqd?: boolean;
   /** Raw DocField default, carried verbatim; `newRowValues` resolves it. */
   default?: string;
   /** Decimal places for numeric fields (Float/Currency/Percent); from meta. */
   precision?: number;
+  /** The height a tall control grows to before it scrolls; a CSS length, or pixels when bare. */
+  maxHeight?: string;
   /** A `Duration` that folds days into hours. */
   hideDays?: boolean;
   /** A `Duration` that rounds to the minute. */
@@ -77,12 +85,23 @@ export interface FieldMeta {
    * without any gate has no floor to defend.
    */
   permDenied?: boolean;
+  /**
+   * The server masks this field for the reader (DocField `mask`): the value is a
+   * placeholder such as `XXXXXXXX`. The field reads as that plain text, never
+   * through its fieldtype's control or format, and no override makes it editable.
+   */
+  masked?: boolean;
   /** Static read-only; `resolveLayout` may flip this from `readOnlyDependsOn`. */
   readOnly?: boolean;
   /** A `Table` field whose grid offers no way to add a row. */
   cannotAddRows?: boolean;
   /** A `Table` field whose grid offers no way to delete a row. */
   cannotDeleteRows?: boolean;
+  /**
+   * `false` for a `Table` whose child DocType has Editable Grid off: cells read,
+   * and a row click opens the row dialog. Absent means editable.
+   */
+  editableGrid?: boolean;
   /**
    * Raw Frappe conditional expressions, carried verbatim. Not evaluated here —
    * `resolveLayout` bakes them into `hidden` / `reqd` / `readOnly` (Phase 4).
@@ -219,6 +238,18 @@ export function isPhoneField(field: FieldMeta): boolean {
 export const UpdateKey: InjectionKey<(fieldname: string, value: any) => void> =
   Symbol("FormLayoutUpdate");
 
+/** A compile error in a Code field's text; line and column count from 1. */
+export interface CodeError {
+  field: string;
+  line: number;
+  column: number;
+  message: string;
+}
+
+/** Compile errors a host marks in its top-level Code fields, by fieldname; null cuts them off. */
+export const CodeErrorsKey: InjectionKey<Ref<readonly CodeError[]> | null> =
+  Symbol("CodeErrors");
+
 /** Where a child row sits: its table's fieldname plus `name ?? __row_id`. */
 export interface RowAddress {
   parentfield: string;
@@ -234,6 +265,22 @@ export function fieldErrorKey(address: FieldAddress): string {
   if (typeof address === "string") return address;
   return JSON.stringify([address.parentfield, address.key, address.fieldname]);
 }
+
+/** The top-level field a `fieldErrorKey` belongs to: a row cell's is its table. */
+export function fieldnameOfErrorKey(key: string): string {
+  return key.startsWith("[") ? JSON.parse(key)[0] : key;
+}
+
+/** The top-level fields that hold an error; a row cell's error counts for its table. */
+export function markedFieldnames(errors: Readonly<Record<string, unknown>>): Set<string> {
+  return new Set(Object.keys(errors).map(fieldnameOfErrorKey));
+}
+
+/**
+ * What a host draws in a Table field's header corner, above the row menus, such as a
+ * column settings button. It gets the table's `field`; absent or null, the corner stays empty.
+ */
+export const TableSettingsKey: InjectionKey<Component | null> = Symbol("TableSettings");
 
 /** The host's field errors by `fieldErrorKey`; display-only, and null where there is no form. */
 export const FieldErrorsKey: InjectionKey<Ref<Readonly<Record<string, FieldError>>> | null> =
@@ -253,6 +300,8 @@ export interface CommitChannel {
   /** A live edit whose commit has not arrived yet; `flush` fires it on save. */
   pending(fieldname: string, value: any, row?: RowAddress): void;
   commit(fieldname: string, value: any, row?: RowAddress): void;
+  /** Drops a field's live edit that was cancelled. Optional: callers use `discard?.()`. */
+  discard?(fieldname: string, row?: RowAddress): void;
   rowChanged(row: RowAddress, change: RowChange): void;
 }
 
@@ -260,6 +309,7 @@ export interface CommitChannel {
 export const NO_COMMIT: CommitChannel = {
   pending: () => {},
   commit: () => {},
+  discard: () => {},
   rowChanged: () => {},
 };
 

@@ -1,4 +1,5 @@
 import { call, toast } from "frappe-ui";
+import { useTelemetry } from "../../../telemetry";
 import { translate as __ } from "../../../utils/translate";
 import {
   isBlankEmailDraft,
@@ -12,7 +13,7 @@ import {
   isEmailOpenOn,
   openEmail,
   readEmailDraft,
-  replaceEmailDraft,
+  setEmailDraft,
   storedEmailDraft,
 } from "./emailStore";
 import type { EmailComposerHostOptions } from "./hostOptions";
@@ -51,6 +52,7 @@ export async function postEmail(
     return;
   }
   sentToast(doctype, name, schedule, hooks);
+  track(doctype, draft, schedule);
   hooks.onSent?.({
     doctype,
     name,
@@ -97,11 +99,18 @@ function sentToast(
   toast.success(message, { action });
 }
 
+// The event names the apps' own email editors sent, so their numbers carry on.
+function track(doctype: string, draft: EmailDraft, schedule?: EmailSchedule) {
+  const { capture } = useTelemetry();
+  if (draft.attachments.length) capture("email_attachments_added");
+  capture(schedule ? "email_scheduled" : "email_sent", { doctype });
+}
+
 // A newer draft in the record keeps its text after the failed one.
 function restore(doctype: string, name: string, failed: EmailDraft) {
   const current = readEmailDraft(doctype, name);
   const newer = storedEmailDraft(doctype, name) && !isBlankEmailDraft(current);
-  replaceEmailDraft(
+  setEmailDraft(
     doctype,
     name,
     newer ? mergeEmailDrafts(failed, current) : { ...failed }

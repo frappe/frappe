@@ -10,7 +10,7 @@ export default class BulkOperations {
 		const is_submittable = frappe.model.is_submittable(this.doctype);
 		const allow_print_for_cancelled = cint(print_settings.allow_print_for_cancelled);
 		const letterheads = this.get_letterhead_options();
-		const MAX_PRINT_LIMIT = 500;
+		const MAX_PRINT_LIMIT = cint(print_settings.max_bulk_print_docs);
 		const BACKGROUND_PRINT_THRESHOLD = 25;
 
 		const valid_docs = docs
@@ -37,7 +37,7 @@ export default class BulkOperations {
 			return;
 		}
 
-		if (valid_docs.length > MAX_PRINT_LIMIT) {
+		if (MAX_PRINT_LIMIT && valid_docs.length > MAX_PRINT_LIMIT) {
 			frappe.msgprint(
 				__("You can only print upto {0} documents at a time", [MAX_PRINT_LIMIT])
 			);

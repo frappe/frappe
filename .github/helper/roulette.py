@@ -241,12 +241,6 @@ def is_desk_frontend(file):
 	return file.startswith(("frontend/", "ui/")) or (file.startswith("frappe/") and "/frontend/" in file)
 
 
-def matches_postgres_filenames(files_list):
-	"""Check if any changed files suggest database involvement."""
-	db_keywords = ["database", "query", "schema", "postgres"]
-	return any(any(word in f.lower() for word in db_keywords) for f in files_list)
-
-
 def select_tests(files_list):
 	"""Test modules a pull request needs, according to the impact map. See #42028.
 
@@ -352,17 +346,16 @@ def select(build_type, files_list):
 	return select_tests(files_list) if build_type == "server" else select_specs(files_list)
 
 
-def write_selection(build_type, selected, run_postgres=False):
+def write_selection(build_type, selected):
 	"""Hand the picked tests and the machines they need to the workflow. Empty means the full suite."""
 	with Path(os.environ["GITHUB_OUTPUT"]).open("a") as f:
 		if build_type == "server":
-			matrix = shards(None if run_postgres else selected, full=2, per_shard=40)
+			matrix = shards(selected, full=2, per_shard=40)
 			f.write(f"tests={' '.join(selected or [])}\n")
 		else:
 			matrix = shards(selected, full=4, per_shard=15)
 			f.write(f"specs={' '.join(selected or [])}\n")
 		f.write(f"shards={json.dumps(matrix)}\nshard_total={len(matrix)}\n")
-		f.write(f"run_postgres={'true' if run_postgres else 'false'}\n")
 
 
 def shards(selected, full, per_shard):
@@ -607,7 +600,6 @@ if __name__ == "__main__":
 	only_frontend_code_changed = len(list(filter(is_frontend_code, files_list))) == len(files_list)
 	updated_py_file_count = len(list(filter(is_server_side_code, files_list)))
 	only_py_changed = updated_py_file_count == len(files_list)
-	run_postgres = has_label(pr_number, "postgres", repo)
 
 	if build_type == "server":
 		tests_requested = has_run_server_tests_label(pr_number, repo)
@@ -654,4 +646,4 @@ if __name__ == "__main__":
 		sys.exit(0)
 
 	run_jobs()
-	write_selection(build_type, selected, run_postgres)
+	write_selection(build_type, selected)

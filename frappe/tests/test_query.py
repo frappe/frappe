@@ -1113,7 +1113,9 @@ class TestQuery(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		note.delete(ignore_permissions=True)
 		test_user.remove_roles(test_role)
+		frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
 		frappe.delete_doc("Role", test_role, force=True)
+		frappe.clear_cache(doctype="Note")
 
 	def test_filter_with_select_permission_allows_permlevel_0_fields(self):
 		"""Test that users with only select permission can filter by all permlevel 0 fields."""
@@ -1145,7 +1147,9 @@ class TestQuery(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			frappe.delete_doc("Note", note.name, ignore_missing=True, force=True)
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "Note", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="Note")
 
 		self.addCleanup(cleanup)
 
@@ -1180,7 +1184,9 @@ class TestQuery(IntegrationTestCase):
 		def cleanup():
 			frappe.set_user("Administrator")
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="User")
 
 		self.addCleanup(cleanup)
 
@@ -1214,7 +1220,9 @@ class TestQuery(IntegrationTestCase):
 		def cleanup():
 			frappe.set_user("Administrator")
 			test_user.remove_roles(test_role)
+			frappe.db.delete("Custom DocPerm", {"parent": "User", "role": test_role})
 			frappe.delete_doc("Role", test_role, ignore_missing=True, force=True)
+			frappe.clear_cache(doctype="User")
 
 		self.addCleanup(cleanup)
 
@@ -1285,7 +1293,7 @@ class TestQuery(IntegrationTestCase):
 		"""Test is set and is not set filters"""
 		result = frappe.qb.get_query("DocType", filters={"autoname": ["is", "not set"]}).run(as_dict=1)
 		self.assertTrue({"name": "Integration Request"} in result)
-		self.assertTrue({"name": "User"} in result)
+		self.assertTrue({"name": "Contact"} in result)
 		self.assertFalse({"name": "Blogger"} in result)
 
 		result = frappe.qb.get_query("DocType", filters={"autoname": ["is", "set"]}).run(as_dict=1)
@@ -2778,6 +2786,28 @@ class TestQuery(IntegrationTestCase):
 					)
 					values = [row[position - 1] for row in query.run()]
 					self.assertEqual(values, sorted(values, reverse=direction == "desc"))
+
+	def test_order_by_nulls_first_and_last(self):
+		frappe.db.set_value("User", "Administrator", "birth_date", "2000-01-01", update_modified=False)
+		frappe.db.set_value("User", "Guest", "birth_date", None, update_modified=False)
+
+		for direction in ("asc", "desc"):
+			with self.subTest(direction=direction):
+				dates = frappe.get_all(
+					"User", pluck="birth_date", order_by=f"birth_date {direction} nulls first"
+				)
+				self.assertIsNone(dates[0])
+				self.assertIsNotNone(dates[-1])
+
+				dates = frappe.get_all(
+					"User", pluck="birth_date", order_by=f"birth_date {direction} nulls last"
+				)
+				self.assertIsNotNone(dates[0])
+				self.assertIsNone(dates[-1])
+
+	def test_order_by_nulls_needs_a_field(self):
+		with self.assertRaises(ValueError):
+			frappe.qb.get_query("User", fields=["name"], order_by="1 asc nulls first")
 
 	def test_distinct_order_by_star_result_position(self):
 		query = frappe.qb.get_query("User", fields=["*"], distinct=True, order_by="2 asc")

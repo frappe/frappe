@@ -15,6 +15,7 @@ from frappe.desk.query_report import (
 	run,
 )
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder, make_xlsx
 
 
@@ -843,6 +844,19 @@ data = columns, result
 
 		self.assertEqual(result, [{"status": None, "count": None, "show_all": None, "from_date": None}])
 
+	def test_validated_select_filter_without_default_stays_empty(self):
+		report, user = self.make_filtered_report()
+		report.append("filters", dict(fieldname="level", label="Level", fieldtype="Select", options="1\n2"))
+		report.save()
+
+		self.assertNotIn("level", report.get_validated_filters({"allocated_to": user}, user))
+
+		with self.set_user(user):
+			filters = get_script(report.name)["filters"]
+
+		defaults = {row["fieldname"]: row["default"] for row in filters}
+		self.assertIsNone(defaults["level"])
+
 	def test_validated_filters_reject_invalid_values(self):
 		report, user = self.make_filtered_report()
 		job_type = frappe.db.get_value("Scheduled Job Type", {})
@@ -1286,7 +1300,7 @@ data = columns, result
 		"""User permission restricting test@example.com to their own User; returns them and another user."""
 		from frappe.permissions import add_user_permission
 
-		viewer, other = "test@example.com", "test1@example.com"
+		viewer, other = get_user_by_email("test@example.com"), get_user_by_email("test1@example.com")
 		add_user_permission("User", viewer, viewer, ignore_permissions=True)
 		self.addCleanup(frappe.cache.hdel, "user_permissions", viewer)
 		return viewer, other

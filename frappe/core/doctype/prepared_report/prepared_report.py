@@ -228,7 +228,7 @@ def update_job_id(prepared_report):
 	frappe.db.commit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_prepared_report(report_name: str, filters: dict[str, Any] | str | list | None = None):
 	"""run reports in background"""
 	from frappe.desk.query_report import get_report_doc as validate_report_permission
@@ -245,7 +245,7 @@ def make_prepared_report(report_name: str, filters: dict[str, Any] | str | list 
 	return {"name": prepared_report.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def stop_prepared_report(report_name: str):
 	"""Stop a running Prepared Report job."""
 	from rq.job import Job, JobStatus
@@ -298,7 +298,7 @@ def process_filters_for_prepared_report(filters: dict[str, Any] | str) -> str:
 	return frappe.as_json(filters, indent=None, separators=(",", ":"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_reports_in_queued_state(report_name: str, filters: dict[str, Any] | str | list):
 	return frappe.get_all(
 		"Prepared Report",
@@ -357,7 +357,7 @@ def expire_stalled_report():
 		notify_report_status(instance)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_prepared_reports(reports: str | list[dict[str, Any]]):
 	reports = frappe.parse_json(reports)
 	for report in reports:
@@ -390,7 +390,7 @@ def create_json_gz_file(data, dt, dn, report_name):
 	_file.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def download_attachment(dn: str, format: str):
 	pr = frappe.read_doc("Prepared Report", dn)
@@ -411,7 +411,7 @@ def get_permission_query_condition(user):
 
 	user_perms = UserPermissions(user)
 
-	if "System Manager" in user_perms.roles:
+	if "System Manager" in user_perms.get_roles():
 		return None
 
 	reports = [frappe.db.escape(report) for report in user_perms.get_all_reports().keys()]
@@ -432,13 +432,13 @@ def has_permission(doc, user):
 
 	user = UserPermissions(user)
 
-	if "System Manager" in user.roles:
+	if "System Manager" in user.get_roles():
 		return True
 
 	return doc.report_name in user.get_all_reports().keys() and doc.owner == user.name
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def enqueue_json_to_csv_conversion(prepared_report_name: str):
 	"""Call this to enqueue the conversion in background."""
 	frappe.read_doc("Prepared Report", prepared_report_name)
@@ -477,7 +477,7 @@ def convert_json_to_csv(prepared_report_name):
 
 	output = StringIO()
 	writer = csv.DictWriter(output, fieldnames=fieldnames)
-	writer.writeheader()
+	writer.writerow({field: escape_formula_injection(field) for field in fieldnames})
 	for row in result:
 		if isinstance(row, dict):
 			writer.writerow({key: escape_formula_injection(row.get(key, "")) for key in fieldnames})

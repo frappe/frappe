@@ -108,9 +108,9 @@ class TestConnectedApp(IntegrationTestCase):
 	def complete_web_application_flow(self):
 		"""Simulate a logged in user who opens the authorization URL and store the token."""
 		with requests.Session() as session:
-			with session.get(
+			with session.post(
 				urljoin(self.base_url, "/api/method/login"),
-				params={"usr": self.user_name, "pwd": self.user_password},
+				data={"usr": self.user_name, "pwd": self.user_password},
 				timeout=30,
 			) as first_login:
 				self.assertEqual(first_login.status_code, 200)

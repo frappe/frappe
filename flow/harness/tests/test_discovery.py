@@ -1,9 +1,9 @@
 """Live model discovery: per-provider endpoints, fallback, and codex versioning."""
 
 import httpx
-import litellm
 import pytest
 
+from flow_harness.model import catalog as model_catalog
 from flow_harness.model.catalog import PROVIDERS, ModelInfo
 from flow_harness.model.credentials import CredentialStore, OAuthCredential
 from flow_harness.model.discovery import available_models
@@ -15,7 +15,7 @@ def bare_env(monkeypatch):
 	for provider in PROVIDERS:
 		for name in provider.api_key_envs:
 			monkeypatch.delenv(name, raising=False)
-	monkeypatch.setattr(litellm, "model_cost", {})
+	monkeypatch.setattr(model_catalog, "_bundled_models", lambda: {})
 
 
 def _store(tmp_path) -> CredentialStore:
@@ -41,16 +41,9 @@ async def test_each_provider_is_queried_its_own_way(tmp_path, bare_env, monkeypa
 	monkeypatch.setenv("OPENAI_API_KEY", "sk-oai")
 	monkeypatch.setenv("FLOW_CODEX_CLIENT_VERSION", "9.9.9")
 	monkeypatch.setattr(
-		litellm,
-		"model_cost",
-		{
-			"gpt-4o": {
-				"mode": "chat",
-				"supports_function_calling": True,
-				"supports_vision": True,
-				"litellm_provider": "openai",
-			}
-		},
+		model_catalog,
+		"_bundled_models",
+		lambda: {"openai": {"gpt-4o": {"context": 128_000, "output": 16_384, "images": True, "tools": True}}},
 	)
 	store = _store(tmp_path)
 	store.set_api_key("anthropic", "sk-ant")

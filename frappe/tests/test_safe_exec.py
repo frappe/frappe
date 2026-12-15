@@ -76,6 +76,14 @@ class TestSafeExec(IntegrationTestCase):
 		safe_exec("""out = frappe.utils.cint("1")""", None, _locals)
 		self.assertEqual(_locals["out"], 1)
 
+	def test_user_utils(self):
+		_locals = dict(out=None)
+		safe_exec("out = frappe.utils.get_email_address('Administrator')", None, _locals)
+		self.assertEqual(_locals["out"], frappe.db.get_value("User", "Administrator", "email"))
+
+		template = "{{ frappe.utils.get_user_display_id('Guest') }}"
+		self.assertEqual(render_template(template, {}, restrict_globals=True), "Guest")
+
 	def test_safe_eval_reads_documents(self):
 		note = frappe.new_doc("Note", title="Title")
 		note.append("seen_by", {"user": "Administrator"})
@@ -92,6 +100,16 @@ class TestSafeExec(IntegrationTestCase):
 
 		self.assertRaises(
 			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.as_dict()", eval_locals=context
+		)
+
+	def test_safe_eval_reads_optional_fields(self):
+		note = frappe.new_doc("Note", title="Title")
+		note._assign = '["Administrator"]'
+		context = {"doc": note}
+
+		self.assertTrue(frappe.safe_eval("'Administrator' in doc.get('_assign')", eval_locals=context))
+		self.assertRaises(
+			AttributeError, frappe.safe_eval, "doc.get('_table_fieldnames')", eval_locals=context
 		)
 
 	def test_safe_eval_expression_globals(self):
@@ -550,6 +568,8 @@ class TestJinjaGlobals(IntegrationTestCase):
 		first = get_jenv()
 		# reinit to create a new local ctx, this "simulates" two request running in two diff
 		# thread.
+		frappe.db.rollback()
+		frappe.db.close()
 		frappe.init(frappe.local.site, force=True)
 		frappe.connect()
 		second = get_jenv()

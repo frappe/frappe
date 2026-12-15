@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 	from frappe.flow.lib.tool import Tool
 
 DEFAULT_MAX_ITERATIONS = 100
+# a hundred years: past it the purge's cutoff date would leave Python's date range
+MAX_RETENTION_DAYS = 36500
 
 # Skills bound to this agent; global ones add MAX_GLOBAL_SKILLS more. The index rides in
 # every session's prompt, so both caps together bound it however the skills are written.
@@ -53,6 +55,7 @@ class FlowAgent(Document):
 		from frappe.flow.doctype.flow_agent_tool.flow_agent_tool import FlowAgentTool
 		from frappe.types import DF
 
+		additional_instructions: DF.LongText | None
 		app: DF.Data | None
 		description: DF.SmallText | None
 		enabled: DF.Check
@@ -63,6 +66,7 @@ class FlowAgent(Document):
 		model: DF.Link
 		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
+		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]
 		sub_agents: DF.TableMultiSelect[FlowAgentSubAgent]
 		title: DF.Data
@@ -108,6 +112,7 @@ class FlowAgent(Document):
 		block_slash_in_name(self)
 		self._validate_max_iterations()
 		self._validate_token_budget()
+		self._validate_session_retention_days()
 		self._validate_skills()
 		self._validate_sub_agents()
 		self.render_instructions()
@@ -119,6 +124,7 @@ class FlowAgent(Document):
 				"instructions",
 				"max_iterations",
 				"public",
+				"session_retention_days",
 				"tools",
 				# the site may add skills and knowledge to the assistant
 				*(() if self.name == ASSISTANT_AGENT_NAME else ("knowledge_bases", "skills")),
@@ -137,6 +143,13 @@ class FlowAgent(Document):
 	def _validate_token_budget(self):
 		if (self.token_budget or 0) < 0:
 			frappe.throw(_("Token Budget cannot be negative."), title=_("Invalid Token Budget"))
+
+	def _validate_session_retention_days(self):
+		if (self.session_retention_days or 0) > MAX_RETENTION_DAYS:
+			frappe.throw(
+				_("Session Retention Days can be at most {0}.").format(MAX_RETENTION_DAYS),
+				title=_("Invalid Session Retention Days"),
+			)
 
 	def _validate_skills(self):
 		if len(self.skills) > MAX_SKILLS and not self.is_system_generated:
@@ -290,6 +303,7 @@ class FlowAgent(Document):
 		client_config["confirm_tools"] += [name for name in server_tools if name in asking]
 		return {
 			"system_prompt": self.render_instructions()
+			+ self.additional_instructions_text()
 			+ self.skill_index()
 			+ lifecycle.app_source_prompt([name for name in server_tools if name in SOURCE_TOOL_SLUGS]),
 			"tools": server_tools,
@@ -312,6 +326,12 @@ class FlowAgent(Document):
 				).format(str(e).rstrip("."), "{% raw %}…{% endraw %}"),
 				title=_("Invalid Instructions"),
 			)
+
+	def additional_instructions_text(self) -> str:
+		"""The site's additional instructions, as written, "" when there are none. No Jinja: they
+		are the site's plain words, kept out of the template the code's instructions use."""
+		text = (self.additional_instructions or "").strip()
+		return f"\n\n{text}" if text else ""
 
 	def extension_tools(self) -> list[str]:
 		"""Enabled flow server extension tools selected for this agent."""

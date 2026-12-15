@@ -1245,6 +1245,19 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// after every render, not only a scroll load: a first page or a filtered page that
 		// fits on screen leaves the list end in view, and nothing else would report it
 		if (this.load_on_scroll) this.observe_list_end();
+		this.paint_tag_colors();
+	}
+
+	// The rows do not wait for the colours: pills show the hashed colour, then the stored one.
+	paint_tag_colors() {
+		const $pills = this.$result.find(".tag-pill");
+		if (!$pills.length) return;
+		frappe.tags.load_colors().then(() => {
+			$pills.each((_, pill) => {
+				const style = frappe.tags.color_style(pill.title);
+				if (style) pill.setAttribute("style", style);
+			});
+		});
 	}
 
 	render() {
@@ -1934,7 +1947,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (tag) {
 				if (colored) {
 					color = frappe.get_palette(tag);
-					style = `background-color: var(${color[0]}); color: var(${color[1]})`;
+					style =
+						frappe.tags.color_style(tag) ||
+						`background-color: var(${color[0]}); color: var(${color[1]})`;
 				}
 
 				return `<div class="tag-pill ellipsis" title="${frappe.utils.escape_html(
@@ -3230,6 +3245,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					this.disable_list_update = true;
 					bulk_operations.add_tags(this.get_checked_items(true), () => {
 						this.disable_list_update = false;
+						frappe.tags.reset_colors();
 						this.refresh();
 					});
 				},

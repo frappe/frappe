@@ -274,10 +274,10 @@ class TestCommands(BaseTestCommands):
 
 	def test_browse_keeps_query_and_fragment_of_home_page(self):
 		user = self.make_browse_website_user()
-		original = frappe.db.get_single_value("Portal Settings", "default_portal_home")
-		frappe.db.set_single_value("Portal Settings", "default_portal_home", "me?view=list#tab")
+		original = frappe.db.get_single_value("Website Settings", "home_page")
+		frappe.db.set_single_value("Website Settings", "home_page", "me?view=list#tab")
 		frappe.db.commit()
-		self.addCleanup(frappe.db.set_single_value, "Portal Settings", "default_portal_home", original)
+		self.addCleanup(frappe.db.set_single_value, "Website Settings", "home_page", original)
 		self.addCleanup(frappe.db.commit)
 		frappe.cache.hdel("home_page", user)
 		with patch.dict(frappe.conf, {"developer_mode": 1}), patch("webbrowser.open"):
@@ -1058,13 +1058,17 @@ class TestBackups(BaseTestCommands):
 @contextmanager
 def fake_app_without_hooks(app):
 	real_get_hooks = frappe.get_hooks
+	real_get_all_apps = frappe.get_all_apps
 
 	def get_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
 		if app_name == app:
 			return [] if hook else frappe._dict()
 		return real_get_hooks(hook, default, app_name)
 
-	with patch.object(frappe, "get_hooks", get_hooks):
+	def get_all_apps(*args, **kwargs):
+		return [*real_get_all_apps(*args, **kwargs), app]
+
+	with patch.object(frappe, "get_hooks", get_hooks), patch.object(frappe, "get_all_apps", get_all_apps):
 		yield
 
 
@@ -1322,6 +1326,58 @@ class TestRemoveApp(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.exists("Module Def", module))
 
+	def test_app_missing_from_bench_is_uninstalled_only_with_force(self):
+		from frappe.installer import remove_from_installed_apps
+		from frappe.utils.password import set_encrypted_password
+
+		app = "abc_test_missing_app"
+		module = "Abc Test Uninstall Module"
+		settings = "Abc Test Uninstall Settings"
+		icon = "Abc Test Missing App"
+		self.addCleanup(frappe.delete_doc, "Desktop Icon", icon, force=True, ignore_missing=True)
+		self.addCleanup(self.delete_uninstall_leftovers, module, [settings])
+		self.addCleanup(frappe.db.delete, "Singles", {"doctype": settings})
+		self.addCleanup(remove_from_installed_apps, app)
+		self.make_app_module(app, module, [])
+		frappe.get_doc(
+			{
+				"doctype": "DocType",
+				"name": settings,
+				"module": module,
+				"custom": 1,
+				"issingle": 1,
+				"fields": [{"fieldname": "api_secret", "fieldtype": "Password", "label": "API Secret"}],
+				"permissions": [{"role": "System Manager", "read": 1, "write": 1}],
+			}
+		).insert()
+		# a standard doctype, so deleting its single has to import the missing app's controller
+		frappe.db.set_value("DocType", settings, "custom", 0)
+		frappe.db.set_single_value(settings, "api_secret", "*" * 6)
+		set_encrypted_password(settings, settings, "secret", "api_secret")
+		frappe.get_doc(
+			{
+				"doctype": "Desktop Icon",
+				"label": icon,
+				"icon_type": "App",
+				"app": app,
+				"link_type": "External",
+			}
+		).insert()
+		add_to_installed_apps(app)
+
+		remove_app(app, yes=True, no_backup=True)
+		self.assertIn(app, frappe.get_installed_apps())
+
+		remove_app(app, yes=True, no_backup=True, force=True)
+
+		self.assertNotIn(app, frappe.get_installed_apps())
+		self.assertFalse(frappe.db.exists("DocType", settings))
+		self.assertEqual(frappe.db.count("Singles", {"doctype": settings}), 0)
+		auth = frappe.qb.Table("__Auth")
+		self.assertFalse(frappe.qb.from_(auth).select(auth.name).where(auth.doctype == settings).run())
+		self.assertFalse(frappe.db.exists("Module Def", module))
+		self.assertFalse(frappe.db.exists("Desktop Icon", icon))
+
 
 class TestSiteMigration(BaseTestCommands):
 	def test_migrate_cli(self):
@@ -1350,7 +1406,7 @@ class TestAddNewUser(BaseTestCommands):
 			"bench --site {site} add-user test@gmail.com --first-name test --last-name test --password 123 --user-type 'System User' --add-role 'Accounts User' --add-role 'Sales User'"
 		)
 		self.assertEqual(self.returncode, 0)
-		user = frappe.get_doc("User", "test@gmail.com")
+		user = frappe.get_doc("User", get_user_by_email("test@gmail.com"))
 		roles = {r.role for r in user.roles}
 		self.assertEqual({"Accounts User", "Sales User"}, roles)
 
@@ -1628,7 +1684,27 @@ class TestRQWorker(IntegrationTestCase):
 			["bench", "worker-pool" if pool else "worker", *(args or ())],
 		)
 		self.addCleanup(self.kill_rq)
-		time.sleep(1)  # let worker startup finish
+		self.wait_for_worker()
+
+	def wait_for_worker(self):
+		from rq import Worker
+
+		from frappe.utils.background_jobs import get_redis_conn
+
+		process = psutil.Process(self.handle.pid)
+		for _ in range(300):
+			pids = {process.pid, *(child.pid for child in process.children(recursive=True))}
+			if any(worker.pid in pids for worker in Worker.all(connection=get_redis_conn())):
+				return
+			time.sleep(0.1)
+		self.fail("The RQ worker did not register within 30 seconds")
+
+	def wait_for_jobs(self, jobs):
+		for _ in range(300):
+			if all(job.get_status(refresh=True) in ("finished", "failed") for job in jobs):
+				return
+			time.sleep(0.1)
+		self.fail("The enqueued jobs did not finish within 30 seconds")
 
 	def kill_rq(self):
 		self.handle.send_signal(signal.SIGINT)
@@ -1645,16 +1721,12 @@ class TestRQWorker(IntegrationTestCase):
 		self.spawn_rq()
 		self.assertLessEqual(self.get_total_usage(), 2)
 
-		for _ in range(3):
-			frappe.enqueue("frappe.ping")
-		time.sleep(1)
+		self.wait_for_jobs([frappe.enqueue("frappe.ping") for _ in range(3)])
 		self.assertLessEqual(self.get_total_usage(), 2)
 
 	def test_rq_pool_idle_cpu_usage(self):
 		self.spawn_rq(pool=True)
 		self.assertLessEqual(self.get_total_usage(), 10)
 
-		for _ in range(3):
-			frappe.enqueue("frappe.ping")
-		time.sleep(1)
+		self.wait_for_jobs([frappe.enqueue("frappe.ping") for _ in range(3)])
 		self.assertLessEqual(self.get_total_usage(), 10)

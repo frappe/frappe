@@ -32,14 +32,18 @@ export type {
   FieldComponentEmits,
   FieldAddress,
   FieldError,
+  CodeError,
 } from "./types";
 export {
+  CodeErrorsKey,
   DocKey,
   FieldErrorsKey,
   LinkTitlesKey,
   ParentDocKey,
+  TableSettingsKey,
   UpdateKey,
   fieldErrorKey,
+  markedFieldnames,
 } from "./types";
 
 // The box a side panel or form row draws its control in: hover and focus looks.

@@ -141,7 +141,7 @@ def get_preferred_address(doctype, name, preferred_key="is_primary_address"):
 	return
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_default_address(doctype: str, name: str | None, sort_key: str = "is_primary_address") -> str | None:
 	"""Return default Address name for the given doctype, name."""
 	if sort_key not in ["is_shipping_address", "is_primary_address"]:
@@ -162,7 +162,7 @@ def get_default_address(doctype: str, name: str | None, sort_key: str = "is_prim
 	return addresses[0] if addresses else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_address_display(address_dict: dict | str | None) -> str | None:
 	return render_address(address_dict)
 
@@ -209,16 +209,13 @@ def get_list_context(context=None):
 		{
 			"title": _("Addresses"),
 			"get_list": get_address_list,
-			"list_template": "templates/includes/list/list.html",
-			"row_template": "templates/includes/address_row.html",
-			"no_breadcrumbs": True,
 		}
 	)
 	return context
 
 
 def get_address_list(doctype, txt, filters, limit_start, limit_page_length=20, order_by=None):
-	from frappe.www.list import get_list
+	from frappe.website.doctype.web_form.web_form import get_list
 
 	user = frappe.session.user
 
@@ -326,7 +323,7 @@ def get_company_address(company):
 	return ret
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def address_query(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]

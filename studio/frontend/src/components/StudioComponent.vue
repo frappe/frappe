@@ -132,6 +132,7 @@ import useCanvasStore from "@/stores/canvasStore"
 import useStudioStore from "@/stores/studioStore"
 import { getBlockInfo, getComponentRoot, isObjectEmpty } from "@/utils/helpers"
 import { isReorderable, startBlockReorder } from "@/utils/useBlockReorder"
+import { useEmptyContainerOutline } from "@/utils/useEmptyContainerOutline"
 import { getEditorVariantChoice } from "@/runtime/utils/variants"
 import { isDynamicValue } from "@/runtime/utils/code"
 
@@ -165,9 +166,13 @@ const pageScope = usePageScope()
 const isComponentReady = ref(false)
 const editor = ref<InstanceType<typeof ComponentEditor> | InstanceType<typeof HTML> | null>(null)
 
-const classes = computed(() => {
-	return [attrs.class, "__studio_component__", "outline-none", "select-none", ...props.block.getClasses()]
-})
+const classes = computed(() => [
+	attrs.class,
+	"__studio_component__",
+	outlineClass(),
+	"select-none",
+	...props.block.getClasses(),
+])
 const slotClasses = ["__studio_component_slot__", "outline-none", "select-none"]
 
 const canvasProps = inject("canvasProps") as CanvasProps
@@ -340,6 +345,12 @@ const target = computed<HTMLElement | null>(() => {
 		`[data-component-id="${targetBlockId()}"][data-breakpoint="${props.breakpoint}"]`,
 	) as HTMLElement | null
 })
+
+const outlineClass = useEmptyContainerOutline(
+	() => props.block,
+	target,
+	() => [styles.value, componentProps.value],
+)
 
 // clamped like the runtime does, so a stale choice still points at a rendered option
 function targetBlockId() {

@@ -67,6 +67,12 @@ function input(row: number, column: number): HTMLInputElement {
   return rowEl.querySelectorAll<HTMLInputElement>(".grid-cell input")[column];
 }
 
+// A cell's Tooltip replaces its input on the first focus, so take the input after focusing.
+function focusInput(row: number, column: number): HTMLInputElement {
+  input(row, column).focus();
+  return input(row, column);
+}
+
 function press(el: HTMLElement, key: string, mods: KeyboardEventInit = {}) {
   el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods }));
 }
@@ -104,7 +110,7 @@ const twoRows = () => [
 describe("Grid arrow keys", () => {
   it("moves Up and Down to the same column, and stops at the grid's edges", () => {
     render(twoRows());
-    input(0, 1).focus();
+    focusInput(0, 1);
     press(input(0, 1), "ArrowDown");
     expect(document.activeElement).toBe(input(1, 1));
     press(input(1, 1), "ArrowDown");
@@ -117,8 +123,7 @@ describe("Grid arrow keys", () => {
 
   it("moves Left and Right only from the start or end of the text", () => {
     render([{ name: "r1", a: "ab", b: "cd", c: "ef" }]);
-    const b = input(0, 1);
-    b.focus();
+    const b = focusInput(0, 1);
     b.setSelectionRange(1, 1);
     press(b, "ArrowRight");
     expect(document.activeElement).toBe(b);
@@ -138,28 +143,25 @@ describe("Grid arrow keys", () => {
 
   it("leaves the keys to a picker whose open trigger sits beside the input", () => {
     render(twoRows());
-    const a = input(0, 0);
+    const a = focusInput(0, 0);
     const trigger = document.createElement("button");
     trigger.setAttribute("aria-expanded", "true");
     a.parentElement!.appendChild(trigger);
-    a.focus();
     press(a, "ArrowDown");
     expect(document.activeElement).toBe(a);
   });
 
   it("leaves the keys to an open picker", () => {
     render(twoRows());
-    const a = input(0, 0);
+    const a = focusInput(0, 0);
     a.setAttribute("aria-expanded", "true");
-    a.focus();
     press(a, "ArrowDown");
     expect(document.activeElement).toBe(a);
   });
 
   it("does nothing in a read-only grid", () => {
     render(twoRows(), { disabled: true });
-    const a = input(0, 0);
-    a.focus();
+    const a = focusInput(0, 0);
     press(a, "ArrowDown");
     expect(document.activeElement).toBe(a);
   });
@@ -203,8 +205,7 @@ describe("Grid paste", () => {
 
   it("blurs the cell before writing, so its control cannot commit a stale draft, then refocuses it", async () => {
     const { rows } = render(twoRows());
-    const target = input(0, 0);
-    target.focus();
+    const target = focusInput(0, 0);
     const seen: string[] = [];
     target.addEventListener("blur", () => seen.push(`blur:${rows.value[0].a}`));
     paste(target, "x\ty");
@@ -248,6 +249,15 @@ describe("Grid row menu", () => {
     const endCol = host!.querySelectorAll(".grid-row")[0].lastElementChild!;
     expect(endCol.querySelectorAll("button:not([data-menu-item])")).toHaveLength(1);
     expect(host!.querySelector('[aria-label="Edit Row"]')).toBeNull();
+  });
+
+  it("shows the row keys beside Insert Above, Insert Below and Duplicate", () => {
+    render(twoRows());
+    const row = host!.querySelectorAll(".grid-row")[0];
+    const hinted = [...row.querySelectorAll("[data-menu-suffix]")].map((el) =>
+      el.getAttribute("data-menu-suffix")
+    );
+    expect(hinted).toEqual(["Insert Above", "Insert Below", "Duplicate"]);
   });
 
   it("emits edit with the row and its index", () => {

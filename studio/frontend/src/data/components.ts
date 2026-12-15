@@ -135,13 +135,24 @@ export const COMPONENTS: FrappeUIComponents = {
 			items: [
 				{
 					label: "Home",
-					route: { name: "Home" },
+					route: "/",
 				},
 				{
 					label: "List",
-					route: "/components/breadcrumbs",
+					route: "/list",
 				},
 			],
+		},
+		overrideProps: {
+			items: {
+				type: "array",
+				inputType: "array",
+				required: true,
+				itemTypes: {
+					label: { type: "string", inputType: "text" },
+					route: { type: "string", inputType: "text" },
+				},
+			},
 		},
 	},
 	Button: {

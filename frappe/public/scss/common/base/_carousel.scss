@@ -2,50 +2,30 @@
 	position: relative;
 }
 
-.carousel.pointer-event {
-	touch-action: pan-y;
-}
-
 .carousel-inner {
 	position: relative;
-	width: 100%;
-	overflow: hidden;
+	display: flex;
+	align-items: flex-start;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	scroll-behavior: smooth;
+	scrollbar-width: none;
 
-	&::after {
-		display: block;
-		clear: both;
-		content: "";
+	&::-webkit-scrollbar {
+		display: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		scroll-behavior: auto;
 	}
 }
 
 .carousel-item {
 	position: relative;
-	display: none;
-	float: left;
-	width: 100%;
-	margin-right: -100%;
-	backface-visibility: hidden;
-	transition: transform 0.6s ease-in-out;
-
-	@media (prefers-reduced-motion: reduce) {
-		transition: none;
-	}
-}
-
-.carousel-item.active,
-.carousel-item-next,
-.carousel-item-prev {
-	display: block;
-}
-
-.carousel-item-next:not(.carousel-item-left),
-.active.carousel-item-right {
-	transform: translateX(100%);
-}
-
-.carousel-item-prev:not(.carousel-item-right),
-.active.carousel-item-left {
-	transform: translateX(-100%);
+	flex: 0 0 100%;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
 }
 
 .carousel-control-prev,

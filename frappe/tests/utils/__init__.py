@@ -57,6 +57,17 @@ def check_orpahned_doctypes():
 		)
 
 
+TEST_PBKDF2_ROUNDS = 1_000
+
+
+def set_test_password_rounds(enable: bool) -> None:
+	from frappe.utils import password
+
+	rounds = TEST_PBKDF2_ROUNDS if enable else password.PBKDF2_ROUNDS
+	password.passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
+	password._placeholder_hash.cache_clear()
+
+
 def toggle_test_mode(enable: bool):
 	"""Enable or disable `frappe.in_test` (and related deprecated flag)"""
 	frappe.in_test = enable
@@ -85,17 +96,11 @@ def wait_for_job(job_id: str, wait_timeout: float = 10):
 
 
 from frappe.deprecation_dumpster import (
-	get_tests_CompatFrappeTestCase,
-)
-from frappe.deprecation_dumpster import (
 	tests_change_settings as change_settings,
 )
 from frappe.deprecation_dumpster import (
 	tests_debug_on as debug_on,
 )
-
-FrappeTestCase = get_tests_CompatFrappeTestCase()
-
 from frappe.deprecation_dumpster import (
 	tests_patch_hooks as patch_hooks,
 )

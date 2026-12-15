@@ -1,7 +1,7 @@
 <template>
 	<div>
-		<component
-			:is="expandable || link ? 'button' : 'div'"
+		<NativeTag
+			:tag="expandable || link ? 'button' : 'div'"
 			class="flex w-full items-baseline gap-2.5 py-1.5 text-left"
 			:class="[expandable || link ? 'group cursor-pointer' : '', live ? 'flow-tool-live' : '']"
 			@click="link ? flow.openSubagent(subagentId(step.call)) : expandable && (open = !open)"
@@ -56,7 +56,7 @@
 					<span :class="statClass">{{ rowStat }}</span>
 				</span>
 			</span>
-		</component>
+		</NativeTag>
 
 		<div
 			v-if="open && expandable"
@@ -143,6 +143,7 @@ import {
 } from "../transcript.js"
 import { __ } from "../translate.js"
 import CopyButton from "./CopyButton.vue"
+import NativeTag from "./NativeTag.js"
 
 const props = defineProps({
 	step: { type: Object, required: true },

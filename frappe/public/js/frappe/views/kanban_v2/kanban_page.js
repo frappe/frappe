@@ -772,8 +772,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			)
 			.slice(0, 4); // keep the header a single row
 
+		const fieldnames = dfs.map((df) => df.fieldname);
 		dfs.forEach((df) => {
-			page.add_field(this.quick_filter_config(df), this.$quick_filters);
+			page.add_field(this.quick_filter_config(df, fieldnames), this.$quick_filters);
 			this._quick_filter_fields.push(df.fieldname);
 		});
 
@@ -781,10 +782,15 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	}
 
 	/** Mirrors the list view's standard filters. */
-	quick_filter_config(df) {
+	quick_filter_config(df, fieldnames = []) {
 		let fieldtype = df.fieldtype;
 		let condition = "=";
 		let options = df.options;
+		// without its DocType filter a Dynamic Link has nothing to search in
+		if (fieldtype === "Dynamic Link" && !fieldnames.includes(df.options)) {
+			fieldtype = "Data";
+			condition = "like";
+		}
 		if (
 			[
 				"Text",
@@ -1374,6 +1380,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			theme: this.hash_theme(tag),
 			size,
 			title: tag,
+		});
+		frappe.tags.load_colors().then(() => {
+			const style = frappe.tags.color_style(tag);
+			if (style) $badge.removeAttr("data-theme").attr("style", style);
 		});
 		return $badge[0];
 	}
@@ -2502,7 +2512,7 @@ frappe.views.KanbanV2View = class KanbanV2View {
  * adds no title, filter bar, quick filters or settings button, and leaves the route alone.
  * Always the v2 engine, whatever the board's "Use Kanban v2" says.
  *
- *   await frappe.require("kanban.bundle.js");
+ *   await frappe.require(["kanban.bundle.js", "kanban.bundle.css"]);
  *   const board = new frappe.views.KanbanV2Embed({
  *     container: frm.fields_dict.tasks_html.wrapper,
  *     board_name: "PROJ-0014",

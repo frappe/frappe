@@ -42,14 +42,21 @@
 		</section>
 
 		<section class="mb-10">
-			<div class="text-base font-medium text-ink-gray-8">Email a record from a list</div>
+			<div class="text-base font-medium text-ink-gray-8">
+				Email a record from a list or its page
+			</div>
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
 				<code>EmailComposerHost</code>, mounted once, floats a record's email writer in
 				<code>FloatingWindow</code> (a <code>BottomSheet</code> on a phone). The host
 				provides <code>FieldActionsKey</code>, so <code>FieldActionButtons</code> draws an
 				Email button on each address, and its <code>run</code> calls
-				<code>openEmailAway</code>. Each record keeps its own draft; pick a template or
-				schedule the send from the utilities row. The server is faked here.
+				<code>openEmailAway</code>. The record page below mounts
+				<code>RecordEmailDock</code> under its feed: its Email button calls
+				<code>openEmail</code>, which docks the writer there. Pop it out, or dock a
+				floating one back; it stays the same writer. Minimize the docked writer: the dock's
+				<code>#pill-actions</code> slot adds the page's own Add a comment button to its
+				pill. Each record keeps its own draft, also across a reload; Grace is unsubscribed.
+				The server is faked here.
 			</p>
 			<RecordEmail />
 			<pre
@@ -165,6 +172,21 @@ const recordEmailSnippet = `<!-- Once, at the app's root. Every hook is optional
   :openRecord="(doctype, name) => router.push({ name: doctype, params: { name } })"
   :viewSent="(doctype, name) => router.push({ name: doctype, params: { name }, hash: '#emails' })"
   :onSent="({ doctype, name, communication, sendAfter }) => refresh(name)"
+  :unsubscribed="(doctype, name, emails) => call('app.api.unsubscribed', { doctype, name, emails })"
+  :createTemplate="(doctype) => openTemplateForm(doctype)"
+/>
+
+<!-- On a record page, under the feed: openEmail docks the writer here. -->
+<RecordEmailDock :doctype="doctype" :name="name">
+  <!-- The docked writer's minimized pill shows these before its Close. -->
+  <template #pill-actions>
+    <Button icon="lucide-message-square" variant="ghost" size="sm"
+            label="Add a comment" tooltip="Add a comment" @click="openComment" />
+  </template>
+</RecordEmailDock>
+<Button
+  :label="hasEmailDraft(doctype, name) ? 'Open email draft' : 'Email'"
+  @click="openEmail(doctype, name, { to: doc.email_id })"
 />
 
 app.provide(FieldActionsKey, {

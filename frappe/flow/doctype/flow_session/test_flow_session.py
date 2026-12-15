@@ -125,6 +125,43 @@ class TestClearOldLogs(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("File", file))
 		self.server_delete.assert_not_called()
 
+	def test_a_persons_chat_idle_past_its_agents_retention_is_purged(self):
+		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
+		old, old_run, _ = self._session_with_run(age_days=10, source="Manual")
+		recent, _, _ = self._session_with_run(age_days=3, source="Manual")
+		# another agent's chat keeps to Log Settings
+		self.agent = (
+			frappe.copy_doc(frappe.get_doc("Flow Agent", self.agent))
+			.update({"title": "No Retention Agent", "session_retention_days": 0})
+			.insert()
+			.name
+		)
+		other, _, _ = self._session_with_run(age_days=10, source="Manual")
+
+		FlowSession.clear_old_logs(days=30)
+
+		self.assertFalse(frappe.db.exists("Flow Session", old))
+		self.assertFalse(frappe.db.exists("Flow Run", old_run))
+		self.assertTrue(frappe.db.exists("Flow Session", recent))
+		self.assertTrue(frappe.db.exists("Flow Session", other))
+
+	def test_a_chat_used_since_the_purge_picked_it_is_kept(self):
+		frappe.db.set_value("Flow Agent", self.agent, "session_retention_days", 7)
+		chat, run, _ = self._session_with_run(age_days=10, source="Manual")
+		create_batch = frappe.utils.create_batch
+
+		def used_once_picked(names, size):
+			self.assertIn(chat, names)
+			frappe.db.set_value("Flow Session", chat, "modified", frappe.utils.now(), update_modified=False)
+			return create_batch(names, size)
+
+		with patch("frappe.utils.create_batch", side_effect=used_once_picked):
+			FlowSession.clear_old_logs(days=30)
+
+		self.assertTrue(frappe.db.exists("Flow Session", chat))
+		self.assertTrue(frappe.db.exists("Flow Run", run))
+		self.server_delete.assert_not_called()
+
 	def test_a_guests_old_chat_is_purged(self):
 		chat, run, _ = self._session_with_run(age_days=100, source="Manual")
 		frappe.db.set_value("Flow Session", chat, "owner", "Guest", update_modified=False)
@@ -225,6 +262,21 @@ class TestClearOldLogs(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Flow Session", old_session))
 		self.assertFalse(frappe.db.exists("File", own_file))
 		self.assertTrue(frappe.db.exists("File", theirs))
+
+	def test_purge_skips_a_chat_still_running_and_deletes_the_rest(self):
+		chats = dict(self._session_with_run(age_days=100)[:2] for _ in range(2))
+		# the first one the purge reaches is still running, so it must go on past it
+		self.server_delete.side_effect = [
+			DaemonError(409, "cannot delete a session with an active run"),
+			None,
+		]
+		FlowSession.clear_old_logs(days=30)
+
+		busy, idle = (call.args[0] for call in self.server_delete.call_args_list)
+		self.assertTrue(frappe.db.exists("Flow Session", busy))
+		self.assertTrue(frappe.db.exists("Flow Run", chats[busy]))
+		self.assertFalse(frappe.db.exists("Flow Session", idle))
+		self.assertFalse(frappe.db.exists("Flow Run", chats[idle]))
 
 	def test_purge_waits_for_the_flow_server_and_keeps_what_is_still_in_use(self):
 		old_session, old_run, _ = self._session_with_run(age_days=100)

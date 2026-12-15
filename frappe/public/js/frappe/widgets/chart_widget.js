@@ -364,7 +364,7 @@ export default class ChartWidget extends Widget {
 	render_date_range_field() {
 		if (!this.date_field_wrapper || !this.date_field_wrapper.is(":visible")) {
 			this.date_field_wrapper = $(
-				`<div class="dashboard-date-field pull-right"></div>`
+				`<div class="dashboard-date-field float-right"></div>`
 			).insertAfter(this.action_area.find(".timespan-filter"));
 
 			if (this.width !== "Full" && this.widget.width() < 700) {
@@ -521,7 +521,7 @@ export default class ChartWidget extends Widget {
 			this.chart_doc.chart_type !== "Report" && this.chart_doc.chart_type !== "Custom";
 
 		this.filter_button = $(
-			`<div class="filter-chart btn btn-xs pull-right">
+			`<div class="filter-chart btn btn-xs float-right">
 				${frappe.utils.icon("funnel", "sm")}
 			</div>`
 		);
@@ -572,6 +572,9 @@ export default class ChartWidget extends Widget {
 	}
 
 	setup_filter_dialog(fields) {
+		if (this.chart_doc.chart_type == "Report" && !frappe.views.QueryReport) {
+			return frappe.views.load_reports().then(() => this.setup_filter_dialog(fields));
+		}
 		let me = this;
 		let dialog = new frappe.ui.Dialog({
 			title: __("Set Filters for {0}", [__(this.chart_doc.chart_name)]),
@@ -638,7 +641,7 @@ export default class ChartWidget extends Widget {
 	}
 
 	set_chart_actions(actions) {
-		this.chart_actions = $(`<div class="chart-actions pull-right">
+		this.chart_actions = $(`<div class="chart-actions float-right">
 			<button class="btn btn-xs btn-secondary chart-menu">
 				<svg class="icon icon-sm">
 					<use href="#icon-ellipsis">

@@ -107,9 +107,11 @@ def is_valid_http_method(method):
 	if hasattr(frappe.local, "job"):
 		return
 
-	http_method = frappe.local.request.method
+	request = getattr(frappe.local, "request", None)
+	if not request:
+		return
 
-	if http_method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
+	if request.method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
 		frappe.throw_permission_error()
 
 

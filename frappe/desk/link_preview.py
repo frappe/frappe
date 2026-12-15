@@ -4,7 +4,7 @@ from frappe.model import no_value_fields, table_fields
 from frappe.utils.caching import http_cache
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=60 * 10)
 def get_preview_data(doctype: str, docname: str | int):
 	preview_fields = []

@@ -1676,6 +1676,23 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertIn('<span class="page">', gen.context.header)
 		self.assertEqual(gen.context.chrome_layout_header, "")
 
+	def test_header_printed_once_keeps_its_page_number(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		page_no = {"fieldtype": "Static Text", "text": "Page {page}"}
+		header = {"columns": [{"label": "", "fields": [page_no]}]}
+		pf = self._make_print_format(format_data=json.dumps({"header": header, "sections": []}))
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with self.change_settings("Print Settings", repeat_header_footer=0):
+			gen = PrintFormatGenerator(pf.name, todo)
+			gen._build_html_for_chrome()
+
+		self.assertIn('<div class="visible-first-page">', gen.context.header)
+		self.assertEqual(gen.context.chrome_layout_header, "")
+
 	def test_full_page_print_opens_the_pdf_for_a_last_page_footer(self):
 		from unittest.mock import patch
 

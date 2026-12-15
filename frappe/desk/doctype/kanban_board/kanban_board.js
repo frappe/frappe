@@ -88,11 +88,17 @@ function render_board_preview(frm) {
 		frm.get_field("board_preview").$wrapper
 	)[0];
 	const board_name = frm.doc.name;
-	frappe.require("kanban.bundle.js", () => {
-		// the form refreshed, hid or moved to another board while the bundle loaded
-		if (!container.isConnected || frm.doc.name !== board_name) return;
-		frm.board_preview = new frappe.views.KanbanV2Embed({ container, board_name });
-	});
+	frappe.require(
+		[
+			"kanban.bundle.js",
+			frappe.utils.is_rtl() ? "rtl_kanban.bundle.css" : "kanban.bundle.css",
+		],
+		() => {
+			// the form refreshed, hid or moved to another board while the bundle loaded
+			if (!container.isConnected || frm.doc.name !== board_name) return;
+			frm.board_preview = new frappe.views.KanbanV2Embed({ container, board_name });
+		}
+	);
 }
 
 /** A hidden board would still reload on every change to its document type. */
