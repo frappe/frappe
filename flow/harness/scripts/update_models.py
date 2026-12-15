@@ -1,7 +1,8 @@
 """Rewrite the bundled model list: `uv run python scripts/update_models.py`.
 
 Facts come from models.dev; OpenRouter's come from its own, fuller list. The fixes below are
-what models.dev gets wrong or Flow chooses otherwise, after pi's catalog (packages/ai/catalog).
+what models.dev gets wrong or Flow chooses otherwise, after pi's catalog:
+https://github.com/badlogic/pi-mono/tree/main/packages/ai/catalog
 """
 
 from __future__ import annotations
