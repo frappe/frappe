@@ -4,12 +4,13 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user_permission.user_permission import (
 	add_user_permissions,
+	clear_user_permissions,
 	get_applicable_for_doctype_list,
 	get_user_permission_list,
 	get_user_permissions,
 	remove_applicable,
 )
-from frappe.permissions import add_permission, has_user_permission
+from frappe.permissions import add_permission, has_user_permission, reset_perms, update_permission_property
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.utils import get_user_by_email
@@ -76,6 +77,25 @@ class TestUserPermission(IntegrationTestCase):
 		param = get_params(user, "User", user.name)
 		is_created = add_user_permissions(param)
 		self.assertEqual(is_created, 1)
+
+	def test_bulk_delete_needs_delete_permission(self):
+		user = create_user("test_bulk_creation_update@example.com")
+		manager = create_user("test_user_perm1@example.com")
+		add_user_permissions(get_params(user, "User", user.name))
+
+		update_permission_property("User Permission", "System Manager", 0, "delete", 0)
+		self.addCleanup(reset_perms, "User Permission")
+		frappe.set_user(manager.name)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		self.assertRaises(frappe.PermissionError, clear_user_permissions, user.name, "User")
+		self.assertTrue(frappe.db.exists("User Permission", {"user": user.name, "allow": "User"}))
+
+		frappe.set_user("Administrator")
+		reset_perms("User Permission")
+		frappe.set_user(manager.name)
+		self.assertEqual(clear_user_permissions(user.name, "User"), 1)
+		self.assertFalse(frappe.db.exists("User Permission", {"user": user.name, "allow": "User"}))
 
 	def test_get_user_permission_list(self):
 		"""get_user_permission_list returns joined rows for `allow`, searched and paged."""
