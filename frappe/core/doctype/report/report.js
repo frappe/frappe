@@ -7,10 +7,19 @@ frappe.ui.form.on("Report", {
 		if (frm.doc.is_standard === "Yes" && !frappe.boot.developer_mode) {
 			// make the document read-only
 			frm.disable_form();
-			frappe.dashboard_utils.set_standard_doc_intro(
-				frm,
-				__("Standard reports can only be edited by Administrator in developer mode.")
+			let message = __(
+				"Standard reports can only be edited by Administrator in developer mode."
 			);
+			const is_builder = frm.doc.report_type === "Report Builder";
+			if (is_builder || frappe.user.is_report_manager()) {
+				message +=
+					" " +
+					__("To make your own version, use {0} in {1}.", [
+						is_builder ? __("Save As") : __("Save"),
+						__("Show Report"),
+					]);
+			}
+			frm.set_intro(message);
 		} else {
 			frm.enable_save();
 		}
