@@ -485,6 +485,8 @@ def _save_model(
 	title = _title(model)
 	if frappe.db.exists("Flow Model", title):
 		title = f"{title} ({_label(provider)})"
+	if frappe.db.exists("Flow Model", title):
+		title = model_id
 	doc = frappe.new_doc(
 		"Flow Model",
 		title=title,

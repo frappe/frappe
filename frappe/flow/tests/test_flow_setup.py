@@ -107,6 +107,15 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertEqual(provider.get_password("api_key"), "sk-ant-good-key-0000000000000")
 		self.assertFalse(frappe.db.exists("Flow Model", {"provider": "anthropic"}))
 
+	def test_a_model_held_under_both_of_litellms_names_is_saved_under_each(self):
+		holders = ("my-server", "custom_openai", "litellm_proxy")
+		for provider in holders:
+			api = "chat_completions" if provider == "my-server" else None
+			setup._save_provider(provider, None, "https://gw.example.com/v1", api)
+		names = [setup._save_model(provider, "qwen-x") for provider in holders]
+		self.assertEqual(len(set(names)), 3)
+		self.assertEqual(names[2], "litellm_proxy/qwen-x")
+
 	@patch.object(setup, "_ask_with_key")
 	def test_a_model_is_saved_only_once_it_answers(self, _listed):
 		setup.connect("anthropic", "sk-ant-good-key-0000000000000")
