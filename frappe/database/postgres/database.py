@@ -1040,6 +1040,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if ignore_duplicates:
 			return super().bulk_insert(doctype, fields, values, ignore_duplicates=True, chunk_size=chunk_size)
 
+		frappe.qb.validate_doctype(doctype)
 		table_name = get_table_name(doctype)
 		copy_sql = sql.SQL("COPY {}.{} ({}) FROM STDIN").format(
 			sql.Identifier(self.db_schema),
