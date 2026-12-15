@@ -178,6 +178,41 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertIsNone(check.call_args.kwargs["params"])
 		self.assertEqual(frappe.get_doc("Flow Model", added["name"]).model_params(), {})
 
+	@patch.object(setup, "_ask_with_key")
+	def test_an_azure_embedding_model_deployed_under_another_name_asks_for_it(self, _listed):
+		frappe.db.delete("Flow Model", {"provider": "azure"})
+		frappe.db.delete("Flow Provider", {"name": "azure"})
+		with patch.object(setup.requests, "get"):
+			setup.connect("azure", "key", "https://acme.openai.azure.com")
+		# Flow can't chat with a model its list lacks, and Azure has no deployment called as it
+		unknown = setup._refused("failed", "Flow doesn't know the Azure model `text-embedding-3-small`.")
+		unnamed = setup._refused("not_offered", "Azure doesn't offer this model to your key.")
+
+		def no_deployment(*args, embedding=False, params=None):
+			return unnamed if embedding else unknown
+
+		with patch.object(setup, "_check", side_effect=no_deployment):
+			of_own_name = setup.add_model("azure", "text-embedding-3-small")["check"]
+			of_wrong_name = setup.add_model("azure", "text-embedding-3-small", deployment="typo")["check"]
+			# a model Flow can chat with keeps its chat's own error
+			self.assertEqual(setup.add_model("azure", "gpt-5.4")["check"], unknown)
+		# the name may be an embedding model's, or a chat model's Flow's list lacks: both are told
+		no_deployment_or_chat = (
+			"Azure has no deployment called text-embedding-3-small, and Flow doesn't know "
+			"text-embedding-3-small as a chat model."
+		)
+		self.assertEqual(of_own_name, setup._refused("not_offered", no_deployment_or_chat))
+		self.assertEqual(of_wrong_name["message"], "Azure has no deployment called typo.")
+
+		def embeds(*args, embedding=False, params=None):
+			return None if embedding else unknown
+
+		with patch.object(setup, "_check", side_effect=embeds):
+			added = setup.add_model("azure", "text-embedding-3-small", deployment="embed-prod")
+		self.assertTrue(added["embedding"])
+		saved = frappe.get_doc("Flow Model", added["name"])
+		self.assertEqual(saved.model_params(), {"deployment": "embed-prod"})
+
 	def test_a_service_says_why_in_its_own_words(self):
 <<<<<<< HEAD
 		wrapped = Exception(

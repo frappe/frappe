@@ -155,6 +155,8 @@ def add_model(
 	"""One of `provider`'s models, named as people know it, saved once it answers one message (one
 	saved already is switched on). One that doesn't is not saved, and its `check` says why. An
 	Azure `deployment` named otherwise than its model is asked, and saved in the Extra Params."""
+	from flow_harness.model.catalog import model_facts
+
 	from frappe.flow.lib.model import SITE_PROVIDER, site_credentials
 
 	frappe.has_permission("Flow Model", "create", throw=True)
@@ -186,9 +188,25 @@ def add_model(
 =======
 		embedding_refused = _check(*args, embedding=True, params=params)
 		embedding = not embedding_refused
+<<<<<<< HEAD
 		if embedding_refused and embedding_refused["reason"] == "failed":
 			refused = embedding_refused  # an embedding model's own error says more than its chat's
 >>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
+=======
+		if embedding_refused:
+			# Flow can't ask an Azure model its list lacks to chat, and Azure has no deployment
+			# called as it to embed with
+			lacks_deployment = (
+				provider == AZURE_PROVIDER
+				and model_facts(f"{provider}/{model}") is None
+				and embedding_refused["reason"] == "not_offered"
+			)
+			if embedding_refused["reason"] == "failed":
+				refused = embedding_refused  # an embedding model's own error says more than its chat's
+			elif lacks_deployment:
+				message = _("{0} has no deployment called {1}, and Flow doesn't know {1} as a chat model.")
+				refused = _refused("not_offered", message.format(_label(provider), model))
+>>>>>>> 3df25a2 (fix(flow): ask for the deployment of an Azure embedding model named otherwise)
 	if refused and not embedding:
 		if params and refused["reason"] == "not_offered":
 			message = _("{0} has no deployment called {1}.").format(_label(provider), deployment)
