@@ -49,3 +49,4 @@ import "./frappe/model/perm.js";
 import "../../website/js/website.js";
 import "./frappe/socketio_client.js";
 import "./frappe/utils/logout.js";
+import "./frappe/multi_account.js";

@@ -5,6 +5,7 @@ import json
 import os
 import subprocess  # nosec
 from contextlib import suppress
+from functools import cache
 
 from semantic_version import SimpleSpec, Version
 
@@ -159,6 +160,7 @@ def get_app_versions(include_disabled: bool = False):
 	return versions
 
 
+@cache
 def get_app_branch(app):
 	"""Return branch of an app."""
 	try:
@@ -176,6 +178,7 @@ def get_app_branch(app):
 		return ""
 
 
+@cache
 def get_app_last_commit_ref(app):
 	try:
 		with open(os.devnull, "wb") as null_stream:

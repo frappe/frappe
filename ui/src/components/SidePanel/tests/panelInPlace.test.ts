@@ -1,8 +1,9 @@
-// Check, Rating, Color and Attach act on one click in the box: no editor opens, no Esc undo.
-import { afterEach, describe, expect, it, vi } from "vitest";
+// Check, Rating, Color, Attach, Signature and Attachment Gallery act on one click in the box: no editor opens, no Esc undo.
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref } from "vue";
 
 import { getFieldComponent } from "../../Fields";
+import { loadJsBarcode } from "../../Fields/barcode";
 import {
   CommitKey,
   DocKey,
@@ -274,5 +275,64 @@ describe("Image", () => {
     expect(
       document.querySelector("[role=dialog] img")?.getAttribute("src"),
     ).toBe("/files/p.png");
+  });
+});
+
+describe("Signature and Attachment Gallery", () => {
+  it("draw their own one-line control at rest, never the stored image data", async () => {
+    const signature: FieldNode = { fieldname: "s", fieldtype: "Signature", label: "Signed by" };
+    const { root } = await mount(signature, { s: "data:image/png;base64,iVBORw0KGgo=" });
+    expect(cell(root).querySelector("img")?.getAttribute("src")).toContain("data:image/png");
+    expect(root.textContent).not.toContain("data:image");
+
+    const gallery: FieldNode = { fieldname: "g", fieldtype: "Attachment Gallery", label: "Photos" };
+    const unsaved = await mount(gallery, { __islocal: 1 });
+    expect(cell(unsaved.root).textContent).toContain("Save the record to attach files");
+  });
+});
+
+describe("a Barcode row", () => {
+  const field: FieldNode = { fieldname: "b", fieldtype: "Barcode", label: "Item barcode" };
+  const mark = (root: HTMLElement) => root.querySelector<HTMLElement>(".lucide-barcode");
+
+  afterEach(() => vi.useRealTimers());
+  beforeAll(() => {
+    // happy-dom has no canvas; with no text width JsBarcode falls back to 0, as it does in any such browser.
+    HTMLCanvasElement.prototype.getContext = (() => ({
+      measureText: () => undefined,
+    })) as unknown as HTMLCanvasElement["getContext"];
+  });
+
+  it("shows the code at rest, and on hover the icon whose card draws the bars", async () => {
+    await loadJsBarcode();
+    const { root } = await mount(field, { b: "8901234567890" });
+    expect(cell(root).textContent).toContain("8901234567890");
+    // The icon waits for the hover, at the end of the row, where the open input draws it.
+    expect(mark(root)!.closest(".opacity-0")).not.toBeNull();
+    expect(cell(root).contains(mark(root))).toBe(false);
+
+    vi.useFakeTimers();
+    root
+      .querySelector("[data-slot=barcode-mark]")!
+      .dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    await vi.advanceTimersByTimeAsync(400);
+    const bars = document.body.querySelector("[data-slot=bars]")!;
+    expect(bars.querySelectorAll("rect").length).toBeGreaterThan(10);
+  });
+
+  it("draws no icon for an empty value", async () => {
+    const { root } = await mount(field, { b: null });
+    expect(mark(root)).toBeNull();
+  });
+
+  it("keeps the icon at the end once open", async () => {
+    const { root } = await mount(field, { b: "8901234567890" });
+    cell(root).click();
+    await nextTick();
+    const input = root.querySelector("input")!;
+    expect(input.value).toBe("8901234567890");
+    expect(
+      input.compareDocumentPosition(mark(root)!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

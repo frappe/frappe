@@ -27,17 +27,20 @@ from frappe.testing.parallel import (
 	_check_xmlrunner,
 	_filter_mariadb_dump,
 	_load_lightmode_module_suite,
+	apply_module_timings,
 	cleanup_worker_sites,
 	clone_sqlite_worker_site,
 	discover_app_test_modules,
 	discover_doctype_test_modules,
 	load_module_list,
+	load_module_timings,
 	merge_junit_xml,
 	provision_worker_sites,
 	retry_failed_tests,
 	run_parallel,
 	run_worker,
 	select_shard,
+	write_module_timings,
 )
 from frappe.tests import UnitTestCase
 from frappe.utils.bench_helper import CliCtxObj
@@ -207,7 +210,30 @@ class TestParallelTests(UnitTestCase):
 					provision_worker_sites("disabled.local", 2, sites_path, temp_sites, root, [], {})
 
 				sqlite_workers: list[WorkerSite] = []
-				provision_worker_sites("sqlite1.local", 3, sites_path, temp_sites, root, sqlite_workers, {})
+				with patch("frappe.testing.parallel._preseed_test_database") as preseed_mock:
+					provision_worker_sites(
+						"sqlite1.local",
+						1,
+						sites_path,
+						temp_sites,
+						root,
+						[],
+						{},
+						preseed_apps=["frappe"],
+					)
+					preseed_mock.assert_not_called()
+
+					provision_worker_sites(
+						"sqlite1.local",
+						3,
+						sites_path,
+						temp_sites,
+						root,
+						sqlite_workers,
+						{},
+						preseed_apps=["frappe"],
+					)
+					preseed_mock.assert_called_once_with("sqlite1.local", sites_path, ["frappe"])
 				self.assertEqual(len(sqlite_workers), 3)
 				self.assertFalse(sqlite_workers[0].is_ephemeral)
 				self.assertIsNone(sqlite_workers[0].redis_process)
@@ -389,6 +415,8 @@ class TestParallelTests(UnitTestCase):
 		class PassingTest(unittest.TestCase):
 			def test_ok(self):
 				frappe.local.request = object()
+				frappe.local.system_settings = object()
+				frappe.local.role_permissions = {"User": []}
 
 		class FailingTest(unittest.TestCase):
 			def test_fail(self):
@@ -421,7 +449,7 @@ class TestParallelTests(UnitTestCase):
 			try:
 				with (
 					patch.object(frappe, "init", side_effect=lambda *a, **kw: call_order.append("init")),
-					patch.object(frappe, "clear_cache"),
+					patch.object(frappe, "clear_cache") as clear_cache_mock,
 					patch(
 						"frappe.tests.utils.generators._clear_test_log",
 						side_effect=lambda: call_order.append("clear_log"),
@@ -444,7 +472,9 @@ class TestParallelTests(UnitTestCase):
 				(call_order, exit_code, prepare_call.call_count, fake_db.rollback.call_count),
 				(["init", "clear_log"], 1, 1, 2),
 			)
+			self.assertEqual(clear_cache_mock.call_count, 2)
 			self.assertFalse(hasattr(frappe.local, "request"))
+			self.assertFalse(hasattr(frappe.local, "system_settings"))
 			self.assertTrue(queue.stop_path.exists())
 			summary = json.loads(summary_file.read_text(encoding="utf-8"))
 			self.assertEqual(
@@ -472,6 +502,47 @@ class TestParallelTests(UnitTestCase):
 		self.assertEqual([t.module for t in shard1], ["frappe.tests.test_a", "frappe.tests.test_d"])
 		self.assertEqual([t.module for t in shard2], ["frappe.tests.test_b", "frappe.tests.test_c"])
 		self.assertEqual(select_shard(targets[:1], 2, 2), [])
+
+	def test_module_timings_load_apply_shard_and_write(self):
+		with tempfile.TemporaryDirectory() as tmp:
+			tmp_dir = Path(tmp)
+			json_path = tmp_dir / "timings.json"
+			json_path.write_text(
+				json.dumps({"frappe.tests.test_small": 200.0, "frappe.tests.test_mid": 100.0}),
+				encoding="utf-8",
+			)
+			self.assertEqual(load_module_timings(tmp_dir / "missing.json"), {})
+			self.assertEqual(
+				load_module_timings(json_path),
+				{"frappe.tests.test_small": 200.0, "frappe.tests.test_mid": 100.0},
+			)
+
+			targets = [
+				ModuleTarget(app="frappe", module="frappe.tests.test_big_fast", size=100_000),
+				ModuleTarget(app="frappe", module="frappe.tests.test_small", size=100),
+				ModuleTarget(app="frappe", module="frappe.tests.test_mid", size=500),
+			]
+			weighted = apply_module_timings(targets, load_module_timings(json_path))
+			self.assertEqual(
+				[t.module for t in weighted],
+				["frappe.tests.test_small", "frappe.tests.test_big_fast", "frappe.tests.test_mid"],
+			)
+			shard1 = select_shard(weighted, 1, 2)
+			shard2 = select_shard(weighted, 2, 2)
+			self.assertEqual([t.module for t in shard1], ["frappe.tests.test_small"])
+			self.assertEqual(
+				[t.module for t in shard2],
+				["frappe.tests.test_big_fast", "frappe.tests.test_mid"],
+			)
+
+			s1, s2, out = tmp_dir / "w0.json", tmp_dir / "w1.json", tmp_dir / "out.json"
+			s1.write_text(json.dumps({"module_timings": {"frappe.tests.test_a": 1.25}}), encoding="utf-8")
+			s2.write_text(json.dumps({"module_timings": {"frappe.tests.test_b": 3.5}}), encoding="utf-8")
+			write_module_timings([s1, s2], out)
+			self.assertEqual(
+				json.loads(out.read_text(encoding="utf-8")),
+				{"frappe.tests.test_a": 1.25, "frappe.tests.test_b": 3.5},
+			)
 
 	def test_load_module_list_normalizes_paths_and_deduplicates(self):
 		with tempfile.TemporaryDirectory() as tmp:

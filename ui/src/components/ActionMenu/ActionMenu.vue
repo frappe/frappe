@@ -91,6 +91,6 @@ const options = computed(() => menuOptions(props.groups));
 function pick(item: ActionMenuItem) {
 	if (item.disabled) return;
 	if (!item.keepOpen) open.value = false;
-	item.onClick();
+	item.onClick?.();
 }
 </script>

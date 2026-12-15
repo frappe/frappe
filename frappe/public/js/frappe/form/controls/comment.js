@@ -1,8 +1,3 @@
-import Quill from "quill";
-import Mention from "./quill-mention/quill.mention";
-
-Quill.register("modules/mention", Mention, true);
-
 frappe.ui.form.ControlComment = class ControlComment extends frappe.ui.form.ControlTextEditor {
 	make_wrapper() {
 		this.comment_wrapper = !this.no_wrapper
@@ -95,16 +90,16 @@ frappe.ui.form.ControlComment = class ControlComment extends frappe.ui.form.Cont
 	}
 
 	clear() {
-		this.quill.setText("");
+		this.quill_ready.then(() => this.quill.setText(""));
 	}
 
 	disable() {
-		this.quill.disable();
+		this.quill_ready.then(() => this.quill.disable());
 		this.button.prop("disabled", true);
 	}
 
 	enable() {
-		this.quill.enable();
+		this.quill_ready.then(() => this.quill.enable());
 		this.button.prop("disabled", false);
 	}
 };

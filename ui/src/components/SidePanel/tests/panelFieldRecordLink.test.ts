@@ -84,6 +84,14 @@ describe("a Link row in the panel", () => {
     expect(opened).toEqual([]);
   });
 
+  it("has no arrow on a masked value, which names no record", () => {
+    const masked = { ...customer, masked: true, readOnly: true };
+    const root = render(masked, { customer: "XXXXXXXX" });
+
+    expect(root.querySelector("a")).toBeNull();
+    expect(root.textContent).toContain("XXXXXXXX");
+  });
+
   it("has no arrow with no value", () => {
     const root = render(customer, { customer: null });
 

@@ -114,6 +114,11 @@ import "./frappe/views/container.js";
 import "./frappe/views/breadcrumbs.js";
 import "./frappe/views/factory.js";
 import "./frappe/views/pageview.js";
+import "./frappe/views/reports/report_loader.js";
+import "./frappe/views/reports/report_factory.js";
+import "./frappe/views/reports/report_utils.js";
+import "./frappe/views/reports/print_grid.html";
+import "./frappe/views/reports/print_tree.html";
 
 import "./frappe/ui/toolbar/awesome_bar.js";
 import "./frappe/ui/notifications/notifications.js";
@@ -139,6 +144,7 @@ import "./frappe/ui/workspace_sidebar_loading_skeleton.html";
 import "./frappe/legacy_gravatar_cleanup.js";
 import "./frappe/new_navigation_nudge.js";
 import "./frappe/desk.js";
+import "./frappe/multi_account.js";
 import "./frappe/query_string.js";
 
 import "./frappe/utils/dashboard_utils.js";

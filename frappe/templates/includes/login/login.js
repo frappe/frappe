@@ -400,8 +400,14 @@ frappe.ready(function () {
 	login.from_login_link = true;
 	show_verification({{ login_link_verification | tojson }});
 	{% endif %}
+	login.show_signed_in_accounts();
 	$(document).trigger('login_rendered');
 });
+
+login.show_signed_in_accounts = function () {
+	if (!frappe.multi_account.is_enabled()) return;
+	frappe.multi_account.show_list($(".signed-in-accounts-list"));
+};
 
 var verify_token = function (event) {
 	$(".form-verify").on("submit", function (eventx) {
