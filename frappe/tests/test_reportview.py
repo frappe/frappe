@@ -154,6 +154,13 @@ class TestReportview(FrappeTestCase):
 				"user_group_members": [{"user": user} for user in members],
 			}
 		).insert()
+		unselected = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter Unselected",
+				"user_group_members": [{"user": members[1]}],
+			}
+		).insert()
 
 		frappe.local.form_dict = frappe._dict(
 			doctype="User Group",
@@ -167,5 +174,6 @@ class TestReportview(FrappeTestCase):
 		with StringIO(frappe.response["filecontent"].decode("utf-8")) as buf:
 			rows = list(reader(buf))[1:]
 
-		exported_members = [cell for row in rows for cell in row if cell in set(members)]
-		self.assertEqual(exported_members, [members[1]])
+		known = {group.name, unselected.name, *members}
+		exported = [[cell for cell in row if cell in known] for row in rows]
+		self.assertEqual(exported, [[group.name, members[1]]])
