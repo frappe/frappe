@@ -116,10 +116,10 @@ class TestContextWindow(IntegrationTestCase):
 
 	def test_the_window_comes_from_the_bundled_list(self):
 		for model_id, window in (
-			("openai/gpt-6-luna", 272000),
+			("openai/gpt-6-luna", 922000),
 			# a gateway's id: the one behind its prefix
-			("grove/openai/gpt-6-luna", 272000),
-			("custom/openai/gpt-6-luna", 272000),
+			("grove/openai/gpt-6-luna", 922000),
+			("custom/openai/gpt-6-luna", 922000),
 			("vendor/unknown", 0),
 			("grove/vendor/unknown", 0),
 		):

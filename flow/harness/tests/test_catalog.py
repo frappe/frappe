@@ -192,7 +192,7 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 		return {"models": {model_id: {"limit": limit, **fields} for model_id in ids}}
 
 	models_dev = {source: models("m") for source in script.MODELS_DEV_PROVIDERS.values()}
-	models_dev["openai"] = models("gpt-5.6", "gpt-5-pro", "gpt-6-luna", "gpt-5.4-pro")
+	models_dev["openai"] = models("gpt-5.6", "gpt-5-pro", "gpt-6-luna")
 	models_dev["openai"]["models"]["text-embedding-3-small"] = {"type": "embedding"}
 	models_dev["groq"]["models"]["shut-down"] = {"status": "deprecated"}
 	models_dev["mistral"]["models"]["retiring"] = {"status": "deprecated"}
@@ -208,16 +208,15 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 
 	assert set(listed) == {*script.MODELS_DEV_PROVIDERS, "openrouter"}
 	assert "m" in listed["gemini"]  # models.dev calls it google
-	assert set(listed["openai"]) == {"gpt-5-pro", "gpt-6-luna", "gpt-5.4-pro"}  # no dead alias, chat only
+	assert set(listed["openai"]) == {"gpt-5-pro", "gpt-6-luna"}  # no dead alias, chat only
 	assert listed["openai"]["gpt-5-pro"]["output"] == 128_000
-	assert listed["openai"]["gpt-6-luna"]["context"] == 272_000  # kept under OpenAI's long-context price
-	assert listed["openai"]["gpt-5.4-pro"]["context"] == 922_000
+	assert listed["openai"]["gpt-6-luna"]["context"] == 922_000  # the whole window, even past a price tier
 	assert set(listed["groq"]) == {"m"}  # deprecated there means shut down
 	assert set(listed["mistral"]) == {"m", "retiring"}  # elsewhere it still works
 	assert set(listed["openrouter"]) == {"acme/m", "openai/gpt-5", "openai/gpt-6-luna"}  # no router
 	assert listed["openrouter"]["acme/m"]["context"] == 32_000
 	assert listed["openrouter"]["openai/gpt-5"]["context"] == 272_000  # models.dev's input cap
-	assert listed["openrouter"]["openai/gpt-6-luna"]["context"] == 272_000  # the same price rule
+	assert listed["openrouter"]["openai/gpt-6-luna"]["context"] == 1_050_000
 
 
 def test_the_bundled_list_is_well_formed():

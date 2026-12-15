@@ -40,30 +40,11 @@ DROPPED = {
 }
 # models.dev marks Groq's models deprecated only once Groq has shut them down
 DROPS_DEPRECATED = {"groq"}
-# OpenAI bills a prompt above 272k input tokens at 2x input and 1.5x output, so these stay under it
-OPENAI_SHORT_CONTEXT = (
-	"gpt-5.4",
-	"gpt-5.5",
-	"gpt-5.6-sol",
-	"gpt-5.6-terra",
-	"gpt-5.6-luna",
-	"gpt-6-astra",
-	"gpt-6-sol",
-	"gpt-6-luna",
-	"gpt-6.1-sol",
-	"gpt-6.1-terra",
-	"gpt-6.2-astra",
-	"gpt-6.2-sol",
-)
-SHORT_CONTEXT = {"context": 272_000}
 FIXES = {
 	"openai": {
 		# models.dev repeats the input cap as the output limit
 		"gpt-5-pro": {"output": 128_000},
-		**{model_id: SHORT_CONTEXT for model_id in OPENAI_SHORT_CONTEXT},
 	},
-	# OpenRouter passes the same billing on
-	"openrouter": {f"openai/{model_id}": SHORT_CONTEXT for model_id in OPENAI_SHORT_CONTEXT},
 }
 COST_KEYS = ("input", "output", "cache_read", "cache_write")
 # our cost key -> OpenRouter's, which prices one token
