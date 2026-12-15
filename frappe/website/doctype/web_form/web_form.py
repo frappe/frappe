@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 from typing import TYPE_CHECKING
 
 import frappe
@@ -1832,10 +1833,14 @@ def get_permitted_link_values(web_form, link_doctype):
 	)
 
 
+BLANK_EDITOR_TAGS = {"p", "br", "div", "span"}
+
+
 def is_empty_html(text: str | None) -> bool:
-	"""True when the HTML shows nothing: no text and no image."""
+	"""True when the HTML has no text and no tag other than p, br, div or span."""
 	text = text or ""
-	return not (strip_html(text).strip() or "<img" in text)
+	tags = {tag.lower() for tag in re.findall(r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9]*)", text)}
+	return not strip_html(text).strip() and tags <= BLANK_EDITOR_TAGS
 
 
 @redis_cache(ttl=60 * 60)
