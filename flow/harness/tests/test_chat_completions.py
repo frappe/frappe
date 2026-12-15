@@ -4,8 +4,6 @@ import asyncio
 import json
 import re
 import ssl
-import subprocess
-import sys
 import traceback
 
 import httpx
@@ -110,79 +108,6 @@ class _Body(httpx.AsyncByteStream):
 
 	async def aclose(self):
 		self.closed.set()
-
-
-def test_a_grove_chat_never_loads_litellm():
-	script = """
-import asyncio, json, sys, httpx
-from flow_harness.events import UserMessage
-from flow_harness.model import ModelRequest, get_model
-from flow_harness.model.reasoning import reasoning_params
-
-name = "grove/deepseek/deepseek-v4-pro"
-sent = []
-
-def handler(request):
-	sent.append(json.loads(request.content))
-	return httpx.Response(200, text=sys.argv[1])
-
-model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "medium"))
-model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-
-async def run():
-	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
-
-assert asyncio.run(run())[-2].text == "ok"
-assert sent[0]["reasoning_effort"] == "high"  # the nearest level the model has
-assert "litellm" not in sys.modules
-"""
-	subprocess.run([sys.executable, "-c", script, _answer()], check=True)
-
-
-def test_a_chat_with_an_api_key_provider_never_loads_litellm():
-	script = """
-import asyncio, json, sys, httpx
-from flow_harness.events import UserMessage
-from flow_harness.model import ModelRequest, get_model
-from flow_harness.model.reasoning import reasoning_params
-
-tools = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
-sent = []
-
-def handler(request):
-	sent.append(json.loads(request.content))
-	return httpx.Response(200, text=sys.argv[2 if request.url.path.endswith("/v1/messages") else 1])
-
-async def run(model):
-	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")], tools=tools))]
-
-names = ["deepseek/deepseek-v4-pro", "groq/openai/gpt-oss-120b", "cerebras/gpt-oss-120b", "xai/grok-4.5"]
-names += ["openrouter/anthropic/claude-opus-5", "custom/openai/gpt-x", "my-server/unlisted"]
-for name in names:
-	for level in ("medium", "off"):
-		params = reasoning_params(name, level)
-		model = get_model(name, api_key="k", api_base="https://ai.example.com", params=params, api="chat_completions")
-		model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-		assert asyncio.run(run(model))[-2].text == "ok", name
-		assert (sent[-1]["model"], sent[-1]["tools"][0]["function"]["name"]) == (name.partition("/")[2], "bash")
-assert len(sent) == 2 * len(names)
-assert sent[0]["reasoning_effort"] == "high"  # the nearest level DeepSeek's model has
-assert sent[1]["thinking"] == {"type": "disabled"}
-
-model = get_model("anthropic/claude-opus-5", api_key="k", params=reasoning_params("anthropic/claude-opus-5", "high"))
-model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-assert asyncio.run(run(model))[-2].text == "ok"
-assert sent[-1]["output_config"] == {"effort": "high"}
-assert "litellm" not in sys.modules
-"""
-	stop = {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 1}}
-	claude = _sse(
-		{"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
-		{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "ok"}},
-		stop,
-		done=False,
-	)
-	subprocess.run([sys.executable, "-c", script, _answer(), claude], check=True)
 
 
 # --- the request -----------------------------------------------------------

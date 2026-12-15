@@ -1,7 +1,7 @@
 """Where a model name becomes a `Model`.
 
-`get_model` picks by the name's prefix: a registered provider first, then a custom provider
-with its `api`, else `LiteLLMModel`. All providers are registered here.
+`get_model` picks by the name's prefix: a registered provider first, else a custom provider
+with its `api`. All providers are registered here.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from flow_harness.model.auth import RefreshAuth, register_auth_provider
 from flow_harness.model.base import Model, ModelRequest
 from flow_harness.model.cancellation import ModelCancelled
 from flow_harness.model.errors import ProviderError
-from flow_harness.model.litellm import LiteLLMModel
 from flow_harness.model.mock import MockModel
 from flow_harness.model.providers.builtin import PROVIDERS, provider_model
 from flow_harness.model.providers.codex import CodexAuthProvider, CodexModel
@@ -57,9 +56,7 @@ def get_model(
 	build_model = _NATIVE_PROVIDERS.get(name.split("/", 1)[0])
 	if build_model is not None:
 		return build_model(name, **kwargs)
-	if api:
-		return provider_model(name, api=api, **kwargs)
-	return LiteLLMModel(name, **kwargs)
+	return provider_model(name, api=api, **kwargs)
 
 
 register_provider("mock", lambda name, **kwargs: MockModel())
@@ -72,7 +69,6 @@ register_auth_provider(CodexAuthProvider())
 
 __all__ = [
 	"BuildModel",
-	"LiteLLMModel",
 	"MockModel",
 	"Model",
 	"ModelCancelled",

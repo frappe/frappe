@@ -160,6 +160,11 @@ def model_facts(name: str) -> ModelFacts | None:
 	)
 
 
+def bundled_model_ids(provider: str) -> list[str]:
+	"""The ids the bundled list has for `provider`, without its prefix."""
+	return sorted(_bundled_models().get(provider, {}))
+
+
 def model_limits(name: str) -> tuple[int | None, int | None]:
 	"""(context window, max output). Falls back to the id after the prefix."""
 	facts = model_facts(name) or model_facts(name.partition("/")[2])
