@@ -490,7 +490,7 @@
   },
   {
    "default": "0",
-   "description": "If enabled, backup files are encrypted with a key. Without the key, they cannot be restored.",
+   "description": "If enabled, database and file backups are encrypted and need the key to restore. The site config backup is not encrypted.",
    "fieldname": "encrypt_backup",
    "fieldtype": "Check",
    "label": "Encrypt Backups"
