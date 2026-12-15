@@ -55,7 +55,7 @@ Building or editing a Studio app or page, rather than Studio itself: read
 7. **Data Fetching**
    - Use `useCall`, `useList`, `useDoc` from frappe-ui for new data fetching. They call API v2. The `createResource` family calls `frappe.client` methods, which Frappe removes in version 18.
    - The editor's code under `frontend/src/data/` still uses the `createResource` family.
-   - A page's data sources follow the app's Data Source Version. `frontend/src/runtime/pages/legacyResources.ts` holds the v1 path.
+   - A page's data sources follow the app's Data Source Version. `frontend/src/runtime/pages/dataSources/` holds one file for each version.
    - Handle loading, error, and success states explicitly
 8. **Tests**
    - One test class per Python module (`TestSync` for `sync.py`). Add new tests to it.

@@ -216,13 +216,13 @@ describe("data source fetching", () => {
 	describe("with data source version v1", () => {
 		beforeEach(() => {
 			useCodeStore().usesDataSourceV2 = false
-			cy.intercept("/api/method/frappe.client.get_list*").as("getListLegacy")
-			cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/).as("getDocLegacy")
+			cy.intercept("/api/method/frappe.client.get_list*").as("getListV1")
+			cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/).as("getDocV1")
 		})
 
 		it("fetches a Document List as a list resource", () => {
 			cy.wrap(loadPage([listResource()])).then((pageScope: any) => {
-				requestBody("@getListLegacy").should("deep.include", {
+				requestBody("@getListV1").should("deep.include", {
 					doctype: "User",
 					fields: ["name", "full_name"],
 					filters: { name: "Administrator" },
@@ -234,7 +234,7 @@ describe("data source fetching", () => {
 		})
 
 		it("fetches an API Resource from the saved URL", () => {
-			cy.intercept("/api/method/frappe.client.get_count*").as("getCountLegacy")
+			cy.intercept("/api/method/frappe.client.get_count*").as("getCountV1")
 			const resource = {
 				resource_name: "userCount",
 				resource_type: "API Resource",
@@ -245,7 +245,7 @@ describe("data source fetching", () => {
 			} as Resource
 
 			cy.wrap(loadPage([resource])).then((pageScope: any) => {
-				waitForResponse("@getCountLegacy")
+				waitForResponse("@getCountV1")
 				cy.wrap(pageScope.resources).its("userCount.data").should("equal", 1)
 				cy.wrap(pageScope.resources).its("userCount.fetched").should("equal", true)
 			})
@@ -253,7 +253,7 @@ describe("data source fetching", () => {
 
 		it("fetches a Document as a document resource", () => {
 			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
-				waitForResponse("@getDocLegacy")
+				waitForResponse("@getDocV1")
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "System User")
 				cy.wrap(pageScope.resources).its("user.save.submit").should("be.a", "function")
 				cy.get("@getDoc.all").should("have.length", 0)
