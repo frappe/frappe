@@ -25,6 +25,7 @@ from frappe.automation_engine.registry import clear_automation_cache
 from frappe.automation_engine.runner import RUN, execute_automation
 from frappe.automation_engine.tests.test_relationships import PROVIDER as RELATIONSHIP_PROVIDER
 from frappe.database import get_db
+from frappe.database.utils import _session_isolation
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, unimplemented_for
 from frappe.tests.utils import delete_committed_docs
@@ -492,12 +493,12 @@ class TestDrainer(IntegrationTestCase):
 
 	@unimplemented_for(db_type_is.SQLITE)
 	def test_drain_restores_the_session_isolation_level(self):
-		before = drainer._session_isolation()
+		before = _session_isolation()
 		self.add_row("T0")
 		during = []
-		drain(executor=lambda name: during.append(drainer._session_isolation()))
+		drain(executor=lambda name: during.append(_session_isolation()))
 		self.assertEqual(during, ["READ COMMITTED"])
-		self.assertEqual(drainer._session_isolation(), before)
+		self.assertEqual(_session_isolation(), before)
 
 	def committed_doc(self, values):
 		previous = frappe.flags.skip_automations
