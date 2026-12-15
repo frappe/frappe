@@ -303,7 +303,10 @@ const hasActions = computed(
 	() => summary.value || opensAddress.value || phone.value || email.value
 );
 
-const recordLink = useRecordLink(linkedDoctype, () => value.value || null);
+// a masked Link holds a placeholder, which names no record
+const recordLink = useRecordLink(linkedDoctype, () =>
+	props.field.masked ? null : value.value || null
+);
 const openLabel = computed(() => {
 	const title = titles?.value[`${linkedDoctype()}::${value.value}`];
 	return __("Open {0}", [title ?? display.value]);
