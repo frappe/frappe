@@ -198,9 +198,6 @@ class SystemSettings(Document):
 			)
 
 	def validate_max_accounts_per_browser(self):
-		if not self.max_accounts_per_browser:
-			self.max_accounts_per_browser = 5
-
 		if self.allow_multiple_accounts and cint(self.max_accounts_per_browser) < 2:
 			frappe.throw(
 				_("{0} must be at least 2.").format(
