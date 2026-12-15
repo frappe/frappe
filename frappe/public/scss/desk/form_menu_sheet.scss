@@ -98,26 +98,13 @@
 	padding-inline-start: calc(var(--spacing) * 7);
 }
 
-.form-menu-sheet__details .form-menu-sheet__panel-inner,
-.form-menu-sheet__panel-inner:has(> .form-menu-sheet__tiles) {
+.form-menu-sheet__details .form-menu-sheet__panel-inner {
 	padding-inline-start: 0;
-}
-
-// buttons share the width; when the labels don't fit, the strip scrolls sideways
-.form-menu-sheet__strip {
-	gap: calc(var(--spacing) * 1.5);
-	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
-	overflow-x: auto;
-	scrollbar-width: none;
-
-	> .form-menu-sheet__tile {
-		flex: 1 0 auto;
-	}
 }
 
 .form-menu-sheet__tiles {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: calc(var(--spacing) * 1.5);
 	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
 }
@@ -126,7 +113,7 @@
 	min-width: 0;
 	height: calc(var(--spacing) * 14);
 	gap: calc(var(--spacing) * 1.5);
-	padding-inline: calc(var(--spacing) * 1.5);
+	padding-inline: calc(var(--spacing) * 0.5);
 	border: 1px solid var(--outline-gray-2);
 	border-radius: var(--radius-md);
 	background: transparent;

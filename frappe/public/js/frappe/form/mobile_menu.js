@@ -36,9 +36,14 @@ const GROUP_ICONS = {
 };
 
 // what fits on a tile; screen readers still get the full label
-const SHORT_LABELS = {
-	"Copy to Clipboard": "Copy",
-};
+const short_labels = () => ({
+	"Copy to Clipboard": __("Copy"),
+	"Edit DocType": __("DocType"),
+	Documentation: __("Docs"),
+	"Request via Web Form": __("Web Form"),
+	"View Audit Trail": __("Audit Trail"),
+	"Unlink Auto Repeat": __("Unlink"),
+});
 
 const lookup = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
 
@@ -116,17 +121,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 		const like = this.like_row();
 		const actions = [new_doc, ...primary, like].filter(Boolean);
-		if (actions.length) root.append(this.tiles(actions, "form-menu-sheet__strip flex"));
-
-		if (more.length) {
-			root.append(
-				this.disclosure({
-					label: __("More"),
-					icon: "ellipsis",
-					body: this.tiles(more, "form-menu-sheet__tiles"),
-				})
-			);
-		}
+		if (actions.length || more.length) root.append(this.tiles(actions, more));
 
 		if (del) root.append(sheet.build_options([del]));
 		if (!this.frm.is_new()) root.append(this.meta_lines());
@@ -401,25 +396,41 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return wrap;
 	}
 
-	tiles(rows, class_name) {
-		const wrap = document.createElement("div");
-		wrap.className = class_name;
-		for (const row of rows) {
-			const button = document.createElement("button");
-			button.type = "button";
-			button.className = "form-menu-sheet__tile flex flex-col items-center justify-center";
-			if (row.css_class) button.classList.add(row.css_class);
-			button.innerHTML = `${row.icon ? frappe.utils.icon(row.icon, "sm") : ""}<span></span>`;
-			const short_label = row.short_label || __(lookup(SHORT_LABELS, row.label));
-			button.querySelector("span").textContent = short_label || row.label;
-			if (short_label) button.setAttribute("aria-label", row.label);
-			button.disabled = !!row.disabled;
-			button.addEventListener("click", (e) => {
-				if (row.onclick?.(e, this.sheet) !== false) this.sheet?.close("option");
+	tiles(rows, more) {
+		const grid = document.createElement("div");
+		grid.className = "form-menu-sheet__tiles";
+		grid.append(...rows.map((row) => this.tile(row)));
+		if (more.length) {
+			const toggle = this.tile({
+				label: __("More"),
+				icon: "ellipsis",
+				onclick: () => {
+					const rest = more.map((row) => this.tile(row));
+					toggle.replaceWith(...rest);
+					rest[0].focus({ preventScroll: true });
+					return false;
+				},
 			});
-			wrap.append(button);
+			toggle.setAttribute("aria-expanded", "false");
+			grid.append(toggle);
 		}
-		return wrap;
+		return grid;
+	}
+
+	tile(row) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "form-menu-sheet__tile flex flex-col items-center justify-center";
+		if (row.css_class) button.classList.add(row.css_class);
+		button.innerHTML = `${row.icon ? frappe.utils.icon(row.icon, "sm") : ""}<span></span>`;
+		const short_label = row.short_label || lookup(short_labels(), row.label);
+		button.querySelector("span").textContent = short_label || row.label;
+		if (short_label) button.setAttribute("aria-label", row.label);
+		button.disabled = !!row.disabled;
+		button.addEventListener("click", (e) => {
+			if (row.onclick?.(e, this.sheet) !== false) this.sheet?.close("option");
+		});
+		return button;
 	}
 
 	like_row() {
