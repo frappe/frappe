@@ -1,8 +1,8 @@
 import {
-	ref, computed, watch, reactive, toRefs, unref, isRef, shallowRef,
-	type ComputedRef, type WatchStopHandle, h,
+	ref, computed, watch, reactive, toRefs, unref, isRef, shallowRef, effectScope,
+	type ComputedRef, h,
 } from "vue"
-import { createDocumentResource, createListResource, createResource, call } from "frappe-ui"
+import { useCall, useDoc, useList } from "frappe-ui"
 import { studioPageResources } from "@/runtime/data/studioResources"
 import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
@@ -52,7 +52,8 @@ export function createPageScope(
 	const pageSetup = shallowRef<Function | null>(null)
 	const pageScriptVersion = ref(0)
 	const pageScriptReady = ref(false)
-	let resourceWatchers: WatchStopHandle[] = []
+	// Owns the watchers of the page's resources, so leaving the page stops them.
+	let resourceScope = effectScope(true)
 
 	// RESOURCES
 	let pendingResources: Record<string, any> | null = null
@@ -61,7 +62,7 @@ export function createPageScope(
 		setResourceConfig: boolean = false,
 		preloadedResources?: Resource[],
 	) {
-		stopResourceWatchers()
+		stopResourceEffects()
 		// Each load uses its own map, so old async updates cannot change the current page resources.
 		const pageResources = reactive({}) as Record<string, any>
 		pendingResources = pageResources
@@ -91,16 +92,18 @@ export function createPageScope(
 	}
 
 	async function addPageResource(resource: Resource, pageResources: Record<string, any>) {
-		switch (resource.resource_type) {
-			case "Document":
-				return addDocumentResource(resource, pageResources)
-			case "Document List":
-				pageResources[resource.resource_name] = getListResource(resource)
-				break
-			case "API Resource":
-				pageResources[resource.resource_name] = getAPIResource(resource)
-				break
-		}
+		return resourceScope.run(() => {
+			switch (resource.resource_type) {
+				case "Document":
+					return addDocumentResource(resource, pageResources)
+				case "Document List":
+					pageResources[resource.resource_name] = getListResource(resource)
+					break
+				case "API Resource":
+					pageResources[resource.resource_name] = getAPIResource(resource)
+					break
+			}
+		})
 	}
 
 	function getListResource(resource: DocumentListResource) {
@@ -109,64 +112,77 @@ export function createPageScope(
 			fields = JSON.parse(resource.fields)
 		}
 
-		const params: any = {
+		return useList({
 			doctype: resource.document_type,
-			fields: fields.length ? fields : "*",
-			filters: useDynamicParams(
-				() => getEvaluatedFilters(resource.filters),
-				(filters) => {
-					listResource.update({ filters })
-					if (listResource.auto) listResource.reload()
-				},
-			),
-			pageLength: resource.limit,
-			auto: resource.auto,
-			...getTransforms(resource),
-			...getSuccessErrorHandlers(resource),
-		}
-		if (resource.sort_field) {
-			params["orderBy"] = `${resource.sort_field} ${resource.sort_order}`
-		}
-		const listResource = createListResource(params)
-		// initialize listResource.data to an empty array to avoid undefined errors in the UI, frappe-ui sets data to null by default
-		listResource.data = []
-		return listResource
-	}
-
-	function getAPIResource(resource: APIResource) {
-		const apiResource = createResource({
-			url: resource.url,
-			method: resource.method,
-			params: useDynamicParams(
-				() => getAPIParams(resource.params),
-				(params) => {
-					apiResource.update({ params })
-					if (apiResource.auto) apiResource.reload()
-				},
-			),
-			auto: resource.auto,
+			fields: fields.length ? fields : ["*"],
+			filters: () => getEvaluatedFilters(resource.filters) || {},
+			orderBy: resource.sort_field ? `${resource.sort_field} ${resource.sort_order}` : undefined,
+			limit: resource.limit ?? undefined,
+			// bindings read `data` before the first response
+			initialData: [],
+			...getFetchTriggers(resource),
 			...getTransforms(resource),
 			...getSuccessErrorHandlers(resource),
 		})
-		return apiResource
+	}
+
+	function getAPIResource(resource: APIResource) {
+		// Evaluation returns a new object each time. A request with a body is sent again when
+		// its params object changes, so keep the same object until a value changes.
+		let lastParams: Record<string, any> | undefined
+		const params = computed(() => {
+			const evaluated = getAPIParams(resource.params) ?? undefined
+			if (JSON.stringify(evaluated) !== JSON.stringify(lastParams)) lastParams = evaluated
+			return lastParams
+		})
+		return useCall({
+			url: getAPIv2URL(resource.url),
+			method: resource.method,
+			params: () => params.value,
+			...getFetchTriggers(resource),
+			...getTransforms(resource),
+			...getSuccessErrorHandlers(resource),
+		})
+	}
+
+	// The data layer reads `data` from the response, and only API v2 sends it.
+	function getAPIv2URL(url: string) {
+		if (url.startsWith("/api/method/")) return url.replace("/api/method/", "/api/v2/method/")
+		return url.startsWith("/") ? url : `/api/v2/method/${url}`
+	}
+
+	// Without Auto fetch, a resource loads only when a script asks, also after its inputs change.
+	function getFetchTriggers(resource: Resource) {
+		return { immediate: Boolean(resource.auto), refetch: Boolean(resource.auto) }
 	}
 
 	const addDocumentResource = async (resource: DocumentResource, pageResources: Record<string, any>) => {
-		const params = {
-			doctype: resource.document_type,
-			auto: resource.auto,
-			...getTransforms(resource),
-			...getSuccessErrorHandlers(resource),
-			...getWhitelistedMethods(resource),
+		function getDocumentResource(name?: string) {
+			const doc = useDoc({
+				doctype: resource.document_type,
+				name: name || "",
+				immediate: Boolean(resource.auto),
+				methods: getWhitelistedMethods(resource),
+				...getTransforms(resource),
+			})
+			if (resource.on_success) {
+				doc.onSuccess((data: DataResult) => handleSuccess(resource.on_success!, data))
+			}
+			if (resource.on_error) {
+				watch(
+					() => doc.error,
+					(error: unknown) => error && handleError(resource.on_error!, error),
+				)
+			}
+			return doc
 		}
 
 		if (!resource.fetch_document_using_filters || !resource.filters) {
-			pageResources[resource.resource_name] = createDocumentResource({ ...params, name: resource.document_name })
+			pageResources[resource.resource_name] = getDocumentResource(resource.document_name)
 			return
 		}
 
-		// The docname can't change on an existing document resource (frappe-ui caches them by
-		// doctype+name), so a filter change means re-resolving the docname and replacing the entry.
+		// A filter change means a new docname, so the entry is replaced with a resource for that document.
 		// loadDoc is the entry's only writer; latestRequest keeps only the newest lookup's result.
 		let latestRequest = 0
 		async function loadDoc(currentFilters: Partial<Filters>) {
@@ -177,7 +193,7 @@ export function createPageScope(
 				pageResources[resource.resource_name] = undefined
 				return
 			}
-			const doc = createDocumentResource({ ...params, name: docname })
+			const doc: Record<string, any> = resourceScope.run(() => getDocumentResource(docname))!
 			// carry over the editor's config stamps (see setResourceConfig in setPageResources)
 			const oldDoc = pageResources[resource.resource_name]
 			if (oldDoc?.resource_id) {
@@ -187,20 +203,12 @@ export function createPageScope(
 			pageResources[resource.resource_name] = doc
 		}
 
-		const filters = useDynamicParams(() => getEvaluatedFilters(resource.filters) || {}, loadDoc)
-		await loadDoc(filters)
-	}
-
-	// Evaluate a resource's dynamic input ({{ }} filters/params) and return the initial value,
-	// then call onChange whenever a route/variable change alters the result
-	function useDynamicParams<T>(evaluate: () => T, onChange: (value: T) => void): T {
-		const evaluated = computed(evaluate)
-		const stop = watch(
-			() => JSON.stringify(evaluated.value),
-			() => onChange(evaluated.value),
+		const filters = computed(() => getEvaluatedFilters(resource.filters) || {})
+		watch(
+			() => JSON.stringify(filters.value),
+			() => loadDoc(filters.value),
 		)
-		resourceWatchers.push(stop)
-		return evaluated.value
+		await loadDoc(filters.value)
 	}
 
 	const getEvaluatedFilters = (filters: Filters | null = null) => {
@@ -266,12 +274,14 @@ export function createPageScope(
 			if (Array.isArray(name) && name[0] === "=") return name[1]
 		}
 		// other filters (e.g. category = tech) need a lookup for one matching doc's name
-		const doc = await call("frappe.client.get_value", {
-			doctype: resource.document_type,
-			fieldname: "name",
-			filters,
-		})
-		return doc?.name
+		const matches = resourceScope.run(() =>
+			useCall({
+				url: `/api/v2/document/${resource.document_type}`,
+				params: { fields: ["name"], filters, limit: 1 },
+				immediate: false,
+			}),
+		)!
+		return (await matches.execute())?.[0]?.name
 	}
 
 	const getTransforms = (resource: Resource) => {
@@ -319,18 +329,18 @@ export function createPageScope(
 			}
 			const methods: Record<string, string> = {}
 			whitelisted_methods.forEach((method: string) => methods[method] = method)
-			return { whitelistedMethods: methods }
+			return methods
 		}
 		return {}
 	}
 
-	function stopResourceWatchers() {
-		resourceWatchers.forEach((stop) => stop())
-		resourceWatchers = []
+	function stopResourceEffects() {
+		resourceScope.stop()
+		resourceScope = effectScope(true)
 	}
 
 	function teardownPage() {
-		stopResourceWatchers()
+		stopResourceEffects()
 		// Changing the setup version unmounts the host and cleans up the script's effects.
 		setPageSetup(null)
 		pageScriptLoaded = false

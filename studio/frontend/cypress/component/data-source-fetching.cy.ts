@@ -56,15 +56,23 @@ const waitForResponse = (alias: string) =>
 		return interception
 	})
 const requestBody = (alias: string) => waitForResponse(alias).its("request.body")
-const requestQuery = (alias: string) => waitForResponse(alias).its("request.query")
+const requestURL = (alias: string) => waitForResponse(alias).its("request.url")
+// a list request sends its fields and filters as JSON in the query string
+const listQuery = (alias: string) =>
+	waitForResponse(alias)
+		.its("request.query")
+		.then((query: Record<string, any>) => ({
+			...query,
+			fields: JSON.parse(query.fields),
+			filters: query.filters && JSON.parse(query.filters),
+		}))
 
 describe("data source fetching", () => {
 	beforeEach(() => {
 		setActivePinia(pinia)
 		cy.login()
-		cy.intercept("/api/method/frappe.client.get_list*").as("getList")
-		cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/).as("getDoc")
-		cy.intercept("/api/method/frappe.client.get_value*").as("getValue")
+		cy.intercept(/\/api\/v2\/document\/User(\?|$)/).as("getList")
+		cy.intercept(/\/api\/v2\/document\/User\/[^/?]+$/).as("getDoc")
 	})
 
 	afterEach(() => usePageScope().teardownPage())
@@ -73,18 +81,17 @@ describe("data source fetching", () => {
 		it("fetches the saved fields, filters, sort and limit", () => {
 			cy.wrap(loadPage([listResource({ sort_field: "creation", sort_order: "DESC" })]))
 
-			requestBody("@getList").should((body) => {
-				expect(body.doctype).to.equal("User")
-				expect(body.fields).to.deep.equal(["name", "full_name"])
-				expect(body.filters).to.deep.equal({ name: "Administrator" })
-				expect(body.order_by).to.equal("creation DESC")
-				expect(body.limit).to.equal(5)
+			listQuery("@getList").should((query) => {
+				expect(query.fields).to.deep.equal(["name", "full_name"])
+				expect(query.filters).to.deep.equal({ name: "Administrator" })
+				expect(query.order_by).to.equal("creation DESC")
+				expect(query.limit).to.equal("5")
 			})
 		})
 
 		it("fetches all fields when none are saved", () => {
 			cy.wrap(loadPage([listResource({ fields: "[]" })])).then((pageScope: any) => {
-				requestBody("@getList").its("fields").should("equal", "*")
+				listQuery("@getList").its("fields").should("deep.equal", ["*"])
 				cy.wrap(pageScope.resources)
 					.its("users.data.0")
 					.should("include.keys", ["name", "email", "user_type"])
@@ -116,14 +123,14 @@ describe("data source fetching", () => {
 			const variables = [variable("userType", "String", '"System User"')]
 
 			cy.wrap(loadPage([listResource({ filters })], variables)).then((pageScope: any) => {
-				requestBody("@getList").its("filters.user_type").should("equal", "System User")
+				listQuery("@getList").its("filters.user_type").should("equal", "System User")
 				cy.wrap(pageScope.resources).its("users.data").should("deep.equal", [ADMINISTRATOR])
 
 				cy.then(() => {
 					pageScope.variables.userType = "Website User"
 					return nextTick()
 				})
-				requestBody("@getList").its("filters.user_type").should("equal", "Website User")
+				listQuery("@getList").its("filters.user_type").should("equal", "Website User")
 				cy.wrap(pageScope.resources)
 					.its("users.data")
 					.should("deep.equal", [{ name: "Guest", full_name: "Guest" }])
@@ -133,13 +140,13 @@ describe("data source fetching", () => {
 		it("drops a dynamic filter whose value is empty", () => {
 			const filters = JSON.stringify({ name: "Administrator", user_type: "{{ userType }}" })
 			cy.wrap(loadPage([listResource({ filters })], [variable("userType", "Object", "null")]))
-			requestBody("@getList").its("filters").should("deep.equal", { name: "Administrator" })
+			listQuery("@getList").its("filters").should("deep.equal", { name: "Administrator" })
 		})
 	})
 
 	describe("API Resource", () => {
 		it("calls the method with evaluated params", () => {
-			cy.intercept("/api/method/frappe.client.get_count*").as("getCount")
+			cy.intercept("/api/v2/method/frappe.client.get_count*").as("getCount")
 			const resource = {
 				resource_name: "userCount",
 				resource_type: "API Resource",
@@ -163,7 +170,7 @@ describe("data source fetching", () => {
 	describe("Document", () => {
 		it("fetches the saved document", () => {
 			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
-				requestQuery("@getDoc").should("deep.include", { doctype: "User", name: "Administrator" })
+				requestURL("@getDoc").should("match", /\/User\/Administrator$/)
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "System User")
 			})
 		})
@@ -175,9 +182,9 @@ describe("data source fetching", () => {
 			})
 
 			cy.wrap(loadPage([resource], [variable("userId", "String", '"Guest"')])).then((pageScope: any) => {
-				requestQuery("@getDoc").its("name").should("equal", "Guest")
+				requestURL("@getDoc").should("match", /\/User\/Guest$/)
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "Website User")
-				cy.get("@getValue.all").should("have.length", 0)
+				cy.get("@getList.all").should("have.length", 0)
 			})
 		})
 
@@ -188,8 +195,8 @@ describe("data source fetching", () => {
 			})
 
 			cy.wrap(loadPage([resource]))
-			requestBody("@getValue").should("deep.include", { doctype: "User", filters: { first_name: "Guest" } })
-			requestQuery("@getDoc").its("name").should("equal", "Guest")
+			listQuery("@getList").should("deep.include", { fields: ["name"], filters: { first_name: "Guest" }, limit: "1" })
+			requestURL("@getDoc").should("match", /\/User\/Guest$/)
 		})
 
 		it("leaves the resource empty when no document matches the filters", () => {
@@ -199,7 +206,7 @@ describe("data source fetching", () => {
 			})
 
 			cy.wrap(loadPage([resource])).then((pageScope: any) => {
-				waitForResponse("@getValue")
+				waitForResponse("@getList")
 				cy.wrap(pageScope.resources).should("have.property", "user", undefined)
 			})
 		})
