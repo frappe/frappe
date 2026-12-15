@@ -735,6 +735,9 @@ class TestUser(IntegrationTestCase):
 		other.sql("update `tabToDo` set description = 'changed' where name = %s", other_row.name)
 		other.commit()
 		self.assertEqual(read(), before)
+		# end the snapshot: with innodb_snapshot_isolation on, the cleanup's delete of the row
+		# changed above would fail with 1020
+		frappe.db.rollback()
 
 	def test_user_rename_and_delete_blocked_while_owner_sweep_is_pending(self):
 		freed, renamed, other, unrelated = (
