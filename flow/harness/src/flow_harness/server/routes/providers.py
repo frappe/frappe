@@ -65,7 +65,7 @@ def create_providers_router(
 	@router.post("/providers/custom")
 	async def save_custom_provider(req: CustomProviderRequest):
 		"""Register an endpoint (Ollama, LM Studio, a gateway) on one of Flow's APIs."""
-		name, base_url, models, api_key = _normalized_custom_provider_request(req)
+		name, base_url, models, api_key = _validated_custom_provider_fields(req)
 		row = create_custom_provider(
 			credential_store,
 			name=name,
@@ -79,7 +79,7 @@ def create_providers_router(
 	@router.put("/providers/custom/{provider_id}")
 	async def edit_custom_provider(provider_id: str, req: CustomProviderRequest):
 		"""Rewrite a stored endpoint in place; a blank api_key keeps the saved one."""
-		name, base_url, models, api_key = _normalized_custom_provider_request(req)
+		name, base_url, models, api_key = _validated_custom_provider_fields(req)
 		row = update_custom_provider(
 			credential_store,
 			provider_id,
@@ -126,7 +126,7 @@ def create_providers_router(
 	return router
 
 
-def _normalized_custom_provider_request(
+def _validated_custom_provider_fields(
 	req: CustomProviderRequest,
 ) -> tuple[str, str, tuple[str, ...], str | None]:
 	base_url = req.base_url.strip().rstrip("/")
