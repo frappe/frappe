@@ -344,6 +344,7 @@ frappe.patches.v16_0.delete_studio_settings_values
 frappe.patches.v17_0.move_portal_default_role_to_website_settings
 frappe.patches.v17_0.set_max_accounts_per_browser
 
+frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
 
 [post_fixture_sync]
 frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides
