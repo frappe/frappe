@@ -29,7 +29,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.frm.meta.hide_toolbar) {
 			this.page.hide_menu();
 		} else {
-			if (this.frm.doc.__islocal) {
+			if (this.frm.doc.__islocal && !frappe.is_mobile()) {
 				this.page.hide_menu();
 			} else {
 				const is_children_visible =

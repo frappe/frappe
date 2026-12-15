@@ -33,7 +33,8 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 				.on("click", () => this.show_manage_dialog())
 				.insertBefore(this.page.btn_primary.closest(".primary-action-group"));
 		}
-		this.$btn.toggleClass("hide", !this.frm.doc.__islocal || frappe.is_mobile());
+		const in_menu = frappe.is_mobile() && !this.frm.meta.hide_toolbar;
+		this.$btn.toggleClass("hide", !this.frm.doc.__islocal || in_menu);
 	}
 
 	add_menu_item() {
