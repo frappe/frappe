@@ -452,7 +452,7 @@ def get_formatted_html(
 	return inline_style_in_html(html, add_css=add_css)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_email_html(
 	template: str,
 	args: str | dict,

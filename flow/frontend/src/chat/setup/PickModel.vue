@@ -32,11 +32,10 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { Button, Combobox, ErrorMessage } from "frappe-ui";
-import ProviderIcon from "@flow/ui-core/components/ProviderIcon.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
 import { call } from "../../api/frappe.js";
-import { addableModels, serviceFor } from "./services.js";
+import { ProviderIcon, addableModels, serviceFor } from "@framework/ui/FlowSettings";
 
 // The model the first chat starts with, from the connected `provider`'s list or typed. It is
 // asked one message as it's added; one that answers emits `added`, one that doesn't says why and

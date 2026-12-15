@@ -348,6 +348,49 @@ class TestPdf(IntegrationTestCase):
 			thread.join(timeout=60)
 		self.assertEqual(len(pdfs), 2)
 
+	def test_chromium_left_behind_by_a_dead_worker_is_reaped(self):
+		import os
+		import signal
+		import subprocess
+		import time
+
+		import psutil
+
+		from frappe.utils.chromium import ChromiumManager
+		from frappe.utils.chromium.download import find_or_download_chromium_executable
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		chromium = os.path.realpath(find_or_download_chromium_executable())
+		if not chromium.startswith(
+			os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		):
+			self.skipTest(
+				"Only the Chromium downloaded into the bench is reaped when its parent is not pid 1"
+			)
+		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
+		holder = subprocess.Popen(
+			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			start_new_session=True,
+		)
+		self.addCleanup(holder.wait)
+		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
+		deadline = time.monotonic() + 10
+		while (
+			not (orphans := [p for p in psutil.Process(holder.pid).children() if p.exe() == chromium])
+			and time.monotonic() < deadline
+		):
+			time.sleep(0.05)
+		self.assertTrue(orphans)
+
+		generator, token = ChromiumManager.acquire()
+		generator.release(token)
+
+		_, alive = psutil.wait_procs(orphans, timeout=5)
+		self.assertFalse(alive)
+
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")

@@ -843,3 +843,24 @@ def set_title_values_for_table_and_multiselect_fields(meta: "Meta", doc: "Docume
 		_meta = frappe.get_meta(field.options)
 		for value in doc.get(field.fieldname):
 			set_title_values_for_link_and_dynamic_link_fields(_meta, value, doc)
+
+
+@deprecated(
+	"frappe.bundler.build_page_islands",
+	"2026-12-10",
+	"v19",
+	"The app build makes each app's page islands with its other assets. Run `bench build --app <app>`.",
+)
+def build_page_islands(built_apps: list[str] | None = None):
+	import click
+
+	import frappe
+	import frappe.commands
+	from frappe.bundler import get_node_env, island_build_command
+
+	development = frappe.local.conf.developer_mode or frappe._dev_server
+	command = island_build_command("build-pages.js", production=not development)
+	if built_apps:
+		command += f" --apps {','.join(built_apps)}"
+	if frappe.commands.popen(command, cwd=frappe.get_app_source_path("frappe"), env=get_node_env()):
+		click.secho(f"The page-island build failed ({command}).", fg="red")

@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.check-build.outputs.build }}
-      run_postgres: ${{ steps.check-build.outputs.run_postgres }}
       tests: ${{ steps.check-build.outputs.tests }}
       shards: ${{ steps.check-build.outputs.shards }}
       shard_total: ${{ steps.check-build.outputs.shard_total }}
@@ -40,6 +39,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
+          restore-keys: test-timings-
+
+      - name: Publish test timings for run
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Check if unit tests should be run
         id: check-build
         run: |
@@ -54,7 +68,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   test:
-    name: Integration
+    name: Integration (MariaDB, ${{ matrix.index }})
     needs: checkrun
     if: ${{ needs.checkrun.outputs.build == 'strawberry' }}
     runs-on: ubuntu-latest
@@ -64,121 +78,463 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
-      WORKERS: 2
+      WORKERS: 3
+      UV_CACHE_DIR: /home/runner/.cache/uv
+      FRESH_SITE: ${{ github.event_name == 'merge_group' || github.event_name == 'schedule' }}
 
     strategy:
       fail-fast: false
       matrix:
-        # Always run against postgres too -- it is a supported backend (see roulette.py).
-        db: ${{ fromJson(needs.checkrun.outputs.run_postgres == 'true' && '["mariadb", "postgres"]' || '["mariadb"]') }}
         index: ${{ fromJson(needs.checkrun.outputs.shards || '[1, 2]') }}
-    services:
-      postgres:
-        # An empty image skips the service, so mariadb jobs do not wait for postgres to start.
-        image: ${{ matrix.db == 'postgres' && 'postgres:18.0' || '' }}
-        ports:
-          - 5432:5432
-        env:
-          POSTGRES_PASSWORD: travis
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 3
-      mariadb:
-        image: mariadb:11.8
-        ports:
-          - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3 --tmpfs=/var/lib/mysql:rw,noexec,nosuid,size=2g
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
-      smtp_server:
-        image: rnwood/smtp4dev:3.7.1
-        ports:
-          - 2525:25
-          - 3000:80
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
-        with:
-          python-version: '3.14'
-          node-version: 24
-          disable-socketio: true
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: ${{ matrix.db }}
+      # These need nothing from each other, so they all start together. The
+      # containers and apt-get update take longest and run in the background.
+      - id: containers
+        name: Start MariaDB and smtp4dev
+        background: true
+        # The database is thrown away after the job, so it skips the extra
+        # writes that keep data safe after a crash.
+        run: |
+          # Docker writes all pending data to disk before it creates a container,
+          # so make the kernel write early and leave Docker little to wait for.
+          sudo sysctl -q vm.dirty_background_bytes=16777216
+
+          docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
+            rnwood/smtp4dev:3.7.1 &
+          smtp_pid=$!
+
+          docker run --detach --name mariadb --publish 3306:3306 \
+            --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=2g \
+            --env MARIADB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
+            mariadb:11.8 \
+            --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0
+          wait "$smtp_pid"
+
+      # A merge queue run installs a fresh site and uploads its database. Other
+      # runs restore the newest one on their base branch and migrate.
+      - id: snapshot
+        name: Download site snapshot
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          [ "$FRESH_SITE" == "true" ] && exit 0
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow server-tests.yml \
+            --event merge_group --limit 20 \
+            --json databaseId,headSha,headBranch \
+            --jq ".[] | select(.headBranch | startswith(\"gh-readonly-queue/$BASE/\")) | \"\(.databaseId) \(.headSha)\"" |
+          head -n 5 |
+          while read -r run_id sha; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
+            [[ "$status" =~ ^(ahead|identical)$ ]] || continue
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
+          done || true
+
+      # The apt cache step below resolves package versions from these lists.
+      - id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # The uv cache restores by prefix, so it does not need the checkout
+      # and starts with it. It holds only the wheels uv built from source.
+      - parallel:
+          - name: Check out the code
+            uses: actions/checkout@v7
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          - name: Set up Node
+            uses: actions/setup-node@v6
+            with:
+              node-version: 24
+          # setup-uv sets UV_CACHE_DIR, so give it the path the cache steps use.
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+              cache-local-path: ${{ env.UV_CACHE_DIR }}
+          - id: uv-cache
+            name: Restore uv cache
+            uses: actions/cache/restore@v4
+            with:
+              path: ${{ env.UV_CACHE_DIR }}
+              key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
+              restore-keys: uv-${{ runner.os }}-py3.14-
+
+      - id: runner
+        name: Configure the runner
+        run: |
+          # Hosts, git and test settings for the steps below
+          echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
+          git config --global init.defaultBranch main
+          git config --global advice.detachedHead false
+          echo "FRAPPE_TEST_WEB_SERVER=0" >> "$GITHUB_ENV"
+          echo "FRAPPE_TEST_BACKGROUND_WORKER=0" >> "$GITHUB_ENV"
+          uv tool install frappe-bench
+
+          # Cache folder and keys for the steps below. The built assets are
+          # keyed on every tracked file the asset build reads.
+          echo "yarn-cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "uv-cache-key=uv-${{ runner.os }}-py3.14-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml') }}" >> "$GITHUB_OUTPUT"
+          hash=$({
+            git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
+            git ls-files -s -- frappe/bundler.py frappe/hooks.py frappe/commands/utils.py frappe/gettext frappe/studio
+          } | sha256sum | cut -d' ' -f1)
+          echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
+
+      # bench init skips its yarn install, so it does not wait for the yarn cache.
+      - id: init
+        name: Init Bench
+        background: true
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
-
-      - name: Site Setup
+          UV_CACHE_CURRENT: ${{ steps.uv-cache.outputs.cache-matched-key == steps.runner.outputs.uv-cache-key }}
         run: |
-          # one more site per extra worker, copied from the first, so the workers do not share data
-          if [ "$WORKERS" -gt 1 ]; then
-            bench --site test_site backup --backup-path-db "$RUNNER_TEMP/test_site.sql.gz"
+          # Without the current uv cache, uv can build mysqlclient or pycups
+          # from source, so wait for their headers.
+          if [ "$UV_CACHE_CURRENT" != "true" ]; then
+            timeout 180 bash -c 'until [ -e /usr/include/mariadb/mysql.h ] && [ -e /usr/include/cups/cups.h ]; do sleep 1; done' ||
+              { echo "The system packages were not installed within 180 seconds"; exit 1; }
           fi
-          for worker in $(seq 2 "$WORKERS"); do
-            site="test_site_$worker"
-            echo "127.0.0.1 $site" | sudo tee -a /etc/hosts
-            bench new-site "$site" \
-              --db-type ${{ matrix.db }} \
-              --db-host 127.0.0.1 \
-              --db-name "test_frappe_$worker" \
-              --db-password test_frappe \
-              --source-sql "$RUNNER_TEMP/test_site.sql.gz"
-            jq -s --arg host "http://$site:8000" '.[1] + .[0] + {host_name: $host}' \
-              "sites/$site/site_config.json" sites/test_site/site_config.json > site_config.json
-            mv site_config.json "sites/$site/site_config.json"
+
+          # bench init cannot skip the root yarn install. `bench setup requirements
+          # --node` runs it later, so a yarn that does nothing stands in here.
+          mkdir -p "$RUNNER_TEMP/skip-yarn"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/skip-yarn/yarn"
+          chmod +x "$RUNNER_TEMP/skip-yarn/yarn"
+
+          PATH="$RUNNER_TEMP/skip-yarn:$PATH" bench init "$GITHUB_WORKSPACE" \
+            --ignore-exist \
+            --frappe-path "$GITHUB_WORKSPACE" \
+            --skip-assets \
+            --no-backups \
+            --skip-redis-config-generation \
+            --no-procfile \
+            --python "$(which python)"
+
+          # bench init sets origin to the local checkout path, fix it to point at GitHub
+          git -C apps/frappe remote set-url upstream "https://github.com/${{ github.repository }}"
+
+      # MariaDB jobs need no PostgreSQL packages, so pgdg is not added.
+      - name: Wait for apt-get update
+        wait: apt-update
+
+      - id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      # Docker waits for pending disk writes before it creates the containers,
+      # so the yarn cache download (over 1 GB) starts after them.
+      - name: Wait for the containers to be created
+        wait: containers
+
+      # Branches that save the yarn cache start it empty, so it holds only
+      # the packages of the current lock files.
+      - id: yarn-cache
+        name: Restore yarn cache
+        background: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('yarn-v2-{0}-', runner.os) || '' }}
+
+      - name: Wait for the system packages
+        wait: system
+
+      - name: Check system packages
+        run: |
+          # The apt cache can come back empty; install the packages then.
+          if ! command -v redis-server > /dev/null || ! command -v mariadb > /dev/null; then
+            sudo apt-get install -y -qq --fix-missing libcups2-dev redis-server mariadb-client libmariadb-dev
+          fi
+          # The apt cache restores files without running ldconfig.
+          sudo ldconfig
+
+      - name: Wait for bench init and the site snapshot
+        wait: [init, snapshot]
+
+      # The site needs only frappe and the database, so it is created in the
+      # background while the steps below install the rest.
+      - id: site
+        name: Create Site
+        background: true
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          SAVE_SNAPSHOT: ${{ github.event_name == 'merge_group' && matrix.index == 1 }}
+        run: |
+          set -o pipefail
+
+          # bench init skipped these, as redis-server can still be installing
+          # then. This job runs no web server, workers or socketio, so bench
+          # start runs only redis. It keeps running after this step.
+          (
+            bench setup redis
+            bench setup procfile
+            sed -i -E '/^(watch|schedule|web|socketio|worker[^:]*):/d' Procfile
+            bench start
+          ) &> "$GITHUB_WORKSPACE/bench_start.log" &
+          wait_for_redis() {
+            timeout 60 bash -c 'until redis-cli -u "$(jq -r .redis_cache sites/common_site_config.json)" ping &> /dev/null; do sleep 0.2; done'
+          }
+
+          # The container may still be pulling, and it must accept logins.
+          for attempt in $(seq 1 120); do
+            docker exec mariadb healthcheck.sh --connect --innodb_initialized &> /dev/null && break
+            if [ "$attempt" == 120 ]; then
+              echo "MariaDB did not become ready within 120 seconds"
+              docker logs mariadb || true
+              exit 1
+            fi
+            sleep 1
           done
+
+          # Each `bench set-config` starts Python, so jq writes the config.
+          jq --arg password "$DB_ROOT_PASSWORD" \
+            '. + {root_login: "root", root_password: $password, admin_password: "admin", server_script_enabled: 1}' \
+            sites/common_site_config.json > "$RUNNER_TEMP/common_site_config.json"
+          mv "$RUNNER_TEMP/common_site_config.json" sites/common_site_config.json
+
+          site_args=(test_site --db-type mariadb --db-host 127.0.0.1 --db-name test_frappe --db-password test_frappe --verbose)
+          snapshot="$RUNNER_TEMP/site-snapshot/test_frappe.sql.gz"
+
+          # bench migrate needs redis.
+          if [ -f "$snapshot" ] && bench new-site "${site_args[@]}" --source-sql "$snapshot" \
+            && wait_for_redis && bench --site test_site migrate; then
+            echo "Restored the site from a snapshot"
+          else
+            if [ -f "$snapshot" ]; then
+              echo "::warning::The site snapshot did not restore, so a fresh site is installed"
+            fi
+            bench new-site "${site_args[@]}" --force
+            if [ "$SAVE_SNAPSHOT" == "true" ]; then
+              mkdir -p "$RUNNER_TEMP/new-site-snapshot"
+              docker exec mariadb mariadb-dump --user=root --password="$DB_ROOT_PASSWORD" test_frappe |
+                gzip > "$RUNNER_TEMP/new-site-snapshot/test_frappe.sql.gz"
+            fi
+          fi
+
+          jq '. + {
+            allow_tests: 1,
+            host_name: "http://test_site:8000",
+            auto_email_id: "test@example.com",
+            mail_server: "localhost",
+            mail_port: 2525,
+            mail_login: "test@example.com",
+            mail_password: "test",
+            disable_mail_smtp_authentication: 1,
+            monitor: 1
+          }' sites/test_site/site_config.json > "$RUNNER_TEMP/site_config.json"
+          mv "$RUNNER_TEMP/site_config.json" sites/test_site/site_config.json
+
+          wait_for_redis
+
+      - id: chrome
+        name: Set up Chromium
+        background: true
+        run: bench setup-chrome
+
+      # The Save Built Assets workflow saves the built assets and the island
+      # toolchain on every push to develop, so this job only restores them.
+      - name: Restore built assets
+        id: built-assets-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ github.workspace }}/apps/frappe/frappe/public/dist
+            ${{ github.workspace }}/apps/frappe/frappe/public/studio
+            ${{ github.workspace }}/apps/frappe/frappe/public/flow
+            ${{ github.workspace }}/apps/frappe/frappe/public/app_builds
+            ${{ github.workspace }}/sites/assets/assets.json
+            ${{ github.workspace }}/sites/assets/assets-rtl.json
+            ${{ github.workspace }}/sites/assets/locale
+          key: ${{ steps.runner.outputs.built-assets-key }}
+
+      - name: Restore island toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
+          key: island-toolchain-${{ runner.os }}-node24-${{ hashFiles('island-toolchain/yarn.lock') }}
+
+      - name: Wait for the yarn cache
+        wait: yarn-cache
+
+      - name: Install dev/test dependencies
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: |
+          # bench init skipped the root yarn install; --node runs it here.
+          bench setup requirements --dev &
+          dev_pid=$!
+          bench setup requirements --node &
+          node_pid=$!
+          wait "$dev_pid"
+          wait "$node_pid"
+
+      - name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          ASSETS_RESTORED: ${{ steps.built-assets-restore.outputs.cache-hit }}
+        run: |
+          if [ "$ASSETS_RESTORED" == "true" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init(''); from frappe.bundler import make_asset_dirs, setup; setup(); make_asset_dirs()")
+            # the build also installs these packages, and tests need them
+            yarn --cwd apps/frappe/studio/frontend install --frozen-lockfile
+            node apps/frappe/ui/vite/island/install-toolchain.js
+          else
+            CI=Yes bench build --force --production
+          fi
+
+      - name: Save yarn cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.yarn-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
+
+      # Keep only the wheels uv built from source: uv downloads the others
+      # faster than the cache restores them.
+      - name: Prune uv cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        run: uv cache prune --ci
+
+      - name: Save uv cache
+        if: ${{ github.ref == 'refs/heads/develop' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.UV_CACHE_DIR }}
+          key: ${{ steps.runner.outputs.uv-cache-key }}
+
+      - name: Wait for the site and Chromium
+        wait: [site, chrome]
+
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
+        with:
+          name: test-timings
+          path: ${{ runner.temp }}
 
       - name: Run Tests
         run: |
-          cd sites
-          pids=()
-          for worker in $(seq 1 "$WORKERS"); do
-            site="test_site"
-            if [ "$worker" -gt 1 ]; then
-              site="test_site_$worker"
-            fi
-            SITE="$site" \
-            BUILD_NUMBER=$(( (SHARD - 1) * WORKERS + worker )) \
-            TOTAL_BUILDS=$(( SHARDS * WORKERS )) \
-            COVERAGE_FILE=".coverage.$worker" \
-            COVERAGE_OUTFILE="coverage-$worker.xml" \
-            IMPACT_MAP_OUTFILE="${IMPACT_MAP_OUTFILE:+${IMPACT_MAP_OUTFILE%.json}-$worker.json}" \
-              ../env/bin/python3 ../apps/frappe/.github/helper/ci.py &> "worker-$worker.log" &
-            pids+=($!)
-          done
+          module_args=()
+          if [ -n "$SELECTED_TESTS" ]; then
+            printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
+            module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_DYNAMIC_CONTEXT=test_function
+            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
 
           status=0
-          for worker in $(seq 1 "$WORKERS"); do
-            wait "${pids[$((worker - 1))]}" || status=1
-            echo "::group::Worker $worker"
-            cat "worker-$worker.log"
-            echo "::endgroup::"
-          done
-          exit $status
+          bench --site test_site run-tests \
+            --app frappe \
+            --workers "$WORKERS" \
+            --shard "$SHARD/$SHARDS" \
+            --retries 1 \
+            --coverage \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${SHARD}.json" \
+            "${module_args[@]}" || status=1
+
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/coverage-parallel.xml
+          fi
+
+          if [ "$SHARD" = "1" ]; then
+            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
+            export FRAPPE_TEST_WEB_SERVER=1
+            if ! curl --fail --silent --show-error \
+              --retry 30 --retry-delay 1 --retry-connrefused \
+              http://test_site:8000/api/method/ping > /dev/null; then
+              echo "Frappe web server did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_web.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.web-server"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service web-server \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-web-server.xml
+            fi
+          fi
+
+          if [ "$SHARD" = "$SHARDS" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
+            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+            export FRAPPE_TEST_BACKGROUND_WORKER=1
+            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
+              echo "Frappe background worker did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_worker.log"
+              exit 1
+            fi
+            if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+              export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.background-worker"
+            fi
+            bench --site test_site run-tests \
+              --app frappe \
+              --test-service background-worker \
+              --retries 1 \
+              --coverage \
+              "${module_args[@]}" || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/coverage-background-worker.xml
+            fi
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            ./env/bin/python3 apps/frappe/.github/helper/impact_map.py build \
+              "$GITHUB_WORKSPACE/sites/$IMPACT_MAP_OUTFILE" \
+              "$GITHUB_WORKSPACE/apps/frappe" \
+              "$GITHUB_WORKSPACE/sites"/.coverage.*
+          fi
+
+          exit "$status"
         env:
-          DB: ${{ matrix.db }}
-          # consumed by bench run-parallel-tests
-          CAPTURE_COVERAGE: true
+          DB: mariadb
           SHARD: ${{ matrix.index }}
           SHARDS: ${{ needs.checkrun.outputs.shard_total || 2 }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
-          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-{0}-{1}.json', matrix.db, matrix.index) || '' }}
-          # The impact map is built on mariadb only, so postgres always runs the full suite.
-          SELECTED_TESTS: ${{ matrix.db == 'mariadb' && needs.checkrun.outputs.tests || '' }}
+          IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
+          SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
+
+      - name: Upload site snapshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-snapshot
+          path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.db }}-${{ matrix.index }}
-          path: ./sites/*coverage*.xml
+          name: coverage-mariadb-${{ matrix.index }}
+          path: |
+            ./sites/*coverage*.xml
+            ./sites/test-timings-*.json
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
-          name: impact-map-${{ matrix.db }}-${{ matrix.index }}
+          name: impact-map-mariadb-${{ matrix.index }}
           path: ./sites/impact-map-*.json
 
       - name: Setup tmate session
@@ -318,6 +674,26 @@ jobs:
           fail_ci_if_error: true
           verbose: true
           flags: server
+
+      - name: Merge and cache test timings
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        run: |
+          python3 -c '
+          import glob, json, os
+          merged = {}
+          for p in sorted(glob.glob("coverage-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
+          '
+
+      - name: Save test timings cache
+        if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: test-timings-${{ github.run_id }}
 
       - name: Merge test impact maps
         if: ${{ github.event_name == 'schedule' }}

@@ -2512,7 +2512,7 @@ frappe.views.KanbanV2View = class KanbanV2View {
  * adds no title, filter bar, quick filters or settings button, and leaves the route alone.
  * Always the v2 engine, whatever the board's "Use Kanban v2" says.
  *
- *   await frappe.require("kanban.bundle.js");
+ *   await frappe.require(["kanban.bundle.js", "kanban.bundle.css"]);
  *   const board = new frappe.views.KanbanV2Embed({
  *     container: frm.fields_dict.tasks_html.wrapper,
  *     board_name: "PROJ-0014",

@@ -123,7 +123,7 @@ def make_view_log(
 		frappe.clear_last_message()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @redis_cache(ttl=5 * 60)
 def get_page_view_count(path: str):
 	return _log_db().count("Web Page View", filters={"path": path})

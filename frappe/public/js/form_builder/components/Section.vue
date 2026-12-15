@@ -110,15 +110,15 @@ function add_section_below() {
 
 function is_section_empty() {
 	return !props.section.columns.some(
-		(column) => (store.is_customize_form && !column.df.is_custom_field) || column.fields.length
+		(column) =>
+			(store.is_customize_form && !store.is_user_generated_field(column)) ||
+			column.fields.length
 	);
 }
 
 function remove_section() {
-	if (store.is_customize_form && props.section.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	} else if (store.has_standard_field(props.section)) {
+	store.check_removable(props.section);
+	if (store.has_standard_field(props.section)) {
 		delete_section();
 	} else if (is_section_empty()) {
 		delete_section(true);
@@ -191,10 +191,8 @@ function add_column() {
 }
 
 function remove_column() {
-	if (store.is_customize_form && column.value.df.is_custom_field == 0) {
-		frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
-		throw "cannot delete standard field";
-	} else if (column.value.fields.length == 0 || store.has_standard_field(column.value)) {
+	store.check_removable(column.value);
+	if (column.value.fields.length == 0 || store.has_standard_field(column.value)) {
 		delete_column();
 	} else {
 		confirm_dialog(

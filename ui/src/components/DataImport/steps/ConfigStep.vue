@@ -2,10 +2,11 @@
 	<div class="flex flex-col gap-4">
 		<section class="flex flex-col gap-4">
 			<h2 class="text-base-semibold text-ink-gray-8">{{ t("Import settings") }}</h2>
+			<!-- A phone stacks the message over the button; a one-line alert cuts it short. -->
 			<Alert
 				v-if="pendingCount"
 				theme="blue"
-				:title="pendingMessage"
+				v-bind="isPhone ? { description: pendingMessage } : { title: pendingMessage }"
 				:primaryAction="{
 					label: t('Review pending imports'),
 					variant: 'outline',
@@ -298,6 +299,7 @@ import {
 	useFileUpload,
 } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import { usePhone } from "../../../composables/usePhone";
 import { Link } from "../../Link";
 import { isImportComplete } from "../dataImport";
 import { t } from "../translate";
@@ -320,6 +322,7 @@ const source = ref<"file_upload" | "google_sheet">(initialSource());
 const showTemplate = ref(false);
 const confirmingClear = ref(false);
 const pendingCount = ref(0);
+const isPhone = usePhone();
 const fileInput = ref<HTMLInputElement | null>(null);
 const dragging = ref(false);
 const uploader = useFileUpload();

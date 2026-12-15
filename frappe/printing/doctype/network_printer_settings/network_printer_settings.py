@@ -22,7 +22,7 @@ class NetworkPrinterSettings(Document):
 		server_ip: DF.Data
 	# end: auto-generated types
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_printers_list(self):
 		self.check_permission("write")
 		printer_list = []
@@ -52,6 +52,6 @@ class NetworkPrinterSettings(Document):
 		return printer_list
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_network_printer_settings():
 	return frappe.db.get_list("Network Printer Settings", pluck="name")

@@ -154,11 +154,11 @@ class TestGridImport(IntegrationTestCase):
 			{0: "phone", 1: "is_primary_phone", 2: "is_primary_mobile_no", 3: "name"},
 		)
 
-	def test_column_map_includes_read_only_fields(self):
+	def test_column_map_skips_read_only_fields(self):
 		headers = ["Link Document Type (link_doctype)", "Link Title (link_title)"]
 		column_map = get_column_map("Contact", "links", json.dumps(headers), docname=self.contact)
 
-		self.assertEqual(column_map, {0: "link_doctype", 1: "link_title"})
+		self.assertEqual(column_map, {0: "link_doctype"})
 
 	def test_column_map_rejects_a_non_table_field(self):
 		with self.assertRaises(frappe.ValidationError):

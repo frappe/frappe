@@ -145,9 +145,39 @@ class TestProviderModels(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
-	def test_grove_has_no_list_and_never_loads_litellm(self):
-		with patch.dict(sys.modules, {"litellm": None}):  # makes `import litellm` fail
-			self.assertEqual(get_provider_models("grove"), [])
+	def test_grove_lists_both_its_apis_with_the_site_key_and_never_loads_litellm(self):
+		site_key = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
+		lists = {
+			"https://ai.example.com/openai/v1/models": {
+				"data": [
+					{"id": "openai/gpt-6-luna"},
+					{"id": "morph/glm-5.3-flash"},
+					{"id": "anthropic/claude-y"},
+				]
+			},
+			# each list gives only what Flow sends to its API
+			"https://ai.example.com/anthropic/v1/models": {
+				"data": [{"id": "anthropic/claude-x"}, {"id": "deepseek/deepseek-z"}]
+			},
+		}
+		with (
+			patch.dict(sys.modules, {"litellm": None}),  # makes `import litellm` fail
+			patch.dict(frappe.conf, site_key),
+			patch("requests.get", side_effect=lambda url, **_: _response(lists[url])) as get,
+		):
+			self.assertEqual(
+				get_provider_models("grove"),
+				["grove/anthropic/claude-x", "grove/morph/glm-5.3-flash", "grove/openai/gpt-6-luna"],
+			)
+			self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer grove-key"})
+
+			# one list down leaves the other's models
+			anthropic = lists["https://ai.example.com/anthropic/v1/models"]
+			get.side_effect = [requests.ConnectionError(), _response(anthropic)]
+			self.assertEqual(get_provider_models("grove"), ["grove/anthropic/claude-x"])
+
+		with patch.dict(frappe.conf, {"ai_keys": []}), patch("frappe.get_site_config", return_value={}):
+			self.assertEqual(get_provider_models("grove"), [], "a site without a key")
 
 	def test_a_providers_models_are_asked_live_and_saved_with_its_prefix(self):
 		frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "api_key": "test-key"}).insert()

@@ -35,6 +35,7 @@ export const useStore = defineStore("form-builder-store", () => {
 	let is_source_field = ref(null);
 	// set by the web form host, which owns the page limit and its message
 	let validate_page_limit = ref(null);
+	let creates_fields = ref(false);
 	let preview = ref(false);
 	let drag = ref(false);
 	let get_animation = "cubic-bezier(0.34, 1.56, 0.64, 1)";
@@ -119,13 +120,28 @@ export const useStore = defineStore("form-builder-store", () => {
 		if (!children) return false;
 
 		return field[children].some((child) => {
-			if (!child.df.is_custom_field) return true;
+			if (!is_user_generated_field(child)) return true;
 			return has_standard_field(child);
 		});
 	}
 
 	function is_user_generated_field(field) {
 		return cint(field.df.is_custom_field && !field.df.is_system_generated);
+	}
+
+	function check_removable(field) {
+		if (!is_customize_form.value || is_user_generated_field(field)) return;
+		if (field.df.is_system_generated) {
+			frappe.msgprint(
+				__(
+					"Cannot delete system generated field <strong>{0}</strong>. You can hide it instead.",
+					[__(field.df.label) || field.df.fieldname]
+				)
+			);
+		} else {
+			frappe.msgprint(__("Cannot delete standard field. You can hide it if you want"));
+		}
+		throw "cannot delete standard field";
 	}
 
 	// by index, not name, since tab names can change after save
@@ -816,6 +832,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		get_source_field_values,
 		is_source_field,
 		validate_page_limit,
+		creates_fields,
 		preview,
 		drag,
 		get_animation,
@@ -826,6 +843,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		get_df,
 		has_standard_field,
 		is_user_generated_field,
+		check_removable,
 		fetch,
 		validate_fields,
 		update_fields,

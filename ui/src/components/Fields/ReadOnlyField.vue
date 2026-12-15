@@ -21,6 +21,12 @@
 		<template v-else-if="field.fieldtype === 'Color'" #default>
 			<ColorSwatch :field="field" :value="modelValue" class="me-2.5" />{{ text }}
 		</template>
+		<template v-else-if="field.fieldtype === 'Icon' && modelValue" #default>
+			<SpriteIcon
+				:name="modelValue"
+				class="me-2 inline-block align-text-bottom text-ink-gray-7"
+			/>{{ text }}
+		</template>
 		<template v-if="phone && !row" #suffix>
 			<FieldActionButtons :field="field" :value="modelValue" :record="record" />
 		</template>
@@ -31,6 +37,7 @@
 import { computed, inject } from "vue";
 import ReadValue from "./ReadValue.vue";
 import ColorSwatch from "./ColorSwatch.vue";
+import SpriteIcon from "../IconPicker/SpriteIcon.vue";
 import DataOpenLink from "./DataOpenLink.vue";
 import FieldActionButtons from "./FieldActionButtons.vue";
 import { dataHref } from "./dataOptions";

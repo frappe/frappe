@@ -65,7 +65,7 @@ def get_doc_module(module: str, doctype: str, name: str) -> "ModuleType":
 	return get_module(module_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def export_customizations(
 	module: str,
 	doctype: str,

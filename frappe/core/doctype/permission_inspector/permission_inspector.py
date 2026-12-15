@@ -44,7 +44,7 @@ class PermissionInspector(Document):
 
 		self.set_onload("doctype_ptype_map", get_doctype_ptype_map())
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def debug(self):
 		if not (self.ref_doctype and self.user):
 			return

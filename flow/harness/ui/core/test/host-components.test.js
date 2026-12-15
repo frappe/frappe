@@ -43,6 +43,7 @@ const FileMentionPalette = await loadComponent("FileMentionPalette")
 const ProvidersDialog = await loadComponent("ProvidersDialog")
 const SettingsSkills = await loadComponent("SettingsSkills")
 const ChatHeader = await loadComponent("ChatHeader")
+const ThoughtStep = await loadComponent("ThoughtStep")
 const MarkdownContent = await loadComponent("MarkdownContent")
 
 function mount(t, component, props, flow) {
@@ -3565,4 +3566,24 @@ test("a press outside a palette closes it, where its backdrop doesn't reach too;
 	await nextTick()
 	press(sidebar)
 	assert.equal(closed, 1)
+})
+
+test("a step's row is a native button in an app that registers Button for all its pages", async (t) => {
+	const el = document.createElement("div")
+	document.body.append(el)
+	const app = createApp(ThoughtStep, { id: "thought", block: { type: "thinking", thinking: "I should list them" } })
+	// as CRM does with frappe-ui's Button
+	app.component("Button", { render: () => h("span", { "data-app-button": "" }) })
+	app.provide("flow", {})
+	app.mount(el)
+	t.after(() => (app.unmount(), el.remove()))
+	await settle()
+
+	assert.equal(el.querySelector("[data-app-button]"), null)
+	const row = el.querySelector("button")
+	assert.ok(row.classList.contains("cursor-pointer"))
+	// and its click still opens the thought
+	row.click()
+	await settle()
+	assert.ok(el.querySelector(".lucide-chevron-right").classList.contains("rotate-90"))
 })

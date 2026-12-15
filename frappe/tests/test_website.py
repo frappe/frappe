@@ -84,14 +84,7 @@ class TestWebsite(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.set_value("Role", "home-page-test", "home_page", "")
 
-		# home page via portal settings
-		frappe.db.set_single_value("Portal Settings", "default_portal_home", "test-portal-home")
-
 		frappe.set_user("test-user-for-home-page@example.com")
-		frappe.cache.hdel("home_page", frappe.session.user)
-		self.assertEqual(get_home_page(), "test-portal-home")
-
-		frappe.db.set_single_value("Portal Settings", "default_portal_home", "")
 		clear_website_cache()
 
 		# home page via website settings
@@ -116,6 +109,21 @@ class TestWebsite(IntegrationTestCase):
 			"get_hooks",
 			patched_get_hooks(
 				"get_website_user_home_page", ["frappe.www._test._test_home_page.get_website_user_home_page"]
+			),
+		):
+			self.assertEqual(get_home_page(), "_test/_test_folder")
+
+		# a later app with no page for this user leaves it to the earlier one
+		clear_website_cache()
+		with patch.object(
+			frappe,
+			"get_hooks",
+			patched_get_hooks(
+				"get_website_user_home_page",
+				[
+					"frappe.www._test._test_home_page.get_website_user_home_page",
+					"frappe.www._test._test_home_page.get_no_home_page",
+				],
 			),
 		):
 			self.assertEqual(get_home_page(), "_test/_test_folder")
