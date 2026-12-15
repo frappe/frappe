@@ -63,7 +63,11 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			this.like_row(),
 		].filter(Boolean);
 		const placed = [...danger, ...ordered].map((row) => row.label);
-		const actions = [...ordered, ...standard.filter((row) => !placed.includes(row.label))];
+		const actions = [
+			...ordered,
+			...standard.filter((row) => !placed.includes(row.label)),
+			...danger,
+		];
 
 		return {
 			title: this.title(),
@@ -71,7 +75,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			show_close: true,
 			content: (sheet) => {
 				this.sheet = sheet;
-				return this.render({ own, actions, danger });
+				return this.render({ own, actions });
 			},
 			on_close: () => (this.sheet = null),
 		};
@@ -117,10 +121,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return strip_html(String(value || frm.docname));
 	}
 
-	render({ own, actions, danger }) {
+	render({ own, actions }) {
 		const sheet = this.sheet;
 		const root = document.createElement("div");
 		root.className = "form-menu-sheet flex flex-col";
+		// iOS Safari applies :active only inside an element that listens for touches
+		root.addEventListener("touchstart", () => {}, { passive: true });
 
 		if (own.length) root.append(this.own_actions(own));
 
@@ -132,7 +138,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		if (actions.length === 1) root.append(sheet.build_options(actions));
 		else if (actions.length) root.append(this.tiles(actions));
 
-		if (danger.length) root.append(sheet.build_options(danger));
 		if (!this.frm.is_new()) root.append(this.meta_lines());
 		return root;
 	}
@@ -417,6 +422,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		button.type = "button";
 		button.className = "form-menu-sheet__tile flex flex-col items-center justify-center";
 		if (row.css_class) button.classList.add(row.css_class);
+		if (row.theme) button.dataset.theme = row.theme;
 		button.innerHTML = `${row.icon ? frappe.utils.icon(row.icon, "sm") : ""}<span></span>`;
 		const short_label = row.short_label || lookup(short_labels(), row.label);
 		button.querySelector("span").textContent = short_label || row.label;

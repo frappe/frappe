@@ -10,10 +10,6 @@
 		> svg {
 			color: var(--ink-gray-6);
 		}
-
-		&[data-theme="red"] > svg {
-			color: var(--ink-red-5);
-		}
 	}
 }
 
@@ -140,6 +136,16 @@
 
 	&:active {
 		background: var(--surface-gray-2);
+	}
+
+	&[data-theme="red"]:active {
+		border-color: var(--outline-red-2);
+		background: var(--surface-red-2);
+
+		&,
+		> svg {
+			color: var(--ink-red-7);
+		}
 	}
 
 	&:focus-visible {
