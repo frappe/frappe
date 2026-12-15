@@ -8,19 +8,24 @@ import json
 import re
 from collections.abc import Callable
 from functools import partial
-from typing import Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 
 import frappe
 from frappe import _
 from frappe.api import discovery
 from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
+from frappe.database.query import COMMA_PATTERN
 from frappe.database.utils import DefaultOrderBy
 from frappe.flow.lib.tool import Pending, Tool, ToolContext, tool
 from frappe.flow.utils.safe_exec import safe_exec
 from frappe.handler import run_server_script
+from frappe.model import OPTIONAL_FIELDS
 from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.query_builder.functions import Count
+
+if TYPE_CHECKING:
+	from frappe.model.meta import Meta
 
 MAX_READ_LIMIT = 200
 LAYOUT_FIELDTYPES = frozenset({"Section Break", "Column Break", "Tab Break", "HTML", "Heading"})
@@ -149,7 +154,7 @@ def describe(
 	fields = [
 		{
 			"fieldname": f.fieldname,
-			"label": f.label,
+			"label": f.label and _(f.label, context=meta.name),
 			"type": f.fieldtype,
 			"options": f.options,
 			"required": bool(f.reqd),
@@ -231,11 +236,23 @@ def read_records(
 	`filters` or raise `limit`.
 	A single DocType returns its one record, with every field unless `fields` is given.
 	For a child table used by more than one DocType, pass the one you mean as `parent_doctype`.
+	A table field in `fields`, such as "items", comes back as each record's rows: each row's `name` and
+	the columns the form's table shows. For a row's other fields, read the child DocType with
+	`parent_doctype` and `fields`.
 	"""
-	if frappe.get_meta(doctype).issingle:
+	meta = frappe.get_meta(doctype)
+	if fields and not meta.is_virtual:
+		fields = _field_list(fields)
+		if unknown := _unknown_fields(meta, fields):
+			raise ValueError(f"Unknown field(s) on {doctype}: {', '.join(unknown)}. Use describe.")
+	if meta.issingle:
 		records = _read_single(doctype, filters, fields)
 		return {"total": len(records), "records": records}
 	limit = min(max(int(limit), 1), MAX_READ_LIMIT)
+	tables = {}
+	if fields and not meta.is_virtual:
+		tables = {f: _row_fields(meta, f) for f in fields if _is_table(meta, f)}
+		fields = [{f: tables[f]} if f in tables else f for f in fields]
 	if parent_doctype := _parent_doctype(doctype, parent_doctype):
 		# frappe matches child rows to parents by name only
 		if isinstance(filters, list):
@@ -244,8 +261,48 @@ def read_records(
 			filters = {**(filters or {}), "parenttype": parent_doctype}
 	query = {"filters": filters, "fields": fields or ["name"], "parent_doctype": parent_doctype}
 	records = frappe.get_list(doctype, **query, limit=limit + 1, order_by=order_by or DefaultOrderBy)
+	if records and (hidden := [t for t in tables if t not in records[0]]):
+		raise ValueError(f"Not returned: {', '.join(hidden)}. You may not read this table of {doctype}.")
 	total = _count(doctype, query) if len(records) > limit else len(records)
 	return {"total": total, "records": records[:limit]}
+
+
+def _field_list(fields: list | str) -> list:
+	"""`fields` one item per field, as get_list splits them; execute can pass a string."""
+	result = []
+	for item in [fields] if isinstance(fields, str) else fields:
+		if isinstance(item, str):
+			result.extend(f.strip() for f in COMMA_PATTERN.split(item) if f.strip())
+		else:
+			result.append(item)
+	return result
+
+
+def _unknown_fields(meta: Meta, fields: list) -> list[str]:
+	"""Plain fieldnames the DocType does not have, which get_list would drop without an error.
+	Aliases, quoted names and link fields (`a as b`, `` `a` ``, `link.field`) pass through."""
+	optional = OPTIONAL_FIELDS if meta.track_seen else OPTIONAL_FIELDS - {"_seen"}
+	tables_and_virtual = (
+		df.fieldname for df in meta.fields if df.is_virtual or df.fieldtype in frappe.model.table_fields
+	)
+	known = {*meta.get_valid_columns(), *optional, *tables_and_virtual}
+	return [f for f in fields if isinstance(f, str) and f.isidentifier() and f not in known]
+
+
+def _is_table(meta: Meta, field: Any) -> bool:
+	df = isinstance(field, str) and meta.get_field(field)
+	return bool(df) and df.fieldtype in frappe.model.table_fields
+
+
+def _row_fields(meta: Meta, table: str) -> list[str]:
+	"""A row's `name`, which update and delete take, and its columns in the form's table, else every value field."""
+	child = frappe.get_meta(meta.get_field(table).options)
+	shown = [
+		df.fieldname
+		for df in child.fields
+		if df.in_list_view and not df.hidden and df.fieldtype not in frappe.model.no_value_fields
+	]
+	return ["name", *(shown or child.get_fieldnames_with_value())]
 
 
 def _read_single(doctype: str, filters: dict | None, fields: list[str] | None) -> list[dict[str, Any]]:
@@ -301,8 +358,9 @@ def run_report(
 ) -> dict[str, Any]:
 	"""Run a Query or Script report, such as General Ledger, honouring the user's permissions.
 
-	Find names with read_records("Report", {"name": ["like", "%ledger%"]}, ["name", "ref_doctype"]),
-	or by the DocType a report covers, {"ref_doctype": "Sales Invoice"}.
+	Find names with read_records("Report", {"name": ["like", "%ledger%"]}, ["name", "ref_doctype", "description"]),
+	or by the DocType a report covers, {"ref_doctype": "Sales Invoice"}. A report's `description` says what it
+	shows; its `documentation_url` has more detail.
 	`filters` is a dict like {"company": "Acme", "from_date": "2026-01-01"}; a filter left out takes the
 	report's own default, as in Desk. A failed or empty run lists the filters it can find, with their
 	choices and defaults (may be incomplete). Returns the columns, the full row count, the report's total row if
@@ -1003,7 +1061,7 @@ def _field_lines(doctype: str, args: dict) -> list[str]:
 	lines = []
 	for field, value in values.items():
 		df = meta.get_field(field)
-		label = _(df.label) if df and df.label else _(frappe.unscrub(field))
+		label = _(df.label, context=doctype) if df and df.label else _(frappe.unscrub(field))
 		shown = frappe.format_value(value, df) if df and not isinstance(value, list | dict) else value
 		lines.append(f"{label}: {_in_words(shown)}")
 	return lines
@@ -1227,8 +1285,8 @@ def request_secret(
 		)
 	if frappe.cache.get_value(_secret_key(ctx.session_id, doctype, name, fieldname)):
 		frappe.cache.delete_value(_secret_key(ctx.session_id, doctype, name, fieldname))
-		field = frappe.get_meta(doctype).get_label(fieldname)
-		return {"doctype": doctype, "name": name, "field": _(field), "saved": True}
+		field = frappe.get_meta(doctype).get_translated_label(fieldname)
+		return {"doctype": doctype, "name": name, "field": field, "saved": True}
 	frappe.throw(_("The user entered nothing, so nothing was saved."), title=_("Not Saved"))
 
 
@@ -1250,7 +1308,7 @@ def secret_field_refusal(doctype: Any, name: Any, fieldname: Any) -> str | None:
 		fieldname, df, "write"
 	):
 		return _("You don't have permission to change {0} on {1} {2}.").format(
-			df.label or fieldname, doctype, name
+			_(df.label, context=doctype) if df.label else fieldname, doctype, name
 		)
 	return None
 

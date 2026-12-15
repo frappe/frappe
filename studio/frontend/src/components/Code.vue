@@ -23,6 +23,7 @@
 			:autofocus="autofocus"
 			:indent-with-tab="true"
 			:style="{ height: height, maxHeight: maxHeight }"
+			:class="variant === 'subtle' && SUBTLE_CLASSES"
 			:disabled="readonly"
 			@ready="onEditorReady"
 			@blur="syncToParent"
@@ -93,6 +94,7 @@ const props = withDefaults(
 		required?: boolean
 		readonly?: boolean
 		borderless?: boolean
+		variant?: "outline" | "subtle"
 		emitOnChange?: boolean
 		actionButton?: {
 			icon: string
@@ -110,10 +112,15 @@ const props = withDefaults(
 		showLineNumbers: true,
 		completions: null,
 		borderless: false,
+		variant: "outline",
 		emitOnChange: false,
 	},
 )
 const emit = defineEmits(["update:modelValue", "save"])
+
+// frappe-ui's subtle input: gray at rest, white with a border when focused
+const SUBTLE_CLASSES =
+	"[&_.cm-editor]:!border-[--surface-gray-2] [&_.cm-editor]:!bg-surface-gray-2 [&_.cm-editor]:transition-colors [&_.cm-editor:not(.cm-focused):hover]:!border-outline-elevation-2 [&_.cm-editor:not(.cm-focused):hover]:!bg-surface-gray-3 [&_.cm-editor.cm-focused]:!border-outline-gray-4 [&_.cm-editor.cm-focused]:!bg-surface-base [&_.cm-editor.cm-focused]:shadow-sm"
 const store = useStudioStore()
 
 const code = ref<string>("")

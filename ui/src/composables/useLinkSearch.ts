@@ -45,13 +45,15 @@ export function useLinkSearch(
 
 export function useLinkSearches(
   doctype: MaybeRefOrGetter<string | undefined>,
-  sets: MaybeRefOrGetter<LinkSearchSet[]>
+  sets: MaybeRefOrGetter<LinkSearchSet[]>,
+  query?: MaybeRefOrGetter<string | undefined>
 ): UseLinkSearches {
   // Rows with the doctype and filters they answer, so a changed target never shows stale rows.
   const answer = shallowRef<{ key: string; rows: LinkSearchOption[][] } | null>(null);
   const currentKey = () =>
     JSON.stringify([
       toValue(doctype) ?? "",
+      toValue(query) ?? "",
       toValue(sets).map((set) => [set.filters ?? null, set.limit ?? null]),
     ]);
   const loading = ref(false);
@@ -67,7 +69,9 @@ export function useLinkSearches(
     try {
       // One failed search leaves the others shown; only when all fail is nothing answered.
       const settled = await Promise.allSettled(
-        toValue(sets).map(({ filters, limit }) => searchLinks(target, { txt, filters, limit }))
+        toValue(sets).map(({ filters, limit }) =>
+          searchLinks(target, { txt, filters, limit, query: toValue(query) })
+        )
       );
       if (mine !== generation) return;
       const failed = settled.find(

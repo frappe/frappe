@@ -153,7 +153,10 @@ def add_model(provider: str, model_id: str, for_chat: bool = False) -> dict[str,
 	# wants one to chat with
 	refused, embedding = _check(*args), False
 	if refused and refused["reason"] in ("not_offered", "failed") and not sbool(for_chat):
-		embedding = not _check(*args, embedding=True)
+		embedding_refused = _check(*args, embedding=True)
+		embedding = not embedding_refused
+		if embedding_refused and embedding_refused["reason"] == "failed":
+			refused = embedding_refused  # an embedding model's own error says more than its chat's
 	if refused and not embedding:
 		return {"check": refused}
 	name = _save_model(provider, model, embedding)
@@ -278,7 +281,8 @@ def _check(
 	from frappe.flow.lib.model import SITE_PROVIDER, litellm_route
 
 	provider, _sep, model = model_id.partition("/")
-	route, base_url = litellm_route(model_id, base_url)  # a Grove model is behind its gateway's API
+	# a Grove model is behind its gateway's API
+	route, base_url = litellm_route(model_id, base_url, embedding)
 	if provider == SITE_PROVIDER:
 		return check_grove(route, api_key, base_url, embedding)  # a Grove site never loads LiteLLM
 
@@ -296,7 +300,7 @@ def _check(
 		return _refused("wrong_key", _("{0} didn't accept this key.").format(_label(provider)))
 	except (litellm.APIConnectionError, litellm.Timeout, litellm.ServiceUnavailableError):
 		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(provider)))
-	except (litellm.NotFoundError, litellm.PermissionDeniedError):
+	except (litellm.NotFoundError, litellm.PermissionDeniedError, litellm.LiteLLMUnknownProvider):
 		return _refused(
 			"not_offered", _("{0} doesn't offer this model to your key.").format(_label(provider))
 		)
@@ -349,11 +353,12 @@ def _refusal_in(e: Exception, provider: str, model: str) -> dict[str, Any] | Non
 
 
 def _reason(e: Exception) -> str:
-	"""A service's own message, not LiteLLM's wrapping of it: the JSON's `message`, else the text
-	without its exception names."""
+	"""A service's own message, not LiteLLM's wrapping of it: the `message` of its JSON or dict,
+	else the text without its exception names."""
 	text = str(e)
-	if found := re.search(r'"message"\s*:\s*"([^"]+)"', text):
-		return found.group(1)[:300]
+	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
+		if found.group(2):
+			return re.sub(r"""\\(["'])""", r"\1", found.group(2))[:300]
 	return re.sub(r"^litellm\.\w+:\s*(\w+\s+-\s+)?", "", text)[:300] or type(e).__name__
 
 

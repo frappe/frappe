@@ -73,6 +73,7 @@ import "./frappe/form/link_selector.js";
 import "./frappe/form/multi_select_dialog.js";
 import "./frappe/ui/dialog.js";
 import "./frappe/ui/settings_dialog.js";
+import "./frappe/ui/ai_agent_help.js";
 import "./frappe/ui/capture.js";
 import "./frappe/ui/permission_dialog.js";
 import "./frappe/ui/app_icon.js";

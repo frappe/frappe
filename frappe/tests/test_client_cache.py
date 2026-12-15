@@ -180,6 +180,29 @@ class TestClientCache(IntegrationTestCase):
 		with self.assertRedisCallCounts(0):
 			self.assertEqual(frappe.client_cache.get_value(TEST_KEY, shared=True), val)
 
+	def test_shared_key_delete_from_another_client_invalidates(self):
+		key = frappe.generate_hash()
+		self.addCleanup(frappe.cache.delete_value, key, shared=True)
+		frappe.client_cache.set_value(key, "old", shared=True)
+		self.assertEqual(frappe.client_cache.get_value(key, shared=True), "old")
+
+		frappe.cache.delete_value(key, shared=True)
+		time.sleep(0.1)
+
+		with self.assertRedisCallCounts(1, exact=True):
+			self.assertIsNone(frappe.client_cache.get_value(key, shared=True))
+
+	def test_shared_key_delete_when_unhealthy(self):
+		key = frappe.generate_hash()
+		self.addCleanup(frappe.cache.delete_value, key, shared=True)
+		self.addCleanup(setattr, frappe.client_cache, "healthy", frappe.client_cache.healthy)
+		frappe.client_cache.healthy = False
+
+		frappe.client_cache.set_value(key, "old", shared=True)
+		self.assertEqual(frappe.client_cache.get_value(key, shared=True), "old")
+		frappe.cache.delete_value(key, shared=True)
+		self.assertIsNone(frappe.client_cache.get_value(key, shared=True))
+
 	def test_generator(self):
 		val = frappe.generate_hash()
 		with self.assertRedisCallCounts(3, exact=True):

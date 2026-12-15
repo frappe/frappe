@@ -39,6 +39,7 @@ class TestFailureRecords(IntegrationTestCase):
 
 	def test_request_failure_emits_one_record(self):
 		frappe.local.request = frappe._dict(method="POST", path="/api/method/foo")
+		self.addCleanup(setattr, frappe.local, "form_dict", frappe.local.form_dict)
 		frappe.local.form_dict = frappe._dict(password="form-secret-value")
 		self.addCleanup(delattr, frappe.local, "request")
 		try:

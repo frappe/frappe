@@ -8,18 +8,22 @@
   not a CRM endpoint. The empty state is purely literal: an empty array renders the
   plain "Sort" button — any "default = unsorted" rule belongs to the host.
 
-  Field pickers use frappe-ui's `Combobox` (Autocomplete is deprecated upstream);
-  drag-reorder uses `vuedraggable`; icons are lucide names.
+  The popover reads as a sentence per sort: "Sort by <field> <direction>", then
+  "then by …". Rows sit on one grid (each row a subgrid) so the field and direction
+  columns line up. A row's field is a Link-style input (`SortField`, frappe-ui's
+  `Combobox` in input mode); the empty state's picker is the Combobox in button mode.
+  The direction words come from the field type (`sortDirections.ts`); drag-reorder
+  uses `vuedraggable`.
 -->
 <template>
-	<!-- Empty: a plain "Sort" button that opens the field picker. A custom
-	     #trigger renders a real Button (matching the non-empty trigger, so it can
-	     honor `hideLabel`) — full ink, no dropdown chevron, no placeholder hacks —
-	     and ComboboxAnchor auto-wires the open click. -->
+	<!-- Empty: a plain "Sort" button that opens the field picker; picking a field
+	     sorts by it and opens the sort popover. -->
 	<Combobox
 		v-if="!model.length"
+		v-model:open="pickingFirst"
 		:options="addableOptions"
 		:modelValue="null"
+		:placeholder="__('Search fields')"
 		@update:selectedOption="addSort"
 	>
 		<template #trigger>
@@ -32,11 +36,17 @@
 		</template>
 	</Combobox>
 
-	<!-- Non-empty: the sort popover (single-sort compact / multi-sort badge). -->
-	<Popover v-else side="bottom" align="end">
+	<!-- Non-empty: the sort popover (single-sort compact / multi-sort badge). A pointer
+	     open leaves focus alone, so the first field input is not selected; a keyboard
+	     open moves focus into the popover. -->
+	<Popover v-else ref="popoverRef" side="bottom" align="end" :autoFocus="!openedByPointer">
 		<template #trigger="{ open }">
 			<!-- One root across sort counts: a swapped root strands the popover at 0,0. -->
-			<div class="flex items-center justify-center">
+			<div
+				class="flex items-center justify-center"
+				@pointerdown="openedByPointer = true"
+				@keydown="openedByPointer = false"
+			>
 				<Button
 					v-if="model.length > 1"
 					:label="'Sort'"
@@ -59,7 +69,7 @@
 						@click.stop="toggleDirection(0)"
 					/>
 					<Button
-						:label="firstSortLabel"
+						:label="labelFor(model[0].fieldname)"
 						class="relative shrink-0 rounded-l-none [&_svg]:text-ink-gray-5 focus-visible:z-10"
 						:iconRight="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
 					/>
@@ -67,81 +77,87 @@
 			</div>
 		</template>
 		<template #default="{ close }">
-			<div class="min-w-60 p-2">
+			<div class="flex flex-col gap-1 p-2">
 				<Draggable
-					v-if="model.length"
-					class="mb-3 flex flex-col gap-2"
+					:class="[
+						'grid items-center gap-x-2 gap-y-1 px-1 py-0.5',
+						canReorder
+							? 'grid-cols-[minmax(52px,max-content)_max-content_max-content_auto_auto]'
+							: 'grid-cols-[minmax(52px,max-content)_max-content_max-content_auto]',
+					]"
 					:modelValue="model"
-					:item-key="(s) => s.fieldname"
+					:item-key="(s: Sort) => s.fieldname"
 					handle=".sort-drag-handle"
 					tag="div"
 					@update:modelValue="reorder"
 				>
 					<template #item="{ element: sort, index: i }">
-						<div class="flex items-center gap-1">
-							<div class="sort-drag-handle flex h-7 w-7 items-center justify-center">
-								<span
-									class="lucide-grip-vertical size-4 cursor-grab text-ink-gray-5"
-									aria-hidden="true"
-								/>
-							</div>
-							<div class="flex flex-1">
-								<Button
-									size="md"
-									class="relative rounded-r-none border-r focus-visible:z-10"
-									:icon="directionIcon(sort.direction)"
-									:aria-label="
-										sort.direction === 'asc' ? 'Ascending' : 'Descending'
-									"
-									@click="toggleDirection(i)"
-								/>
-								<Combobox
-									class="relative flex-1 rounded-l-none focus-within:z-10"
-									trigger="button"
-									variant="subtle"
-									size="md"
-									:modelValue="sort.fieldname"
-									:options="optionsFor(sort.fieldname)"
-									placeholder="Select field"
-									@update:selectedOption="(o) => updateSort(o, i)"
-								/>
-							</div>
+						<div
+							class="group col-span-full grid grid-cols-subgrid items-center"
+							data-slot="sort-row"
+						>
+							<span class="text-base text-ink-gray-5">
+								{{ i ? __("then by") : __("Sort by") }}
+							</span>
+							<SortField
+								:modelValue="sort.fieldname"
+								:options="optionsFor(sort.fieldname)"
+								:label="labelFor(sort.fieldname)"
+								@pick="(o: unknown) => changeField(o, i)"
+							/>
+							<Select
+								:modelValue="sort.direction"
+								:options="directionOptions(sort.fieldname)"
+								:aria-label="__('Direction')"
+								@update:modelValue="(d: string) => setDirection(i, d)"
+							/>
+							<span
+								v-if="canReorder"
+								class="sort-drag-handle lucide-grip-vertical size-4 cursor-grab text-ink-gray-4 opacity-0 transition-opacity group-hover:opacity-100"
+								:aria-label="__('Drag to reorder')"
+								role="img"
+							/>
 							<Button
 								variant="ghost"
+								class="!text-ink-gray-5"
 								icon="lucide-x"
 								aria-label="Remove sort"
 								@click="removeSort(i)"
 							/>
 						</div>
 					</template>
-				</Draggable>
-				<div v-else class="mb-3 flex h-7 items-center px-3 text-sm text-ink-gray-5">
-					Empty - Choose a field to sort by
-				</div>
-				<div class="flex items-center justify-between gap-2">
-					<!-- A custom #trigger renders the same ghost Button as "Clear Sort"
-					     beside it (gray-5, `+` icon, no chevron). The label is static, so
-					     the old per-add remount (`:key`) and the placeholder / chevron CSS
-					     hacks are no longer needed. -->
-					<Combobox
-						:options="addableOptions"
-						:modelValue="null"
-						@update:selectedOption="addSort"
-					>
-						<template #trigger>
-							<Button
-								class="!text-ink-gray-5"
-								variant="ghost"
-								label="Add Sort"
-								iconLeft="lucide-plus"
+					<!-- A new sort's row, its field focused with the list open; it joins the
+					     model once a field is picked and goes away if the list closes first. -->
+					<template v-if="adding" #footer>
+						<div
+							class="col-span-full grid grid-cols-subgrid items-center"
+							data-slot="new-sort-row"
+						>
+							<span class="text-base text-ink-gray-5">{{ __("then by") }}</span>
+							<SortField
+								ref="newField"
+								v-model:open="newFieldOpen"
+								:modelValue="null"
+								:options="addableOptions"
+								:placeholder="__('Pick a field')"
+								@pick="addSort"
+								@update:open="(isOpen: boolean) => !isOpen && (adding = false)"
 							/>
-						</template>
-					</Combobox>
+						</div>
+					</template>
+				</Draggable>
+				<div class="flex items-center justify-between gap-2">
 					<Button
-						v-if="model.length"
 						class="!text-ink-gray-5"
 						variant="ghost"
-						:label="'Clear Sort'"
+						:label="__('Add another sort')"
+						iconLeft="lucide-plus"
+						@click="startAdding"
+					/>
+					<Button
+						class="!text-ink-gray-5"
+						variant="ghost"
+						:label="__('Reset')"
 						@click="clearSort(close)"
 					/>
 				</div>
@@ -151,12 +167,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { Button, Combobox, Popover } from "frappe-ui";
+import { computed, nextTick, ref } from "vue";
+import { Button, Combobox, Popover, Select } from "frappe-ui";
 // @ts-ignore — vuedraggable ships no bundled types
 import Draggable from "vuedraggable";
 import { useDoctypeMeta } from "../../composables/useDoctypeMeta";
+import { translate as __ } from "../../utils/translate";
 import { getSortOptions } from "./getSortOptions";
+import SortField from "./SortField.vue";
+import { getDefaultDirection, getDirectionOptions, getSortKind } from "./sortDirections";
 import type { Sort, SortByProps, SortOption } from "./types";
 
 const props = withDefaults(defineProps<SortByProps>(), {
@@ -167,16 +186,37 @@ const props = withDefaults(defineProps<SortByProps>(), {
 // reads and re-emits this array, never a data resource.
 const model = defineModel<Sort[]>({ default: () => [] });
 
+const popoverRef = ref<{ open: () => void } | null>(null);
+// The empty state's field picker, open from `open()` as from its button.
+const pickingFirst = ref(false);
+
+const openedByPointer = ref(false);
+
+/** Opens the sort popover, or the field picker while nothing is sorted, as the button does. */
+function open() {
+	openedByPointer.value = false;
+	if (model.value.length) popoverRef.value?.open();
+	else pickingFirst.value = true;
+}
+
+defineExpose({ open });
+
 const { meta } = useDoctypeMeta(props.doctype);
 
 // Field Options derived client-side from Meta — no CRM endpoint.
 const allOptions = computed<SortOption[]>(() => getSortOptions(meta.value?.fields ?? []));
+
+const fieldtypes = computed(
+	() => new Map((meta.value?.fields ?? []).map((f) => [f.fieldname, f.fieldtype]))
+);
 
 // Options offered by the "add" pickers: every sortable field not already chosen.
 const addableOptions = computed<SortOption[]>(() => {
 	const chosen = new Set(model.value.map((s) => s.fieldname));
 	return allOptions.value.filter((o) => !chosen.has(o.fieldname));
 });
+
+const canReorder = computed(() => model.value.length > 1);
 
 // For an in-list row's picker: addable fields plus the row's own current field,
 // so the selected value stays selectable.
@@ -189,9 +229,13 @@ function labelFor(fieldname: string): string {
 	return allOptions.value.find((o) => o.fieldname === fieldname)?.label ?? fieldname;
 }
 
-const firstSortLabel = computed(() =>
-	model.value.length ? labelFor(model.value[0].fieldname) : "Sort"
-);
+function kindOf(fieldname: string) {
+	return getSortKind(fieldname, fieldtypes.value.get(fieldname));
+}
+
+function directionOptions(fieldname: string) {
+	return getDirectionOptions(kindOf(fieldname)).map((o) => ({ ...o, label: __(o.label) }));
+}
 
 function directionIcon(direction: Sort["direction"]): string {
 	return direction === "asc" ? "lucide-arrow-up-z-a" : "lucide-arrow-down-a-z";
@@ -206,24 +250,48 @@ function fieldnameOf(option: unknown): string | null {
 	return o.value ?? o.fieldname ?? null;
 }
 
-function addSort(option: unknown) {
-	const fieldname = fieldnameOf(option);
-	if (!fieldname || model.value.some((s) => s.fieldname === fieldname)) return;
-	model.value = [...model.value, { fieldname, direction: "asc" }];
+// "Add another sort" adds a row whose field is focused with its list open.
+const adding = ref(false);
+const newFieldOpen = ref(false);
+const newField = ref<{ focus: () => void } | null>(null);
+
+function startAdding() {
+	adding.value = true;
+	nextTick(() => {
+		newField.value?.focus();
+		newFieldOpen.value = true;
+	});
 }
 
-function updateSort(option: unknown, index: number) {
+function addSort(option: unknown) {
+	adding.value = false;
 	const fieldname = fieldnameOf(option);
-	if (!fieldname) return;
-	model.value = model.value.map((s, i) =>
-		i === index ? { fieldname, direction: s.direction } : s
-	);
+	if (!fieldname || model.value.some((s) => s.fieldname === fieldname)) return;
+	const wasEmpty = !model.value.length;
+	model.value = [
+		...model.value,
+		{ fieldname, direction: getDefaultDirection(kindOf(fieldname)) },
+	];
+	// The first sort hands over to the popover, so its direction is one click away.
+	if (wasEmpty) nextTick(() => popoverRef.value?.open());
+}
+
+// A new field brings its own default direction: the old one's words may not apply.
+function changeField(option: unknown, index: number) {
+	const fieldname = fieldnameOf(option);
+	if (!fieldname || fieldname === model.value[index].fieldname) return;
+	const direction = getDefaultDirection(kindOf(fieldname));
+	model.value = model.value.map((s, i) => (i === index ? { fieldname, direction } : s));
+}
+
+function setDirection(index: number, direction: string) {
+	if (direction !== "asc" && direction !== "desc") return;
+	model.value = model.value.map((s, i) => (i === index ? { ...s, direction } : s));
 }
 
 function toggleDirection(index: number) {
-	model.value = model.value.map((s, i) =>
-		i === index ? { ...s, direction: s.direction === "asc" ? "desc" : "asc" } : s
-	);
+	const direction = model.value[index].direction === "asc" ? "desc" : "asc";
+	setDirection(index, direction);
 }
 
 function removeSort(index: number) {

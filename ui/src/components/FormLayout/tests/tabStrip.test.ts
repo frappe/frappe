@@ -5,10 +5,9 @@ import FormLayout from "../FormLayout.vue";
 import type { FormLayoutSchema } from "../types";
 
 // The reader keeps their tab when the form is rebuilt and when a `depends_on` tab
-// appears beside them. `Tabs` is stubbed because reka-ui paints nothing under happy-dom.
-vi.mock("frappe-ui", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  Tabs: defineComponent({
+// appears beside them. The strip (`FormLayoutTabs`) is stubbed because reka-ui paints nothing under happy-dom.
+vi.mock("../FormLayoutTabs.vue", () => ({
+  default: defineComponent({
     props: { tabs: { type: Array, required: true }, modelValue: [String, Number] },
     emits: ["update:modelValue"],
     setup(props, { emit, slots }) {

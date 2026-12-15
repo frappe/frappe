@@ -41,7 +41,16 @@ class TestJSONLogging(IntegrationTestCase):
 		self.assertIn("timestamp", record)
 		self.assertIn("Traceback", record["exception"])
 
+	def test_stack_info_becomes_field(self):
+		with patch.object(logger_module, "json_logging", True):
+			logger, stream = self.get_json_logger("test_json_logger_stack")
+			logger.error("hello", stack_info=True)
+
+		(record,) = self.read_records(stream)
+		self.assertIn("test_stack_info_becomes_field", record["stack"])
+
 	def test_form_dict_is_opt_in(self):
+		self.addCleanup(setattr, frappe.local, "form_dict", frappe.local.form_dict)
 		frappe.local.form_dict = frappe._dict(cmd="ping", password="hunter2")
 
 		with patch.object(logger_module, "json_logging", True):

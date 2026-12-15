@@ -39,18 +39,28 @@ class TestPermissions(IntegrationTestCase):
 		super().setUpClass()
 		setup_for_tests()
 		frappe.clear_cache(doctype="Test Blog Post")
-		user = frappe.get_doc("User", "test1@example.com")
-		user.add_roles("Website Manager")
-		user.add_roles("System Manager")
+		cls._original_user_roles = {}
 
-		user = frappe.get_doc("User", "test2@example.com")
-		user.add_roles("Blogger")
+		for user_name, roles in (
+			("test1@example.com", ("Website Manager", "System Manager")),
+			("test2@example.com", ("Blogger",)),
+			("test3@example.com", ("Sales User",)),
+			("testperm@example.com", ("Website Manager",)),
+		):
+			user = frappe.get_doc("User", user_name)
+			cls._original_user_roles[user.name] = [r.role for r in user.roles]
+			user.add_roles(*roles)
 
-		user = frappe.get_doc("User", "test3@example.com")
-		user.add_roles("Sales User")
-
-		user = frappe.get_doc("User", "testperm@example.com")
-		user.add_roles("Website Manager")
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		frappe.set_user("Administrator")
+		for user_name, original_roles in cls._original_user_roles.items():
+			user = frappe.get_doc("User", user_name)
+			user.set("roles", [])
+			user.append_roles(*original_roles)
+			user.save(ignore_permissions=True)
+		frappe.db.commit()  # nosemgrep
 
 	def setUp(self):
 		frappe.clear_cache(doctype="Test Blog Post")
@@ -148,7 +158,7 @@ class TestPermissions(IntegrationTestCase):
 			frappe.delete_doc("Role", role_name, ignore_missing=True, force=True)
 			for name in (owner_only_dt, shared_dt):
 				frappe.delete_doc("DocType", name, ignore_missing=True, force=True)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep
 
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", "test2@example.com")
