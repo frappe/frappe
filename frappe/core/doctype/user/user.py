@@ -1,7 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from datetime import timedelta
 from functools import cached_property, lru_cache
@@ -1436,7 +1436,7 @@ def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, bat
 		frappe.db.commit()  # nosemgrep
 
 
-def _name_ranges(table, size: int):
+def _name_ranges(table: Table, size: int) -> Iterator[tuple[Any, Any]]:
 	"""Yield `(start, end)` bounds of `name` that split `table` into ranges of `size` rows.
 
 	`start` is inclusive and `end` exclusive; `None` means unbounded. Each bound is read from the
