@@ -1156,6 +1156,9 @@ def check_preview_submission(doc, ignore_mandatory: bool):
 		doc.flags.in_insert = False
 		frappe.db.rollback(save_point="web_form_preview")
 		frappe.flags.currently_saving = currently_saving
+		# a savepoint rollback keeps commit callbacks, such as notifications from hooks
+		frappe.db.before_commit.reset()
+		frappe.db.after_commit.reset()
 
 
 def get_web_form_module(doc):
