@@ -661,7 +661,8 @@
    "fieldtype": "Link",
    "hidden": 1,
    "label": "Module Profile",
-   "options": "Module Profile"
+   "options": "Module Profile",
+   "permlevel": 1
   },
   {
    "description": "Stores the datetime when the last reset password key was generated.",
@@ -959,7 +960,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-15 03:35:48.316362",
+ "modified": "2026-12-16 14:57:58.218830",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

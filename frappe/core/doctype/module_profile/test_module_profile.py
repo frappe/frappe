@@ -2,7 +2,6 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.core.doctype.user.test_user import test_user
-from frappe.core.doctype.user.user import get_module_profile
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
@@ -33,7 +32,7 @@ class TestModuleProfile(IntegrationTestCase):
 
 		self.assertEqual(new_user.block_modules[0].module, "Core")
 
-	def test_get_module_profile_requires_read_permission(self):
+	def test_deprecated_module_profile_field_requires_permlevel_access(self):
 		frappe.get_doc(
 			doctype="Module Profile",
 			module_profile_name="_Test Module Profile",
@@ -41,10 +40,13 @@ class TestModuleProfile(IntegrationTestCase):
 		).insert()
 
 		with test_user(roles=["Desk User"]) as user, self.set_user(user.name):
-			self.assertRaises(frappe.PermissionError, get_module_profile, "_Test Module Profile")
+			doc = frappe.get_doc("User", user.name)
+			doc.module_profile = "_Test Module Profile"
+			doc.save()
 
-		blocked = get_module_profile("_Test Module Profile")
-		self.assertEqual([row.module for row in blocked], ["Core"])
+			self.assertIsNone(doc.module_profile)
+			self.assertEqual(doc.module_profiles, [])
+			self.assertEqual(doc.block_modules, [])
 
 	def test_multiple_block_modules(self):
 		"""Assign multiple blocked modules from profile to user"""

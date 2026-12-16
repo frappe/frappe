@@ -351,7 +351,7 @@ class User(Document):
 		self.role_profile_name = self.role_profiles[0].role_profile if self.role_profiles else None
 
 	@frappe.whitelist(methods=["POST"])
-	def populate_module_profile_modules(self):
+	def populate_module_profile_modules(self) -> None:
 		"""Block only the modules that every selected module profile blocks."""
 		if not self.module_profiles:
 			return
@@ -363,7 +363,7 @@ class User(Document):
 			[{"module": d.module} for d in profiles[0].block_modules if d.module in blocked_by_all],
 		)
 
-	def move_module_profile_to_module_profiles(self):
+	def move_module_profile_to_module_profiles(self) -> None:
 		"""Handle the deprecated module_profile field when it is set programmatically.
 
 		Setting it replaces all module profiles with that one; clearing it removes them all."""
@@ -384,14 +384,14 @@ class User(Document):
 		)
 		self.set("module_profiles", [{"module_profile": self.module_profile}] if self.module_profile else [])
 
-	def ensure_unique_module_profiles(self):
+	def ensure_unique_module_profiles(self) -> None:
 		seen = set()
 		for row in list(self.module_profiles):
 			if row.module_profile in seen:
 				self.module_profiles.remove(row)
 			seen.add(row.module_profile)
 
-	def sync_module_profile(self):
+	def sync_module_profile(self) -> None:
 		"""Keep deprecated module_profile in sync for existing readers."""
 		self.module_profile = self.module_profiles[0].module_profile if self.module_profiles else None
 
@@ -1837,13 +1837,6 @@ def throttle_user_creation():
 
 	if frappe.db.get_creation_count("User", 60) > frappe.local.conf.get("throttle_user_limit", 60):
 		frappe.throw(_("Throttled"))
-
-
-@frappe.whitelist(methods=["GET", "POST"])
-def get_module_profile(module_profile: str):
-	frappe.has_permission("Module Profile", "read", throw=True)
-	module_profile = frappe.get_doc("Module Profile", {"module_profile_name": module_profile})
-	return module_profile.get("block_modules")
 
 
 def create_contact(user, ignore_links=False, ignore_mandatory=False, old_email=None):
