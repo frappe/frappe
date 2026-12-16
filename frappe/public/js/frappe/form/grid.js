@@ -465,7 +465,7 @@ export default class Grid {
 		this.remove_rows_button.toggleClass("hidden", !has_checked);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
-			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
+			Boolean(!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows))
 		);
 
 		const all_checked = !!this.wrapper.find(".grid-heading-row .grid-row-check:checked:first")
@@ -503,7 +503,7 @@ export default class Grid {
 	);
 
 	refresh_duplicate_rows_button() {
-		if (this.df.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
+		if (this.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
 			return;
 		}
 
