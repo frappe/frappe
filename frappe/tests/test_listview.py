@@ -82,7 +82,7 @@ class TestListView(IntegrationTestCase):
 			status="Closed",
 		).insert()
 
-		data = get_group_by_count("Note", [["name", "=", note.name]], "assigned_to")
+		data = get_group_by_count("Note", json.dumps([["name", "=", note.name]]), "assigned_to")
 		self.assertEqual(data, [])
 
 	def test_get_group_by_invalid_field(self):
