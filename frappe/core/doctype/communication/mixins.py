@@ -12,6 +12,7 @@ from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.utils import (
 	cstr,
 	escape_html,
+	get_email_address,
 	get_email_addresses,
 	get_formatted_email,
 	get_url,
@@ -34,7 +35,8 @@ class CommunicationEmailMixin:
 	def get_notification_recipient(self):
 		"""Get notification recipient of the communication docs parent.
 
-		Calls `get_notification_email` on the parent if available; otherwise returns the owner.
+		Calls `get_notification_email` on the parent if available; otherwise returns the owner's email,
+		unless the owner is Administrator or Guest.
 		This uses `run_method` so hooks can customize recipients per app/site.
 		"""
 		parent_doc = get_parent_doc(self)
@@ -45,7 +47,10 @@ class CommunicationEmailMixin:
 		if notification_email:
 			return notification_email
 
-		return parent_doc.owner
+		if parent_doc.owner in frappe.STANDARD_USERS:
+			return None
+
+		return get_email_address(parent_doc.owner)
 
 	def get_all_email_addresses(self, exclude_displayname=False):
 		"""Get all Email addresses mentioned in the doc along with display name."""

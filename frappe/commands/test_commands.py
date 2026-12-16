@@ -223,6 +223,23 @@ class BaseTestCommands(IntegrationTestCase):
 
 
 class TestCommands(BaseTestCommands):
+	def test_get_user_id_finds_a_user_by_id_or_email(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		get_user_id = frappe.commands.site.get_user_id
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertEqual(get_user_id(user.name), user.name)
+			self.assertEqual(get_user_id(f" {user.email.upper()} "), user.name)
+
+		self.assertEqual(get_user_id("Administrator"), "Administrator")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email") or "admin@example.com"
+
+		for value in (admin_email, "not_a_user"):
+			with self.subTest(value=value), self.assertRaises(SystemExit):
+				get_user_id(value)
+
 	def test_execute(self):
 		# test 1: execute a command expecting a numeric output
 		self.execute("bench --site {site} execute frappe.db.get_database_size")
