@@ -80,8 +80,9 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		];
 
 		return {
-			title: this.title(),
-			subtitle: frm.is_new() ? __(frm.doctype) : `${__(frm.doctype)} · ${frm.docname}`,
+			...(frm.is_new()
+				? { title: this.title(), subtitle: __(frm.doctype) }
+				: { header: () => this.heading() }),
 			show_close: true,
 			content: (sheet) => {
 				this.sheet = sheet;
@@ -148,7 +149,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		if (actions.length === 1) root.append(sheet.build_options(actions));
 		else if (actions.length) root.append(this.tiles(actions));
 
-		if (!this.frm.is_new()) root.append(this.meta_lines());
 		return root;
 	}
 
@@ -225,6 +225,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		inner.append(body);
 		panel.append(inner);
 
+		section.append(head, panel);
+		this.bind_toggle({ section, toggle, panel, open });
+		return section;
+	}
+
+	bind_toggle({ section, toggle, panel, open = false }) {
 		const set_open = (value) => {
 			toggle.setAttribute("aria-expanded", String(value));
 			section.toggleAttribute("data-open", value);
@@ -234,9 +240,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		toggle.addEventListener("click", () =>
 			set_open(toggle.getAttribute("aria-expanded") !== "true")
 		);
-
-		section.append(head, panel);
-		return section;
 	}
 
 	refresh_details() {
@@ -467,36 +470,49 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
-	meta_lines() {
-		const doc = this.frm.doc;
+	heading() {
+		const { doc, doctype, docname } = this.frm;
 		const when = (value) =>
 			cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
 			frappe.defaults.is_enabled("show_absolute_datetime_in_timeline")
 				? frappe.datetime.str_to_user(value)
 				: frappe.datetime.prettyDate(value);
-		const line = (user, mine, theirs) => {
-			const p = document.createElement("p");
-			p.textContent = user === frappe.session.user ? mine : theirs;
-			return p;
-		};
-		const wrap = document.createElement("div");
-		wrap.className = "form-menu-sheet__meta";
-		wrap.append(
-			line(
-				doc.modified_by,
-				__("You edited this {0}", [when(doc.modified)]),
-				__("{0} edited this {1}", [
-					frappe.user.full_name(doc.modified_by),
-					when(doc.modified),
-				])
-			),
-			line(
-				doc.owner,
-				__("You created this {0}", [when(doc.creation)]),
-				__("{0} created this {1}", [frappe.user.full_name(doc.owner), when(doc.creation)])
-			)
+		const by = (user, mine, theirs) => (user === frappe.session.user ? mine : theirs);
+		const edited = by(
+			doc.modified_by,
+			__("You edited this {0}", [when(doc.modified)]),
+			__("{0} edited this {1}", [frappe.user.full_name(doc.modified_by), when(doc.modified)])
 		);
-		return wrap;
+		const created = by(
+			doc.owner,
+			__("You created this {0}", [when(doc.creation)]),
+			__("{0} created this {1}", [frappe.user.full_name(doc.owner), when(doc.creation)])
+		);
+
+		const section = document.createElement("div");
+		section.className = "form-menu-sheet__heading";
+		const panel_id = frappe.utils.get_random(8);
+		section.innerHTML = `
+			<div class="es-bottom-sheet__title"></div>
+			<button type="button" class="form-menu-sheet__meta-toggle flex items-center gap-1" aria-controls="${panel_id}">
+				<span></span>
+				${frappe.utils.icon("chevron-down", "xs", "", "", "form-menu-sheet__chevron")}
+			</button>
+			<div class="form-menu-sheet__panel" id="${panel_id}">
+				<div class="form-menu-sheet__panel-inner"><p></p><p></p></div>
+			</div>`;
+		const toggle = section.querySelector("button");
+		const lines = section.querySelectorAll("p");
+		section.querySelector(".es-bottom-sheet__title").textContent = this.title();
+		toggle.querySelector("span").textContent = edited;
+		lines[0].textContent = created;
+		lines[1].textContent = `${__(doctype)} · ${docname}`;
+		this.bind_toggle({
+			section,
+			toggle,
+			panel: section.querySelector(".form-menu-sheet__panel"),
+		});
+		return section;
 	}
 
 	pick_people(kind) {

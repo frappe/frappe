@@ -243,14 +243,10 @@
 	white-space: nowrap;
 }
 
-.form-menu-sheet__empty,
-.form-menu-sheet__meta p {
+.form-menu-sheet__empty {
 	margin: 0;
 	font-size: var(--text-sm);
 	color: var(--ink-gray-5);
-}
-
-.form-menu-sheet__empty {
 	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
 }
 
@@ -258,8 +254,65 @@
 	padding-inline: 0;
 }
 
-.form-menu-sheet__meta {
-	padding: calc(var(--spacing) * 2);
+// Close stays beside the title when the lines under it open
+.es-bottom-sheet__header:has(.form-menu-sheet__heading) {
+	align-items: flex-start;
+}
+
+.form-menu-sheet__heading {
+	font-size: var(--text-sm);
+	line-height: calc(var(--spacing) * 4);
+	color: var(--ink-gray-5);
+
+	p {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.form-menu-sheet__panel-inner {
+		padding-inline-start: 0;
+	}
+
+	&[data-open] {
+		.form-menu-sheet__chevron {
+			transform: rotate(180deg);
+		}
+
+		.form-menu-sheet__panel {
+			grid-template-rows: 1fr;
+		}
+	}
+}
+
+.form-menu-sheet__meta-toggle {
+	position: relative;
+	max-width: 100%;
+	margin-block-start: calc(var(--spacing) * 0.5);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+
+	// a finger-size area around one small line
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: calc(var(--spacing) * -1) calc(var(--spacing) * -2);
+		inset-inline: 0;
+	}
+
+	&:active {
+		color: var(--ink-gray-7);
+	}
+
+	> span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
