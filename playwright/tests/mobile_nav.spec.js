@@ -214,6 +214,20 @@ test.describe("Phone tab bar", () => {
 		}
 	});
 
+	test("a profile section starts at the top after scrolling on a landscape phone", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 568, height: 320 });
+		await page.goto("/desk/profile");
+		const profile = page.locator(".direct-desk-page [data-slot='profile']");
+		const personal = profile.getByText("Personal Info", { exact: true });
+		await personal.evaluate((item) => item.scrollIntoView({ block: "start" }));
+		expect(await profile.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(0);
+		await personal.click();
+		await expect(profile.getByRole("button", { name: "Back to Profile" })).toBeInViewport();
+		await expect(profile).toHaveJSProperty("scrollTop", 0);
+	});
+
 	test("notifications shows a skeleton until its module has mounted", async ({ page }) => {
 		let release;
 		const held = new Promise((resolve) => (release = resolve));

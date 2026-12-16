@@ -409,7 +409,8 @@ const component = {
 		return () =>
 			h(
 				"div",
-				{ "data-slot": "profile" },
+				// Each section starts at the top even when the user scrolled the menu.
+				{ "data-slot": "profile", key: screen.value || "home" },
 				screen.value
 					? [
 							h("div", { class: "profile-heading" }, [
