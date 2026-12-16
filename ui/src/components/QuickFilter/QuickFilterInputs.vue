@@ -12,7 +12,8 @@
   condition (`Status in […]`) is left untouched. Free-text fields (and the `name`
   field) own BOTH `like` (default) and `equals`, surfaced as a `≈`/`=` toggle glued
   to the front of the input — substring-search by default, click to flip to an exact
-  match. Link fields are an exact pick (`equals`, no toggle). The value inputs are
+  match. Link fields are an exact pick (`equals`, no toggle); Assigned To picks a
+  user too, matched as one of the assignees (`like`, no toggle). The value inputs are
   the shared `Fields` components (ADR-0004); the `name` field swaps its text box for
   a Link picker when flipped to `equals`.
 -->
@@ -96,6 +97,7 @@ import {
 	applyQuick,
 	hasOperatorToggle,
 	hasOwnedCondition,
+	isAssignedToField,
 	isNameField,
 	quickFilterOperator,
 	quickOperator,
@@ -330,7 +332,7 @@ function valueControl(field: FilterField): ValueControl {
 			  }
 			: textControl(field);
 	}
-	if (fieldtype === "Link") {
+	if (fieldtype === "Link" || isAssignedToField(field)) {
 		return {
 			is: LinkField,
 			props: { field: bareField(field), extraOptions: extraOptions(field) },
