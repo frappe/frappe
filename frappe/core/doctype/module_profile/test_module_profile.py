@@ -327,6 +327,19 @@ class TestModuleProfile(IntegrationTestCase):
 		with self.set_user("Guest"):
 			self.assertRaises(frappe.PermissionError, get_modules_blocked_by_profiles, profiles)
 
+	def test_get_modules_blocked_by_profiles_checks_each_profile(self):
+		self.make_two_profiles()
+
+		with test_user(roles=["Desk User"]) as user:
+			frappe.share.add("Module Profile", "_Test Module Profile", user.name, read=1)
+			with self.set_user(user.name):
+				self.assertEqual(get_modules_blocked_by_profiles(["_Test Module Profile"]), ["Core", "Desk"])
+				self.assertRaises(
+					frappe.PermissionError,
+					get_modules_blocked_by_profiles,
+					["_Test Module Profile", "_Test Module Profile 2"],
+				)
+
 	def make_two_profiles(self):
 		frappe.get_doc(
 			doctype="Module Profile",

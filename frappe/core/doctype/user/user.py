@@ -1845,10 +1845,14 @@ def get_modules_blocked_by_profiles(module_profiles: list[str] | str) -> list[st
 	Returns:
 	        list[str]: Module names, in the order of the first profile's blocked modules.
 	"""
-	frappe.has_permission("Module Profile", "read", throw=True)
 	module_profiles = frappe.parse_json(module_profiles)
 	if not module_profiles:
 		frappe.throw(_("Select at least one Module Profile"), title=_("Missing Module Profiles"))
+
+	readable = frappe.get_list("Module Profile", filters={"name": ["in", module_profiles]}, pluck="name")
+	if set(module_profiles) - set(readable):
+		frappe.throw(_("You do not have access to some of these Module Profiles"), frappe.PermissionError)
+
 	return _get_modules_blocked_by_profiles(module_profiles)
 
 
