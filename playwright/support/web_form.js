@@ -87,8 +87,13 @@ export async function open_builder(page, route = ROUTE) {
 	await expect(page.locator(CANVAS)).toBeAttached();
 }
 
-export function open_details(page) {
-	return page.getByRole("tab", { name: "Details", exact: true }).click();
+export function open_settings_tab(page) {
+	return page.getByRole("tab", { name: "Settings", exact: true }).click();
+}
+
+// the title is the canvas heading, not a field on Settings
+export function fill_title(page, title) {
+	return page.locator(`${PAGE} ${CANVAS} .title-input`).fill(title);
 }
 
 // Get Fields flushes the builder before it reads the rows, so let the canvas mount first
@@ -105,11 +110,10 @@ export async function fill_new_web_form(desk, title) {
 	const { page } = desk;
 	await remove_web_form(desk.api, title.toLowerCase().replace(/ /g, "-"));
 	await page.goto("/desk/web-form/new");
-	await open_details(page);
+	await fill_title(page, title);
+	await open_settings_tab(page);
 
-	await desk.fill_field("title", title);
 	await desk.fill_field("doc_type", "Note", "Link");
-	await desk.fill_field("module", "Website", "Link");
 
 	await desk.click_menu_button("Get Fields");
 	await desk.get_open_dialog().locator('[data-action="select_all"]').click();
