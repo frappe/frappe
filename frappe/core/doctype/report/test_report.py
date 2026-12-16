@@ -12,6 +12,7 @@ from frappe.custom.doctype.customize_form.customize_form import reset_customizat
 from frappe.desk.query_report import add_total_row, run, save_report
 from frappe.desk.reportview import delete_report
 from frappe.desk.reportview import save_report as _save_report
+from frappe.model import file_script
 from frappe.tests import IntegrationTestCase
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
@@ -658,7 +659,7 @@ result = [
 			script_source="File",
 			columns=[dict(fieldname="user_type", label="User Type", fieldtype="Data")],
 		).insert(ignore_permissions=True)
-		path = report.get_file_path()
+		path = file_script.get_path(report)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		self.assertTrue(path.endswith("scripts/report/Test File Script Report.py"))
 		self.assertTrue(os.path.exists(path))
@@ -685,7 +686,7 @@ result = [
 			script_source="File",
 		).insert(ignore_permissions=True)
 		self.addCleanup(report.delete)
-		path = report.get_file_path()
+		path = file_script.get_path(report)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		request_flags = frappe.flags
 
@@ -708,7 +709,7 @@ result = [
 			script_source="File",
 		).insert(ignore_permissions=True)
 		self.addCleanup(report.delete)
-		with open(report.get_file_path(), "w") as f:
+		with open(file_script.get_path(report), "w") as f:
 			f.write("result = []\n")
 		report_manager = frappe.get_doc(
 			doctype="User",

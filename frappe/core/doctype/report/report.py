@@ -18,9 +18,9 @@ from frappe.desk.reportview import (
 	get_aggregate_fieldname,
 	normalize_group_by_settings,
 )
+from frappe.model import file_script
 from frappe.model.create_new import get_static_default_value
 from frappe.model.document import Document
-from frappe.model.file_script import FileScriptMixin
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cast, cint, cstr, get_datetime, get_timedelta, now, nowtime, sbool
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 FRAMEWORK_FILTER_KEYS = ("translate_data", "prepared_report_name")
 
 
-class Report(FileScriptMixin, Document):
+class Report(Document):
 	_DOCTYPE_NAME = "Report"
 	file_script_field = "report_script"
 	file_script_outputs = ("data", "result")
@@ -117,9 +117,11 @@ class Report(FileScriptMixin, Document):
 		else:
 			self.validate_list_filter_types()
 
-		if self.is_file_script and (self.report_type != "Script Report" or self.is_standard != "No"):
+		if file_script.is_file_script(self) and (
+			self.report_type != "Script Report" or self.is_standard != "No"
+		):
 			frappe.throw(_("Only non-standard Script Reports can keep their script in a File"))
-		self.validate_file_script()
+		file_script.validate(self)
 
 	def validate_filter_rows(self):
 		for row in self.filters:
@@ -152,14 +154,14 @@ class Report(FileScriptMixin, Document):
 		self.set_doctype_roles()
 
 	def onload(self):
-		self.load_file_script()
+		file_script.on_load(self)
 
 	def on_update(self):
 		self.export_doc()
-		self.ensure_file_stub()
+		file_script.write_stub(self)
 
 	def after_delete(self):
-		self.remove_file_script()
+		file_script.remove(self)
 
 	def before_export(self, doc):
 		doc.prepared_report = 0
@@ -310,7 +312,7 @@ class Report(FileScriptMixin, Document):
 
 	def execute_script(self, filters):
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
-		self.run_code(loc, script_filename=f"Report {self.name}")
+		file_script.run(self, loc, script_filename=f"Report {self.name}")
 		if loc["data"]:
 			return loc["data"]
 		else:

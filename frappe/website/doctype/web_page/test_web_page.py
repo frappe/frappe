@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import frappe
+from frappe.model import file_script
 from frappe.tests import IntegrationTestCase
 from frappe.website.path_resolver import PathResolver
 from frappe.website.serve import get_response_content
@@ -71,7 +72,7 @@ class TestWebPage(IntegrationTestCase):
 			main_section_html="<div>{{ greeting }}</div>",
 			script_source="File",
 		).insert()
-		path = web_page.get_file_path()
+		path = file_script.get_path(web_page)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		self.assertTrue(path.endswith("scripts/web_page/test-file-context.py"))
 
@@ -90,7 +91,7 @@ class TestWebPage(IntegrationTestCase):
 			context_script="context.greeting = 'moved'",
 		).insert()
 		self.addCleanup(web_page.delete)
-		path = web_page.get_file_path()
+		path = file_script.get_path(web_page)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 
 		web_page.script_source = "File"

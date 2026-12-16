@@ -11,8 +11,8 @@ from RestrictedPython.transformer import INSPECT_ATTRIBUTES
 
 import frappe
 from frappe import _
+from frappe.model import file_script
 from frappe.model.document import Document
-from frappe.model.file_script import FileScriptMixin
 from frappe.rate_limiter import rate_limit
 from frappe.utils.caching import http_cache
 from frappe.utils.password import get_decrypted_password
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 VARIABLE_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
-class ServerScript(FileScriptMixin, Document):
+class ServerScript(Document):
 	_DOCTYPE_NAME = "Server Script"
 	file_script_field = "script"
 	file_script_outputs = ("conditions", "result")
@@ -108,28 +108,31 @@ class ServerScript(FileScriptMixin, Document):
 		frappe.only_for("Script Manager", True)
 		if self.allow_guest:
 			self.allow_website_user = 0
-		self.validate_file_script()
+		file_script.validate(self)
 		self.validate_variables()
 		self.validate_guest_rate_limit()
-		if self.is_file_script:
+		if file_script.is_file_script(self):
 			return
 		if not self.script:
 			frappe.throw(_("Script is required for Database scripts"), frappe.MandatoryError)
 		self.check_if_compilable_in_restricted_context()
 
 	def after_delete(self):
-		self.remove_file_script()
+		file_script.remove(self)
 
 	def onload(self):
-		self.load_file_script()
+		file_script.on_load(self)
 
 	def on_update(self):
 		self.sync_scheduled_job_type()
-		self.ensure_file_stub()
+		file_script.write_stub(self)
 
 	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
-		return self.run_code(
-			_locals, restrict_commit_rollback=restrict_commit_rollback, env=ServerScriptEnv(self.variables)
+		return file_script.run(
+			self,
+			_locals,
+			restrict_commit_rollback=restrict_commit_rollback,
+			env=ServerScriptEnv(self.variables),
 		)
 
 	def get_replaced_flags_hint(self) -> str:
@@ -376,7 +379,7 @@ def execute_api_server_script(script: ServerScript, *args, **kwargs):
 	# output can be stored in flags
 	_globals, _locals = script.run_script()
 
-	if script.is_file_script:
+	if file_script.is_file_script(script):
 		# the real frappe.flags belongs to the request; File scripts answer via frappe.response
 		return {}
 	return _globals.frappe.flags

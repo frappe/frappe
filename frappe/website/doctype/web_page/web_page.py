@@ -7,7 +7,7 @@ from jinja2.exceptions import TemplateSyntaxError
 
 import frappe
 from frappe import _
-from frappe.model.file_script import FileScriptMixin
+from frappe.model import file_script
 from frappe.utils import get_datetime, now, quoted, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.jinja import render_template
@@ -25,7 +25,7 @@ from frappe.website.website_generator import WebsiteGenerator
 H_TAG_PATTERN = re.compile("<h.>")
 
 
-class WebPage(FileScriptMixin, WebsiteGenerator):
+class WebPage(WebsiteGenerator):
 	_DOCTYPE_NAME = "Web Page"
 	file_script_field = "context_script"
 	file_script_outputs = ("context",)
@@ -79,27 +79,27 @@ class WebPage(FileScriptMixin, WebsiteGenerator):
 		self.set_route()
 		if not self.dynamic_route:
 			self.route = quoted(self.route)
-		self.validate_file_script()
+		file_script.validate(self)
 
 	def onload(self):
 		super().onload()
-		self.load_file_script()
+		file_script.on_load(self)
 
 	def on_update(self):
 		super().on_update()
-		self.ensure_file_stub()
+		file_script.write_stub(self)
 
 	def after_delete(self):
-		self.remove_file_script()
+		file_script.remove(self)
 
 	def get_context(self, context):
 		context.main_section = get_html_content_based_on_type(self, "main_section", self.content_type)
 		context.source_content_type = self.content_type
 		context.title = self.title
 
-		if self.is_file_script or self.context_script:
+		if file_script.is_file_script(self) or self.context_script:
 			_locals = dict(context=frappe._dict())
-			self.run_code(_locals, script_filename=f"web page {self.name}")
+			file_script.run(self, _locals, script_filename=f"web page {self.name}")
 			context.update(_locals["context"])
 
 		self.render_dynamic(context)

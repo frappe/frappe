@@ -1,5 +1,9 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
+"""Keep a doctype's Python code field in `sites/<site>/scripts/<folder>/<name>.py`.
+
+A doctype sets `file_script_field` and `file_script_outputs` and calls these functions from its hooks.
+They stay off the document because sandboxed code can call or replace anything on a document."""
 
 import builtins
 import os
@@ -23,235 +27,94 @@ SCRIPTS_FOLDER = "scripts"
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
 
 
-def remove_file(path: str):
-	_compiled_file_cache.pop(path, None)
-	Path(path).unlink(missing_ok=True)
-
-
 @frappe.whitelist(methods=["GET"])
 def is_file_script_allowed() -> bool:
 	"""File needs server scripts enabled on the bench and a System Manager to move code out of Desk."""
 	return is_safe_exec_enabled() and "System Manager" in frappe.get_roles()
 
 
-class FileScriptMixin:
-	"""Keeps a Python code field in `sites/<site>/scripts/<doctype>/<name>.py` when `script_source` is File.
+def is_file_script(doc) -> bool:
+	return doc.get("script_source") == "File"
 
-	Set `file_script_field` to the code field. Only where the code is written changes; the record's
-	other fields keep their permissions. The doctype calls the hooks below from its own events."""
 
-	file_script_field: str
-	file_script_outputs: tuple[str, ...] = ()
+def get_doctype(doc) -> str:
+	return type(doc)._DOCTYPE_NAME
 
-	def __setattr__(self, name, value):
-		check_file_script_attribute(name)
-		super().__setattr__(name, value)
 
-	def set(self, key, value, as_value=False):
-		check_file_script_attribute(key)
-		return super().set(key, value, as_value)
+def get_folder(doc) -> str:
+	return frappe.scrub(get_doctype(doc))
 
-	def update(self, d):
-		for key in d:
-			check_file_script_attribute(key)
-		return super().update(d)
 
-	@property
-	def is_file_script(self) -> bool:
-		return self.get("script_source") == "File"
-
-	def validate_file_script(self):
-		self.validate_script_source_change()
-		if self.is_file_script:
-			self.validate_file_name()
-			self.set(self.file_script_field, "")
-
-	def validate_script_source_change(self):
-		"""File is one-way: Database -> File moves the code to disk, never back."""
-		before = self.get_doc_before_save()
-		was_file = bool(before) and before.script_source == "File"
-		if was_file and not self.is_file_script:
-			frappe.throw(_("A File script cannot be switched back to Database"))
-		if was_file or not self.is_file_script:
-			return
-		if not is_safe_exec_enabled():
-			frappe.throw(
-				_("Server Scripts are disabled on this site, so a script cannot be moved to File"),
-				ServerScriptNotEnabled,
-			)
-		if not is_file_script_allowed():
-			frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
-		self.validate_outside_sandbox()
-		code = self.get(self.file_script_field) or (before and before.get(self.file_script_field))
-		path = self.get_file_path()
-		if (before or code) and os.path.exists(path):
-			frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
-		self.flags.code_to_migrate = code
-
-	def load_file_script(self):
-		"""Show a File script's code read-only; `validate_file_script` blanks it again on save."""
-		self.set_onload("is_file_script_allowed", is_file_script_allowed())
-		self.set_onload("is_saved_as_file", self.is_file_script)
-		if not self.is_file_script:
-			return
-		path = self.get_file_path()
-		self.set_onload("file_path", path)
-		self.set_onload(
-			"editor_url", get_pilot_editor_url(SCRIPTS_FOLDER, f"{self.file_script_folder}/{self.name}.py")
+def validate_file_name(doc):
+	"""The name becomes the file name, so it cannot hold a path."""
+	if not doc.name or Path(doc.name).name != doc.name or doc.name in (".", ".."):
+		frappe.throw(
+			_("{0} name {1} cannot be used as a file name").format(_(get_doctype(doc)), doc.name),
+			frappe.ValidationError,
 		)
-		self.set_onload("is_editor_embeddable", is_pilot_editor_embeddable())
-		if frappe.has_permission(self.doctype, "write", self) and os.path.exists(path):
-			self.set(self.file_script_field, Path(path).read_text())
 
-	@property
-	def file_script_folder(self) -> str:
-		return frappe.scrub(type(self)._DOCTYPE_NAME)
 
-	def validate_file_name(self):
-		"""The name becomes the file name, so it cannot hold a path."""
-		if not self.name or Path(self.name).name != self.name or self.name in (".", ".."):
-			frappe.throw(
-				_("{0} name {1} cannot be used as a file name").format(_(self.doctype), self.name),
-				frappe.ValidationError,
-			)
+def get_path(doc) -> str:
+	"""Flat by `name`, so changing what triggers the script never moves its file."""
+	validate_file_name(doc)
+	return frappe.get_site_path(SCRIPTS_FOLDER, get_folder(doc), f"{doc.name}.py")
 
-	def get_file_path(self) -> str:
-		"""Flat by `name`, so changing what triggers the script never moves its file."""
-		self.validate_file_name()
-		return frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{self.name}.py")
 
-	def validate_outside_sandbox(self):
-		"""Script files run as plain Python, so code running in the sandbox may not write or remove them."""
-		if frappe.flags.in_safe_exec or is_sandboxed_code_on_stack():
-			frappe.throw(_("Code running in the sandbox cannot change script files"), frappe.PermissionError)
+def validate(doc):
+	"""Call from `validate`: File is one-way, and only where the code is written changes."""
+	doc.flags.code_to_migrate = None
+	validate_source_change(doc)
+	if is_file_script(doc):
+		validate_file_name(doc)
+		doc.set(type(doc).file_script_field, "")
 
-	def get_file_stub_content(self) -> str:
-		return f"# {self.doctype}: {self.name}\n# Settings live on the {self.doctype} record; this file is the code only.\n\n"
 
-	def ensure_file_stub(self):
-		"""Scaffold the file on first save. Never overwrites an existing file; a rollback removes it."""
-		if not self.is_file_script:
-			return
-		path = self.get_file_path()
-		if os.path.exists(path):
-			return
-		self.validate_outside_sandbox()
-		os.makedirs(os.path.dirname(path), exist_ok=True)
-		# the path comes from get_file_path, which validates the name
-		with open(path, "w") as f:  # nosemgrep
-			f.write(self.flags.code_to_migrate or self.get_file_stub_content())
-		frappe.db.after_rollback.add(partial(remove_file, path))
+def validate_source_change(doc):
+	before = doc.get_doc_before_save()
+	was_file = bool(before) and before.script_source == "File"
+	if was_file and not is_file_script(doc):
+		frappe.throw(_("A File script cannot be switched back to Database"))
+	if was_file or not is_file_script(doc):
+		return
+	if not is_safe_exec_enabled():
+		frappe.throw(
+			_("Server Scripts are disabled on this site, so a script cannot be moved to File"),
+			ServerScriptNotEnabled,
+		)
+	if not is_file_script_allowed():
+		frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
+	check_not_sandboxed()
+	check_no_database_doc_events(doc)
+	field = type(doc).file_script_field
+	code = doc.get(field) or (before and before.get(field))
+	path = get_path(doc)
+	if (before or code) and os.path.exists(path):
+		frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
+	doc.flags.code_to_migrate = code
 
-	def remove_file_script(self):
-		"""Copies the code into the record for Deleted Document, then removes the file once the
-		transaction commits, so a rollback keeps it."""
-		if not self.is_file_script:
-			return
-		self.validate_outside_sandbox()
-		path = self.get_file_path()
-		if os.path.exists(path):
-			self.set(self.file_script_field, Path(path).read_text())
-		frappe.db.after_commit.add(self._remove_file_unless_reused)
 
-	def _remove_file_unless_reused(self):
-		"""Imports delete and reinsert a record in one transaction; the new record keeps the file."""
-		if not frappe.db.exists(self.doctype, {"name": self.name, "script_source": "File"}):
-			remove_file(self.get_file_path())
+def check_not_sandboxed():
+	"""Script files run as plain Python, so sandboxed code may not write or remove them."""
+	if frappe.flags.in_safe_exec or is_sandboxed_code_on_stack():
+		frappe.throw(_("Code running in the sandbox cannot change script files"), frappe.PermissionError)
 
-	def get_compiled_file_code(self):
-		"""Compile the file, recompiling only when its mtime changes."""
-		path = self.get_file_path()
-		try:
-			mtime = os.stat(path).st_mtime_ns
-		except FileNotFoundError:
-			frappe.throw(
-				_("{0} {1} is File-sourced but {2} does not exist").format(_(self.doctype), self.name, path),
-				frappe.DoesNotExistError,
-			)
-		cached = _compiled_file_cache.get(path)
-		if cached and cached[0] == mtime:
-			return cached[1]
-		source = Path(path).read_text()
-		try:
-			code = compile(source, f"<{self.file_script_folder}_file: {frappe.scrub(self.name)}>", "exec")
-		except SyntaxError as e:
-			frappe.throw(
-				_("{0} {1} has a syntax error in {2}: {3}").format(_(self.doctype), self.name, path, str(e)),
-				frappe.ValidationError,
-			)
-		_compiled_file_cache[path] = (mtime, code)
-		return code
 
-	def run_code(
-		self,
-		_locals: dict | None = None,
-		script_filename: str | None = None,
-		restrict_commit_rollback: bool = False,
-		env=None,
+def check_no_database_doc_events(doc):
+	"""A Database doc event on this doctype could edit the record while a System Manager saves it."""
+	doctype = get_doctype(doc)
+	if frappe.db.exists(
+		"Server Script",
+		{
+			"script_type": "DocType Event",
+			"reference_doctype": doctype,
+			"script_source": "Database",
+			"disabled": 0,
+		},
 	):
-		"""Run the code from its file as plain Python, or from the DB in the sandbox."""
-		if self.is_file_script:
-			return self.run_file_script(_locals, restrict_commit_rollback, env)
-		# nosemgrep: frappe-codeinjection-eval
-		return safe_exec(
-			self.get(self.file_script_field),
-			_locals=_locals,
-			restrict_commit_rollback=restrict_commit_rollback,
-			script_filename=script_filename or self.name,
-			env=env,
+		frappe.throw(
+			_("Disable the Database doc event scripts on {0} before moving code to File").format(_(doctype)),
+			frappe.PermissionError,
 		)
-
-	def run_file_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False, env=None):
-		"""Run the file as plain Python with the real `frappe`, then copy `file_script_outputs` back
-		into `_locals`. Nothing else leaves the file's namespace, since callers may be sandboxed code.
-
-		The script shares one namespace, so imports and helper functions work. `frappe.env` is `env`
-		while it runs. Replacing `frappe.flags` is undone, logged and raised."""
-		if not is_safe_exec_enabled():
-			frappe.throw(_("Server Scripts are disabled."), ServerScriptNotEnabled)
-		namespace = {**(_locals or {}), "__builtins__": builtins, "frappe": frappe, "_": _}
-		previous_env = getattr(frappe.local, "server_script_env", UnavailableEnv())
-		request_flags = vars(frappe)["flags"]
-		frappe.local.server_script_env = env or UnavailableEnv()
-		frappe.db._disable_transaction_control += int(restrict_commit_rollback)
-		try:
-			exec(self.get_compiled_file_code(), namespace)  # nosemgrep: frappe-codeinjection-eval
-		finally:
-			frappe.db._disable_transaction_control -= int(restrict_commit_rollback)
-			frappe.local.server_script_env = previous_env
-			replaced_flags = vars(frappe)["flags"] is not request_flags
-			# put back the request's proxy if the script replaced it
-			frappe.flags = request_flags  # nosemgrep
-		if replaced_flags:
-			self.raise_replaced_flags()
-		if _locals is not None:
-			_locals.update({key: namespace[key] for key in self.file_script_outputs if key in _locals})
-		return {}, _locals
-
-	def get_replaced_flags_hint(self) -> str:
-		return ""
-
-	def raise_replaced_flags(self):
-		hint = self.get_replaced_flags_hint()
-		frappe.log_error(
-			title=_("{0} {1} replaced frappe.flags").format(_(self.doctype), self.name),
-			message=f"{_('File scripts must not replace frappe.flags.')} {hint}".strip(),
-			reference_doctype=self.doctype,
-			reference_name=self.name,
-			defer_insert=True,
-		)
-		frappe.throw(f"{_('File scripts cannot replace frappe.flags.')} {hint}".strip())
-
-
-FILE_SCRIPT_ATTRIBUTES = frozenset(
-	{name for name in vars(FileScriptMixin) if not name.startswith("__")} | {"file_script_field"}
-)
-
-
-def check_file_script_attribute(name):
-	"""The mixin's methods decide which file is read, written and run, so no document may replace them."""
-	if name in FILE_SCRIPT_ATTRIBUTES:
-		frappe.throw(_("{0} cannot be changed on a document").format(name), frappe.PermissionError)
 
 
 def is_sandboxed_code_on_stack() -> bool:
@@ -262,3 +125,153 @@ def is_sandboxed_code_on_stack() -> bool:
 			return True
 		frame = frame.f_back
 	return False
+
+
+def on_load(doc):
+	"""Call from `onload`: form flags, the file path and editor URL, and the code read-only for editors."""
+	doc.set_onload("is_file_script_allowed", is_file_script_allowed())
+	doc.set_onload("is_saved_as_file", is_file_script(doc))
+	if not is_file_script(doc):
+		return
+	path = get_path(doc)
+	doc.set_onload("file_path", path)
+	doc.set_onload("editor_url", get_pilot_editor_url(SCRIPTS_FOLDER, f"{get_folder(doc)}/{doc.name}.py"))
+	doc.set_onload("is_editor_embeddable", is_pilot_editor_embeddable())
+	if frappe.has_permission(get_doctype(doc), "write", doc) and os.path.exists(path):
+		doc.set(type(doc).file_script_field, Path(path).read_text())
+
+
+def get_stub_content(doc) -> str:
+	if stub := getattr(type(doc), "get_file_stub_content", None):
+		return stub(doc)
+	doctype = get_doctype(doc)
+	return (
+		f"# {doctype}: {doc.name}\n# Settings live on the {doctype} record; this file is the code only.\n\n"
+	)
+
+
+def write_stub(doc):
+	"""Call from `on_update`: create the file on first save as File. Never overwrites an existing file;
+	a rollback removes it."""
+	if not is_file_script(doc):
+		return
+	path = get_path(doc)
+	if os.path.exists(path):
+		return
+	check_not_sandboxed()
+	check_no_database_doc_events(doc)
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	# the path comes from get_path, which validates the name
+	with open(path, "w") as f:  # nosemgrep
+		f.write(doc.flags.code_to_migrate or get_stub_content(doc))
+	frappe.db.after_rollback.add(partial(remove_file, path))
+
+
+def remove(doc):
+	"""Call from `after_delete`: copy the code into the record for Deleted Document, then remove the
+	file once the transaction commits, so a rollback keeps it."""
+	if not is_file_script(doc):
+		return
+	check_not_sandboxed()
+	path = get_path(doc)
+	if os.path.exists(path):
+		doc.set(type(doc).file_script_field, Path(path).read_text())
+	frappe.db.after_commit.add(partial(remove_file_unless_reused, get_doctype(doc), doc.name, path))
+
+
+def remove_file_unless_reused(doctype: str, name: str, path: str):
+	"""Imports delete and reinsert a record in one transaction; the new record keeps the file."""
+	if not frappe.db.exists(doctype, {"name": name, "script_source": "File"}):
+		remove_file(path)
+
+
+def remove_file(path: str):
+	_compiled_file_cache.pop(path, None)
+	Path(path).unlink(missing_ok=True)
+
+
+def get_compiled_code(doc):
+	"""Compile the file, recompiling only when its mtime changes."""
+	path = get_path(doc)
+	try:
+		mtime = os.stat(path).st_mtime_ns
+	except FileNotFoundError:
+		frappe.throw(
+			_("{0} {1} is File-sourced but {2} does not exist").format(_(get_doctype(doc)), doc.name, path),
+			frappe.DoesNotExistError,
+		)
+	cached = _compiled_file_cache.get(path)
+	if cached and cached[0] == mtime:
+		return cached[1]
+	try:
+		code = compile(Path(path).read_text(), f"<{get_folder(doc)}_file: {frappe.scrub(doc.name)}>", "exec")
+	except SyntaxError as e:
+		frappe.throw(
+			_("{0} {1} has a syntax error in {2}: {3}").format(_(get_doctype(doc)), doc.name, path, str(e)),
+			frappe.ValidationError,
+		)
+	_compiled_file_cache[path] = (mtime, code)
+	return code
+
+
+def run(
+	doc,
+	_locals: dict | None = None,
+	script_filename: str | None = None,
+	restrict_commit_rollback: bool = False,
+	env=None,
+):
+	"""Run the code from its file as plain Python, or from the DB in the sandbox."""
+	if is_file_script(doc):
+		return run_file(doc, _locals, restrict_commit_rollback, env)
+	# nosemgrep: frappe-codeinjection-eval
+	return safe_exec(
+		doc.get(type(doc).file_script_field),
+		_locals=_locals,
+		restrict_commit_rollback=restrict_commit_rollback,
+		script_filename=script_filename or doc.name,
+		env=env,
+	)
+
+
+def run_file(doc, _locals: dict | None = None, restrict_commit_rollback: bool = False, env=None):
+	"""Run the file as plain Python with the real `frappe`, then copy the doctype's
+	`file_script_outputs` back into `_locals`. Nothing else leaves the file's namespace.
+
+	The script shares one namespace, so imports and helper functions work. `frappe.env` is `env`
+	while it runs. Replacing `frappe.flags` is undone, logged and raised."""
+	if not is_safe_exec_enabled():
+		frappe.throw(_("Server Scripts are disabled."), ServerScriptNotEnabled)
+	namespace = {**(_locals or {}), "__builtins__": builtins, "frappe": frappe, "_": _}
+	previous_env = getattr(frappe.local, "server_script_env", UnavailableEnv())
+	request_flags = vars(frappe)["flags"]
+	frappe.local.server_script_env = env or UnavailableEnv()
+	frappe.db._disable_transaction_control += int(restrict_commit_rollback)
+	try:
+		exec(get_compiled_code(doc), namespace)  # nosemgrep: frappe-codeinjection-eval
+	finally:
+		frappe.db._disable_transaction_control -= int(restrict_commit_rollback)
+		frappe.local.server_script_env = previous_env
+		replaced_flags = vars(frappe)["flags"] is not request_flags
+		# put back the request's proxy if the script replaced it
+		frappe.flags = request_flags  # nosemgrep
+	if replaced_flags:
+		raise_replaced_flags(doc)
+	if _locals is not None:
+		outputs = type(doc).file_script_outputs
+		_locals.update({key: namespace[key] for key in outputs if key in _locals})
+	return {}, _locals
+
+
+def raise_replaced_flags(doc):
+	hint_getter = getattr(type(doc), "get_replaced_flags_hint", None)
+	hint = hint_getter(doc) if hint_getter else ""
+	doctype = get_doctype(doc)
+	frappe.log_error(
+		title=_("{0} {1} replaced frappe.flags").format(_(doctype), doc.name),
+		message=f"{_('File scripts must not replace frappe.flags.')} {hint}".strip(),
+		reference_doctype=doctype,
+		reference_name=doc.name,
+		defer_insert=True,
+	)
+	frappe.throw(f"{_('File scripts cannot replace frappe.flags.')} {hint}".strip())
