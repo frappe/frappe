@@ -67,12 +67,13 @@ export function useLinkSearches(
     if (!target) return;
     const mine = ++generation;
     const key = currentKey();
+    const linkQuery = toValue(query);
     loading.value = true;
     try {
       // One failed search leaves the others shown; only when all fail is nothing answered.
       const settled = await Promise.allSettled(
         toValue(sets).map(({ filters, limit }) =>
-          searchLinks(target, { txt, filters, limit, query: toValue(query) })
+          searchLinks(target, { txt, filters, limit, query: linkQuery })
         )
       );
       if (mine !== generation) return;
@@ -80,7 +81,7 @@ export function useLinkSearches(
         (result): result is PromiseRejectedResult => result.status === "rejected"
       );
       if (failed && settled.every((result) => result.status === "rejected")) throw failed.reason;
-      if (!toValue(query)) shareTitles(target, settled);
+      if (!linkQuery) shareTitles(target, settled);
       answer.value = {
         key,
         rows: settled.map((result) =>

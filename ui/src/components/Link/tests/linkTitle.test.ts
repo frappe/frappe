@@ -10,6 +10,7 @@ vi.mock("../searchLinks", () => ({ searchLinks: api.searchLinks }));
 
 import Link from "../Link.vue";
 import { getLinkTitle, resetLinkTitles, setLinkTitles, useLinkTitle } from "../useLinkTitle";
+import { useLinkSearches } from "../../../composables/useLinkSearch";
 
 const apps: App[] = [];
 
@@ -173,5 +174,17 @@ describe("titles a Link's own search answers", () => {
     expect(getLinkTitle("HD Customer", "CUST-1")).toBeUndefined();
     await settle();
     expect(getLinkTitle("HD Customer", "CUST-1")).toBe("Title of CUST-1");
+  });
+
+  it("takes nothing from a custom query's answer that lands after the query is cleared", async () => {
+    let answer!: (rows: unknown[]) => void;
+    api.searchLinks.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const query = ref<string | undefined>("helpdesk.api.customers");
+    const search = useLinkSearches("HD Customer", [{}], query);
+    const pending = search.search("");
+    query.value = undefined;
+    answer([{ value: "CUST-1", label: "Something else" }]);
+    await pending;
+    expect(getLinkTitle("HD Customer", "CUST-1")).toBeUndefined();
   });
 });
