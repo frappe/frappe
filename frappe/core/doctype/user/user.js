@@ -339,7 +339,9 @@ frappe.ui.form.on("User", {
 					fieldtype: "Data",
 					options: "Email",
 					label: __("New Email"),
-					description: __("We'll send a code to this email and to your current email."),
+					description: __(
+						"We'll send a verification code to this email and to your current email."
+					),
 				},
 				{
 					fieldname: "current_email_code",
@@ -363,8 +365,7 @@ frappe.ui.form.on("User", {
 			InvalidEmailAddressError: show_error,
 		};
 
-		const show_step = (step, fieldnames) => {
-			dialog.set_title(__("Change Email ({0}/2)", [step]));
+		const show_fields = (fieldnames) => {
 			for (const name of ["new_email", ...code_fields]) {
 				dialog.set_df_property(name, "hidden", !fieldnames.includes(name));
 				dialog.set_df_property(name, "reqd", fieldnames.includes(name));
@@ -373,7 +374,7 @@ frappe.ui.form.on("User", {
 		};
 
 		const ask_for_new_email = (label) => {
-			show_step(1, ["new_email"]);
+			show_fields(["new_email"]);
 			dialog.clear_alert();
 
 			const provider = frm.doc.__onload?.social_login_provider;
@@ -393,7 +394,7 @@ frappe.ui.form.on("User", {
 					.call({
 						method: method("request_email_change"),
 						args: { new_email },
-						freeze: true,
+						btn: dialog.get_primary_btn(),
 						error_handlers,
 					})
 					.then(({ message: current_email }) =>
@@ -416,17 +417,22 @@ frappe.ui.form.on("User", {
 
 			dialog.set_df_property(
 				"current_email_code",
+				"label",
+				__("Code sent to {0}", [escape(current_email)])
+			);
+			dialog.set_df_property(
+				"current_email_code",
 				"description",
-				__("Sent to {0}. Can't get it? Ask a System Manager.", [escape(current_email)])
+				__("If you can't get emails there, ask a System Manager to change your email.")
 			);
 			dialog.set_df_property(
 				"new_email_code",
-				"description",
-				__("Sent to {0}", [escape(new_email)])
+				"label",
+				__("Code sent to {0}", [escape(new_email)])
 			);
-			show_step(2, code_fields);
+			show_fields(code_fields);
 
-			dialog.set_secondary_action(() => ask_for_new_email(__("Send Codes")));
+			dialog.set_secondary_action(() => ask_for_new_email(__("Send Verification Codes")));
 			dialog.set_secondary_action_label(__("Back"));
 
 			dialog.set_primary_action(__("Change Email"), (values) =>
@@ -437,7 +443,7 @@ frappe.ui.form.on("User", {
 							current_email_code: values.current_email_code,
 							new_email_code: values.new_email_code,
 						},
-						freeze: true,
+						btn: dialog.get_primary_btn(),
 						error_handlers: {
 							...error_handlers,
 							LinkExpired: (r) => {
@@ -457,7 +463,7 @@ frappe.ui.form.on("User", {
 			);
 		};
 
-		ask_for_new_email(__("Send Codes"));
+		ask_for_new_email(__("Send Verification Codes"));
 		dialog.show();
 	},
 	create_user_email: function (frm) {
