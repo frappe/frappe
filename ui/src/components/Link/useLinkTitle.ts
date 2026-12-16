@@ -31,15 +31,15 @@ export function useLinkTitles(
   doctype: MaybeRefOrGetter<string | undefined>,
   names: MaybeRefOrGetter<string[]>,
   enabled: MaybeRefOrGetter<boolean>
-): ComputedRef<Record<string, string>> {
+): ComputedRef<Map<string, string>> {
   const target = () => (toValue(enabled) ? toValue(doctype) : undefined);
   const wanted = () => (target() ? toValue(names).filter(Boolean) : []);
   watch(wanted, (values) => values.forEach((value) => read(target()!, value)), { immediate: true });
   return computed(() => {
-    const found: Record<string, string> = {};
+    const found = new Map<string, string>();
     for (const value of wanted()) {
       const title = titles[keyOf(target()!, value)];
-      if (title && title !== value) found[value] = title;
+      if (title && title !== value) found.set(value, title);
     }
     return found;
   });

@@ -93,6 +93,11 @@ describe("MultiLinkInput titles for selected values", () => {
     expect(host.querySelector("button")!.textContent).toContain("Billing");
   });
 
+  it("labels a value named like an object property by its name", async () => {
+    const host = await mount(["constructor"], { field: { ...OWNER, fieldname: "name", value: "name" } });
+    expect(host.querySelector("button")!.textContent).toContain("constructor");
+  });
+
   it("reads nothing for an extra option or a field labelled by ID", async () => {
     await mount(["@me"], { extraOptions: [{ label: "@me", value: "@me" }] });
     await mount(["a1b2c3d4e5"], { field: { ...OWNER, fieldname: "name", value: "name" } });
