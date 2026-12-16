@@ -641,7 +641,11 @@ def get_context(context):
 			context.web_form_doc.list_columns = self.list_columns
 
 	def redirect_to(self, path: str):
-		frappe.redirect(path + get_web_form_request_query())
+		query = get_web_form_request_query()
+		# without the flag, the router cannot find an unpublished form
+		if frappe.form_dict.get("preview"):
+			query += ("&" if query else "?") + "preview=1"
+		frappe.redirect(path + query)
 
 	def get_user_response(self) -> str | None:
 		condition_json = json.loads(self.condition_json) if self.condition_json else []
