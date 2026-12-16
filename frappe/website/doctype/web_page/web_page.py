@@ -11,7 +11,6 @@ from frappe.model.file_script import FileScriptMixin
 from frappe.utils import get_datetime, now, quoted, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.jinja import render_template
-from frappe.utils.safe_exec import safe_exec
 from frappe.website.doctype.website_slideshow.website_slideshow import get_slideshow
 from frappe.website.utils import (
 	extract_title,
@@ -99,10 +98,7 @@ class WebPage(FileScriptMixin, WebsiteGenerator):
 
 		if self.is_file_script or self.context_script:
 			_locals = dict(context=frappe._dict())
-			if self.is_file_script:
-				self.run_file_script(_locals)
-			else:
-				safe_exec(self.context_script, None, _locals, script_filename=f"web page {self.name}")
+			self.run_code(_locals, script_filename=f"web page {self.name}")
 			context.update(_locals["context"])
 
 		self.render_dynamic(context)

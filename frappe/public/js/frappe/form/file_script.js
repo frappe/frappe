@@ -1,12 +1,5 @@
 frappe.ui.form.file_script = {
 	refresh(frm, fieldname) {
-		if (frm.is_new()) {
-			frm.saved_script_source = null;
-			frm.saved_script_name = null;
-		} else if (!frm.is_dirty() || frm.saved_script_name !== frm.doc.name) {
-			frm.saved_script_source = frm.doc.script_source;
-			frm.saved_script_name = frm.doc.name;
-		}
 		this.toggle(frm, fieldname);
 		if (frm.is_new() && frm.doc.__onload?.is_file_script_allowed === undefined) {
 			frappe
@@ -41,7 +34,7 @@ frappe.ui.form.file_script = {
 	script_source(frm, fieldname) {
 		const moving_to_file =
 			!frm.is_new() &&
-			frm.saved_script_source !== "File" &&
+			!frm.doc.__onload?.is_saved_as_file &&
 			frm.doc.script_source === "File";
 		if (!moving_to_file) {
 			this.toggle(frm, fieldname);
@@ -52,7 +45,7 @@ frappe.ui.form.file_script = {
 				"Switching to File moves this script's code to the server and cannot be undone. Continue?"
 			),
 			() => this.toggle(frm, fieldname),
-			() => frm.set_value("script_source", frm.saved_script_source || "Database")
+			() => frm.set_value("script_source", "Database")
 		);
 	},
 
@@ -66,7 +59,7 @@ frappe.ui.form.file_script = {
 		frm.set_df_property(
 			"script_source",
 			"read_only",
-			frm.saved_script_source === "File" ? 1 : 0
+			frm.doc.__onload?.is_saved_as_file ? 1 : 0
 		);
 		if (is_file && frm.doc.__onload?.file_path) {
 			frm.set_intro(

@@ -762,6 +762,11 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			del frappe.conf["pilot_endpoint"]
 			script.run_method("onload")
 			self.assertIsNone(script.get_onload("editor_url"))
+		self.assertTrue(script.get_onload("is_saved_as_file"))
+
+		database_script = self.make_database_script("test_saved_source_onload")
+		database_script.run_method("onload")
+		self.assertFalse(database_script.get_onload("is_saved_as_file"))
 
 	def test_script_is_required_only_for_database_scripts(self):
 		import os
@@ -943,6 +948,50 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			Path(script.get_file_path()).read_text(), "frappe.response['message'] = 'typed in desk'"
 		)
 		self.assertEqual(frappe.db.get_value("Server Script", script.name, "script"), "")
+
+	def test_new_file_script_never_drops_code_over_an_existing_file(self):
+		from pathlib import Path
+
+		def new_script(name, **fields):
+			return frappe.get_doc(
+				doctype="Server Script",
+				name=name,
+				script_type="API",
+				api_method=name,
+				script_source="File",
+				**fields,
+			)
+
+		path = Path(new_script("test_existing_file").get_file_path())
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_text("frappe.response['message'] = 'already on disk'\n")
+		self.addCleanup(path.unlink, missing_ok=True)
+
+		with self.assertRaises(frappe.ValidationError):
+			new_script("test_existing_file", script="frappe.response['message'] = 'typed'").insert()
+		self.assertEqual(path.read_text(), "frappe.response['message'] = 'already on disk'\n")
+
+		new_script("test_existing_file").insert()
+		self.addCleanup(frappe.delete_doc, "Server Script", "test_existing_file")
+		self.assertEqual(path.read_text(), "frappe.response['message'] = 'already on disk'\n")
+
+	def test_renaming_a_file_script_moves_its_file(self):
+		from pathlib import Path
+
+		script = self.make_file_script(
+			"test_rename_old",
+			"frappe.response['message'] = 'moved'\n",
+			script_type="API",
+			api_method="test_rename",
+		)
+		old_path = Path(script.get_file_path())
+
+		frappe.rename_doc("Server Script", "test_rename_old", "test_rename_new", force=True)
+		self.addCleanup(frappe.delete_doc, "Server Script", "test_rename_new")
+		renamed = frappe.get_doc("Server Script", "test_rename_new")
+
+		self.assertFalse(old_path.exists())
+		self.assertEqual(Path(renamed.get_file_path()).read_text(), "frappe.response['message'] = 'moved'\n")
 
 	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
 		from unittest.mock import patch
@@ -1284,7 +1333,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "description"), "after")
 
-	def test_only_system_manager_changes_file_script_triggers(self):
+	def test_file_script_keeps_record_permissions(self):
 		script = self.make_file_script(
 			"test_file_triggers", "pass\n", script_type="API", api_method="test_file_triggers"
 		)
@@ -1292,20 +1341,8 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		with self.set_user(self.make_script_manager_user()):
 			script = frappe.get_doc("Server Script", script.name)
 			script.allow_guest = 1
-			self.assertRaisesRegex(frappe.PermissionError, "Allow Guest", script.save)
-
-			script.reload()
-			script.disabled = 1
-			script.save()
-
-		user = frappe.get_doc("User", "test@example.com")
-		user.add_roles("Script Manager")
-		self.addCleanup(user.remove_roles, "Script Manager")
-		self.assertIn("System Manager", frappe.get_roles(user.name))
-		with self.set_user(user.name):
-			script.reload()
-			script.allow_guest = 1
 			script.enable_rate_limit = 1
 			script.rate_limit_count = 1000
 			script.save()
 		self.assertEqual(frappe.db.get_value("Server Script", script.name, "allow_guest"), 1)
+		self.assertEqual(frappe.db.get_value("Server Script", script.name, "script_source"), "File")

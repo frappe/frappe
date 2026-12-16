@@ -22,7 +22,6 @@ from frappe.utils.safe_exec import (
 	get_keys_for_autocomplete,
 	get_safe_globals,
 	is_safe_exec_enabled,
-	safe_exec,
 )
 from frappe.utils.user import is_website_user
 
@@ -36,18 +35,6 @@ VARIABLE_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 class ServerScript(FileScriptMixin, Document):
 	_DOCTYPE_NAME = "Server Script"
 	file_script_field = "script"
-	file_script_trigger_fields = (
-		"script_type",
-		"reference_doctype",
-		"doctype_event",
-		"api_method",
-		"allow_guest",
-		"event_frequency",
-		"cron_format",
-		"enable_rate_limit",
-		"rate_limit_count",
-		"rate_limit_seconds",
-	)
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -140,17 +127,8 @@ class ServerScript(FileScriptMixin, Document):
 		self.ensure_file_stub()
 
 	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
-		"""Run the code from the DB (restricted) or from its file (plain Python, real `frappe`)."""
-		env = ServerScriptEnv(self.variables)
-		if self.is_file_script:
-			return self.run_file_script(_locals, restrict_commit_rollback, env)
-		# nosemgrep: frappe-codeinjection-eval
-		return safe_exec(
-			self.script,
-			_locals=_locals,
-			restrict_commit_rollback=restrict_commit_rollback,
-			script_filename=self.name,
-			env=env,
+		return self.run_code(
+			_locals, restrict_commit_rollback=restrict_commit_rollback, env=ServerScriptEnv(self.variables)
 		)
 
 	def get_replaced_flags_hint(self) -> str:

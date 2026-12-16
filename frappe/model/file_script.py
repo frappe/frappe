@@ -4,14 +4,13 @@
 import builtins
 import os
 from pathlib import Path
-from urllib.parse import quote, urlencode
 
 import frappe
 from frappe import _
-from frappe.utils.safe_exec import ServerScriptNotEnabled, UnavailableEnv, is_safe_exec_enabled
+from frappe.integrations.frappe_providers.pilot_editor import get_pilot_editor_url, is_pilot_editor_embeddable
+from frappe.utils.safe_exec import ServerScriptNotEnabled, UnavailableEnv, is_safe_exec_enabled, safe_exec
 
 SCRIPTS_FOLDER = "scripts"
-PILOT_MOUNT = "/_pilot"
 
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
 
@@ -25,11 +24,10 @@ def is_file_script_allowed() -> bool:
 class FileScriptMixin:
 	"""Keeps a Python code field in `sites/<site>/scripts/<doctype>/<name>.py` when `script_source` is File.
 
-	Set `file_script_field` to the code field and `file_script_trigger_fields` to the fields only
-	a System Manager may change on a File script. The doctype calls the hooks below from its own events."""
+	Set `file_script_field` to the code field. Only where the code is written changes; the record's
+	other fields keep their permissions. The doctype calls the hooks below from its own events."""
 
 	file_script_field: str
-	file_script_trigger_fields: tuple[str, ...] = ()
 
 	@property
 	def is_file_script(self) -> bool:
@@ -37,9 +35,8 @@ class FileScriptMixin:
 
 	def validate_file_script(self):
 		self.validate_script_source_change()
-		self.validate_file_script_triggers()
 		if self.is_file_script:
-			self.get_file_path()
+			self.validate_file_name()
 			self.set(self.file_script_field, "")
 
 	def validate_script_source_change(self):
@@ -57,35 +54,24 @@ class FileScriptMixin:
 			)
 		if not is_file_script_allowed():
 			frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
-		self.flags.code_to_migrate = self.get(self.file_script_field)
-		if not before:
-			return
+		code = self.get(self.file_script_field) or (before and before.get(self.file_script_field))
 		path = self.get_file_path()
-		if os.path.exists(path):
+		if (before or code) and os.path.exists(path):
 			frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
-		self.flags.code_to_migrate = self.flags.code_to_migrate or before.get(self.file_script_field)
-
-	def validate_file_script_triggers(self):
-		"""File code runs unrestricted, so only a System Manager changes what runs it and who can."""
-		if not self.is_file_script or self.is_new() or "System Manager" in frappe.get_roles():
-			return
-		if changed := [field for field in self.file_script_trigger_fields if self.has_value_changed(field)]:
-			frappe.throw(
-				_("Only a System Manager can change {0} of a File script").format(
-					", ".join(_(self.meta.get_label(field)) for field in changed)
-				),
-				frappe.PermissionError,
-			)
+		self.flags.code_to_migrate = code
 
 	def load_file_script(self):
 		"""Show a File script's code read-only; `validate_file_script` blanks it again on save."""
 		self.set_onload("is_file_script_allowed", is_file_script_allowed())
+		self.set_onload("is_saved_as_file", self.is_file_script)
 		if not self.is_file_script:
 			return
 		path = self.get_file_path()
 		self.set_onload("file_path", path)
-		self.set_onload("editor_url", self.get_editor_url())
-		self.set_onload("is_editor_embeddable", self.is_editor_embeddable)
+		self.set_onload(
+			"editor_url", get_pilot_editor_url(SCRIPTS_FOLDER, f"{self.file_script_folder}/{self.name}.py")
+		)
+		self.set_onload("is_editor_embeddable", is_pilot_editor_embeddable())
 		if frappe.has_permission(self.doctype, "write", self) and os.path.exists(path):
 			self.set(self.file_script_field, Path(path).read_text())
 
@@ -93,34 +79,18 @@ class FileScriptMixin:
 	def file_script_folder(self) -> str:
 		return frappe.scrub(self.doctype)
 
-	def get_file_path(self) -> str:
-		"""Flat by `name`, so changing what triggers the script never moves its file."""
+	def validate_file_name(self):
+		"""The name becomes the file name, so it cannot hold a path."""
 		if not self.name or Path(self.name).name != self.name or self.name in (".", ".."):
 			frappe.throw(
 				_("{0} name {1} cannot be used as a file name").format(_(self.doctype), self.name),
 				frappe.ValidationError,
 			)
+
+	def get_file_path(self) -> str:
+		"""Flat by `name`, so changing what triggers the script never moves its file."""
+		self.validate_file_name()
 		return frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{self.name}.py")
-
-	@property
-	def is_editor_embeddable(self) -> bool:
-		"""Pilot serves its editor on this site's own origin under `/_pilot`, so Desk can frame it."""
-		return frappe.conf.get("cloud_settings_embed_url") == PILOT_MOUNT
-
-	def get_editor_url(self) -> str | None:
-		"""Pilot's code editor rooted at this site's scripts folder, opened at this script's file."""
-		pilot_url = (
-			PILOT_MOUNT
-			if self.is_editor_embeddable
-			else frappe.conf.get("cloud_server_url") or frappe.conf.get("pilot_endpoint")
-		)
-		if not pilot_url:
-			return None
-		site = quote(frappe.local.site, safe="")
-		query = urlencode(
-			{"base": SCRIPTS_FOLDER, "open": f"{self.file_script_folder}/{self.name}.py"}, quote_via=quote
-		)
-		return f"{pilot_url.rstrip('/')}/editor/site/{site}?{query}"
 
 	def get_file_stub_content(self) -> str:
 		return f"# {self.doctype}: {self.name}\n# Settings live on the {self.doctype} record; this file is the code only.\n\n"
@@ -140,8 +110,22 @@ class FileScriptMixin:
 		if not self.is_file_script:
 			return
 		path = self.get_file_path()
+		_compiled_file_cache.pop(path, None)
 		if os.path.exists(path):
 			os.remove(path)
+
+	def after_rename(self, old_name: str, new_name: str, merge: bool = False):
+		"""Move a File script's code along with its record."""
+		if not self.is_file_script or merge:
+			return
+		old_path = frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{old_name}.py")
+		new_path = self.get_file_path()
+		if not os.path.exists(old_path):
+			return
+		if os.path.exists(new_path):
+			frappe.throw(_("{0} already exists. Remove it before renaming").format(new_path))
+		_compiled_file_cache.pop(old_path, None)
+		os.rename(old_path, new_path)
 
 	def get_compiled_file_code(self):
 		"""Compile the file, recompiling only when its mtime changes."""
@@ -166,6 +150,25 @@ class FileScriptMixin:
 			)
 		_compiled_file_cache[path] = (mtime, code)
 		return code
+
+	def run_code(
+		self,
+		_locals: dict | None = None,
+		script_filename: str | None = None,
+		restrict_commit_rollback: bool = False,
+		env=None,
+	):
+		"""Run the code from its file as plain Python, or from the DB in the sandbox."""
+		if self.is_file_script:
+			return self.run_file_script(_locals, restrict_commit_rollback, env)
+		# nosemgrep: frappe-codeinjection-eval
+		return safe_exec(
+			self.get(self.file_script_field),
+			_locals=_locals,
+			restrict_commit_rollback=restrict_commit_rollback,
+			script_filename=script_filename or self.name,
+			env=env,
+		)
 
 	def run_file_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False, env=None):
 		"""Run the file as plain Python with the real `frappe`, then copy results back into `_locals`.

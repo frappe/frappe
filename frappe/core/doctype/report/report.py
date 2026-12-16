@@ -308,14 +308,8 @@ class Report(FileScriptMixin, Document):
 		return self.get_module_method("execute")(frappe._dict(filters))
 
 	def execute_script(self, filters):
-		from frappe.utils.safe_exec import safe_exec
-
-		# server script
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
-		if self.is_file_script:
-			self.run_file_script(loc)
-		else:
-			safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
+		self.run_code(loc, script_filename=f"Report {self.name}")
 		if loc["data"]:
 			return loc["data"]
 		else:
