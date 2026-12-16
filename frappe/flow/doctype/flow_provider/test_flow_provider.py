@@ -156,38 +156,6 @@ class TestSiteKeyCredentials(IntegrationTestCase):
 			("grove/gpt-x", "grove-key", "https://ai.example.com"),
 		)
 
-<<<<<<< HEAD
-	def test_calls_outside_the_flow_server_reach_the_gateway_api_the_flow_server_picks(self):
-		from frappe.flow.lib.model import litellm_route
-
-		gateway = "https://ai.example.com"
-		self.assertEqual(
-			litellm_route("grove/claude-x", gateway), ("anthropic/claude-x", f"{gateway}/anthropic")
-		)
-		self.assertEqual(litellm_route("grove/gpt-x", gateway), ("openai/gpt-x", f"{gateway}/openai/v1"))
-		self.assertEqual(litellm_route("openai/gpt-x", None), ("openai/gpt-x", None))
-
-		# a provider LiteLLM maps for chat only embeds by another route, at the same base
-		server = "http://models.example.com/v1"
-		self.assertEqual(litellm_route("custom_openai/emb-x", server), ("custom_openai/emb-x", server))
-		self.assertEqual(
-			litellm_route("custom_openai/emb-x", server, embedding=True), ("openai/emb-x", server)
-		)
-		self.assertEqual(
-			litellm_route("ollama_chat/nomic-embed-text", "http://localhost:11434", embedding=True),
-			("ollama/nomic-embed-text", "http://localhost:11434"),
-		)
-		# without an address it would reach OpenAI itself
-		self.assertEqual(
-			litellm_route("custom_openai/emb-x", None, embedding=True), ("custom_openai/emb-x", None)
-		)
-		self.assertEqual(
-			litellm_route("openai/text-embedding-3-small", None, embedding=True),
-			("openai/text-embedding-3-small", None),
-		)
-
-=======
->>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
 	def test_a_grove_model_without_a_site_key_says_so(self):
 		name = self._grove_model("gpt-x")
 		with (

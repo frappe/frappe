@@ -223,24 +223,6 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertEqual(saved.model_params(), {"deployment": "embed-prod"})
 
 	def test_a_service_says_why_in_its_own_words(self):
-<<<<<<< HEAD
-		wrapped = Exception(
-			'litellm.BadRequestError: OpenrouterException - {"error":{"message":"sdfas is not a valid'
-			' model ID","code":400}}'
-		)
-		self.assertEqual(setup._reason(wrapped), "sdfas is not a valid model ID")
-		self.assertEqual(setup._reason(Exception("litellm.APIError: APIError - Overloaded")), "Overloaded")
-		# the OpenAI client's words come as a Python dict
-		openai_style = Exception(
-			"litellm.BadRequestError: OpenAIException - Error code: 400 - {'error': {'message': \"Input"
-			" exceeds this deployment's token budget\", 'type': 'invalid_request_error'}}"
-		)
-		self.assertEqual(setup._reason(openai_style), "Input exceeds this deployment's token budget")
-		escaped = Exception("""Error code: 404 - {'error': {'message': 'Model \\'x\\' isn\\'t "here"'}}""")
-		self.assertEqual(setup._reason(escaped), "Model 'x' isn't \"here\"")
-		empty_first = Exception("{'message': '', 'error': {'message': 'Input too long'}}")
-		self.assertEqual(setup._reason(empty_first), "Input too long")
-=======
 		body = '{"error":{"message":"sdfas is not a valid model ID","code":400}}'
 		self.assertEqual(setup._reason(body), "sdfas is not a valid model ID")
 		self.assertEqual(setup._reason("Overloaded"), "Overloaded")
@@ -298,7 +280,6 @@ class TestFlowSetup(IntegrationTestCase):
 		self.assertEqual(json.loads(sent[1].content), {"model": "mistral-embed", "input": ["ping"]})
 		# a model Flow can't call says why
 		self.assertEqual(setup._check("my-server/qwen3", None, None)["reason"], "failed")
->>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
 
 	@patch.object(setup, "_ask_with_key")
 	def test_a_model_that_embeds_is_added_as_an_embedding_model_and_kept_out_of_the_chat(self, _ask):

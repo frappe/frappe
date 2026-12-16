@@ -31,9 +31,6 @@
 			{{ __("Checking {0}…", [adding]) }}
 		</p>
 		<ErrorMessage v-else class="break-words" :message="error" />
-<<<<<<< HEAD
-<<<<<<< HEAD:ui/src/components/FlowSettings/PickModel.vue
-=======
 		<!-- it stays while its name is checked, so a wrong one can be corrected -->
 		<DeploymentName
 			v-if="modelNeedingDeployment"
@@ -41,7 +38,6 @@
 			:disabled="Boolean(adding)"
 			@add="(deployment) => add(modelNeedingDeployment, deployment)"
 		/>
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 		<Button
 			class="-ml-2 self-start"
 			variant="ghost"
@@ -49,40 +45,17 @@
 			:disabled="Boolean(adding)"
 			@click="emit('switch')"
 		/>
-=======
-		<!-- it stays while its name is checked, so a wrong one can be corrected -->
-		<DeploymentName
-			v-if="modelNeedingDeployment"
-			:model="modelNeedingDeployment.slice(provider.length + 1)"
-			:disabled="Boolean(adding)"
-			@add="(deployment) => add(modelNeedingDeployment, deployment)"
-		/>
-		<Button class="-ml-2 self-start" variant="ghost" :label="__('Use another provider')" :disabled="Boolean(adding)" @click="emit('switch')" />
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/PickModel.vue
 	</div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { Button, Combobox, ErrorMessage } from "frappe-ui";
-<<<<<<< HEAD:ui/src/components/FlowSettings/PickModel.vue
 import { translate as __ } from "../../utils/translate";
 import DeploymentName from "./DeploymentName.vue";
 import { call } from "./host";
 import ProviderIcon from "./ProviderIcon.vue";
-<<<<<<< HEAD
-import { addableModels, serviceFor } from "./services";
-=======
-import ProviderIcon from "@flow/ui-core/components/ProviderIcon.vue";
-import { __ } from "@flow/ui-core/translate.js";
-
-import { call } from "../../api/frappe.js";
-import DeploymentName from "./DeploymentName.vue";
-import { addableModels, lacksDeployment, serviceFor } from "./services.js";
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/PickModel.vue
-=======
 import { addableModels, lacksDeployment, serviceFor } from "./services";
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 
 // The model the first chat starts with, from the connected `provider`'s list or typed. It is
 // asked one message as it's added; one that answers emits `added`, one that doesn't says why and
@@ -108,24 +81,15 @@ onMounted(async () => {
 	).catch(() => []);
 });
 
-<<<<<<< HEAD:ui/src/components/FlowSettings/PickModel.vue
 interface Added {
 	check: { ok: boolean; reason?: string; message?: string };
 }
 
-<<<<<<< HEAD
-async function add(id: string) {
-=======
-async function add(id, deployment) {
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/PickModel.vue
-=======
 async function add(id: string, deployment?: string) {
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 	adding.value = id.slice(props.provider.length + 1);
 	error.value = "";
 	if (id !== modelNeedingDeployment.value) modelNeedingDeployment.value = "";
 	try {
-<<<<<<< HEAD:ui/src/components/FlowSettings/PickModel.vue
 		const model = await call<Added>("frappe.flow.api.setup.add_model", {
 			provider: props.provider,
 			model_id: id,
@@ -137,18 +101,6 @@ async function add(id: string, deployment?: string) {
 		modelNeedingDeployment.value =
 			deployment || lacksDeployment(props.provider, model.check) ? id : "";
 		error.value = model.check.message ?? "";
-=======
-		const model = await call("frappe.flow.api.setup.add_model", {
-			provider: props.provider,
-			model_id: id,
-			for_chat: 1,
-			...(deployment && { deployment }),
-		});
-		if (model.check.ok) return emit("added", model);
-		// a name that was asked stays to be corrected, whatever refused it
-		modelNeedingDeployment.value = deployment || lacksDeployment(props.provider, model.check) ? id : "";
-		error.value = model.check.message;
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/PickModel.vue
 	} catch (failure) {
 		error.value = (failure as Error).message;
 	} finally {

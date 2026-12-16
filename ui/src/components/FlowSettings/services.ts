@@ -64,10 +64,6 @@ export const OTHERS: Service[] = [
 	{ id: "deepseek", name: "DeepSeek", keys: "https://platform.deepseek.com/api_keys" },
 	{ id: "mistral", name: "Mistral", keys: "https://console.mistral.ai/api-keys" },
 	{ id: "cerebras", name: "Cerebras", keys: "https://cloud.cerebras.ai" },
-<<<<<<< HEAD
-<<<<<<< HEAD:ui/src/components/FlowSettings/services.ts
-].map((service: Omit<Service, "maker" | "console"> & { maker?: string }) => ({
-=======
 	// one's own resource: its key and its address are on one page of the portal
 	{
 		id: "azure",
@@ -78,38 +74,17 @@ export const OTHERS: Service[] = [
 		endpoint: "https://my-resource.openai.azure.com",
 	},
 ].map((service: Omit<Service, "maker" | "console"> & { maker?: string; console?: () => string }) => ({
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 	maker: service.name,
 	...service,
 	// a getter, so it reads the host's messages when a screen draws, not when this module loads
 	get console() {
 		return service.console?.() ?? __("{0} console", [this.maker]);
 	},
-=======
-	// one's own resource: its key and its address are on one page of the portal
-	{
-		id: "azure",
-		name: "Azure",
-		maker: "Microsoft",
-		console: __("Azure portal"),
-		keys: "https://portal.azure.com",
-		endpoint: "https://my-resource.openai.azure.com",
-	},
-].map((service) => ({
-	maker: service.name,
-	console: __("{0} console", [service.maker ?? service.name]),
-	...service,
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow):flow/frontend/src/chat/setup/services.js
 }));
 
 export const SERVICES = [...PRODUCTS, ...OTHERS];
-<<<<<<< HEAD
-// the APIs a server of one's own may speak
-export const APIS = [
-=======
 // the APIs a server of one's own may speak; built on each call, as the specs are
 export const getApis = () => [
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 	{ label: __("OpenAI chat completions"), value: "chat_completions" },
 	{ label: __("Anthropic messages"), value: "anthropic_messages" },
 	{ label: __("OpenAI Responses"), value: "responses" },
@@ -121,12 +96,8 @@ export const serviceFor = (id: string | null | undefined): Service | null =>
 
 // Azure has no model under its own name when the deployment was given another: `check` is why
 // add_model saved nothing
-<<<<<<< HEAD
-export const lacksDeployment = (provider, check) => provider === "azure" && check.reason === "not_offered";
-=======
 export const lacksDeployment = (provider: string, check: { reason?: string }) =>
 	provider === "azure" && check.reason === "not_offered";
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 
 // Key prefixes that name their service. A bare sk- names none (DeepSeek's keys have it too), and
 // Mistral keys carry no prefix, so those go to the service picked

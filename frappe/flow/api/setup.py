@@ -176,23 +176,8 @@ def add_model(
 	# wants one to chat with
 	refused, embedding = _check(*args, params=params), False
 	if refused and refused["reason"] in ("not_offered", "failed") and not sbool(for_chat):
-<<<<<<< HEAD
-<<<<<<< HEAD
-		embedding_refused = _check(*args, embedding=True)
-		embedding = not embedding_refused
-		if embedding_refused and embedding_refused["reason"] == "failed":
-			refused = embedding_refused  # an embedding model's own error says more than its chat's
-=======
-		embedding = not _check(*args, embedding=True, params=params)
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow)
-=======
 		embedding_refused = _check(*args, embedding=True, params=params)
 		embedding = not embedding_refused
-<<<<<<< HEAD
-		if embedding_refused and embedding_refused["reason"] == "failed":
-			refused = embedding_refused  # an embedding model's own error says more than its chat's
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
-=======
 		if embedding_refused:
 			# Flow can't ask an Azure model its list lacks to chat, and Azure has no deployment
 			# called as it to embed with
@@ -206,7 +191,6 @@ def add_model(
 			elif lacks_deployment:
 				message = _("{0} has no deployment called {1}, and Flow doesn't know {1} as a chat model.")
 				refused = _refused("not_offered", message.format(_label(provider), model))
->>>>>>> 3df25a2 (fix(flow): ask for the deployment of an Azure embedding model named otherwise)
 	if refused and not embedding:
 		if params and refused["reason"] == "not_offered":
 			message = _("{0} has no deployment called {1}.").format(_label(provider), deployment)
@@ -363,33 +347,6 @@ def _check(
 	from frappe.flow.lib.model import ping_model
 
 	provider, _sep, model = model_id.partition("/")
-<<<<<<< HEAD
-	# a Grove model is behind its gateway's API
-	route, base_url = litellm_route(model_id, base_url, embedding)
-	if provider == SITE_PROVIDER:
-		return check_grove(route, api_key, base_url, embedding)  # a Grove site never loads LiteLLM
-
-	import litellm
-
-	kwargs: dict[str, Any] = {"model": route, "api_key": api_key, "timeout": 20}
-	if base_url:
-		kwargs["api_base"] = base_url
-	try:
-		if embedding:
-			litellm.embedding(**kwargs, input=["ping"])
-		else:
-			litellm.completion(**kwargs, messages=[{"role": "user", "content": "ping"}], max_tokens=16)
-	except litellm.AuthenticationError:
-		return _refused("wrong_key", _("{0} didn't accept this key.").format(_label(provider)))
-	except (litellm.APIConnectionError, litellm.Timeout, litellm.ServiceUnavailableError):
-		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(_label(provider)))
-	except (litellm.NotFoundError, litellm.PermissionDeniedError, litellm.LiteLLMUnknownProvider):
-		return _refused(
-			"not_offered", _("{0} doesn't offer this model to your key.").format(_label(provider))
-		)
-	except Exception as e:
-		return _refusal_in(e, provider, model)
-=======
 	label = _label(provider)
 	try:
 		ping_model(model_id, api_key, base_url, params=params, embedding=embedding)
@@ -406,13 +363,8 @@ def _check(
 	except TimeoutError:
 		return _refused("unreachable", _("Couldn't reach {0} from this server.").format(label))
 	except ValueError as e:
-<<<<<<< HEAD
-		return _refused("failed", str(e)[:300])
->>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
-=======
 		# a model Flow can't embed with is not offered for it: its chat's error stands
 		return _refused("not_offered" if embedding else "failed", str(e)[:300])
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 	return None
 
 
@@ -432,23 +384,12 @@ def _refusal_in(text: str, provider: str, model: str) -> dict[str, Any]:
 	return _refused("failed", _reason(text))
 
 
-<<<<<<< HEAD
-def _reason(e: Exception) -> str:
-	"""A service's own message, not LiteLLM's wrapping of it: the `message` of its JSON or dict,
-	else the text without its exception names."""
-	text = str(e)
-	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
-		if found.group(2):
-			return re.sub(r"""\\(["'])""", r"\1", found.group(2))[:300]
-	return re.sub(r"^litellm\.\w+:\s*(\w+\s+-\s+)?", "", text)[:300] or type(e).__name__
-=======
 def _reason(text: str) -> str:
 	"""A service's own message: the `message` of its JSON or dict, else the text."""
 	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
 		if found.group(2):
 			return re.sub(r"""\\(["'])""", r"\1", found.group(2))[:300]
 	return text[:300]
->>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
 
 
 def _save_provider(provider: str, api_key: str | None, base_url: str | None, api: str | None) -> None:

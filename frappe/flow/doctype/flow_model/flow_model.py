@@ -170,24 +170,8 @@ def get_provider_models(provider: str | None = None) -> list[str]:
 		return []
 	provider = provider.strip().lower()
 	if provider == SITE_PROVIDER:
-<<<<<<< HEAD
-<<<<<<< HEAD
-		return _grove_models()  # a Grove site never loads LiteLLM
-=======
-		return []  # no list for Grove here
-<<<<<<< HEAD
->>>>>>> a2b6d95 (feat(flow): drop litellm from Frappe's Flow)
-	prefix = f"{provider}/"
-	try:
-		return sorted({prefix + model for model in _live_models(provider)})
-	except Exception:
-		from flow_harness.model.catalog import bundled_model_ids
-=======
-=======
 		return _grove_models()
->>>>>>> afdd7ea (fix(flow): fit the LiteLLM removal to develop's moved settings and embedding checks)
 	from flow_harness.model.catalog import bundled_model_ids
->>>>>>> 860d078 (feat(flow): connect Azure in Frappe's Flow)
 
 	prefix = f"{provider}/"
 	# Azure lists every model it has, not the ones the resource has deployed
