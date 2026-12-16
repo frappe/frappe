@@ -6,6 +6,8 @@ import { readLinkTitle } from "./readLinkTitle";
 // One read per `Doctype::name` for the page; a value with no title of its own is kept as its name.
 const titles = reactive<Record<string, string>>({});
 const asked = new Set<string>();
+// Titles the app gave: they win over a read that was still on its way.
+const seeded = new Set<string>();
 
 /** The value's title when its doctype shows titles in links; undefined until read, when off, or when it has none. */
 export function useLinkTitle(
@@ -79,6 +81,7 @@ export function setLinkTitles(doctype: string, known: Record<string, string>): v
   for (const [name, title] of Object.entries(known)) {
     const key = keyOf(doctype, name);
     asked.add(key);
+    seeded.add(key);
     titles[key] = title || name;
   }
 }
@@ -92,7 +95,9 @@ function read(doctype: string, name: string) {
   asked.add(key);
   // A failed read is not asked again on this page, so a missing permission cannot repeat its message.
   readLinkTitle(doctype, name)
-    .then((title) => (titles[key] = typeof title === "string" && title ? title : name))
+    .then((title) => {
+      if (!seeded.has(key)) titles[key] = typeof title === "string" && title ? title : name;
+    })
     .catch(() => {});
 }
 
@@ -100,4 +105,5 @@ function read(doctype: string, name: string) {
 export function resetLinkTitles(): void {
   for (const key of Object.keys(titles)) delete titles[key];
   asked.clear();
+  seeded.clear();
 }
