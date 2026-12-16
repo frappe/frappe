@@ -89,7 +89,7 @@ const options = computed<LinkOption[]>(() => {
 	// Merge selected-but-absent values so their chips stay resolvable.
 	for (const v of selected.value) {
 		if (!byId.has(v))
-			byId.set(v, known.value.get(v) ?? { label: readTitles.value[v] ?? v, value: v });
+			byId.set(v, known.value.get(v) ?? { label: readTitles.value.get(v) ?? v, value: v });
 	}
 	return Array.from(byId.values());
 });
