@@ -975,24 +975,6 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.addCleanup(frappe.delete_doc, "Server Script", "test_existing_file")
 		self.assertEqual(path.read_text(), "frappe.response['message'] = 'already on disk'\n")
 
-	def test_renaming_a_file_script_moves_its_file(self):
-		from pathlib import Path
-
-		script = self.make_file_script(
-			"test_rename_old",
-			"frappe.response['message'] = 'moved'\n",
-			script_type="API",
-			api_method="test_rename",
-		)
-		old_path = Path(script.get_file_path())
-
-		frappe.rename_doc("Server Script", "test_rename_old", "test_rename_new", force=True)
-		self.addCleanup(frappe.delete_doc, "Server Script", "test_rename_new")
-		renamed = frappe.get_doc("Server Script", "test_rename_new")
-
-		self.assertFalse(old_path.exists())
-		self.assertEqual(Path(renamed.get_file_path()).read_text(), "frappe.response['message'] = 'moved'\n")
-
 	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
 		from unittest.mock import patch
 

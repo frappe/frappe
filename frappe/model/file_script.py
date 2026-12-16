@@ -114,19 +114,6 @@ class FileScriptMixin:
 		if os.path.exists(path):
 			os.remove(path)
 
-	def after_rename(self, old_name: str, new_name: str, merge: bool = False):
-		"""Move a File script's code along with its record."""
-		if not self.is_file_script or merge:
-			return
-		old_path = frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{old_name}.py")
-		new_path = self.get_file_path()
-		if not os.path.exists(old_path):
-			return
-		if os.path.exists(new_path):
-			frappe.throw(_("{0} already exists. Remove it before renaming").format(new_path))
-		_compiled_file_cache.pop(old_path, None)
-		os.rename(old_path, new_path)
-
 	def get_compiled_file_code(self):
 		"""Compile the file, recompiling only when its mtime changes."""
 		path = self.get_file_path()
