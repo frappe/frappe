@@ -11,6 +11,7 @@ import "./success_action";
 import "./script_manager";
 import "./script_helpers";
 import "./sidebar/form_sidebar";
+import "./mobile_overview";
 import "./footer/footer";
 import "./form_tour";
 import { UndoManager } from "./undo_manager";
@@ -68,7 +69,10 @@ frappe.ui.form.get_breadcrumbs = function (frm) {
 	let title = frappe.model.get_doc_title(frm.doc);
 	title = __(title);
 	if (frappe.utils.is_html(title)) title = strip_html(title);
-	items.push({ label: title });
+	const { MobileOverview } = frappe.ui.form;
+	items.push({
+		label: MobileOverview.shows_title(frm) ? MobileOverview.page_title(frm) : title,
+	});
 
 	return items;
 };
@@ -332,6 +336,10 @@ frappe.ui.form.Form = class FrappeForm {
 		}
 
 		this.dashboard = new frappe.ui.form.Dashboard(dashboard_parent, this);
+		this.mobile_overview = new frappe.ui.form.MobileOverview(
+			this,
+			this.layout.wrapper.find(".form-page")
+		);
 
 		this.tour = new frappe.ui.form.FormTour({
 			frm: this,
@@ -987,6 +995,7 @@ frappe.ui.form.Form = class FrappeForm {
 		this.viewers.refresh();
 
 		this.dashboard.refresh();
+		this.mobile_overview.refresh();
 		this.page.set_breadcrumbs(frappe.ui.form.get_breadcrumbs(this));
 
 		this.show_submit_message();
