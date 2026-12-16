@@ -83,7 +83,7 @@ const emit = defineEmits<{ showCcBcc: []; move: [recipient: Recipient] }>();
 const copyText = useCopyText();
 
 function copyEmail(email: string) {
-	copyText(email, __("{0} copied", [email]));
+	copyText(email, __("Copied to clipboard."));
 }
 
 // same payload key frappe mail uses, so the two stay swappable
@@ -194,9 +194,10 @@ const searchResults = computedAsync<Recipient[]>(
 	outline: none;
 }
 
-/* Clear outline on chips against the transparent container. */
+/* Clear outline on chips against the transparent container; hover and press
+   show that a click does something. */
 :deep([data-slot="tag"]) {
-	@apply border-outline-gray-2;
+	@apply border-outline-gray-2 transition hover:bg-surface-gray-2 active:scale-[0.98] active:bg-surface-gray-3;
 }
 
 /* Backspace selects the last chip (aria-current). Its own ring utilities are
