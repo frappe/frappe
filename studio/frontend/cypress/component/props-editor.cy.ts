@@ -3,7 +3,7 @@ import { pinia } from "../support/component"
 import { setActivePinia } from "pinia"
 import { reactive } from "vue"
 // @ts-ignore
-import { resourcesPlugin } from "frappe-ui"
+import { createDocumentResource, createListResource, createResource, resourcesPlugin } from "frappe-ui"
 import { NumberCard } from "frappe-ui/charts"
 
 import PropsEditor from "@/components/PropsEditor.vue"
@@ -105,5 +105,39 @@ describe("dynamic value selector", () => {
 		cy.contains('[role="option"]', 'employee.data["date of joining"]').click()
 		cy.wrap(block).its("componentProps.title").should("equal", '{{ employee.data["date of joining"] }}')
 		cy.then(() => (scope.resources = {}))
+	})
+
+	it("lists only the data of a resource and no functions from a page script object", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
+		const scope = usePageScope() as any
+		scope.pageScriptBindings = {
+			employee: createResource({ url: "get_employee", auto: false, initialData: { name: "HR-EMP-0001" } }),
+			tasks: createListResource({ doctype: "ToDo", auto: false }),
+			request: createDocumentResource({ doctype: "Leave Application", name: "LA-0001", auto: false }),
+			form: reactive({ leave_type: "", submit: () => {} }),
+		}
+		const block = getBlockInstance({ componentName: "NumberCard", componentProps: { title: "" } })
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+
+		propRow("title").find("button").first().click()
+		cy.get('[role="option"]')
+			.then((options) => [...options].map((option) => option.innerText.split("\n")[0].trim()))
+			.should("deep.equal", [
+				"employee",
+				"employee.data",
+				"employee.data.name",
+				"tasks",
+				"tasks.data",
+				"request",
+				"request.doc",
+				"form",
+				"form.leave_type",
+			])
+		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 })

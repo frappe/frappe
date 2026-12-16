@@ -132,13 +132,7 @@ const dynamicValueOptions = computed(() => {
 				label: resourceName,
 				type: getValueType(value),
 			}
-			// list rows already get their fields from the Repeater or List row scope
-			if (option.type !== "object") return [option]
-			const fieldOptions = Object.entries(value).map(([key, fieldValue]) => {
-				const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
-				return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
-			})
-			return [option, ...fieldOptions]
+			return [option, ...getFieldOptions(path, value)]
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
@@ -151,7 +145,11 @@ const dynamicValueOptions = computed(() => {
 		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).flatMap(([name, binding]) => {
 			const bindingType = getBindingType(binding)
 			const value = bindingType === "function" ? `${name}()` : name
-			return [{ value, label: name, type: bindingType }, ...getFieldOptions(name, unref(binding))]
+			const option = { value, label: name, type: bindingType }
+			const data = getResourceData(name, unref(binding))
+			if (!data) return [option, ...getFieldOptions(name, unref(binding))]
+			const dataOption = { value: data.path, label: data.path, type: getValueType(data.value) }
+			return [option, dataOption, ...getFieldOptions(data.path, data.value)]
 		})
 		if (pageScriptOptions.length > 0) {
 			groups.push({
@@ -192,13 +190,23 @@ function getSlotScopeOptions(slotScope?: SlotScope | null): VariableOption[] {
 	)
 }
 
-function getFieldOptions(name: string, value: unknown): VariableOption[] {
+// list rows get their fields from the Repeater or List row scope, so an array lists no fields
+function getFieldOptions(path: string, value: unknown): VariableOption[] {
 	if (!isFieldObject(value)) return []
-	return Object.entries(value).map(([key, fieldValue]) => ({
-		value: `${name}.${key}`,
-		label: `${name}.${key}`,
-		type: typeof fieldValue,
-	}))
+	return Object.entries(value)
+		.filter(([, fieldValue]) => typeof fieldValue !== "function")
+		.map(([key, fieldValue]) => {
+			const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
+			return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
+		})
+}
+
+// a frappe-ui resource offers only its data, the way the Data Sources group does
+function getResourceData(name: string, value: unknown) {
+	if (!isFieldObject(value) || typeof value.reload !== "function") return null
+	if ("doc" in value) return { path: `${name}.doc`, value: value.doc }
+	if ("data" in value) return { path: `${name}.data`, value: value.data }
+	return null
 }
 
 function isFieldObject(value: unknown): value is Record<string, unknown> {
