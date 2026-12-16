@@ -459,6 +459,9 @@ def get_context(context):
 			context.web_form_doc.web_form_request_key = web_form_request.key
 
 		context.web_form_doc.in_preview = self.in_preview()
+		if context.web_form_doc.in_preview:
+			context.has_delete_permission = False
+			context.web_form_doc.allow_delete = 0
 		context.request_query = context.web_form_doc.request_query = self.get_request_query(
 			context.get("web_form_request_key")
 		)
