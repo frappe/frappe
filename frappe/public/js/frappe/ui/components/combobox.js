@@ -1759,7 +1759,7 @@ frappe.ui.Combobox = class Combobox {
 		const selected = !!row.option && this.is_picked(option);
 		el.setAttribute("aria-selected", selected ? "true" : "false");
 
-		const prefix = prefix_html(option, "sm");
+		const prefix = prefix_html(option, "md");
 		if (prefix) {
 			el.insertAdjacentHTML("beforeend", prefix);
 			// the avatar's letter repeats the label
