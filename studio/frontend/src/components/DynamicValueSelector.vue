@@ -73,7 +73,7 @@ watch(
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
 const pageScope = usePageScope()
-const VALID_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
+const VALID_IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u
 
 const dynamicValueOptions = computed(() => {
 	const groups = []

@@ -81,25 +81,22 @@ function isObjectEmpty(obj: object | null | undefined | any): boolean {
 	return Object.keys(obj).length === 0
 }
 
-function setValueInObject(obj: Record<string, any>, key: string, value: any) {
+function setValueInObject(obj: Record<string, any>, pathParts: string[], value: any) {
 	if (!obj) return
-
-	const propertyPath = key.split(".")
-	if (propertyPath.length === 1) {
-		// top level key
-		obj[key] = value
-	} else {
-		const targetProperty = propertyPath.pop()!
-		// navigate to the parent object
-		for (const key of propertyPath) {
-			if (!obj[key] || typeof obj[key] !== "object") {
-				obj[key] = {}
-			}
-			obj = obj[key]
+	for (const key of pathParts.slice(0, -1)) {
+		if (!obj[key] || typeof obj[key] !== "object") {
+			obj[key] = {}
 		}
-		// set the value on the parent object
-		obj[targetProperty] = value
+		obj = obj[key]
 	}
+	obj[pathParts[pathParts.length - 1]] = value
+}
+
+// `form["postal-code"]` and `rows[0].name` give ["form", "postal-code"] and ["rows", "0", "name"]
+function getPathParts(path: string): string[] {
+	return Array.from(path.matchAll(/\[("(?:[^"\\]|\\.)*")\]|[^.[\]]+/g), ([part, quotedKey]) =>
+		quotedKey ? JSON.parse(quotedKey) : part,
+	)
 }
 
 function generateId() {
@@ -161,6 +158,7 @@ export {
 	kebabToCamelCase,
 	isObjectEmpty,
 	setValueInObject,
+	getPathParts,
 	generateId,
 	fetchAppPage,
 	getInitialVariableValue,

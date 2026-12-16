@@ -162,7 +162,7 @@ describe("page script host", () => {
 
 	it("syncs a control with a field of a reactive object the script returns", () => {
 		const scope = usePageScope()
-		const form = reactive({ leave_type: "" })
+		const form = reactive({ leave_type: "", "postal-code": "411001" })
 		const draft = reactive<Record<string, string>>({})
 		const input = (componentId: string, name: string) =>
 			getBlockInstance({
@@ -170,7 +170,11 @@ describe("page script host", () => {
 				componentId,
 				componentProps: { modelValue: { $type: "variable", name } },
 			})
-		const blocks = [input("leave-type", "form.leave_type"), input("reason", "draft.reason")]
+		const blocks = [
+			input("leave-type", "form.leave_type"),
+			input("reason", "draft.reason"),
+			input("postal-code", 'form["postal-code"]'),
+		]
 		cy.wrap(installPageScript(() => ({ form, draft })))
 		mountHost(() =>
 			h(
@@ -180,11 +184,13 @@ describe("page script host", () => {
 		)
 
 		cy.get("input").first().type("Casual Leave")
-		cy.get("input").last().type("Family event")
+		cy.get("input").eq(1).type("Family event")
+		cy.get("input").eq(2).should("have.value", "411001").clear().type("560001")
 		cy.then(() => {
 			expect(form.leave_type).to.equal("Casual Leave")
 			expect(draft.reason, "a field the object did not have yet").to.equal("Family event")
-			expect(scope.variables).not.to.have.any.keys("form", "draft")
+			expect(form["postal-code"], "a key in brackets").to.equal("560001")
+			expect(scope.variables).not.to.have.any.keys("form", "draft", 'form["postal-code"]')
 			form.leave_type = "Sick Leave"
 		})
 		cy.get("input").first().should("have.value", "Sick Leave")
