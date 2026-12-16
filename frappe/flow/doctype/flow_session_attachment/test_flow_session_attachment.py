@@ -447,6 +447,19 @@ class TestBuildTurn(IntegrationTestCase):
 		self.assertEqual(turn.message, "what is this")
 		self.assertEqual(turn.images, [("still.gif", still, "image/gif")])
 
+	def test_an_animation_too_large_or_unreadable_is_refused(self):
+		# over the flow server's 40M pixel limit per frame, though the file is small
+		frames = [Image.new("L", (7000, 6000), shade) for shade in (0, 255)]
+		buffer = io.BytesIO()
+		frames[0].save(buffer, format="GIF", save_all=True, append_images=frames[1:])
+		large = _file(file_name="large.gif", content=buffer.getvalue())
+		broken = _file(file_name="broken.gif", content=b"not an image")
+		with patch(VISION, return_value=True):
+			with self.assertRaisesRegex(frappe.ValidationError, "too large to read"):
+				build_turn(self.session, "what happens", [large.name])
+			with self.assertRaisesRegex(frappe.ValidationError, "Could not read this image"):
+				build_turn(self.session, "what happens", [broken.name])
+
 	@skipUnless(videos_supported(), "ffmpeg and ffprobe are not installed")
 	def test_a_video_is_sent_as_one_storyboard_and_refused_to_a_text_only_model(self):
 		file_doc = _file(file_name="clip.mp4", content=video_bytes())
