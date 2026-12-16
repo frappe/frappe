@@ -275,7 +275,7 @@ wheels = [
 =======
 >>>>>>> 084afd9 (feat(flow): drop litellm from the flow server)
 name = "frappe-flow"
-version = "0.1.30"
+version = "0.1.31"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
