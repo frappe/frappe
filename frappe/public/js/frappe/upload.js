@@ -30,6 +30,7 @@ frappe.ui.FileUploader = class FileUploader {
 		allow_toggle_optimize,
 		allow_google_drive,
 		keep_grid_form_open = false,
+		before_other_picker,
 	} = {}) {
 		frm?.attachments?.max_reached?.(true);
 
@@ -87,11 +88,12 @@ frappe.ui.FileUploader = class FileUploader {
 			force_private,
 			allow_toggle_optimize,
 			allow_google_drive,
+			before_other_picker,
 			additional_upload_handlers: this.constructor.UploadOptions.map((k) => ({
 				...k,
 				wrappedAction: () =>
 					k.action({
-						dialog: this.dialog,
+						dialog: this.dialog || { hide: () => before_other_picker?.() },
 						uploader: this.uploader,
 						doctype,
 						docname,

@@ -268,3 +268,107 @@
 		transition: none;
 	}
 }
+
+// the file uploader inside the sheet: its sources as tiles, with no drop area
+.form-menu-sheet__upload {
+	padding-block: calc(var(--spacing) * 1);
+
+	.file-uploader .file-upload-area {
+		display: block;
+		min-height: 0;
+		border: 0;
+		background: transparent;
+
+		> div > .text-center:first-child {
+			display: none;
+		}
+
+		> div > .text-center:nth-child(2) {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: calc(var(--spacing) * 2);
+			margin: 0;
+		}
+	}
+
+	.file-uploader .btn-file-upload {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+		height: calc(var(--spacing) * 18);
+		padding-inline: calc(var(--spacing) * 0.5);
+		border-radius: var(--radius-md);
+		background: var(--surface-gray-2);
+		color: var(--ink-gray-7);
+
+		&:active {
+			background: var(--surface-gray-3);
+		}
+
+		circle {
+			fill: transparent;
+		}
+	}
+
+	.file-uploader .file-preview-outline {
+		padding: calc(var(--spacing) * 2) 0;
+		border: 0;
+
+		&:hover {
+			background: transparent;
+		}
+	}
+
+	// name and size on the left, Private and remove on the right
+	.file-uploader .file-preview {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		column-gap: calc(var(--spacing) * 2);
+
+		> .file-icon,
+		> .file-actions {
+			grid-row: 1 / span 2;
+			margin: 0;
+		}
+
+		> .file-actions {
+			grid-column: 4;
+			width: auto;
+		}
+
+		> div:not([class]) {
+			display: contents;
+
+			> div {
+				grid-column: 2;
+			}
+
+			> .config-area {
+				grid-column: 3;
+				grid-row: 1 / span 2;
+			}
+
+			// an image also has Optimize: both go on a line of their own
+			> .config-area:has(> :nth-child(2)) {
+				grid-column: 2 / -1;
+				grid-row: 3;
+				margin-top: calc(var(--spacing) * 1.5);
+			}
+		}
+	}
+
+	.file-uploader .frappe-checkbox {
+		height: calc(var(--spacing) * 8);
+		margin: 0;
+		padding: 0 calc(var(--spacing) * 2.5);
+		border-radius: var(--radius-md);
+		background: var(--surface-gray-2);
+		color: var(--ink-gray-8);
+	}
+
+	.btn-primary {
+		width: 100%;
+	}
+}

@@ -203,19 +203,13 @@
 					@toggle_image_cropper="toggle_image_cropper(i)"
 				/>
 			</div>
-			<div
-				class="flex items-center justify-end mt-3"
-				v-if="show_upload_button && currently_uploading === -1"
+			<button
+				v-if="can_upload && allow_multiple"
+				class="btn btn-default btn-sm mt-2"
+				@click="browse_files"
 			>
-				<button class="btn btn-primary btn-sm" @click="() => upload_files()">
-					<span v-if="files.length === 1">
-						{{ __("Upload file") }}
-					</span>
-					<span v-else>
-						{{ __("Upload {0} files", [files.length]) }}
-					</span>
-				</button>
-			</div>
+				{{ __("Add more") }}
+			</button>
 		</div>
 		<ImageCropper
 			v-if="show_image_cropper && wrapper_ready"
@@ -229,6 +223,19 @@
 			@hide-browser="show_file_browser = false"
 		/>
 		<WebLink ref="web_link" v-if="show_web_link" @hide-web-link="show_web_link = false" />
+		<div class="flex items-center justify-end mt-3" v-if="can_upload">
+			<button class="btn btn-primary btn-sm" @click="upload_from_button">
+				<span v-if="show_file_browser || show_web_link">
+					{{ __("Upload") }}
+				</span>
+				<span v-else-if="files.length === 1">
+					{{ __("Upload file") }}
+				</span>
+				<span v-else>
+					{{ __("Upload {0} files", [files.length]) }}
+				</span>
+			</button>
+		</div>
 	</div>
 </template>
 
@@ -309,6 +316,9 @@ const props = defineProps({
 	},
 	allow_google_drive: {
 		default: true,
+	},
+	before_other_picker: {
+		default: null,
 	},
 	additional_upload_handlers: {
 		default: [],
@@ -530,6 +540,10 @@ function upload_files() {
 		promise = frappe.run_serially(files.value.map((file, i) => () => upload_file(file, i)));
 	}
 	return promise;
+}
+function upload_from_button() {
+	// the error is already on screen; the button comes back for another try
+	Promise.resolve(upload_files()).catch(() => (currently_uploading.value = -1));
 }
 function upload_via_file_browser() {
 	let selected_file = file_browser.value.selected_node;
@@ -783,6 +797,7 @@ function capture_image() {
 }
 function show_google_drive_picker() {
 	close_dialog.value = true;
+	props.before_other_picker?.();
 	let google_drive = new GoogleDrivePicker({
 		pickerCallback: (data) => google_drive_callback(data),
 		...google_drive_settings.value,
@@ -806,6 +821,13 @@ function url_to_file(url, filename, mime_type) {
 }
 
 // computed
+let can_upload = computed(
+	() =>
+		props.show_upload_button &&
+		currently_uploading.value === -1 &&
+		!show_image_cropper.value &&
+		(files.value.length > 0 || show_file_browser.value || show_web_link.value)
+);
 let upload_complete = computed(() => {
 	return (
 		files.value.length > 0 &&

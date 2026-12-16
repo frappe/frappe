@@ -267,12 +267,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				icon: "paperclip",
 				summary: this.files_summary(files),
 				body: this.files(files),
-				add:
-					can_attach &&
-					(() => {
-						this.sheet?.close("option");
-						frm.attachments.new_attachment();
-					}),
+				add: can_attach && (() => this.upload()),
 				add_label: __("Attach File"),
 			})
 		);
@@ -576,6 +571,28 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			on_show: () => search.$input.trigger("focus"),
 		});
 		this.sheet.set_height?.("full");
+	}
+
+	upload() {
+		const sheet = this.sheet;
+		const attachments = this.frm.attachments;
+		const body = document.createElement("div");
+		body.className = "form-menu-sheet__upload";
+		const file_uploader = attachments.new_attachment(null, {
+			wrapper: body,
+			on_success: (file) => {
+				attachments.attachment_uploaded(file);
+				this.after_change();
+				const done = file_uploader.uploader.files.every((f) => f.request_succeeded);
+				if (done && body.isConnected) sheet.pop();
+			},
+			// Google Drive and other apps open a window of their own, which the sheet would cover
+			before_other_picker: () => sheet.close("option"),
+		});
+		return file_uploader.ready.then(() => {
+			if (this.sheet !== sheet) return;
+			sheet.push({ title: __("Upload"), subtitle: this.title(), content: body });
+		});
 	}
 
 	assign(user) {

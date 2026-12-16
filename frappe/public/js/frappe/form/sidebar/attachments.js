@@ -698,7 +698,8 @@ frappe.ui.form.Attachments = class Attachments {
 			},
 		});
 	}
-	new_attachment(fieldname) {
+	/** `options` go to the FileUploader: a `wrapper` shows it there instead of in a dialog. */
+	new_attachment(fieldname, options = {}) {
 		if (this.dialog) {
 			// remove upload dialog
 			this.dialog.$wrapper.remove();
@@ -710,7 +711,7 @@ frappe.ui.form.Attachments = class Attachments {
 				this.frm.meta.max_attachments - this.frm.attachments.get_attachments().length;
 		}
 
-		new frappe.ui.FileUploader({
+		return new frappe.ui.FileUploader({
 			doctype: this.frm.doctype,
 			docname: this.frm.docname,
 			fieldname,
@@ -724,6 +725,7 @@ frappe.ui.form.Attachments = class Attachments {
 				this.attachment_uploaded(file_doc);
 			},
 			restrictions,
+			...options,
 		});
 	}
 	get_args() {
