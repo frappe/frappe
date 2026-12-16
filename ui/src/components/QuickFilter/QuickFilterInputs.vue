@@ -257,6 +257,8 @@ function debouncedCommitFor(field: FilterField): (value: FilterValue) => void {
 
 function setValue(field: FilterField, value: FilterValue) {
 	if (isTypedField(field)) {
+		// TextInput also emits on `change` (blur), with the value it already shows
+		if (value === displayValue(field)) return;
 		draft[field.fieldname] = value; // echo immediately
 		debouncedCommitFor(field)(value); // commit after the typing settles
 	} else {
