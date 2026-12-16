@@ -806,6 +806,8 @@ class Session:
 					**(reasoning_params(name, "off") or {}),
 				},
 				refresh_auth=auth.refresh,
+				api=(small.api if small else self.config.api) or auth.api,
+				session_id=self.id,
 			)
 			title, usage = await titling.generate_title(model, first_message)
 			if usage is not None:
@@ -853,6 +855,8 @@ class Session:
 					headers=auth.headers,
 					params=self.config.model_params,
 					refresh_auth=auth.refresh,
+					api=self.config.api or auth.api,
+					session_id=self.id,
 				)
 			request = ModelRequest(
 				messages=[*self.transcript.messages, UserMessage(content=suggest_replies.REPLIES_PROMPT)],

@@ -3,7 +3,7 @@
 
 frappe.ui.form.on("Flow Provider", {
 	refresh(frm) {
-		// the list suggests: any provider LiteLLM knows is accepted
+		// the list only suggests: a server of one's own takes a name of its own
 		frm.fields_dict.provider.df.ignore_validation = true;
 	},
 });

@@ -1,5 +1,6 @@
 import { translate as __ } from "../../utils/translate";
 import type { FlowBoot } from "./host";
+import { getApis } from "./services";
 
 // a record as Frappe sends it: its fields are the doctype's
 export interface FlowDoc {
@@ -90,7 +91,7 @@ const scriptsOff = (names: string[], boot: FlowBoot) =>
 // (or changes language) shows them. The `__("...")` literals stay for the string extractor.
 export function getSpecs(): Record<string, Spec> {
 	const enabled: Field = { name: "enabled", label: __("Enabled"), type: "check" };
-	// the harness's /providers list, then two ways to reach any other endpoint
+	// the providers Flow knows; a server of one's own is named by the admin and says its API
 	const PROVIDERS = [
 		{ label: "OpenAI", value: "openai" },
 		{ label: "Anthropic", value: "anthropic" },
@@ -101,8 +102,7 @@ export function getSpecs(): Record<string, Spec> {
 		{ label: "DeepSeek", value: "deepseek" },
 		{ label: "Mistral", value: "mistral" },
 		{ label: "Cerebras", value: "cerebras" },
-		{ label: __("OpenAI-compatible endpoint"), value: "custom_openai" },
-		{ label: __("LiteLLM proxy"), value: "litellm_proxy" },
+		{ label: "Azure", value: "azure" },
 	];
 
 	return {
@@ -122,10 +122,15 @@ export function getSpecs(): Record<string, Spec> {
 					type: "provider",
 					options: PROVIDERS,
 					required: true,
-					description: __(
-						"For anything else, like Ollama, LM Studio or a gateway, pick OpenAI-compatible endpoint or LiteLLM proxy and set its Base URL.",
-					),
 					locked: saved,
+				},
+				// only a server of one's own has one
+				{
+					name: "api",
+					label: __("API"),
+					type: "select",
+					options: getApis(),
+					when: (doc) => !!doc.api,
 				},
 				enabled,
 				{
@@ -139,7 +144,9 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Base URL"),
 					type: "url",
 					placeholder: "https://…",
-					description: __("Only for a proxy or a self-hosted server."),
+					description: __(
+						"Only for a proxy, a self-hosted server or Azure, which needs your resource's endpoint.",
+					),
 				},
 			],
 		},
@@ -210,7 +217,7 @@ export function getSpecs(): Record<string, Spec> {
 					language: "json",
 					placeholder: '{"provider": {"zdr": true}}',
 					description: __(
-						"Extra LiteLLM params sent with every call to this model. Anyone who can use Flow can read them, so keep keys out.",
+						"Extra fields sent in the body of every call to this model; headers go as HTTP headers and timeout is the wait in seconds. On Azure, deployment names a deployment called otherwise than its model. Anyone who can use Flow can read them, so keep keys out.",
 					),
 				},
 				{
