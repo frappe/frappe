@@ -1880,7 +1880,7 @@ def get_published_web_forms() -> list[dict]:
 def get_previewable_web_forms() -> list[dict]:
 	"""Unpublished web forms the user can edit, served only to the desk preview.
 	Not cached, since the result depends on the user."""
-	if not frappe.form_dict.get("preview"):
+	if not frappe.form_dict.get("preview") or not frappe.has_permission("Web Form", "write"):
 		return []
 
 	return [
