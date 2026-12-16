@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.flow.doctype.flow_knowledge_settings.flow_knowledge_settings import embeddings_configured
 from frappe.flow.knowledge.extract import FILE_EXTENSIONS, IMAGE_EXTENSIONS, extract_file
-from frappe.flow.knowledge.frames import storyboard
+from frappe.flow.knowledge.frames import VIDEO_EXTENSIONS, storyboard, videos_supported
 from frappe.model.document import Document
 from frappe.utils import cint
 
@@ -128,7 +128,7 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 				continue
 			text = data.get("ocr_text")
 			if text is None:
-				text = extract_file(file_doc)
+				text = _ocr(file_doc)
 			if not text:
 				frappe.throw(
 					_("No readable text found in {0}.").format(data["file_name"]), title=_("Empty File")
@@ -186,7 +186,7 @@ def stage_attachment(file: str, model: str | None = None) -> dict[str, Any]:
 	Returns lightweight metadata for the composer chip."""
 	data, file_doc = load_attachment(file)
 	if data["extracted_text"] is None and "ocr_text" not in data and not _model_sees_images(model):
-		data["ocr_text"] = extract_file(file_doc)
+		data["ocr_text"] = _ocr(file_doc)
 	frappe.cache.set_value(_cache_key(file), data, expires_in_sec=CACHE_TTL)
 	return {"file": data["file"], "file_name": data["file_name"], "file_size": data["file_size"]}
 
@@ -229,10 +229,15 @@ def _readable_file(file: str) -> Document:
 
 def _extract(file_doc: Document) -> dict[str, Any]:
 	extension = _extension(file_doc)
-	if extension not in FILE_EXTENSIONS:
+	if extension in VIDEO_EXTENSIONS and not videos_supported():
+		frappe.throw(
+			_("This server cannot read videos: ffmpeg is not installed."), title=_("Unsupported File")
+		)
+	if extension not in FILE_EXTENSIONS | VIDEO_EXTENSIONS:
 		frappe.throw(_("Unsupported file type: .{0}").format(extension or "?"), title=_("Unsupported File"))
 
-	text = None if extension in IMAGE_EXTENSIONS else extract_file(file_doc, max_ocr_pages=MAX_OCR_PAGES)
+	visual = extension in IMAGE_EXTENSIONS | VIDEO_EXTENSIONS
+	text = None if visual else extract_file(file_doc, max_ocr_pages=MAX_OCR_PAGES)
 	if text == "":
 		frappe.throw(_("No readable text found in this file."), title=_("Empty File"))
 
@@ -242,6 +247,16 @@ def _extract(file_doc: Document) -> dict[str, Any]:
 		"file_size": file_doc.file_size,
 		"extracted_text": text,
 	}
+
+
+def _ocr(file_doc: Document) -> str:
+	"""An image's text, for a model that cannot see it. A video has none."""
+	if _extension(file_doc) in VIDEO_EXTENSIONS:
+		frappe.throw(
+			_("{0} is a video: choose a model that can see images.").format(file_doc.file_name),
+			title=_("Unsupported File"),
+		)
+	return extract_file(file_doc)
 
 
 def _cache_key(file: str) -> str:
