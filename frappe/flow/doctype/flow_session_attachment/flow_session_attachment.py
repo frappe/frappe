@@ -21,6 +21,7 @@ import frappe
 from frappe import _
 from frappe.flow.doctype.flow_knowledge_settings.flow_knowledge_settings import embeddings_configured
 from frappe.flow.knowledge.extract import FILE_EXTENSIONS, IMAGE_EXTENSIONS, extract_file
+from frappe.flow.knowledge.frames import storyboard
 from frappe.model.document import Document
 from frappe.utils import cint
 
@@ -54,6 +55,10 @@ READ_CHAR_LIMIT = 20000
 TABLE_EXTENSIONS = {"csv", "tsv", "xlsx"}
 IMPORT_EXTENSIONS = {"csv", "xlsx"}
 ATTACHMENT_DOCTYPE = "Flow Session"
+STORYBOARD_NOTE = (
+	"{0} is an animation or video. It is shown as one image of {1} frames in order, "
+	"left to right and top to bottom."
+)
 
 
 class FlowSessionAttachment(Document):
@@ -118,8 +123,7 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 		text = data["extracted_text"]
 		if text is None:
 			if vision:
-				mime = mimetypes.guess_type(data["file_name"])[0] or "application/octet-stream"
-				turn.images.append((data["file_name"], file_doc.get_content(), mime))
+				_add_image(turn, file_doc)
 				turn.attachment_rows.append({**row, "mode": "Image"})
 				continue
 			text = data.get("ocr_text")
@@ -161,6 +165,19 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 		raise
 	turn.indexed_files = indexed
 	return turn
+
+
+def _add_image(turn: Turn, file_doc: Document) -> None:
+	"""Upload an image as it is, an animation as one storyboard of its frames."""
+	content = file_doc.get_content()
+	board = storyboard(content, _extension(file_doc))
+	if board is None:
+		mime = mimetypes.guess_type(file_doc.file_name)[0] or "application/octet-stream"
+		turn.images.append((file_doc.file_name, content, mime))
+		return
+	image, count = board
+	turn.images.append((file_doc.file_name, image, "image/png"))
+	turn.message += "\n" + STORYBOARD_NOTE.format(file_doc.file_name, count)
 
 
 def stage_attachment(file: str, model: str | None = None) -> dict[str, Any]:
