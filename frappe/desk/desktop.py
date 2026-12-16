@@ -305,6 +305,7 @@ class Workspace(DeskViews):
 						new_item["is_query_report"] = 1
 					else:
 						new_item["ref_doctype"] = report.get("ref_doctype")
+						new_item["report_ref_doctype"] = report.get("ref_doctype")
 
 				# Translate label
 				new_item["label"] = _(item.label) if item.label else _(item.link_to)
