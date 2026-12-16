@@ -73,7 +73,7 @@ class TestPrintFormat(IntegrationTestCase):
 				"html": "<p>{{ doc.name }}</p>",
 			}
 		).insert()
-		doc.db_set("standard", "Yes")
+		doc.db_set({"standard": "Yes", "pdf_generator": None})
 		user = frappe.get_doc(
 			{
 				"doctype": "User",
@@ -88,6 +88,10 @@ class TestPrintFormat(IntegrationTestCase):
 			patch.object(frappe, "in_test", False),
 			patch.dict(frappe.local.conf, {"developer_mode": 0}),
 		):
+			doc = frappe.get_doc("Print Format", doc.name)
+			doc.pdf_generator = "chrome"
+			self.assertRaises(frappe.ValidationError, doc.save)
+
 			for disabled in (1, 0):
 				doc = frappe.get_doc("Print Format", doc.name)
 				doc.disabled = disabled
