@@ -248,7 +248,7 @@ def upload_file():
 			frappe.throw(_("You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."))
 
 	if method:
-		method = resolve_method(method)
+		method = resolve_method(frappe.override_whitelisted_method(method))
 		is_whitelisted(method)
 		is_valid_http_method(method)
 		return method()

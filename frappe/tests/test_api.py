@@ -675,6 +675,30 @@ class TestWebsiteUserAccess(IntegrationTestCase):
 			)
 			search_widget("ToDo", "", query=f"{__name__}.website_user_mapped_method")
 
+	def test_website_user_upload_handler_checks_the_override(self):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.handler import upload_file
+
+		website_user_path = f"{__name__}.website_user_mapped_method"
+		desk_only_path = f"{__name__}.desk_only_mapped_method"
+
+		def upload(method):
+			frappe.local.form_dict = frappe._dict(method=method)
+			return upload_file()
+
+		self.addCleanup(setattr, frappe.local, "form_dict", frappe.local.form_dict)
+		frappe.local.request = Request(EnvironBuilder(path="/", base_url="http://localhost").get_environ())
+		self.addCleanup(delattr, frappe.local, "request")
+
+		with self.set_user(get_test_user("Website User")):
+			with self.patch_hooks({"override_whitelisted_methods": {website_user_path: [desk_only_path]}}):
+				self.assertRaises(frappe.WebsiteUserNotAllowedError, upload, website_user_path)
+
+			with self.patch_hooks({"override_whitelisted_methods": {desk_only_path: [website_user_path]}}):
+				self.assertEqual(upload(desk_only_path), [])
+
 	def test_other_user_types_unaffected(self):
 		for user_type in ("System User", "_Test Custom User Type"):
 			with self.subTest(user_type=user_type), self.set_user(get_test_user(user_type)):
