@@ -10,8 +10,10 @@ from frappe.database import savepoint
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
+from frappe.model.utils import is_virtual_doctype
 from frappe.query_builder import Field, functions
 from frappe.utils import cstr, random_string
+from frappe.utils.password import rename_password_field
 
 
 class CustomField(Document):
@@ -469,6 +471,12 @@ def rename_fieldname(custom_field: str, fieldname: str):
 	if old_fieldname == new_fieldname:
 		frappe.msgprint(_("Old and new fieldnames are same."), alert=True)
 		return
+	if frappe.get_meta(parent_doctype, cached=False).has_field(new_fieldname):
+		frappe.throw(
+			_("A field with the name {0} already exists in {1}").format(
+				frappe.bold(new_fieldname), parent_doctype
+			)
+		)
 
 	if frappe.db.has_column(field.dt, old_fieldname):
 		frappe.db.rename_column(parent_doctype, old_fieldname, new_fieldname)
@@ -484,12 +492,13 @@ def rename_fieldname(custom_field: str, fieldname: str):
 
 
 def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fieldname: str) -> None:
-	# Passwords are stored in auth table, so column name needs to be updated there.
-	if field.fieldtype == "Password":
-		Auth = frappe.qb.Table("__Auth")
-		frappe.qb.update(Auth).set(Auth.fieldname, new_fieldname).where(
-			(Auth.doctype == field.dt) & (Auth.fieldname == old_fieldname)
+	if field.fieldtype in frappe.model.table_fields and not is_virtual_doctype(field.options):
+		child = frappe.qb.DocType(field.options)
+		frappe.qb.update(child).set(child.parentfield, new_fieldname).where(
+			(child.parenttype == field.dt) & (child.parentfield == old_fieldname)
 		).run()
+	elif field.fieldtype == "Password":
+		rename_password_field(field.dt, old_fieldname, new_fieldname)
 
 	# Update ordering reference.
 	frappe.db.set_value(
@@ -498,6 +507,21 @@ def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fie
 		"insert_after",
 		new_fieldname,
 	)
+
+	if layouts := frappe.get_all("DocType Layout", filters={"document_type": field.dt}, pluck="name"):
+		frappe.db.set_value(
+			"DocType Layout Field",
+			{"parent": ("in", layouts), "fieldname": old_fieldname},
+			"fieldname",
+			new_fieldname,
+		)
+
+	field_order = frappe.db.get_value(
+		"Property Setter", {"doc_type": field.dt, "property": "field_order"}, ["name", "value"], as_dict=True
+	)
+	if field_order and old_fieldname in (order := json.loads(field_order.value)):
+		order = [new_fieldname if name == old_fieldname else name for name in order if name != new_fieldname]
+		frappe.db.set_value("Property Setter", field_order.name, "value", json.dumps(order))
 
 
 def delete_custom_fields(custom_fields: dict, bypass_hooks: bool = False):
