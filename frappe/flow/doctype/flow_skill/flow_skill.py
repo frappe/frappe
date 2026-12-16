@@ -16,6 +16,7 @@ from frappe.flow.utils.system_generated import (
 	block_slash_in_name,
 	log_skipped,
 	skip_if_invalid,
+	validate_app,
 	validate_immutable,
 )
 from frappe.model.document import Document
@@ -47,7 +48,7 @@ class FlowSkill(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		app: DF.Data | None
+		app: DF.Autocomplete | None
 		description: DF.SmallText
 		enabled: DF.Check
 		instructions: DF.LongText
@@ -62,10 +63,11 @@ class FlowSkill(Document):
 
 	def validate(self):
 		block_slash_in_name(self)
+		validate_app(self)
 		self._validate_description()
 		self._validate_global_limit()
 		self._validate_command()
-		validate_immutable(self, ("description", "instructions"))
+		validate_immutable(self, ("app", "description", "instructions"))
 
 	def on_trash(self):
 		block_delete(self)
@@ -230,9 +232,10 @@ def skill_file(name: str, file: str) -> str:
 	gives the files in it."""
 	from flow_harness.session.skills import valid_skill_name
 
-	app = frappe.db.get_value("Flow Skill", name, "app")
+	app = frappe.db.get_value("Flow Skill", {"name": name, "is_system_generated": 1}, "app")
 	folder_name = name.removeprefix(f"{app}/")
-	# rows can be written by hand, so trust only an installed app and a plain folder name
+	# a site's own skill may name an app too, and rows can be written by hand: trust only a standard
+	# skill of an installed app, with a plain folder name
 	if app not in frappe.get_installed_apps() or not valid_skill_name(folder_name):
 		frappe.throw(_("Skill {0} has no files.").format(name), title=_("Unknown File"))
 	folder = Path(frappe.get_app_source_path(app, "skills"), folder_name).resolve()

@@ -1539,22 +1539,22 @@ class TestSystemGeneratedProtection(IntegrationTestCase):
 		kb = self._kb()
 		with (
 			self.subTest("delete"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot delete system-generated"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot delete standard"),
 		):
 			frappe.delete_doc("Flow Knowledge Base", kb.name)
 		with (
 			self.subTest("rename"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot rename system-generated"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot rename standard"),
 		):
 			frappe.rename_doc("Flow Knowledge Base", kb.name, "Renamed KB")
 		with (
 			self.subTest("rename as the app"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot rename system-generated"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot rename standard"),
 		):
 			rename_doc("Flow Knowledge Base", kb.name, "Renamed KB", ignore_permissions=True)
 		with (
 			self.subTest("unset the flag"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot remove the system-generated flag"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot turn off Is Standard"),
 		):
 			frappe.get_doc("Flow Knowledge Base", kb.name).update({"is_system_generated": 0}).save()
 
@@ -1572,7 +1572,7 @@ class TestSystemGeneratedProtection(IntegrationTestCase):
 
 		with (
 			self.subTest("delete"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot delete system-generated"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot delete standard"),
 		):
 			frappe.delete_doc("Flow Knowledge Source", source.name)
 		with (
@@ -1582,7 +1582,7 @@ class TestSystemGeneratedProtection(IntegrationTestCase):
 			saved().update({"source_type": "URL", "url": "https://example.com"}).save()
 		with (
 			self.subTest("unset the flag"),
-			self.assertRaisesRegex(frappe.ValidationError, "Cannot remove the system-generated flag"),
+			self.assertRaisesRegex(frappe.ValidationError, "Cannot turn off Is Standard"),
 		):
 			saved().update({"is_system_generated": 0}).save()
 

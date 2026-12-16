@@ -60,17 +60,17 @@
    "description": "Defined in code and owned by it: the Desk can enable or disable the agent and switch its model, nothing else.",
    "fieldname": "is_system_generated",
    "fieldtype": "Check",
-   "label": "System Generated",
+   "label": "Is Standard",
    "no_copy": 1,
    "read_only": 1
   },
   {
-   "description": "The app that defines this agent in code.",
+   "description": "The app this agent belongs to. It shows in that app's settings; with no app, it shows in every app's.",
    "fieldname": "app",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "label": "App",
-   "no_copy": 1,
-   "read_only": 1
+   "options": "Installed Applications",
+   "read_only_depends_on": "eval:doc.is_system_generated"
   },
   {
    "fieldname": "column_break_meta",
@@ -205,7 +205,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-16 12:35:57.320190",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",

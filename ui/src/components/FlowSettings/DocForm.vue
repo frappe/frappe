@@ -176,6 +176,7 @@ const props = defineProps({
 	description: { type: String, default: "" },
 	back: { type: String, default: "" }, // the way back to a list, when there is one
 	rows: { type: Boolean, default: false }, // each field beside its label, as a settings row
+	app: { type: [String, Array] as PropType<string | string[]>, default: undefined }, // a new record's
 });
 const emit = defineEmits(["saved", "deleted", "close"]);
 const {

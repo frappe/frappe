@@ -20,7 +20,7 @@ from frappe import _
 
 
 def validate_immutable(doc, fields: tuple[str, ...] = ()) -> None:
-	"""Call from validate. Blocks unsetting the flag and edits to `fields` (columns, or Table
+	"""Call from validate. Blocks changing the flag and edits to `fields` (columns, or Table
 	MultiSelect fields compared by their rows' links), against DB values so tampering with the
 	flag can't disarm the other guards."""
 	if doc.is_new() or doc.flags.ignore_permissions:
@@ -28,11 +28,15 @@ def validate_immutable(doc, fields: tuple[str, ...] = ()) -> None:
 	tables = [f for f in fields if doc.meta.get_field(f).fieldtype == "Table MultiSelect"]
 	columns = [f for f in fields if f not in tables]
 	before = frappe.db.get_value(doc.doctype, doc.name, ["is_system_generated", *columns], as_dict=True)
-	if not before or not before.is_system_generated:
+	if not before:
+		return
+	if not before.is_system_generated:
+		if doc.is_system_generated:
+			_refuse_standard(doc)
 		return
 	if not doc.is_system_generated:
 		frappe.throw(
-			_("Cannot remove the system-generated flag from {0} {1}.").format(_(doc.doctype), doc.name),
+			_("Cannot turn off Is Standard on {0} {1}.").format(_(doc.doctype), doc.name),
 			title=_("Protected"),
 		)
 	for fieldname in fields:
@@ -42,7 +46,7 @@ def validate_immutable(doc, fields: tuple[str, ...] = ()) -> None:
 			saved, current = before.get(fieldname), doc.get(fieldname)
 		if saved != current:
 			frappe.throw(
-				_("Cannot change {0} of system-generated {1} {2}.").format(
+				_("Cannot change {0} of standard {1} {2}.").format(
 					_(doc.meta.get_label(fieldname)), _(doc.doctype), doc.name
 				),
 				title=_("Protected"),
@@ -64,7 +68,7 @@ def block_delete(doc, always: bool = False) -> None:
 	after a rename; `always=True` blocks even that, for Flow's own builtin agent and tools."""
 	if doc.is_system_generated and (always or not doc.flags.ignore_permissions):
 		frappe.throw(
-			_("Cannot delete system-generated {0} {1}.").format(_(doc.doctype), doc.name),
+			_("Cannot delete standard {0} {1}.").format(_(doc.doctype), doc.name),
 			title=_("Protected"),
 		)
 
@@ -73,25 +77,38 @@ def block_rename(doc, old: str) -> None:
 	"""Call from before_rename."""
 	if doc.is_system_generated:
 		frappe.throw(
-			_("Cannot rename system-generated {0} {1}.").format(_(doc.doctype), old),
+			_("Cannot rename standard {0} {1}.").format(_(doc.doctype), old),
 			title=_("Protected"),
 		)
 
 
 def block_insert(doc) -> None:
-	"""Call from before_insert, for doctypes whose `app` names the row: only the owning app creates
-	system-generated rows, passing ignore_permissions."""
-	if (doc.is_system_generated or doc.app) and not doc.flags.ignore_permissions:
-		frappe.throw(
-			_("Only an app can create a system-generated {0}.").format(_(doc.doctype)),
-			title=_("Protected"),
-		)
+	"""Call from before_insert: only the owning app creates system-generated rows, passing
+	ignore_permissions."""
+	if doc.is_system_generated and not doc.flags.ignore_permissions:
+		_refuse_standard(doc)
+
+
+def _refuse_standard(doc) -> None:
+	frappe.throw(
+		_("Only an app can create a standard {0}.").format(_(doc.doctype)),
+		title=_("Protected"),
+	)
+
+
+def validate_app(doc) -> None:
+	"""Call from validate, for doctypes with an `app`. Checked only when it changes, so a record
+	outlives its app."""
+	if doc.flags.ignore_permissions or not doc.app or not doc.has_value_changed("app"):
+		return
+	if doc.app not in frappe.get_installed_apps():
+		frappe.throw(_("App {0} is not installed").format(doc.app), title=_("App Not Installed"))
 
 
 def block_slash_in_name(doc, name: str | None = None) -> None:
 	"""Call from validate, and from before_rename with the new name: the site's own rows cannot
 	take a `/`, which marks the rows apps ship."""
-	if not doc.app and "/" in (name or doc.name):
+	if not doc.is_system_generated and "/" in (name or doc.name):
 		frappe.throw(_("{0} names cannot contain /.").format(_(doc.doctype)), title=_("Invalid Name"))
 
 

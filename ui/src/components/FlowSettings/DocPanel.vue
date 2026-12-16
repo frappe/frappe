@@ -5,6 +5,7 @@
 		:name="editing"
 		:title="editing ? __('Edit {0}', [spec.singular]) : __('New {0}', [spec.singular])"
 		:back="__('Back to {0}', [spec.label.toLowerCase()])"
+		:app="app"
 		@saved="saved"
 		@deleted="changed"
 		@close="mode = 'list'"
@@ -154,7 +155,7 @@ const props = defineProps({
 	filters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
 	title: { type: String, default: "" }, // the section heading; the spec's label by default
 	description: { type: String, default: "" },
-	// lists only these apps' records and the site's
+	// lists only these apps' records and those with no app; a new record belongs to the first
 	app: { type: [String, Array] as PropType<string | string[]>, default: undefined },
 	icon: { type: String, default: "" }, // the settings nav's icon for this list, when it is empty
 });

@@ -53,7 +53,7 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 				f"\n\nYou are helping Administrator (Administrator). Session started on {get_weekday()}, {today()}."
 			)
 		)
-		with self.assertRaisesRegex(frappe.ValidationError, "system-generated"):
+		with self.assertRaisesRegex(frappe.ValidationError, "standard"):
 			frappe.delete_doc("Flow Agent", ASSISTANT_AGENT_NAME, ignore_permissions=True)
 
 	def test_install_adds_the_assistant_and_its_tools_before_any_model(self):
