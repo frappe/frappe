@@ -5,6 +5,9 @@ const container = $('<div class="island-page-body direct-desk-page">').appendTo(
 	$(wrapper).find(".page-content")
 )[0];
 const name = wrapper.page_name;
+const skeleton = $('<div class="island-page-skeleton" aria-busy="true">')
+	.append("<div></div>".repeat(6))
+	.appendTo(container);
 let state;
 let pending;
 let title;
@@ -17,6 +20,16 @@ function set_title(value) {
 
 $(wrapper).on("hide", () => document.body.classList.remove("island-page"));
 $(wrapper).on("show", async () => {
+	if (!frappe.is_mobile()) {
+		frappe.route_flags.replace_route = true;
+		if (name === "profile") frappe.set_route("Form", "User", frappe.session.user);
+		if (name === "notifications") frappe.set_route("List", "Notification Log");
+		if (name === "search") {
+			frappe.set_route("/desk");
+			frappe.app.awesome_bar?.open();
+		}
+		return;
+	}
 	document.body.classList.add("island-page");
 	if (title) set_title(title);
 	const props = {
@@ -29,6 +42,10 @@ $(wrapper).on("show", async () => {
 	}
 	pending = props;
 	try {
+		// The mobile navigation loader and this page share one request and Vue runtime.
+		const bar = frappe.assets.bundled_asset("bottom_bar.bundle.js");
+		await frappe.assets.load_asset(bar, bar);
+		if (!frappe.Vue?.createApp) throw new Error("Phone navigation did not load");
 		const { mount } = await import(
 			"/assets/frappe/js/desk_pages/" +
 				name +
@@ -36,6 +53,7 @@ $(wrapper).on("show", async () => {
 				encodeURIComponent(window._version_number)
 		);
 		if (state || pending !== props || frappe.get_route()[0] !== name) return;
+		skeleton.remove();
 		state = mount(container, {
 			...props,
 			onTitle: set_title,

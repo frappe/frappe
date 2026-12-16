@@ -1,11 +1,4 @@
-import {
-	computed,
-	h,
-	onUnmounted,
-	reactive,
-	ref,
-	watch,
-} from "/assets/frappe/node_modules/vue/dist/vue.runtime.esm-browser.prod.js";
+const { computed, h, onUnmounted, reactive, ref, watch } = frappe.Vue;
 import { mount_page, on_phone_visit } from "./phone_page.js";
 
 function icon(name, size = 20) {
@@ -236,7 +229,7 @@ const component = {
 			wrapper.off("hide", forget_values);
 		});
 
-		on_phone_visit(props, ["Form", "User", me], () => {
+		on_phone_visit(props, () => {
 			// No header on a phone, as Gameplan's page has none: the screens bring their own bar.
 			// The same call the desktop page makes for its own header; it hides this page's only.
 			frappe.pages["profile"]?.page?.page_head.hide();

@@ -20,7 +20,7 @@
 		{% if phone_page %}
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
-		<link rel="modulepreload" href="/assets/frappe/node_modules/vue/dist/vue.runtime.esm-browser.prod.js">
+		<link rel="preload" as="script" media="(max-width: 767.98px)" href="{{ bundled_asset('bottom_bar.bundle.js') }}">
 		{% if phone_page == "profile" %}
 		<link rel="modulepreload" href="/assets/frappe/js/frappe/ui/user_settings_dialog.js">
 		{% endif %}

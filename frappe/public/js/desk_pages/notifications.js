@@ -1,9 +1,4 @@
-import {
-	h,
-	onMounted,
-	onUnmounted,
-	ref,
-} from "/assets/frappe/node_modules/vue/dist/vue.runtime.esm-browser.prod.js";
+const { h, onMounted, onUnmounted, ref } = frappe.Vue;
 import { mount_page, on_phone_visit } from "./phone_page.js";
 
 const icons = {
@@ -111,7 +106,7 @@ const component = {
 		onMounted(() => frappe.realtime.on("notification", load));
 		onUnmounted(() => frappe.realtime.off("notification", load));
 
-		on_phone_visit(props, ["List", "Notification Log"], () => {
+		on_phone_visit(props, () => {
 			emit("title", __("Notifications"));
 			emit("actions", []);
 			load();

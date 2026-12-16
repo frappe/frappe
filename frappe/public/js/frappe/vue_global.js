@@ -2,7 +2,7 @@
 // (e.g. frappe-ui's <es-bottom-bar>) so they don't ship their own copy.
 // Not in the default bundles: bottom_bar.bundle.js loads it on demand.
 //
-// Only the names those bundles call, so the rest of Vue is tree-shaken out of
+// Only the names the tab bar and phone pages call, so the rest of Vue is tree-shaken out of
 // bottom_bar.bundle.js. A rebuilt element that calls a name missing here fails as it
 // loads; add the name here when that happens.
 import {
@@ -21,6 +21,15 @@ import {
 	renderSlot,
 	resolveDynamicComponent,
 	toDisplayString,
+	createApp,
+	h,
+	onMounted,
+	onUnmounted,
+	reactive,
+	shallowReactive,
+	vModelText,
+	watch,
+	withDirectives,
 	withCtx,
 } from "vue";
 
@@ -40,5 +49,14 @@ frappe.Vue = {
 	renderSlot,
 	resolveDynamicComponent,
 	toDisplayString,
+	createApp,
+	h,
+	onMounted,
+	onUnmounted,
+	reactive,
+	shallowReactive,
+	vModelText,
+	watch,
+	withDirectives,
 	withCtx,
 };

@@ -1,11 +1,4 @@
-import {
-	h,
-	onUnmounted,
-	ref,
-	vModelText,
-	watch,
-	withDirectives,
-} from "/assets/frappe/node_modules/vue/dist/vue.runtime.esm-browser.prod.js";
+const { h, onUnmounted, ref, vModelText, watch, withDirectives } = frappe.Vue;
 import { mount_page, on_phone_visit } from "./phone_page.js";
 
 const ICONS = {
@@ -79,17 +72,12 @@ const component = {
 		});
 		onUnmounted(cancel);
 
-		on_phone_visit(
-			props,
-			["/desk"],
-			() => {
-				emit("title", __("Search"));
-				emit("actions", []);
-				search();
-				input.value?.focus();
-			},
-			() => awesome_bar?.open()
-		);
+		on_phone_visit(props, () => {
+			emit("title", __("Search"));
+			emit("actions", []);
+			search();
+			input.value?.focus();
+		});
 
 		function row(option) {
 			return h(
