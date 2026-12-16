@@ -76,6 +76,8 @@ desk_properties = (
 
 
 CONTACT_FIELDS = ("first_name", "last_name", "gender", "phone", "mobile_no", "email")
+EMAIL_CHANGE_CODE_EXPIRY_MINUTES = 20
+EMAIL_CHANGE_CODE_ATTEMPTS = 5
 
 
 class User(Document):
@@ -1633,10 +1635,6 @@ def reset_password(user: str) -> None:
 		),
 		title=_("Password Reset"),
 	)
-
-
-EMAIL_CHANGE_CODE_EXPIRY_MINUTES = 20
-EMAIL_CHANGE_CODE_ATTEMPTS = 5
 
 
 @frappe.whitelist(methods=["POST"])
