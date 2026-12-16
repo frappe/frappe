@@ -2,6 +2,10 @@
 # See license.txt
 
 import io
+import os
+import subprocess
+from tempfile import NamedTemporaryFile
+from unittest import skipUnless
 from unittest.mock import patch
 
 from PIL import Image
@@ -21,6 +25,7 @@ from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import 
 	stage_attachment,
 	staged_attachment,
 )
+from frappe.flow.knowledge.frames import videos_supported
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
@@ -69,6 +74,16 @@ def gif_bytes(frames: int) -> bytes:
 	buffer = io.BytesIO()
 	images[0].save(buffer, format="GIF", save_all=True, append_images=images[1:])
 	return buffer.getvalue()
+
+
+def video_bytes() -> bytes:
+	"""A two-second mp4 of a test pattern, made with ffmpeg."""
+	with NamedTemporaryFile(suffix=".mp4") as video:
+		pattern = ["-f", "lavfi", "-i", "testsrc=duration=2:size=160x120:rate=10"]
+		subprocess.run(
+			["ffmpeg", "-v", "error", "-y", *pattern, "-pix_fmt", "yuv420p", video.name], check=True
+		)
+		return video.read()
 
 
 def _ensure_user(email):
@@ -157,6 +172,14 @@ class TestStageAttachment(IntegrationTestCase):
 					self.assertEqual(staged["ocr_text"], "OCR")
 				else:
 					self.assertNotIn("ocr_text", staged)
+
+	def test_a_video_is_refused_at_upload_without_ffmpeg(self):
+		file_doc = _file(file_name="clip.mp4", content=b"not read")
+		with (
+			patch.dict(os.environ, {"PATH": ""}),
+			self.assertRaisesRegex(frappe.ValidationError, "ffmpeg is not installed"),
+		):
+			stage_attachment(file_doc.name)
 
 	def test_staging_caches_the_extraction_for_its_user_only(self):
 		file_doc = _file(content="staged body")
@@ -423,6 +446,29 @@ class TestBuildTurn(IntegrationTestCase):
 			turn = build_turn(self.session, "what is this", [file_doc.name])
 		self.assertEqual(turn.message, "what is this")
 		self.assertEqual(turn.images, [("still.gif", still, "image/gif")])
+
+	@skipUnless(videos_supported(), "ffmpeg and ffprobe are not installed")
+	def test_a_video_is_sent_as_one_storyboard_and_refused_to_a_text_only_model(self):
+		file_doc = _file(file_name="clip.mp4", content=video_bytes())
+		with patch(VISION, return_value=True):
+			stage_attachment(file_doc.name, self.model.name)
+			turn = build_turn(self.session, "what happens", [file_doc.name])
+		self.assertEqual(
+			turn.message,
+			"what happens\nclip.mp4 is an animation or video. It is shown as one image of 6 frames "
+			"in order, left to right and top to bottom.",
+		)
+		[(name, content, mime)] = turn.images
+		self.assertEqual((name, mime), ("clip.mp4", "image/png"))
+		with Image.open(io.BytesIO(content)) as sheet:
+			self.assertEqual((sheet.format, sheet.size), ("PNG", (2 * 160 + 10, 3 * 120 + 20)))
+		self.assertEqual(turn.attachment_rows[0]["mode"], "Image")
+
+		with patch(VISION, return_value=False):
+			with self.assertRaisesRegex(frappe.ValidationError, "can see images"):
+				stage_attachment(file_doc.name, self.model.name)
+			with self.assertRaisesRegex(frappe.ValidationError, "can see images"):
+				build_turn(self.session, "what happens", [file_doc.name])
 
 	def test_a_staged_image_is_ocred_once_for_whichever_model_needs_it(self):
 		# staged for a text-only model: its OCR is reused, and a vision model still gets the image
