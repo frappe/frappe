@@ -267,3 +267,17 @@ class TestCustomField(IntegrationTestCase):
 			{"doctype": "Custom Field", "dt": "ToDo", "label": "é" * 40, "fieldtype": "Data"}
 		)
 		self.assertRaises(frappe.ValidationError, field.insert)
+
+	def test_deleting_a_field_of_a_deleted_doctype(self):
+		self.enterContext(self.set_user("test@example.com"))
+		doctype = self.make_doctype("status")
+		anchor = create_custom_field(
+			doctype, {"fieldname": "anchor", "label": "Anchor", "insert_after": "status"}
+		)
+		placed = create_custom_field(
+			doctype, {"fieldname": "placed", "label": "Placed", "insert_after": "anchor"}
+		)
+		frappe.delete_doc("DocType", doctype)
+
+		anchor.delete()
+		self.assertEqual(frappe.db.get_value("Custom Field", placed.name, "insert_after"), "status")
