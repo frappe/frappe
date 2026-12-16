@@ -101,6 +101,12 @@ describe("filterRules with @import", () => {
     expect(combineMedia("screen, print", "(min-width: 600px)")).toBe(
       "screen and (min-width: 600px), print and (min-width: 600px)"
     );
+    expect(combineMedia("print", "print")).toBe("print");
+    expect(combineMedia("print and (min-width: 600px)", "print and (color)")).toBe(
+      "print and (min-width: 600px) and (color)"
+    );
+    expect(combineMedia("screen, print", "print")).toBe("print");
+    expect(combineMedia("screen", "print")).toBe("not all");
   });
 });
 

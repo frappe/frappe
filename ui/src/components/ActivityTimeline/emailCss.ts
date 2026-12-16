@@ -121,12 +121,28 @@ function getImportText(rule: CSSImportRule, base: string, media: string): string
 	return `@import url("${new URL(rule.href, base).href}")${layer}${supports}${media ? ` ${media}` : ""};`;
 }
 
-/** Both media query lists at once; a list with a media type goes first, as the syntax needs. */
+/** Both media query lists at once, query by query; a pair that can never match is left out. */
 export function combineMedia(outer: string, inner: string): string {
 	if (!outer || outer === "all") return inner;
 	if (!inner || inner === "all") return outer;
 	const pairs = outer.split(",").flatMap((a) => inner.split(",").map((b) => [a.trim(), b.trim()]));
-	return pairs.map(([a, b]) => (b.startsWith("(") ? `${a} and ${b}` : `${b} and ${a}`)).join(", ");
+	const queries = pairs.map(([a, b]) => combineQueries(a, b)).filter(Boolean);
+	return queries.length ? queries.join(", ") : "not all";
+}
+
+// one media type at most, first, as the syntax needs: print + (min-width) → print and (min-width)
+function combineQueries(a: string, b: string): string | null {
+	const [typeA, ...conditionsA] = splitQuery(a);
+	const [typeB, ...conditionsB] = splitQuery(b);
+	if (typeA && typeB && typeA !== typeB && typeA !== "all" && typeB !== "all") return null;
+	const type = typeA && typeA !== "all" ? typeA : typeB;
+	return [type, ...conditionsA, ...conditionsB].filter(Boolean).join(" and ");
+}
+
+// [media type or "", ...conditions]
+function splitQuery(query: string): string[] {
+	const parts = query.split(/\s+and\s+/i);
+	return parts[0].startsWith("(") ? ["", ...parts] : parts;
 }
 
 function withMedia(media: string, css: string): string {
