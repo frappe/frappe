@@ -106,10 +106,10 @@ onMounted(() => {
 		<div v-if="header.banner_image" class="banner h-30">
 			<img :src="header.banner_image" :alt="__('Banner Image')" />
 			<div v-if="!store.read_only" class="banner-actions">
-				<button class="btn btn-default btn-xs" @click="attach_banner">
+				<button type="button" class="es-button" data-size="xs" @click="attach_banner">
 					{{ __("Change") }}
 				</button>
-				<button class="btn btn-default btn-xs" @click="remove_banner">
+				<button type="button" class="es-button" data-size="xs" @click="remove_banner">
 					{{ __("Remove") }}
 				</button>
 			</div>
@@ -195,7 +195,7 @@ onMounted(() => {
 
 // lines the page tabs up with the title; each tab pads its label by 15px
 :deep(.tab-header) {
-	padding-left: calc(var(--web-form-padding) - 15px);
+	padding-left: calc(var(--web-form-padding) - var(--padding-md));
 }
 
 // keeps its space, so the title doesn't jump when it shows
