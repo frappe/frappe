@@ -163,21 +163,31 @@ describe("page script host", () => {
 	it("syncs a control with a field of a reactive object the script returns", () => {
 		const scope = usePageScope()
 		const form = reactive({ leave_type: "" })
-		const block = getBlockInstance({
-			componentName: "TextInput",
-			componentId: "leave-type",
-			componentProps: { modelValue: { $type: "variable", name: "form.leave_type" } },
-		})
-		cy.wrap(installPageScript(() => ({ form })))
-		mountHost(() => h(AppComponent, { block }))
+		const draft = reactive<Record<string, string>>({})
+		const input = (componentId: string, name: string) =>
+			getBlockInstance({
+				componentName: "TextInput",
+				componentId,
+				componentProps: { modelValue: { $type: "variable", name } },
+			})
+		const blocks = [input("leave-type", "form.leave_type"), input("reason", "draft.reason")]
+		cy.wrap(installPageScript(() => ({ form, draft })))
+		mountHost(() =>
+			h(
+				"div",
+				blocks.map((block) => h(AppComponent, { block })),
+			),
+		)
 
-		cy.get("input").type("Casual Leave")
+		cy.get("input").first().type("Casual Leave")
+		cy.get("input").last().type("Family event")
 		cy.then(() => {
 			expect(form.leave_type).to.equal("Casual Leave")
-			expect(scope.variables).not.to.have.property("form")
+			expect(draft.reason, "a field the object did not have yet").to.equal("Family event")
+			expect(scope.variables).not.to.have.any.keys("form", "draft")
 			form.leave_type = "Sick Leave"
 		})
-		cy.get("input").should("have.value", "Sick Leave")
+		cy.get("input").first().should("have.value", "Sick Leave")
 	})
 
 	it("holds the page back until an async setup resolves", () => {

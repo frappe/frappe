@@ -82,7 +82,7 @@ function isObjectEmpty(obj: object | null | undefined | any): boolean {
 }
 
 function setValueInObject(obj: Record<string, any>, key: string, value: any) {
-	if (isObjectEmpty(obj)) return
+	if (!obj) return
 
 	const propertyPath = key.split(".")
 	if (propertyPath.length === 1) {
