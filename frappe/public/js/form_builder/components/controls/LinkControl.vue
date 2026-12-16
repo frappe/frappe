@@ -61,6 +61,11 @@ watch(
 );
 
 watch(
+	() => props.read_only,
+	() => link_control.value
+);
+
+watch(
 	() => content.value,
 	(value) => {
 		update_control.value = false;
