@@ -163,12 +163,9 @@ const hoverOverlayStyle = computed<CSSProperties>(() => ({
 const previewStyle = (option: string): CSSProperties => {
 	const [vertical, horizontal] = option.split("-")
 	const isRow = direction.value === "row"
-	const wouldBeJC = isSpacing(justifyContent.value)
-		? justifyContent.value
-		: toFlex(isRow ? horizontal : vertical)
 	return {
 		flexDirection: direction.value as CSSProperties["flexDirection"],
-		justifyContent: wouldBeJC as CSSProperties["justifyContent"],
+		justifyContent: toFlex(isRow ? horizontal : vertical),
 		alignItems: toFlex(isRow ? vertical : horizontal),
 	}
 }
