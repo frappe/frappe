@@ -27,7 +27,9 @@ CONTAINER_QUERY = re.compile(
 )
 PX_PER_UNIT = {"px": 1, "mm": 96 / 25.4, "cm": 96 / 2.54, "in": 96, "pt": 96 / 72}
 MEASURE_STYLE = "html, body, .print-format { height: auto !important; min-height: 0 !important; }"
-USER_SCRIPT = re.compile(r"<script(?![^>]*(data-frappe-print|/print\.bundle\.))", re.IGNORECASE)
+USER_SCRIPT = re.compile(
+	r"<script(?![^>]*(data-frappe-print|/print\.bundle\.))|\son[a-z]+\s*=", re.IGNORECASE
+)
 GRID = re.compile(r"display\W+(inline-)?grid\b", re.IGNORECASE)
 INTER_WOFF2_HINT = re.compile(
 	r"""(url\(["']?/assets/frappe/css/fonts/inter/[^)]*\))\s*format\(["']woff2["']\)"""
