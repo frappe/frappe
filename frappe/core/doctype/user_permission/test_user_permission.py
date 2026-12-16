@@ -27,7 +27,7 @@ class TestUserPermission(IntegrationTestCase):
 		cls.doctype_with_field_default = new_doctype(fields=[{**doc_field, "default": "ToDo"}]).insert().name
 		cls.doctype_without_default = new_doctype(fields=[doc_field]).insert().name
 		cls.doctype_to_delete = new_doctype().insert().name
-		frappe.db.commit()
+		frappe.db.commit()  # the DDL commits them on MariaDB only; nosemgrep
 		cls.addClassCleanup(
 			drop_test_doctypes,
 			"Person",

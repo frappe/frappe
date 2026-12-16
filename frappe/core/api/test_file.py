@@ -12,7 +12,6 @@ class TestFileAPI(IntegrationTestCase):
 		# names as a native list instead of a JSON string (frappe.parse_json passthrough)
 		out = get_attached_images("ToDo", [todo.name])
 		self.assertIsInstance(out, dict)
-		todo.delete()
 
 	def test_move_file_accepts_native_list(self):
 		# file_list as a native list (frappe.parse_json passthrough); empty list is a no-op move

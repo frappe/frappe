@@ -8,9 +8,8 @@ from frappe.utils import fmt_money
 
 class TestFmtMoney(IntegrationTestCase):
 	def set_defaults(self, **defaults):
-		"""Set System Settings defaults for a test, restoring the previous values on cleanup."""
+		"""Set System Settings defaults for a test. The rollback after the test restores them."""
 		for key, value in defaults.items():
-			self.addCleanup(frappe.db.set_default, key, frappe.db.get_default(key))
 			frappe.db.set_default(key, value)
 
 	def test_standard(self):

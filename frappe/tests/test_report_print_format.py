@@ -161,7 +161,6 @@ class TestDownloadReportPdf(IntegrationTestCase):
 	def test_prints_a_datetime_in_the_user_time_zone(self):
 		user = get_user_by_email(REPORT_USER)
 		frappe.db.set_value("User", user, "time_zone", "UTC")
-		self.addCleanup(frappe.db.set_value, "User", user, "time_zone", None)
 		report_run = {
 			"columns": [{"fieldname": "opened_on", "fieldtype": "Datetime"}],
 			"result": [{"opened_on": "2026-10-24 10:00:00"}],

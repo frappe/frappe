@@ -116,9 +116,6 @@ class TestReport(IntegrationTestCase):
 				self.assertEqual(parse_aggregate_field(field), expected)
 
 	def test_report_builder(self):
-		if frappe.db.exists("Report", "User Activity Report"):
-			frappe.delete_doc("Report", "User Activity Report")
-
 		with open(os.path.join(os.path.dirname(__file__), "user_activity_report.json")) as f:
 			frappe.get_doc(json.loads(f.read())).insert()
 
@@ -158,7 +155,6 @@ class TestReport(IntegrationTestCase):
 				),
 			}
 		).insert()
-		self.addCleanup(report.delete)
 
 		columns, data = report.get_data()
 		self.assertEqual(
@@ -348,14 +344,12 @@ class TestReport(IntegrationTestCase):
 				"query": "select * from `tabNoSuchTable`",
 			}
 		).insert()
-		self.addCleanup(report.delete)
 
 		with self.assertRaises(Exception):
 			report.execute_query_report({})
 
 		# the assertion: this insert raises InReadOnlyMode if the transaction is still open
-		todo = frappe.get_doc({"doctype": "ToDo", "description": frappe.generate_hash()}).insert()
-		self.addCleanup(todo.delete)
+		frappe.get_doc({"doctype": "ToDo", "description": frappe.generate_hash()}).insert()
 
 	def test_save_or_delete_report(self):
 		"""Test for validations when editing / deleting report of type Report Builder"""
@@ -414,7 +408,6 @@ class TestReport(IntegrationTestCase):
 
 		finally:
 			frappe.set_user("Administrator")
-			frappe.db.rollback()
 
 	def test_custom_report(self):
 		reset_customization("User")
@@ -553,8 +546,6 @@ class TestReport(IntegrationTestCase):
 
 	# test for the `_format` method if report data doesn't have sort_by parameter
 	def test_format_method(self):
-		if frappe.db.exists("Report", "User Activity Report Without Sort"):
-			frappe.delete_doc("Report", "User Activity Report Without Sort")
 		with open(os.path.join(os.path.dirname(__file__), "user_activity_report_without_sort.json")) as f:
 			frappe.get_doc(json.loads(f.read())).insert()
 
@@ -564,7 +555,6 @@ class TestReport(IntegrationTestCase):
 		self.assertEqual(columns[0].get("label"), "ID")
 		self.assertEqual(columns[1].get("label"), "User Type")
 		self.assertTrue("Administrator" in [d[0] for d in data])
-		frappe.delete_doc("Report", "User Activity Report Without Sort")
 
 	def test_non_standard_script_report(self):
 		report_name = "Test Non Standard Script Report"
@@ -609,9 +599,6 @@ data = [
 
 	def test_script_report_with_columns(self):
 		report_name = "Test Script Report With Columns"
-
-		if frappe.db.exists("Report", report_name):
-			frappe.delete_doc("Report", report_name)
 
 		report = frappe.get_doc(
 			{
@@ -738,8 +725,6 @@ result = [
 		other_report.default_print_format = "Test Default Jinja Format"
 		self.assertRaises(frappe.ValidationError, other_report.save, ignore_permissions=True)
 
-		frappe.db.rollback()
-
 	def test_add_total_row_for_tree_reports(self):
 		report_settings = {"tree": True, "parent_field": "parent_value"}
 
@@ -851,7 +836,6 @@ result = [
 
 		finally:
 			frappe.set_user("Administrator")
-			frappe.db.delete("Report", {"name": report_name})
 
 	def test_get_list_filtered_by_has_role(self):
 		"""get_permission_query_conditions excludes restricted reports from list for unpermitted users."""
@@ -888,7 +872,6 @@ result = [
 
 		finally:
 			frappe.set_user("Administrator")
-			frappe.db.delete("Report", {"name": report_name})
 
 	def test_report_cache_invalidation(self):
 		import frappe.sessions
@@ -1053,66 +1036,62 @@ result = [
 
 		# valid cases
 
-		try:
-			report_name = _save_report(
-				"Test Valid 1",
-				"User",
-				_settings(
-					{
-						"group_by": "`tabUser`.`user_type`",
-						"aggregate_function": "avg",
-						"aggregate_on": "`tabUser`.`name`",
-					}
-				),
-			)
-			self.assertTrue(frappe.db.exists("Report", report_name))
+		report_name = _save_report(
+			"Test Valid 1",
+			"User",
+			_settings(
+				{
+					"group_by": "`tabUser`.`user_type`",
+					"aggregate_function": "avg",
+					"aggregate_on": "`tabUser`.`name`",
+				}
+			),
+		)
+		self.assertTrue(frappe.db.exists("Report", report_name))
 
-			_save_report(
-				report_name,
-				"User",
-				_settings(
-					{
-						"group_by": "`tabUser`.`user_type`",
-						"aggregate_function": "sum",
-						"aggregate_on": "`tabUser`.`name`",
-					}
-				),
-			)
+		_save_report(
+			report_name,
+			"User",
+			_settings(
+				{
+					"group_by": "`tabUser`.`user_type`",
+					"aggregate_function": "sum",
+					"aggregate_on": "`tabUser`.`name`",
+				}
+			),
+		)
 
-			_save_report(
-				report_name,
-				"User",
-				_settings(
-					{
-						"group_by": "`tabUser`.`user_type`",
-						"aggregate_function": "count",
-					}
-				),
-			)
+		_save_report(
+			report_name,
+			"User",
+			_settings(
+				{
+					"group_by": "`tabUser`.`user_type`",
+					"aggregate_function": "count",
+				}
+			),
+		)
 
-			_save_report(
-				report_name,
-				"User",
-				_settings(
-					{
-						"group_by": ["`tabUser`.`user_type`", "`tabHas Role`.`role`"],
-						"aggregates": [
-							{"aggregate_function": "count"},
-							{
-								"aggregate_function": "sum",
-								"aggregate_on": "`tabUser`.`simultaneous_sessions`",
-							},
-						],
-					}
-				),
-			)
+		_save_report(
+			report_name,
+			"User",
+			_settings(
+				{
+					"group_by": ["`tabUser`.`user_type`", "`tabHas Role`.`role`"],
+					"aggregates": [
+						{"aggregate_function": "count"},
+						{
+							"aggregate_function": "sum",
+							"aggregate_on": "`tabUser`.`simultaneous_sessions`",
+						},
+					],
+				}
+			),
+		)
 
-			list_report_name = _save_report(
-				"Test Valid 2",
-				"User",
-				json.dumps([{"fieldname": "email", "fieldtype": "Data", "label": "Email"}]),
-			)
-			self.assertTrue(frappe.db.exists("Report", list_report_name))
-
-		finally:
-			frappe.db.rollback()
+		list_report_name = _save_report(
+			"Test Valid 2",
+			"User",
+			json.dumps([{"fieldname": "email", "fieldtype": "Data", "label": "Email"}]),
+		)
+		self.assertTrue(frappe.db.exists("Report", list_report_name))

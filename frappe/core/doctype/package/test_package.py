@@ -3,13 +3,21 @@
 
 import json
 import os
+import shutil
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 
 
 class TestPackage(IntegrationTestCase):
 	def test_package_release(self):
+		# creating the DocType commits on MariaDB, with the package and module made before it
+		self.addCleanup(shutil.rmtree, frappe.get_site_path("packages", "test-package"), ignore_errors=True)
+		self.addCleanup(delete_docs_if_committed, "Package", "Test Package")
+		self.addCleanup(delete_docs_if_committed, "Module Def", "Test Module for Package")
+		self.addCleanup(delete_docs_if_committed, "Workspace", "Test Module for Package")
+		self.addCleanup(drop_test_doctypes, "Test DocType for Package")
 		make_test_package()
 		make_test_module()
 		make_test_doctype()

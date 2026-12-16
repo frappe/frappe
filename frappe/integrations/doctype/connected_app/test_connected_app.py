@@ -85,7 +85,7 @@ class TestConnectedApp(IntegrationTestCase):
 		social_login_key = create_or_update_social_login_key()
 		self.base_url = social_login_key.get("base_url")
 
-		frappe.db.commit()
+		frappe.db.commit()  # the web server must see them; nosemgrep
 		self.connected_app.reload()
 		self.oauth_client.reload()
 
@@ -103,7 +103,7 @@ class TestConnectedApp(IntegrationTestCase):
 		)
 		self.connected_app.save()
 
-		frappe.db.commit()
+		frappe.db.commit()  # the web server must see them; nosemgrep
 		self.connected_app.reload()
 		self.oauth_client.reload()
 

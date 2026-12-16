@@ -34,7 +34,10 @@ class TestTranslate(IntegrationTestCase):
 		gitignored_file.parent.mkdir(parents=True, exist_ok=True)
 		gitignored_file.write_text('__("test_translate_test_gitignore")')
 
-		get_pot_path("frappe").unlink(missing_ok=True)
+		# the POT file is tracked, so put the committed one back after the class
+		pot_path = get_pot_path("frappe")
+		cls.addClassCleanup(pot_path.write_bytes, pot_path.read_bytes())
+		pot_path.unlink()
 		try:
 			generate_pot("frappe")
 		finally:
@@ -49,6 +52,7 @@ class TestTranslate(IntegrationTestCase):
 	def test_write_catalog(self):
 		po_path = get_po_path("frappe", "test")
 		po_path.unlink(missing_ok=True)
+		self.addCleanup(po_path.unlink, missing_ok=True)
 
 		catalog = new_catalog("frappe", "test")
 		write_catalog("frappe", catalog, "test")
@@ -59,6 +63,7 @@ class TestTranslate(IntegrationTestCase):
 	def test_write_binary(self):
 		mo_path = get_mo_path("frappe", "test")
 		mo_path.unlink(missing_ok=True)
+		self.addCleanup(mo_path.unlink, missing_ok=True)
 
 		catalog = new_catalog("frappe", "test")
 		write_binary("frappe", catalog, "test")
@@ -75,6 +80,7 @@ class TestTranslate(IntegrationTestCase):
 	def test_new_po(self):
 		po_path = get_po_path("frappe", "test")
 		po_path.unlink(missing_ok=True)
+		self.addCleanup(po_path.unlink, missing_ok=True)
 
 		new_po("test", target_app="frappe")
 

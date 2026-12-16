@@ -1642,7 +1642,7 @@ def test_user(
 		user.flags.email_as_id = email_as_id
 		user.insert()
 		yield user
-		commit and frappe.db.commit()
+		commit and frappe.db.commit()  # the caller needs the user in another process; nosemgrep
 	finally:
 		if commit:
 			delete_committed_docs("User", user.name)

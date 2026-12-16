@@ -15,5 +15,3 @@ class TestFormatter(IntegrationTestCase):
 
 		doc.currency = "USD"
 		self.assertEqual(format(100000, df, doc, format="#,###.##"), "$ 100,000.00")
-
-		frappe.db.set_default("currency", None)

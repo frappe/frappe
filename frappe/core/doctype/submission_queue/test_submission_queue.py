@@ -26,7 +26,7 @@ class TestSubmissionQueue(IntegrationTestCase):
 		drop_test_doctypes("Test Submission Queue")
 		new_doctype("Test Submission Queue", is_submittable=True, queue_in_background=True).insert()
 		# background workers load the DocType on their own connections
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 		cls.addClassCleanup(drop_test_doctypes, "Test Submission Queue")
 		# the queued jobs keep the documents they act on, and RQ Job cannot list them without the DocType
 		cls.addClassCleanup(delete_jobs_holding, "Test Submission Queue")
@@ -55,11 +55,11 @@ class TestSubmissionQueue(IntegrationTestCase):
 		d.update({"some_fieldname": "Random"})
 		d.insert()
 
-		frappe.db.commit()
+		frappe.db.commit()  # the worker that submits it must see the document; nosemgrep
 		queue_submission(d, "submit")
 		with self.assertRaises(frappe.LinkExistsError):
 			d.delete()
-		frappe.db.commit()
+		frappe.db.commit()  # the job is queued, and its Submission Queue row seen, only after a commit; nosemgrep
 
 		# Waiting for execution
 		time.sleep(4)
@@ -95,12 +95,12 @@ class TestSubmissionQueue(IntegrationTestCase):
 		d.update({"some_fieldname": "Random"})
 		d.insert()
 		d.submit()
-		frappe.db.commit()
+		frappe.db.commit()  # the worker that cancels it must see the submitted document; nosemgrep
 
 		self.assertEqual(d.docstatus, 1)
 
 		queue_submission(d, "Cancel")
-		frappe.db.commit()
+		frappe.db.commit()  # the job is queued, and its Submission Queue row seen, only after a commit; nosemgrep
 
 		time.sleep(4)
 		submission_queue = frappe.get_last_doc("Submission Queue")
@@ -118,7 +118,7 @@ class TestSubmissionQueue(IntegrationTestCase):
 		d.update({"some_fieldname": "Random"})
 		d.insert()
 		d.submit()
-		frappe.db.commit()
+		frappe.db.commit()  # the worker that runs the queued job must see the document; nosemgrep
 
 		existing = frappe.get_doc(
 			{
@@ -129,7 +129,7 @@ class TestSubmissionQueue(IntegrationTestCase):
 			}
 		)
 		existing.insert(d, "Cancel")
-		frappe.db.commit()
+		frappe.db.commit()  # the worker that runs the queued job must see its Submission Queue row; nosemgrep
 
 		initial_count = frappe.db.count(
 			"Submission Queue", {"ref_doctype": d.doctype, "ref_docname": d.name, "status": "Queued"}

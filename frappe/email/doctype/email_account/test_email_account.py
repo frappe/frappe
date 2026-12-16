@@ -29,11 +29,6 @@ class TestEmailAccount(IntegrationTestCase):
 		email_account.db_set("enable_auto_reply", 1)
 		email_account.db_set("use_imap", 1)
 
-	@classmethod
-	def tearDownClass(cls):
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 0)
-
 	def setUp(self):
 		frappe.flags.mute_emails = False
 		frappe.flags.sent_mail = None
@@ -819,11 +814,6 @@ class TestInboundMail(IntegrationTestCase):
 		super().setUpClass()
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
 		email_account.db_set("enable_incoming", 1)
-
-	@classmethod
-	def tearDownClass(cls):
-		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
-		email_account.db_set("enable_incoming", 0)
 
 	def setUp(self):
 		cleanup()

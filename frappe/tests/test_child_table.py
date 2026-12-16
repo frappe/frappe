@@ -3,15 +3,10 @@ from collections.abc import Callable
 import frappe
 from frappe.model import child_table_fields
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestChildTable(IntegrationTestCase):
-	def tearDown(self) -> None:
-		try:
-			frappe.delete_doc("DocType", self.doctype_name, force=1)
-		except Exception:
-			pass
-
 	def test_child_table_doctype_creation_and_transitioning(self) -> None:
 		"""
 		This method tests the creation of child table doctype
@@ -19,6 +14,8 @@ class TestChildTable(IntegrationTestCase):
 		"""
 
 		self.doctype_name = "Test Newy Child Table"
+		# creating and changing a DocType runs DDL, which commits on MariaDB
+		self.addCleanup(drop_test_doctypes, self.doctype_name)
 
 		try:
 			doc = frappe.get_doc(

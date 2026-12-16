@@ -59,8 +59,9 @@ class TestAttachmentQueue(IntegrationTestCase):
 		# A schema change inside a test commits, so putting this back has to commit too.
 		# Rolling back first keeps that commit from carrying the test's own rows with it.
 		frappe.db.rollback()
-		frappe.db.set_value("DocType", doctype, "enable_upload_first_workflow", original)
-		frappe.db.commit()  # nosemgrep
+		if frappe.db.get_value("DocType", doctype, "enable_upload_first_workflow") != original:
+			frappe.db.set_value("DocType", doctype, "enable_upload_first_workflow", original)
+			frappe.db.commit()  # nosemgrep
 		frappe.clear_cache(doctype=doctype)
 
 	def make_committed_queue(self, marker: str, file_name: str, document_type: str = TARGET_DOCTYPE):

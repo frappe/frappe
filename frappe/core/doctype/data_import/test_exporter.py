@@ -44,8 +44,6 @@ class TestExporter(IntegrationTestCase):
 			"Child 1 of " + doctype_name,
 			"Child 2 of " + doctype_name,
 		)
-
-	def setUp(self):
 		create_doctype_if_not_exists(doctype_name)
 
 	def test_exports_specified_fields(self):

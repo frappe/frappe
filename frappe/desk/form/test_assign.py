@@ -6,6 +6,7 @@ from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.form.assign_to import add, clear, close, get, remove, remove_multiple
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import set_request
 
 
@@ -25,9 +26,6 @@ class TestAssign(IntegrationTestCase):
 
 		self.assertEqual(get({"doctype": "ToDo", "name": todo1.name}), [])
 		self.assertEqual(get({"doctype": "ToDo", "name": todo2.name}), [])
-
-		todo1.delete()
-		todo2.delete()
 
 	def test_assign_respects_user_permissions_on_assignee(self):
 		with test_user(roles=["Desk User"]) as actor, test_user(roles=["Desk User"]) as hidden:
@@ -72,6 +70,8 @@ class TestAssignedToField(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		# creating a DocType commits on MariaDB, so the class rollback does not remove it
+		cls.addClassCleanup(drop_test_doctypes, ASSIGNED_TO_DOCTYPE)
 		if not frappe.db.exists("DocType", ASSIGNED_TO_DOCTYPE):
 			assigned_to = {
 				"label": "Assigned To",

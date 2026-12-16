@@ -3,16 +3,25 @@
 import frappe
 from frappe.core.doctype.data_export.exporter import DataExporter
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestDataExporter(IntegrationTestCase):
+	doctype_name = "Test DocType for Export Tool"
+	doc_name = "Test Data for Export Tool"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# creating a DocType runs DDL, which commits on MariaDB
+		cls.addClassCleanup(drop_test_doctypes, cls.doctype_name, "Child 1 of " + cls.doctype_name)
+		cls.create_doctype_if_not_exists(doctype_name=cls.doctype_name)
+
 	def setUp(self):
-		self.doctype_name = "Test DocType for Export Tool"
-		self.doc_name = "Test Data for Export Tool"
-		self.create_doctype_if_not_exists(doctype_name=self.doctype_name)
 		self.create_test_data()
 
-	def create_doctype_if_not_exists(self, doctype_name, force=False):
+	@classmethod
+	def create_doctype_if_not_exists(cls, doctype_name, force=False):
 		"""
 		Helper Function for setting up doctypes
 		"""
@@ -159,6 +168,3 @@ class TestDataExporter(IntegrationTestCase):
 			self.assertEqual([doc.name for doc in exporter.data], [owned_doc.name])
 			self.assertIn(owned_doc.name, frappe.response["result"])
 			self.assertNotIn(self.doc.name, frappe.response["result"])
-
-	def tearDown(self):
-		pass

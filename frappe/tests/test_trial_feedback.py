@@ -54,7 +54,6 @@ def status(name: str) -> str:
 class TestSubmitTrialFeedback(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.db.rollback()
 
 	def test_refuses_a_site_outside_frappe_cloud_v2(self):
 		with patch.dict(frappe.conf, {"pilot_endpoint": None, "pilot_auth_token": None}):
@@ -102,9 +101,6 @@ class TestSendTrialFeedback(IntegrationTestCase):
 		)
 		self.post = self.enterContext(patch.object(trial_feedback.requests, "post"))
 		self.answer(200, {"message": {"request": "IR-0001"}})
-
-	def tearDown(self):
-		frappe.db.rollback()
 
 	def answer(self, status_code: int, body: dict):
 		self.post.return_value = MagicMock(status_code=status_code, json=MagicMock(return_value=body))

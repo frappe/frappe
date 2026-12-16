@@ -9,16 +9,12 @@ from frappe.utils import get_user_by_email
 class TestSMSSettings(IntegrationTestCase):
 	def setUp(self):
 		self.sms_settings = frappe.get_single("SMS Settings")
-		self._allowed_roles = self.sms_settings.get("allowed_roles")
 		self.sms_settings.set("allowed_roles", [])
 		self.sms_settings.flags.ignore_mandatory = True
 		self.sms_settings.save()
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		self.sms_settings.set("allowed_roles", self._allowed_roles)
-		self.sms_settings.flags.ignore_mandatory = True
-		self.sms_settings.save()
 
 	def test_user_without_allowed_role_is_blocked(self):
 		user = get_user_by_email("test@example.com")

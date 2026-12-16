@@ -237,23 +237,6 @@ class TestSQLiteSearchAPI(IntegrationTestCase):
 			todo.insert()
 			self.test_todos.append(todo)
 
-	def tearDown(self):
-		"""Clean up test data after each test."""
-		# Delete test documents
-		for note in self.test_notes:
-			try:
-				note.delete()
-			except Exception:
-				pass
-
-		for todo in self.test_todos:
-			try:
-				todo.delete()
-			except Exception:
-				pass
-
-		super().tearDown()
-
 	def test_build_index_creates_a_missing_index(self):
 		"""build_index_if_not_exists passes force=False, so that path has to build."""
 		self.search.drop_index()

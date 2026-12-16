@@ -57,9 +57,6 @@ class TestListView(IntegrationTestCase):
 		self.assertEqual(settings.disable_comment_count, 0)
 
 	def test_list_view_child_table_filter_with_created_by_filter(self):
-		if frappe.db.exists("Note", "Test created by filter with child table filter"):
-			frappe.delete_doc("Note", "Test created by filter with child table filter")
-
 		doc = frappe.get_doc(
 			{"doctype": "Note", "title": "Test created by filter with child table filter", "public": 1}
 		)
@@ -112,7 +109,6 @@ class TestListView(IntegrationTestCase):
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 		self.addCleanup(frappe.clear_cache, doctype="Role")
-		self.addCleanup(frappe.db.rollback)
 		make_property_setter("Role", None, "search_fields", "home_page", "Data", for_doctype=True)
 		role = frappe.get_doc(
 			{"doctype": "Role", "role_name": "Quick Filter Role", "home_page": "/qf-home"}

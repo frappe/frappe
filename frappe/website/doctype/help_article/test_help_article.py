@@ -8,6 +8,7 @@ from frappe.utils import get_user_by_email
 class TestHelpArticle(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls) -> None:
+		super().setUpClass()
 		cls.help_category = frappe.get_doc(
 			{
 				"doctype": "Help Category",

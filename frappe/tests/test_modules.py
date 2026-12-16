@@ -7,12 +7,19 @@ from pathlib import Path
 import frappe
 from frappe import scrub
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.core.doctype.module_def.module_def import clear_module_cache
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model.meta import trim_table
 from frappe.modules import export_customizations, export_module_json, get_module_path
 from frappe.modules.utils import export_doc, sync_customizations
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_docs_if_committed,
+	drop_columns,
+	recording_audit_records,
+)
 from frappe.utils import now_datetime
 
 
@@ -37,7 +44,6 @@ class TestUtils(IntegrationTestCase):
 		frappe.local.conf.developer_mode = True
 
 	def tearDown(self):
-		frappe.db.rollback()
 		frappe.local.conf.developer_mode = self._dev_mode
 		frappe.local.flags.pop("in_import", None)
 
@@ -57,11 +63,8 @@ class TestUtils(IntegrationTestCase):
 			scrub(doc.name),
 			f"{scrub(doc.name)}.json",
 		)
-		with open(export_doc_path) as f:
-			export_doc_before = frappe.parse_json(f.read())
-
 		last_modified_before = os.path.getmtime(export_doc_path)
-		self.addCleanup(write_file, path=export_doc_path, content=frappe.as_json(export_doc_before))
+		self.addCleanup(write_file, path=export_doc_path, content=Path(export_doc_path).read_text())
 
 		frappe.flags.in_import = False
 		frappe.conf.developer_mode = True
@@ -97,8 +100,16 @@ class TestUtils(IntegrationTestCase):
 			other_module = frappe.new_doc("Module Def")
 
 			other_module.update({"module_name": "OtherModule", "app_name": "frappe"})
+			# in developer_mode a Module Def adds itself to modules.txt and creates its folder in
+			# the app, and a rollback undoes neither, so later syncs would import a missing module
+			modules_txt = frappe.get_app_path("frappe", "modules.txt")
+			self.addCleanup(clear_module_cache)
+			self.addCleanup(write_file, path=modules_txt, content=Path(modules_txt).read_text())
 			other_module.save(ignore_permissions=True)
-			self.addCleanup(other_module.delete)
+			self.addCleanup(delete_path, path=frappe.get_app_path("frappe", frappe.scrub(other_module.name)))
+			# the custom field below runs DDL, which commits the module and the field on MariaDB
+			self.addCleanup(delete_docs_if_committed, "Module Def", other_module.name)
+			self.addCleanup(drop_columns, "Note", "other_mod_field")
 
 			# create a customization belonging to another module (should be excluded)
 			other_cf = create_custom_field(
@@ -112,7 +123,7 @@ class TestUtils(IntegrationTestCase):
 				is_system_generated=False,
 			)
 
-			self.addCleanup(other_cf.delete)
+			self.addCleanup(delete_docs_if_committed, "Custom Field", other_cf.name)
 
 			file_path = export_customizations(
 				module="Custom",
@@ -213,49 +224,57 @@ class TestUtils(IntegrationTestCase):
 
 @contextmanager
 def temp_doctype():
-	try:
+	# the DDL commits the DocType with the records that creating and deleting it write
+	with recording_audit_records() as audit_records:
 		doctype = new_doctype().insert()
-		yield doctype
-	finally:
-		doctype.delete(force=True)
-		frappe.db.sql_ddl(f"DROP TABLE `tab{doctype.name}`")
+		try:
+			yield doctype
+		finally:
+			doctype.delete(force=True)
+			frappe.db.sql_ddl(f"DROP TABLE `tab{doctype.name}`")
+			delete_audit_records(audit_records)
+			frappe.db.commit()  # nosemgrep
 
 
 @contextmanager
 def note_customizations():
-	try:
-		df = {
-			"fieldname": "test_export_customizations_field",
-			"label": "Custom Data Field",
-			"fieldtype": "Data",
-		}
-		custom_field = create_custom_field("Note", df=df, is_system_generated=False)
-
-		property_setter = make_property_setter(
-			"Note",
-			fieldname="content",
-			property="bold",
-			value="1",
-			property_type="Check",
-			is_system_generated=False,
-		)
-
-		doctype_link = frappe.get_doc(
-			{
-				"doctype": "DocType Link",
-				"parent": "Note",
-				"parenttype": "DocType",
-				"parentfield": "links",
-				"link_doctype": "User",
-				"link_fieldname": "owner",
-				"group": "Test Group",
+	# the DDL commits the customizations with the records that creating and deleting them write
+	with recording_audit_records() as audit_records:
+		try:
+			df = {
+				"fieldname": "test_export_customizations_field",
+				"label": "Custom Data Field",
+				"fieldtype": "Data",
 			}
-		).insert()
+			custom_field = create_custom_field("Note", df=df, is_system_generated=False)
 
-		yield custom_field, property_setter, doctype_link
-	finally:
-		custom_field.delete()
-		property_setter.delete()
-		doctype_link.delete()
-		trim_table("Note", dry_run=False)
-		delete_path(frappe.get_module_path("Desk", "Note"))
+			property_setter = make_property_setter(
+				"Note",
+				fieldname="content",
+				property="bold",
+				value="1",
+				property_type="Check",
+				is_system_generated=False,
+			)
+
+			doctype_link = frappe.get_doc(
+				{
+					"doctype": "DocType Link",
+					"parent": "Note",
+					"parenttype": "DocType",
+					"parentfield": "links",
+					"link_doctype": "User",
+					"link_fieldname": "owner",
+					"group": "Test Group",
+				}
+			).insert()
+
+			yield custom_field, property_setter, doctype_link
+		finally:
+			custom_field.delete()
+			property_setter.delete()
+			doctype_link.delete()
+			trim_table("Note", dry_run=False)
+			delete_audit_records(audit_records)
+			frappe.db.commit()  # nosemgrep
+			delete_path(frappe.get_module_path("Desk", "Note"))

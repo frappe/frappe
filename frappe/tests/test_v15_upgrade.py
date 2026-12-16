@@ -324,10 +324,8 @@ class TestDesktopOnUpgrade(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self.original = frappe.db.get_single_value("Desktop Settings", "desktop_page")
 
 	def tearDown(self):
-		frappe.db.set_single_value("Desktop Settings", "desktop_page", self.original)
 		frappe.clear_cache()
 
 	def test_the_grid_is_emptied_before_the_pin_reads_it(self):

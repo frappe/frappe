@@ -7,6 +7,7 @@ from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
 from frappe.desk.form.utils import _sort_field_fallback, add_comment, get_next
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_model_utils import set_user
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils import get_user_by_email
 
 
@@ -35,7 +36,6 @@ class TestForm(IntegrationTestCase):
 		savedocs(doc={"doctype": "ToDo", "description": "via dict"}, action="Save")
 		self.assertTrue(frappe.local.response.docs)
 		self.assertEqual(frappe.local.response.docs[0].description, "via dict")
-		frappe.delete_doc("ToDo", frappe.local.response.docs[0].name)
 
 	def test_savedocs_cancel_keeps_stored_values(self):
 		from frappe.desk.form.save import savedocs
@@ -58,6 +58,7 @@ class TestForm(IntegrationTestCase):
 	def make_submitted_doc(self):
 		from frappe.automation.doctype.auto_repeat.test_auto_repeat import create_submittable_doctype
 
+		self.addCleanup(drop_test_doctypes, "Test Cancel Scope")
 		create_submittable_doctype("Test Cancel Scope")
 		self.addCleanup(frappe.response.docs.clear)
 		doc = frappe.get_doc(doctype="Test Cancel Scope", test="original").insert()
@@ -85,33 +86,29 @@ class TestForm(IntegrationTestCase):
 			).insert(ignore_permissions=True)
 			notes.append(note.name)
 
-		try:
-			filters = {"name": ["in", notes]}
+		filters = {"name": ["in", notes]}
 
-			next_name = get_next(
-				"Note",
-				notes[0],
-				prev=0,
-				sort_field="expire_notification_on",
-				sort_order="asc",
-				filters=filters,
-			)
-			self.assertIsNotNone(next_name)
-			self.assertIn(next_name, notes)
+		next_name = get_next(
+			"Note",
+			notes[0],
+			prev=0,
+			sort_field="expire_notification_on",
+			sort_order="asc",
+			filters=filters,
+		)
+		self.assertIsNotNone(next_name)
+		self.assertIn(next_name, notes)
 
-			prev_name = get_next(
-				"Note",
-				notes[1],
-				prev=1,
-				sort_field="expire_notification_on",
-				sort_order="asc",
-				filters=filters,
-			)
-			self.assertIsNotNone(prev_name)
-			self.assertIn(prev_name, [notes[0], notes[2]])
-		finally:
-			for name in notes:
-				frappe.delete_doc("Note", name, force=1, ignore_permissions=True)
+		prev_name = get_next(
+			"Note",
+			notes[1],
+			prev=1,
+			sort_field="expire_notification_on",
+			sort_order="asc",
+			filters=filters,
+		)
+		self.assertIsNotNone(prev_name)
+		self.assertIn(prev_name, [notes[0], notes[2]])
 
 	def test_get_next_needs_read_on_the_current_document(self):
 		user = create_user("get-next@example.com", "Desk User")

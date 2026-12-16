@@ -424,7 +424,7 @@ class TestSafeDoc(IntegrationTestCase):
 				}
 			).insert(ignore_permissions=True)
 
-		frappe.db.commit()
+		frappe.db.commit()  # the DDL commits them on MariaDB only; nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):

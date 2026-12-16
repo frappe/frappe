@@ -87,10 +87,6 @@ class TestSidebarFixtureConversion(IntegrationTestCase):
 				ignore_if_duplicate=True
 			)
 
-	def tearDown(self):
-		with no_developer_mode():
-			frappe.delete_doc("Module Def", MODULE, force=True, ignore_missing=True)
-
 	def test_it_writes_one_export_per_module_where_migrate_will_find_it(self):
 		fixtures = {
 			"primary": fixture("Conversion Primary", MODULE, [link("User"), link("Role")]),

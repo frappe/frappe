@@ -51,7 +51,6 @@ class OutsideDeskTestCase(SidebarLayersTestCase):
 			]
 		)
 		self.viewer = make_user(OTHER, ["Desk User"]).name
-		self.addCleanup(frappe.delete_doc, "User", self.viewer, force=True, ignore_missing=True)
 
 	def ship_outside_desk(self, rows: list[dict]) -> None:
 		"""A sidebar its app draws outside desk, with no module, as CRM ships "Frappe CRM"."""
@@ -64,7 +63,6 @@ class OutsideDeskTestCase(SidebarLayersTestCase):
 		doc.set("items", rows)
 		with system_write():
 			doc.save(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "Sidebar", SIDEBAR, force=True, ignore_missing=True)
 		frappe.clear_cache(doctype="Sidebar")
 
 	def save(self, layer: str, items: list[dict], **stamps) -> dict:

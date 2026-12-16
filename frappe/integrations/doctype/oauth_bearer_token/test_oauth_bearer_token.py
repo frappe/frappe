@@ -4,6 +4,7 @@ import frappe
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
 from frappe.patches.v16_0.hash_oauth_bearer_tokens import execute as hash_existing_tokens
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed
 from frappe.utils import sha256_hash
 
 
@@ -115,6 +116,8 @@ class TestOAuthBearerToken(IntegrationTestCase):
 
 		old_refresh_token = frappe.generate_hash()
 		old_token = make_bearer_token(frappe.generate_hash(), old_refresh_token)
+		# save_bearer_token commits both tokens
+		self.addCleanup(delete_docs_if_committed, "OAuth Bearer Token", old_token.name)
 
 		new_access_token = frappe.generate_hash()
 		new_refresh_token = frappe.generate_hash()
@@ -137,6 +140,7 @@ class TestOAuthBearerToken(IntegrationTestCase):
 		# inherits the user from the token it replaced.
 		self.assertEqual(frappe.db.get_value("OAuth Bearer Token", old_token.name, "status"), "Revoked")
 		new_token = frappe.get_doc("OAuth Bearer Token", {"access_token": sha256_hash(new_access_token)})
+		self.addCleanup(delete_docs_if_committed, "OAuth Bearer Token", new_token.name)
 		self.assertEqual(new_token.status, "Active")
 		self.assertEqual(new_token.user, "Administrator")
 

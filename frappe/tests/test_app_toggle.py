@@ -62,9 +62,12 @@ def read_disabled_apps() -> list[str]:
 	return json.loads(rows[0][0]) if rows and rows[0][0] else []
 
 
+def disabled_apps_row() -> str | None:
+	return frappe.db.get_value("DefaultValue", {"parent": "__global", "defkey": "disabled_apps"}, "defvalue")
+
+
 def write_disabled_apps(apps: list[str]):
 	frappe.db.set_global("disabled_apps", json.dumps(apps))
-	frappe.db.commit()  # nosemgrep
 	frappe.clear_cache()
 	frappe.client_cache.erase_persistent_caches()
 
@@ -122,13 +125,23 @@ class TestAppToggle(IntegrationTestCase):
 		super().setUp()
 		hook_calls.clear()
 		self.disabled_apps_before = read_disabled_apps()
+		# None when the site has no row, which the restore then deletes
+		self.disabled_apps_row = disabled_apps_row()
 		self.installed_apps_before = frappe.db.get_global("installed_apps")
 		self.addCleanup(self.restore_globals)
 
 	def restore_globals(self):
-		"""A toggle commits, so put both globals back whatever the test did to them."""
-		frappe.db.set_global("installed_apps", self.installed_apps_before)
-		write_disabled_apps(self.disabled_apps_before)
+		"""A toggle commits, so put back what it committed."""
+		frappe.db.rollback()
+		if (
+			disabled_apps_row() != self.disabled_apps_row
+			or frappe.db.get_global("installed_apps") != self.installed_apps_before
+		):
+			frappe.db.set_global("installed_apps", self.installed_apps_before)
+			frappe.db.set_global("disabled_apps", self.disabled_apps_row)
+			frappe.db.commit()  # nosemgrep
+		frappe.clear_cache()
+		frappe.client_cache.erase_persistent_caches()
 
 	def test_disable_adds_to_disabled_apps(self):
 		with fake_app():
@@ -252,6 +265,8 @@ class TestAppToggle(IntegrationTestCase):
 
 	def test_cannot_enable_an_app_whose_dependency_is_disabled(self):
 		write_disabled_apps([*self.disabled_apps_before, FAKE_APP, "frappe"])
+		# a refused toggle rolls back, which would undo an uncommitted setup
+		frappe.db.commit()  # nosemgrep
 		hooks = {(FAKE_APP, "required_apps"): ["frappe"]}
 		with fake_app(hooks), self.assertRaises(frappe.ValidationError):
 			enable_app(FAKE_APP)

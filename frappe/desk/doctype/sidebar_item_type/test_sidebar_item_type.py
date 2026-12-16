@@ -53,7 +53,6 @@ class ItemTypeTestCase(SidebarLayersTestCase):
 
 	def make_type(self, name: str, module: str, rule: str = "Always Visible", addable: int = 1) -> None:
 		self.addCleanup(frappe.cache.delete_value, ITEM_TYPES_CACHE_KEY)
-		self.addCleanup(frappe.delete_doc, "Sidebar Item Type", name, force=True, ignore_missing=True)
 		with no_developer_mode(), system_write():
 			frappe.get_doc(
 				{
@@ -414,9 +413,6 @@ class TestWhoSeesAnItem(ItemTypeTestCase):
 
 	def test_derived_from_children_drops_a_section_holding_nothing_it_may_see(self):
 		self.addCleanup(frappe.cache.delete_value, ITEM_TYPES_CACHE_KEY)
-		self.addCleanup(
-			frappe.db.set_value, "Sidebar Item Type", "Section", "permission_rule", "Always Visible"
-		)
 		frappe.db.set_value("Sidebar Item Type", "Section", "permission_rule", "Derived From Children")
 		frappe.cache.delete_value(ITEM_TYPES_CACHE_KEY)
 		self.ship_rows(
