@@ -34,6 +34,7 @@ class FileScriptMixin:
 	other fields keep their permissions. The doctype calls the hooks below from its own events."""
 
 	file_script_field: str
+	file_script_outputs: tuple[str, ...] = ()
 
 	@property
 	def is_file_script(self) -> bool:
@@ -181,13 +182,14 @@ class FileScriptMixin:
 		)
 
 	def run_file_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False, env=None):
-		"""Run the file as plain Python with the real `frappe`, then copy results back into `_locals`.
+		"""Run the file as plain Python with the real `frappe`, then copy `file_script_outputs` back
+		into `_locals`. Nothing else leaves the file's namespace, since callers may be sandboxed code.
 
 		The script shares one namespace, so imports and helper functions work. `frappe.env` is `env`
 		while it runs. Replacing `frappe.flags` is undone, logged and raised."""
 		if not is_safe_exec_enabled():
 			frappe.throw(_("Server Scripts are disabled."), ServerScriptNotEnabled)
-		namespace = {"__builtins__": builtins, "frappe": frappe, "_": _, **(_locals or {})}
+		namespace = {**(_locals or {}), "__builtins__": builtins, "frappe": frappe, "_": _}
 		previous_env = getattr(frappe.local, "server_script_env", UnavailableEnv())
 		request_flags = vars(frappe)["flags"]
 		frappe.local.server_script_env = env or UnavailableEnv()
@@ -203,8 +205,8 @@ class FileScriptMixin:
 		if replaced_flags:
 			self.raise_replaced_flags()
 		if _locals is not None:
-			_locals.update({key: namespace[key] for key in _locals})
-		return namespace, _locals
+			_locals.update({key: namespace[key] for key in self.file_script_outputs if key in _locals})
+		return {}, _locals
 
 	def get_replaced_flags_hint(self) -> str:
 		return ""

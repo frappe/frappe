@@ -34,6 +34,7 @@ FRAMEWORK_FILTER_KEYS = ("translate_data", "prepared_report_name")
 class Report(FileScriptMixin, Document):
 	_DOCTYPE_NAME = "Report"
 	file_script_field = "report_script"
+	file_script_outputs = ("data", "result")
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.

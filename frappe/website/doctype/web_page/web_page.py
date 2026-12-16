@@ -28,6 +28,7 @@ H_TAG_PATTERN = re.compile("<h.>")
 class WebPage(FileScriptMixin, WebsiteGenerator):
 	_DOCTYPE_NAME = "Web Page"
 	file_script_field = "context_script"
+	file_script_outputs = ("context",)
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.

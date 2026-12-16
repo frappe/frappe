@@ -35,6 +35,7 @@ VARIABLE_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 class ServerScript(FileScriptMixin, Document):
 	_DOCTYPE_NAME = "Server Script"
 	file_script_field = "script"
+	file_script_outputs = ("conditions", "result")
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.

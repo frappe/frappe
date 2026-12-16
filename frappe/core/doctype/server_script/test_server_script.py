@@ -1038,6 +1038,24 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.addCleanup(frappe.delete_doc, "Server Script", "test_existing_file")
 		self.assertEqual(path.read_text(), "frappe.response['message'] = 'already on disk'\n")
 
+	def test_sandboxed_code_gets_nothing_back_from_a_file_script(self):
+		self.make_file_script(
+			"test_file_leak",
+			"from os import getcwd\nresult = type(frappe).__name__\n",
+			script_type="API",
+			api_method="test_file_leak",
+		)
+		sandboxed = {}
+		safe_exec(
+			'box = {"getcwd": None, "result": None, "frappe": {}}\n'
+			'returned = frappe.get_doc("Server Script", "test_file_leak").run_script(_locals=box)[0]',
+			_locals=sandboxed,
+		)
+
+		self.assertEqual(sandboxed["returned"], {})
+		self.assertIsNone(sandboxed["box"]["getcwd"])
+		self.assertEqual(sandboxed["box"]["result"], "module")
+
 	def test_sandboxed_code_cannot_write_script_files(self):
 		from pathlib import Path
 
