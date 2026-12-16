@@ -13,16 +13,16 @@ export function useLinkTitle(
   name: MaybeRefOrGetter<string | null | undefined>,
   enabled: MaybeRefOrGetter<boolean>
 ): ComputedRef<string | undefined> {
-  const valueKey = () => {
+  const record = () => {
     const target = toValue(doctype);
     const value = toValue(name);
-    return toValue(enabled) && target && value ? keyOf(target, value) : undefined;
+    return toValue(enabled) && target && value ? { doctype: target, name: String(value) } : null;
   };
-  watch(valueKey, (key) => key && read(toValue(doctype)!, String(toValue(name))), { immediate: true });
+  // Reads as soon as the value is known, not when the title is first shown.
+  watch(record, (value) => value && getLinkTitle(value.doctype, value.name), { immediate: true });
   return computed(() => {
-    const key = valueKey();
-    const title = key ? titles[key] : undefined;
-    return title && title !== toValue(name) ? title : undefined;
+    const value = record();
+    return value ? getLinkTitle(value.doctype, value.name) : undefined;
   });
 }
 
@@ -45,6 +45,28 @@ export function useLinkTitles(
   });
 }
 
+/**
+ * The record's title from the page's cache, read once on a miss. Reactive: undefined while
+ * it loads, when the read fails, and when the record has no title of its own.
+ */
+export function getLinkTitle(doctype: string, name: string): string | undefined {
+  read(doctype, name);
+  const title = titles[keyOf(doctype, name)];
+  return title && title !== name ? title : undefined;
+}
+
+/**
+ * Titles the page already holds, as `{ name: title }`, so no Link asks for them.
+ * An empty title, or the name itself, means the record has none.
+ */
+export function setLinkTitles(doctype: string, known: Record<string, string>): void {
+  for (const [name, title] of Object.entries(known)) {
+    const key = keyOf(doctype, name);
+    asked.add(key);
+    titles[key] = title || name;
+  }
+}
+
 const keyOf = (doctype: string, name: string) => `${doctype}::${name}`;
 
 function read(doctype: string, name: string) {
@@ -57,7 +79,7 @@ function read(doctype: string, name: string) {
     .catch(() => {});
 }
 
-/** Drops every read title, so one test's answer cannot reach the next. */
+/** Drops every read and set title, so one test's answer cannot reach the next. */
 export function resetLinkTitles(): void {
   for (const key of Object.keys(titles)) delete titles[key];
   asked.clear();
