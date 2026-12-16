@@ -61,6 +61,47 @@
 			</div>
 		</div>
 
+		<template v-if="isDeveloperMode">
+			<hr class="w-full border-outline-gray-2" />
+			<div class="flex items-center justify-between gap-5">
+				<div class="flex flex-col gap-1.5">
+					<span class="text-md-semibold text-ink-gray-9">Export</span>
+					<span v-if="app.is_standard && app.frappe_app" class="text-p-sm text-ink-gray-6">
+						Exported to
+						<code class="rounded-1 bg-surface-gray-2 px-1 py-0.5 font-mono text-ink-gray-8">{{ exportFolder }}</code>
+					</span>
+					<span v-else class="text-p-sm text-ink-gray-6">Not exported to any Frappe App</span>
+				</div>
+				<Button label="Edit" @click="showExportDialog = true" />
+			</div>
+			<ExportAppDialog v-model:showDialog="showExportDialog" />
+		</template>
+
+		<hr class="w-full border-outline-gray-2" />
+
+		<div class="flex items-center justify-between gap-5">
+			<div class="flex flex-col gap-1.5">
+				<span class="text-md-semibold text-ink-gray-9">Data Source Version</span>
+				<div class="text-p-sm text-ink-gray-6">
+					<p>Frappe UI data sources:</p>
+					<p>
+						v1: createResource, createListResource and createDocumentResource that call frappe.client
+						(removed in vFrappe 18)
+					</p>
+					<p>v2: useCall, useList and useDoc objects that call API v2</p>
+				</div>
+			</div>
+			<TabButtons
+				aria-label="Data Source Version"
+				:options="[
+					{ label: 'v1', value: 'v1' },
+					{ label: 'v2', value: 'v2' },
+				]"
+				:modelValue="app.data_source_version || 'v1'"
+				@update:modelValue="(value: string) => update('data_source_version', value)"
+			/>
+		</div>
+
 		<hr class="w-full border-outline-gray-2" />
 
 		<div class="flex items-center justify-between gap-5">
@@ -90,43 +131,6 @@
 				@update:modelValue="(value: boolean) => update('publish_as_island', value ? 1 : 0)"
 			/>
 		</div>
-
-		<hr class="w-full border-outline-gray-2" />
-
-		<div class="flex items-center justify-between gap-5">
-			<div class="flex flex-col gap-1.5">
-				<span class="text-md-semibold text-ink-gray-9">Data Source Version</span>
-				<span class="text-p-sm text-ink-gray-6">
-					v1: data sources are createResource, createListResource and createDocumentResource objects from
-					Frappe UI. v2: they are useCall, useList and useDoc objects
-				</span>
-			</div>
-			<TabButtons
-				aria-label="Data Source Version"
-				:options="[
-					{ label: 'v1', value: 'v1' },
-					{ label: 'v2', value: 'v2' },
-				]"
-				:modelValue="app.data_source_version || 'v1'"
-				@update:modelValue="(value: string) => update('data_source_version', value)"
-			/>
-		</div>
-
-		<template v-if="isDeveloperMode">
-			<hr class="w-full border-outline-gray-2" />
-			<div class="flex items-center justify-between gap-5">
-				<div class="flex flex-col gap-1.5">
-					<span class="text-md-semibold text-ink-gray-9">Export</span>
-					<span v-if="app.is_standard && app.frappe_app" class="text-p-sm text-ink-gray-6">
-						Exported to
-						<code class="rounded-1 bg-surface-gray-2 px-1 py-0.5 font-mono text-ink-gray-8">{{ exportFolder }}</code>
-					</span>
-					<span v-else class="text-p-sm text-ink-gray-6">Not exported to any Frappe App</span>
-				</div>
-				<Button label="Edit" @click="showExportDialog = true" />
-			</div>
-			<ExportAppDialog v-model:showDialog="showExportDialog" />
-		</template>
 	</div>
 </template>
 

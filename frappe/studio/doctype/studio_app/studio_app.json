@@ -100,7 +100,7 @@
   },
   {
    "default": "v2",
-   "description": "v1: data sources are createResource, createListResource and createDocumentResource objects from Frappe UI. v2: they are useCall, useList and useDoc objects",
+   "description": "Frappe UI data sources:<br>v1: createResource, createListResource and createDocumentResource that call frappe.client (removed in Frappe 18)<br>v2: useCall, useList and useDoc objects that call API v2",
    "fieldname": "data_source_version",
    "fieldtype": "Select",
    "label": "Data Source Version",
