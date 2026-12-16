@@ -333,9 +333,11 @@ function valueControl(field: FilterField): ValueControl {
 			: textControl(field);
 	}
 	if (fieldtype === "Link" || isAssignedToField(field)) {
+		// A host may declare `_assign` without `options`; its values are users all the same.
+		const linkField = isAssignedToField(field) ? { ...field, options: "User" } : field;
 		return {
 			is: LinkField,
-			props: { field: bareField(field), extraOptions: extraOptions(field) },
+			props: { field: bareField(linkField), extraOptions: extraOptions(linkField) },
 		};
 	}
 	if (SELECT_TYPES.includes(fieldtype)) {

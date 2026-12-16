@@ -53,6 +53,16 @@ describe("Assigned To value input", () => {
     expect(valueControl(condition("like")).props.extraOptions).toEqual([]);
   });
 
+  it("picks users when a host declares the field without options", () => {
+    const declared: FilterField = { ...ASSIGNED_TO, options: undefined };
+    const spec = valueControl(
+      { fieldname: "_assign", operator: "like", value: "", field: declared },
+      { currentUserOption: true }
+    );
+    expect(spec.props.field).toMatchObject({ fieldtype: "Link", options: "User" });
+    expect(spec.props.extraOptions).toEqual(ME);
+  });
+
   it("stays Set / Not Set for is", () => {
     expect(valueControl(condition("is", "set")).control).toBe("set");
   });
