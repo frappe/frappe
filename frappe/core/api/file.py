@@ -155,7 +155,7 @@ def get_spreadsheet_preview(name: str) -> dict:
 	from zipfile import BadZipFile
 
 	try:
-		return read_spreadsheet_preview(file.get_content(encodings=[]))
+		return read_spreadsheet_preview(frappe.safe_encode(file.get_content()))
 	except (BadZipFile, KeyError, OSError, ParseError):
 		frappe.throw(_("This file can't be previewed."))
 
