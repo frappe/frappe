@@ -61,42 +61,6 @@
 			</div>
 		</div>
 
-		<hr class="w-full border-outline-gray-2" />
-
-		<div class="flex items-center justify-between gap-5">
-			<div class="flex flex-col gap-1.5">
-				<span class="text-md-semibold text-ink-gray-9">Show on Desktop</span>
-				<span class="text-p-sm text-ink-gray-6">Show this app on the desktop and in the app switcher</span>
-			</div>
-			<Switch
-				size="sm"
-				aria-label="Show on Desktop"
-				:modelValue="Boolean(app.show_on_desktop)"
-				@update:modelValue="(value: boolean) => update('show_on_desktop', value ? 1 : 0)"
-			/>
-		</div>
-
-		<hr class="w-full border-outline-gray-2" />
-
-		<div class="flex items-center justify-between gap-5">
-			<div class="flex flex-col gap-1.5">
-				<span class="text-md-semibold text-ink-gray-9">Data Source Version</span>
-				<span class="text-p-sm text-ink-gray-6">
-					v1: data sources are createResource, createListResource and createDocumentResource objects from
-					Frappe UI. v2: they are useCall, useList and useDoc objects
-				</span>
-			</div>
-			<TabButtons
-				aria-label="Data Source Version"
-				:options="[
-					{ label: 'v1', value: 'v1' },
-					{ label: 'v2', value: 'v2' },
-				]"
-				:modelValue="app.data_source_version || 'v1'"
-				@update:modelValue="(value: string) => update('data_source_version', value)"
-			/>
-		</div>
-
 		<template v-if="isDeveloperMode">
 			<hr class="w-full border-outline-gray-2" />
 			<div class="flex items-center justify-between gap-5">
@@ -112,6 +76,46 @@
 			</div>
 			<ExportAppDialog v-model:showDialog="showExportDialog" />
 		</template>
+
+		<hr class="w-full border-outline-gray-2" />
+
+		<div class="flex items-center justify-between gap-5">
+			<div class="flex flex-col gap-1.5">
+				<span class="text-md-semibold text-ink-gray-9">Data Source Version</span>
+				<div class="text-p-sm text-ink-gray-6">
+					<p>Frappe UI data sources:</p>
+					<p>
+						v1: createResource, createListResource and createDocumentResource that call frappe.client
+						(removed in vFrappe 18)
+					</p>
+					<p>v2: useCall, useList and useDoc objects that call API v2</p>
+				</div>
+			</div>
+			<TabButtons
+				aria-label="Data Source Version"
+				:options="[
+					{ label: 'v1', value: 'v1' },
+					{ label: 'v2', value: 'v2' },
+				]"
+				:modelValue="app.data_source_version || 'v1'"
+				@update:modelValue="(value: string) => update('data_source_version', value)"
+			/>
+		</div>
+
+		<hr class="w-full border-outline-gray-2" />
+
+		<div class="flex items-center justify-between gap-5">
+			<div class="flex flex-col gap-1.5">
+				<span class="text-md-semibold text-ink-gray-9">Show on Desktop</span>
+				<span class="text-p-sm text-ink-gray-6">Show this app on the desktop and in the app switcher</span>
+			</div>
+			<Switch
+				size="sm"
+				aria-label="Show on Desktop"
+				:modelValue="Boolean(app.show_on_desktop)"
+				@update:modelValue="(value: boolean) => update('show_on_desktop', value ? 1 : 0)"
+			/>
+		</div>
 	</div>
 </template>
 
