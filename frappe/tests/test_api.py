@@ -720,6 +720,16 @@ class TestWebsiteUserAccess(IntegrationTestCase):
 			with self.patch_hooks({"override_whitelisted_methods": {desk_only_path: [website_user_path]}}):
 				self.assertEqual(upload(desk_only_path), [])
 
+	def test_website_user_check_needs_the_app_hook(self):
+		with self.set_user(get_test_user("Website User")):
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, desk_only_mapped_method
+			)
+
+			for value in ([], [False]):
+				with self.subTest(hook=value), self.patch_hooks({"enforce_website_user_check": value}):
+					frappe.is_whitelisted(desk_only_mapped_method)
+
 	def test_other_user_types_unaffected(self):
 		for user_type in ("System User", "_Test Custom User Type"):
 			with self.subTest(user_type=user_type), self.set_user(get_test_user(user_type)):

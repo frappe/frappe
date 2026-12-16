@@ -616,7 +616,8 @@ def whitelist(
 
 	:param allow_guest: Allow non logged-in user to access this method.
 	:param allow_website_user: Allow Website Users (portal users) to access this method.
-	                           Implied by `allow_guest`.
+	                           Implied by `allow_guest`. Enforced only for apps that set the
+	                           `enforce_website_user_check` hook.
 	:param methods: Allowed http method to access the method.
 	:param force_types: Method should have type annotations. If unset, defaults to hooks
 						specification.
@@ -692,7 +693,11 @@ def is_whitelisted(method):
 		msg = f"<p>{summary}</p><div>{detail}</div>"
 		throw(msg, PermissionError, title=_("Method Not Allowed"))
 
-	if method not in website_user_methods and is_website_user():
+	if (
+		method not in website_user_methods
+		and is_website_user()
+		and any(get_hooks("enforce_website_user_check", app_name=app_name))
+	):
 		method_path = bold(f"{method.__module__}.{method.__name__}")
 		throw(
 			_("Function {0} is not available to Website Users.").format(method_path),
