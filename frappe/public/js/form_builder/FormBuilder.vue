@@ -26,6 +26,20 @@ let container = ref(null);
 let autocomplete_area = ref(null);
 provide("autocomplete_area", autocomplete_area);
 
+// a label's first click opens the sidebar and moves the canvas, so the second click
+// of a double-click lands off the label; it is sent to that label instead
+let pending_label = null;
+provide("arm_label_edit", (open) => (pending_label = { open, at: Date.now() }));
+
+function open_pending_label(event) {
+	if (event.detail !== 2 || !pending_label) return;
+	const { open, at } = pending_label;
+	pending_label = null;
+	if (Date.now() - at > 500) return;
+	event.stopPropagation();
+	open();
+}
+
 onClickOutside(container, () => (store.form.selected_field = null), {
 	ignore: [".combo-box-options"],
 });
@@ -44,6 +58,7 @@ onMounted(() => store.fetch());
 		v-if="should_render"
 		ref="container"
 		class="form-builder-container"
+		@click.capture="open_pending_label"
 		@click="store.form.selected_field = null"
 	>
 		<div class="form-container" :class="{ 'web-form-canvas': store.is_web_form }">

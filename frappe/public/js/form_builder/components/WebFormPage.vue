@@ -9,6 +9,8 @@ const header = computed(() => store.page_header);
 let title_input = ref(null);
 let description_wrapper = ref(null);
 let description_control = null;
+// set_value runs change, so a loaded value would come back as an edit
+let loading_description = false;
 
 const banner_icon = frappe.utils.icon("image-plus", "sm");
 
@@ -55,6 +57,7 @@ function make_description_control() {
 				["clean"],
 			],
 			change: () => {
+				if (loading_description) return;
 				let value = description_control.get_value() || "";
 				if (value !== header.value.introduction_text) {
 					store.set_page_header_value("introduction_text", value);
@@ -64,7 +67,12 @@ function make_description_control() {
 		render_input: true,
 		only_input: true,
 	});
-	description_control.set_value(header.value.introduction_text);
+	load_description(header.value.introduction_text);
+}
+
+function load_description(value) {
+	loading_description = true;
+	description_control.set_value(value).finally(() => (loading_description = false));
 }
 
 // an edit made outside the builder lands here through sync_page_header
@@ -72,7 +80,7 @@ watch(
 	() => header.value.introduction_text,
 	(value) => {
 		if (description_control && value !== (description_control.get_value() || "")) {
-			description_control.set_value(value);
+			load_description(value);
 		}
 	}
 );
