@@ -233,6 +233,91 @@ test("link and multilink search the server, keeping their options while it loads
 	);
 });
 
+test("a link's untouched pick is not a search: every option shows, with the pick's label when it isn't among the first", async (t) => {
+	const searched = [];
+	transport.answers["frappe.desk.search.search_link"] = ({ txt }) => {
+		searched.push(txt);
+		const far = { value: "far", label: "Far Model" };
+		return txt ? [far, { value: "far-2", label: "Far Model 2" }] : [{ value: "near", label: "Near Model" }];
+	};
+	const el = mount(t, FieldControl, {
+		field: { name: "model", type: "link", label: "Model", link: "Flow Model" },
+		doc: { doctype: "Flow Agent", model: "far" },
+	});
+	await until(() => el.textContent.includes("Near Model"));
+	const options = () => [...el.querySelectorAll("button")].map((b) => b.textContent);
+	// the combobox puts the pick's label in its input: first its name, then its title
+	type(el, "far");
+	await until(() => el.textContent.includes("Far Model"));
+	type(el, "Far Model");
+	await new Promise((resolve) => setTimeout(resolve, 700));
+	assert.deepEqual(options(), ["Near Model", "Far Model"]);
+	assert.deepEqual(searched, ["", "", "far", ""], "and it stops there");
+});
+
+test("an agent may leave its model empty and says what it then runs on; model pickers offer only chat models that are on", async (t) => {
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	const searches = {};
+	transport.answers["frappe.desk.search.search_link"] = ({ doctype, filters, reference_doctype }) => {
+		if (doctype === "Flow Model") searches[reference_doctype] = filters;
+		return [];
+	};
+	const specs = getSpecs();
+	const field = (key, name) => specs[key].fields.find((item) => item.name === name);
+	for (const [key, name] of [
+		["agents", "model"],
+		["flow_settings", "default_model"],
+	])
+		mount(t, FieldControl, { field: field(key, name), doc: { doctype: specs[key].doctype } });
+	await until(() => Object.keys(searches).length === 2);
+	assert.deepEqual(searches, {
+		"Flow Agent": { enabled: 1, embedding: 0 },
+		"Flow Settings": { enabled: 1, embedding: 0 },
+	});
+
+	const model = field("agents", "model");
+	assert.ok(!model.required);
+	assert.equal(model.note({ model: "" }, { default_model: "Sonnet" }), "Uses the default model, Sonnet.");
+	assert.equal(model.note({ model: "" }, {}), "No default model is set. Pick a model here, or choose a default in General.");
+	assert.equal(
+		model.note({ model: "" }, { default_model: "Sonnet", default_model_needed: true }),
+		"Uses the default model, Sonnet, which is off."
+	);
+	assert.equal(
+		model.note({ model: "" }, { default_model: "Sonnet", default_model_needed: true, models: [{ name: "Sonnet" }] }),
+		"Uses the default model, Sonnet, but its provider is off."
+	);
+	assert.equal(model.note({ model: "Opus" }, { default_model: "Sonnet" }), "");
+
+	transport.answers["frappe.client.get_list"] = () => [
+		{ name: "a1", title: "Follower", model: null, enabled: 1 },
+		{ name: "a2", title: "Own", model: "Opus", enabled: 1 },
+	];
+	const el = mount(t, DocPanel, { spec: specs.agents }, { boot: { default_model: "Sonnet" } });
+	await until(() => el.textContent.includes("Follower"));
+	assert.match(el.textContent, /FollowerSonnet \(default\).*OwnOpus/);
+
+	// General's row says what the default stops, until another one is picked
+	const note = async (boot, doc = boot) => {
+		transport.answers["frappe.client.get"] = () => ({ name: "Flow Settings", default_model: doc.default_model });
+		const general = mount(t, DocForm, { spec: specs.flow_settings, rows: true }, { boot });
+		await until(() => general.textContent.includes("Runs every agent"));
+		return general.textContent.match(/without a model of its own\. ?(.*?)Helper model/)[1];
+	};
+	const needed = { default_model: "Sonnet", default_model_needed: true };
+	assert.match(await note(needed), /^Off, so agents without their own model can't answer\./);
+	assert.match(await note({ ...needed, models: [{ name: "Sonnet" }] }), /^Its provider is off, so agents/);
+	assert.match(await note({ ...needed, default_model: null }), /^Not set, so agents/);
+	assert.doesNotMatch(await note(needed, { default_model: "Opus" }), /can't answer/);
+	assert.doesNotMatch(await note({ default_model: "Sonnet" }), /can't answer/);
+
+	// turning the default off in its form asks first, as its switch in the list does
+	const ask = (name) => specs.models.confirmSave({ name, enabled: 0 }, { enabled: 1 }, { default_model: "Sonnet" });
+	assert.match(ask("Sonnet").message, /This is the default model/);
+	assert.equal(ask("Opus"), null);
+});
+
 test("a read-only multilink still opens, showing only its picks and nothing to change, by name where its records can't be read", async (t) => {
 	transport.answers["frappe.desk.search.search_link"] = () => [
 		{ value: "tool-1", label: "Tool One" },

@@ -7,6 +7,10 @@ export interface FlowBoot {
 	permissions?: Record<string, string[]>;
 	/** The enabled chat models; the first run ends when there is one. */
 	models?: { name: string }[];
+	/** The model of every agent without one of its own. */
+	default_model?: string | null;
+	/** An agent can't answer until an admin sets the default model, or turns it on. */
+	default_model_needed?: boolean;
 	/** The enabled providers, oldest first. */
 	providers?: string[];
 	/** The site offers its own key, to be accepted before Flow uses it. */
@@ -59,7 +63,13 @@ export const FLOW_SETTINGS_TABS: InjectionKey<{
 
 let fallback: FlowSettingsHost | null = null;
 // what /flow's page.js reloads boot for
-const BOOT_DOCTYPES = new Set(["Flow Model", "Flow Agent", "Flow Provider", "Flow Tool"]);
+const BOOT_DOCTYPES = new Set([
+	"Flow Model",
+	"Flow Agent",
+	"Flow Provider",
+	"Flow Tool",
+	"Flow Settings",
+]);
 
 /** The provided host, else one that loads Flow's boot for every panel, and again when a record
  * boot lists changes. */

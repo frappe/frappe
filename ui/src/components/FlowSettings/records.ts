@@ -280,7 +280,11 @@ export function useRecord(
 
 	// a spec may ask before a save with side effects
 	async function confirmed() {
-		const ask = await props.spec.confirmSave?.(doc.value!, JSON.parse(original.value));
+		const ask = await props.spec.confirmSave?.(
+			doc.value!,
+			JSON.parse(original.value),
+			page.state.boot,
+		);
 		if (!ask) return true;
 		return new Promise<boolean>((resolve) => {
 			dialog.confirm({

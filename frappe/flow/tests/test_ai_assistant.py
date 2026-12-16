@@ -33,15 +33,15 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 				"enabled": 1,
 			}
 		).insert()
+		sync_builtin_assistant()
 
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def test_model_insert_auto_creates_a_locked_assistant(self):
-		# Model setUp insert triggers after_insert → sync_builtin_assistant.
+	def test_sync_creates_a_locked_assistant_on_the_default_model(self):
 		doc = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
 
-		self.assertEqual(doc.model, self.model.name)
+		self.assertFalse(doc.model)
 		self.assertEqual(doc.instructions, ASSISTANT_INSTRUCTIONS)
 		self.assertTrue(doc.is_system_generated)
 		self.assertTrue(doc.enabled)
@@ -56,7 +56,7 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "system-generated"):
 			frappe.delete_doc("Flow Agent", ASSISTANT_AGENT_NAME, ignore_permissions=True)
 
-	def test_install_adds_builtin_tools_before_any_model(self):
+	def test_install_adds_the_assistant_and_its_tools_before_any_model(self):
 		self.assertIn(
 			"frappe.flow.assistant.sync_builtin_assistant",
 			frappe.get_hooks("after_install", app_name="frappe"),
@@ -72,7 +72,7 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		self.assertEqual(
 			sorted(frappe.get_all("Flow Tool", {"name": ("in", builtins)}, pluck="name")), sorted(builtins)
 		)
-		self.assertFalse(frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME))
+		self.assertTrue(frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME))
 
 	def test_sync_restores_the_system_assistant_but_never_a_user_owned_one(self):
 		other_model = frappe.get_doc(
@@ -104,7 +104,7 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		doc.save(ignore_permissions=True)
 		frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "app", None)
 
-		sync_builtin_assistant(model=self.model.name)
+		sync_builtin_assistant()
 
 		doc.reload()
 		self.assertEqual(doc.app, "frappe")
@@ -118,7 +118,7 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		frappe.db.set_value(
 			"Flow Agent", ASSISTANT_AGENT_NAME, {"is_system_generated": 0, "instructions": "user customised"}
 		)
-		sync_builtin_assistant(model=self.model.name)
+		sync_builtin_assistant()
 		self.assertEqual(
 			frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "instructions"), "user customised"
 		)
@@ -153,14 +153,15 @@ class TestSyncBuiltinAssistant(IntegrationTestCase):
 		doc.reload()
 		self.assertEqual([row.skill for row in doc.skills], [house.name])
 
-	def test_a_new_model_replaces_only_one_the_assistant_lost(self):
-		with patch("frappe.flow.assistant.assistant.sync_builtin_assistant") as sync:
-			self.insert_model("Second Model")
-		sync.assert_not_called()
+	def test_an_assistant_that_lost_its_own_model_follows_the_default(self):
+		own = self.insert_model("Second Model").name
+		frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", own)
+		sync_builtin_assistant()
+		self.assertEqual(frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model"), own)
 
 		frappe.db.set_value("Flow Agent", ASSISTANT_AGENT_NAME, "model", "Gone Model")
-		third = self.insert_model("Third Model")
-		self.assertEqual(frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model"), third.name)
+		sync_builtin_assistant()
+		self.assertFalse(frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model"))
 
 	def insert_model(self, title: str):
 		return frappe.get_doc(

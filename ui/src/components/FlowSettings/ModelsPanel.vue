@@ -253,7 +253,7 @@ import {
 	type Service,
 } from "./services";
 import SettingsPage from "./SettingsPage.vue";
-import { getSpecs } from "./specs";
+import { defaultOffMessage, getSpecs } from "./specs";
 
 // the provider setup is only needed once Connect is pressed
 const ConnectSetup = defineAsyncComponent(() => import("./ConnectSetup.vue"));
@@ -350,7 +350,11 @@ const saving = new Set<string>();
 // row still saves is ignored, so two saves never race
 async function toggle(model: Model, on: boolean) {
 	if (saving.has(model.name)) return;
-	if (!on && !(await confirmTurnOff(model.title, specs.value.models.offMessage))) return;
+	const offMessage =
+		model.name === page.state.boot.default_model
+			? defaultOffMessage()
+			: specs.value.models.offMessage;
+	if (!on && !(await confirmTurnOff(model.title, offMessage))) return;
 	const was = model.enabled;
 	model.enabled = on ? 1 : 0;
 	saving.add(model.name);
@@ -475,7 +479,15 @@ function removeProvider(service: ProviderGroup) {
 	});
 }
 async function setEnabled(service: ProviderGroup, on: boolean) {
-	if (!on && !(await confirmTurnOff(service.label, specs.value.providers.offMessage))) return;
+	const hasDefault = service.models.some(
+		(model) => model.name === page.state.boot.default_model && model.enabled
+	);
+	const offMessage = hasDefault
+		? __(
+				"Its models stop answering until you turn it on again. One of them is the default model, so agents without their own model stop answering too."
+		  )
+		: specs.value.providers.offMessage;
+	if (!on && !(await confirmTurnOff(service.label, offMessage))) return;
 	try {
 		await call("frappe.client.set_value", {
 			doctype: "Flow Provider",

@@ -11,5 +11,5 @@ export type { FlowBoot, FlowSettingsHost } from "./host";
 export { useRecord } from "./records";
 export { addableModels, detectService, serviceFor } from "./services";
 export type { Model, ProviderGroup, Service } from "./services";
-export { getSpecs, newDoc } from "./specs";
+export { defaultModelProblem, getSpecs, newDoc } from "./specs";
 export type { Action, Field, FlowDoc, Spec } from "./specs";

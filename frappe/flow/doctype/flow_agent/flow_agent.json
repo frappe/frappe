@@ -77,14 +77,14 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Flow Model used to drive this agent.",
+   "description": "Leave empty to use the default model in Flow Settings.",
    "fieldname": "model",
    "fieldtype": "Link",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Model",
-   "options": "Flow Model",
-   "reqd": 1
+   "link_filters": "[[\"Flow Model\", \"enabled\", \"=\", 1], [\"Flow Model\", \"embedding\", \"=\", 0]]",
+   "options": "Flow Model"
   },
   {
    "default": "100",
@@ -205,7 +205,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-16 12:35:57.320190",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",

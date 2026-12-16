@@ -15,11 +15,12 @@ export async function searchLinks(
 	doctype: string,
 	query = "",
 	referenceDoctype: string | null = null,
+	filters: Record<string, unknown> = {},
 ): Promise<LinkOption[]> {
 	const rows = await call<{ value: string; label?: string }[]>("frappe.desk.search.search_link", {
 		doctype,
 		txt: query,
-		filters: FILTERS[doctype] ?? {},
+		filters: { ...FILTERS[doctype], ...filters },
 		reference_doctype: referenceDoctype,
 		page_length: 20,
 	});

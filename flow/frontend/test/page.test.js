@@ -419,6 +419,154 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 	assert.equal(dialog.asked.length, 4);
 });
 
+test("a new chat follows its agent's model over a reload, unless the user picked another", async (t) => {
+	const user = { name: "follower@example.com" };
+	const prefs = `flow.page.${user.name}.prefs`;
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	const on = (model) => ({
+		...boot,
+		user,
+		models: ["First", "Second", "Third"].map(row),
+		agents: [{ name: "flow", title: "Flow", model }],
+	});
+	const load = async (model) => {
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = document.createElement("div");
+		const app = createApp(FlowPage, { boot: on(model) }).use(router);
+		app.mount(el);
+		await until(() => el.querySelector("fieldset button[title]"));
+		const shown = el.querySelector("fieldset").innerHTML;
+		app.unmount();
+		return ["First", "Second", "Third"].filter((name) => shown.includes(`title="${name}`));
+	};
+	const pick = (model) =>
+		localStorage.setItem(prefs, JSON.stringify({ ...JSON.parse(localStorage.getItem(prefs)), lastModel: model }));
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.deepEqual(await load("First"), ["First"]);
+	assert.deepEqual(await load("Second"), ["Second"], "the admin changed the default");
+	pick("Third");
+	assert.deepEqual(await load("Second"), ["Third"]);
+	assert.deepEqual(await load("First"), ["Third"], "a pick outlasts a new default");
+
+	// a browser from before the page kept what it followed
+	localStorage.removeItem(`flow.page.${user.name}.followed_model`);
+	pick("First");
+	assert.deepEqual(await load("First"), ["First"]);
+	assert.deepEqual(await load("Second"), ["Second"]);
+});
+
+test("a new chat runs on the model its composer shows, and leaves one it can't name to the server", async (t) => {
+	await router.replace("/");
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	// the page loads while its agent runs on `model`; by the time it sends, the default is Second
+	const sent = async (name, model) => {
+		const on = (now) => ({
+			...boot,
+			user: { name },
+			models: ["First", "Second"].map(row),
+			agents: [{ name: "flow", title: "Flow", model: now }],
+		});
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = mountPage(t, { boot: on(model) });
+		await until(() => el.querySelector("fieldset button[title]"));
+		const shown = el.querySelector("fieldset button[title]").title;
+		transport.answers["frappe.flow.api.boot"] = on("Second");
+		transport.calls.length = 0;
+		const textarea = el.querySelector("textarea");
+		textarea.value = "hi";
+		textarea.dispatchEvent(new Event("input"));
+		await nextTick();
+		el.querySelector("button[aria-label='Send']").click();
+		await until(() => called("frappe.flow.api.run"));
+		await router.replace("/");
+		return [shown, args("frappe.flow.api.create_session").model];
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.deepEqual(await sent("sends-shown@example.com", "First"), ["First", "First"]);
+	assert.deepEqual(await sent("sends-none@example.com", null), ["Choose Model", null]);
+	assert.deepEqual(await sent("sends-off@example.com", "Off"), ["Off", null]);
+});
+
+test("a new chat drops its agent's model when the default is cleared, and keeps the user's own pick", async (t) => {
+	const user = { name: "cleared@example.com" };
+	const prefs = `flow.page.${user.name}.prefs`;
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	const on = (model) => ({
+		...boot,
+		user,
+		models: ["First", "Second"].map(row),
+		agents: [{ name: "flow", title: "Flow", model }],
+	});
+	const last = () => JSON.parse(localStorage.getItem(prefs)).lastModel;
+	const load = async (model) => {
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = document.createElement("div");
+		const app = createApp(FlowPage, { boot: on(model) }).use(router);
+		app.mount(el);
+		await until(() => el.querySelector("fieldset button[title]"));
+		app.unmount();
+		return last();
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.equal(await load("First"), "First");
+	assert.equal(await load(null), undefined);
+	for (const pick of ["First", "Second"]) {
+		localStorage.setItem(prefs, JSON.stringify({ ...JSON.parse(localStorage.getItem(prefs)), lastModel: pick }));
+		assert.equal(await load(null), pick);
+	}
+});
+
+test("a chat waiting for the default model says why over its model picker, with a link for who may change it", async (t) => {
+	await router.replace("/");
+	// a new chat on its agent's `model`, in a browser that has picked none
+	let users = 0;
+	const show = async (model, fields) => {
+		const user = { name: `waiting-${users++}@example.com` };
+		const on = { ...boot, user, agents: [{ name: "flow", title: "Flow", model }], ...fields };
+		transport.answers["frappe.flow.api.boot"] = on;
+		const el = mountPage(t, { boot: on });
+		await until(() => el.querySelector("textarea"));
+		await nextTick();
+		return el;
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+	const off = { default_model: "Opus", default_model_needed: true };
+	const line = (el) =>
+		el.textContent.match(/(No default model|(Opus|Sonnet) (is off|can't answer|isn't available)).*?(default|different model)\./)?.[0];
+	const link = (el) => [...el.querySelectorAll("button")].find((b) => / default$/.test(b.textContent.trim()));
+
+	const admin = await show("Opus", off);
+	assert.equal(line(admin), "Opus is off. Pick another model or change the default.");
+	assert.ok(link(admin));
+
+	assert.equal(
+		line(await show("Sonnet", { ...off, default_model: "Sonnet" })),
+		"Sonnet can't answer: its provider is off. Turn it on, pick another model or change the default."
+	);
+	const unset = await show(null, { ...off, default_model: null });
+	assert.equal(line(unset), "No default model is set. Pick a model or choose a default.");
+	assert.ok(link(unset));
+
+	// boot asks nothing of who may not change the default: they keep the plain line
+	const user = await show("Opus", { default_model: "Opus", default_model_needed: false });
+	assert.equal(line(user), "Opus isn't available to you. Pick a different model.");
+	assert.equal(link(user), undefined);
+	// a chat on a model of its own has nothing to say of the default
+	assert.equal(line(await show("Sonnet", off)), undefined);
+
+	// a started chat keeps its model, which a new default can't change
+	await router.replace("/s/S1");
+	t.after(() => router.replace("/"));
+	transport.answers["frappe.flow.api.session"] = { ...session, model: "Opus" };
+	t.after(() => (transport.answers["frappe.flow.api.session"] = session));
+	const started = await show("Opus", off);
+	await until(() => line(started));
+	assert.equal(line(started), "Opus isn't available to you. Pick a different model.");
+});
+
 test("boot is refetched only for the records it lists, skills when a skill or an agent changes, a renamed agent or model stays the one a new chat starts with, and settings open once on a blank record asked for", async (t) => {
 	const { createPage } = await import("../src/page.js");
 	let refreshes = 0;
