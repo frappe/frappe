@@ -82,14 +82,12 @@ function isObjectEmpty(obj: object | null | undefined | any): boolean {
 }
 
 function setValueInObject(obj: Record<string, any>, pathParts: string[], value: any) {
-	if (!obj) return
 	for (const key of pathParts.slice(0, -1)) {
-		if (!obj[key] || typeof obj[key] !== "object") {
-			obj[key] = {}
-		}
+		if (!obj || typeof obj !== "object") return
+		obj[key] ??= {}
 		obj = obj[key]
 	}
-	obj[pathParts[pathParts.length - 1]] = value
+	if (obj && typeof obj === "object") obj[pathParts[pathParts.length - 1]] = value
 }
 
 function generateId() {
