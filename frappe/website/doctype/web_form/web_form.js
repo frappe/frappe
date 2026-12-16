@@ -78,11 +78,6 @@ frappe.ui.form.on("Web Form", {
 
 	introduction_text: sync_builder_page_header,
 
-	route(frm) {
-		// a route typed by hand stops following the title; keyed by docname, as Desk reuses frm
-		if (frm.doc.route !== route_from_title(frm)) frm._route_edited_for = frm.docname;
-	},
-
 	on_tab_change: function (frm) {
 		// the builder is a full-bleed canvas, so the desk chrome steps aside
 		const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
@@ -275,8 +270,9 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	title: function (frm) {
-		if (frm.doc.__islocal && frm._route_edited_for !== frm.docname) {
-			frm.set_value("route", route_from_title(frm));
+		if (frm.doc.__islocal) {
+			var page_name = frm.doc.title.toLowerCase().replace(/ /g, "-");
+			frm.set_value("route", page_name);
 		}
 		sync_builder_page_header(frm);
 	},
@@ -1064,10 +1060,6 @@ function apply_doc_type(frm) {
 	frm.trigger("set_fields");
 	// so the add-field picker offers the new doctype's fields
 	render_form_builder(frm);
-}
-
-function route_from_title(frm) {
-	return (frm.doc.title || "").toLowerCase().replace(/ /g, "-");
 }
 
 function open_get_fields_dialog(frm) {
