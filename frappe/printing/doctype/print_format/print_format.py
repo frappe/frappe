@@ -8,6 +8,7 @@ import frappe
 import frappe.utils
 from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
+from frappe.model import no_value_fields, table_fields
 from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
 from frappe.utils.jinja import validate_template
@@ -151,14 +152,7 @@ class PrintFormat(Document):
 		elif self.pdf_generator not in known:
 			self.pdf_generator = "chrome"
 
-		if (
-			self.standard == "Yes"
-			and not frappe.local.conf.get("developer_mode")
-			and not frappe.flags.in_migrate
-			and not frappe.flags.in_install
-			and not frappe.in_test
-		):
-			frappe.throw(frappe._("Standard Print Format cannot be updated"))
+		self.validate_standard_format_changes()
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
@@ -189,6 +183,39 @@ class PrintFormat(Document):
 		self.validate_conditions()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
+
+	def validate_standard_format_changes(self):
+		"""Outside developer mode, a standard format accepts changes only to site-level fields such as Disabled."""
+		if (
+			self.standard != "Yes"
+			or frappe.local.conf.get("developer_mode")
+			or frappe.flags.in_migrate
+			or frappe.flags.in_install
+			or frappe.in_test
+		):
+			return
+
+		if self.is_new() or self.get_changed_app_fields():
+			frappe.throw(_("Standard Print Format cannot be updated"))
+
+	def get_changed_app_fields(self) -> list[str]:
+		"""Return the changed fields that belong to the app's JSON file.
+
+		Site-level fields are the ones `bench migrate` keeps when it reloads the file."""
+		from frappe.modules.import_file import ignore_values
+
+		previous = self.get_doc_before_save()
+		site_level_fields = set(ignore_values.get(self.doctype, ()))
+		changed = []
+		for df in self.meta.fields:
+			if df.fieldname in site_level_fields:
+				continue
+			if df.fieldtype in table_fields:
+				if _row_values(self.get(df.fieldname)) != _row_values(previous.get(df.fieldname)):
+					changed.append(df.fieldname)
+			elif df.fieldtype not in no_value_fields and self.has_value_changed(df.fieldname):
+				changed.append(df.fieldname)
+		return changed
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
@@ -695,3 +722,10 @@ def check_print_format_roles(print_format: "PrintFormat") -> None:
 			frappe.PermissionError,
 			title=_("Not Permitted"),
 		)
+
+
+def _row_values(rows: list[Document]) -> list[dict]:
+	return [
+		{df.fieldname: row.get(df.fieldname) for df in row.meta.fields if df.fieldtype not in no_value_fields}
+		for row in rows or ()
+	]
