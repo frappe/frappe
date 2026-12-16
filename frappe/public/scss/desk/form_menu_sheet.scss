@@ -254,9 +254,23 @@
 	padding-inline: 0;
 }
 
-// Close stays beside the title when the lines under it open
+// Copy and Close stay beside the title when the lines under it open
 .es-bottom-sheet__header:has(.form-menu-sheet__heading) {
-	align-items: flex-start;
+	&,
+	.es-bottom-sheet__header-slot {
+		align-items: flex-start;
+	}
+}
+
+.form-menu-sheet__copy {
+	position: relative;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: calc(var(--spacing) * -2);
+		inset-inline: calc(var(--spacing) * -2) 0;
+	}
 }
 
 .form-menu-sheet__heading {

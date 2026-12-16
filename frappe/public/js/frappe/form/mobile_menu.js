@@ -2,6 +2,7 @@
 // MIT License. See license.txt
 
 const PEOPLE_SHOWN = 6;
+const TILES_PER_ROW = 4;
 
 const ROW_ICONS = {
 	"Copy to Clipboard": "clipboard",
@@ -13,6 +14,9 @@ const ROW_ICONS = {
 	Discard: "x",
 	Rename: "pencil",
 	"Remind Me": "alarm-clock",
+	Duplicate: "copy",
+	Reload: "refresh-cw",
+	"Show Links": "link",
 	"Request via Web Form": "globe",
 	Templates: "layout-template",
 };
@@ -26,7 +30,6 @@ const GROUP_ICONS = {
 
 // what fits on a tile; screen readers still get the full label
 const short_labels = () => ({
-	"Copy to Clipboard": __("Copy"),
 	"Request via Web Form": __("Web Form"),
 });
 
@@ -59,30 +62,32 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.filter(Boolean)
 			.map((row) => ({ ...row, theme: "red" }));
 		const new_doc = take(__("New {0}", [__(frm.doctype)]));
+		const copy = take(__("Copy to Clipboard"));
+		const follow = take(__("Follow")) || take(__("Unfollow"));
+		const like = this.like_row();
 		const ordered = [
 			new_doc && { ...new_doc, icon: "plus", short_label: __("New") },
-			...[
-				"Copy to Clipboard",
-				"Print",
-				"Email",
-				"Remind Me",
-				"Rename",
-				"Follow",
-				"Unfollow",
-			].map((label) => take(__(label))),
-			this.like_row(),
+			...["Print", "Email", "Remind Me", "Rename"].map((label) => take(__(label))),
+			follow,
+			like,
 		].filter(Boolean);
-		const placed = [...danger, ...ordered].map((row) => row.label);
-		const actions = [
-			...ordered,
-			...standard.filter((row) => !placed.includes(row.label)),
-			...danger,
-		];
+		const placed = [copy, ...danger, ...ordered].map((row) => row?.label);
+		const actions = this.fill_rows({
+			rows: [...ordered, ...standard.filter((row) => !placed.includes(row.label))],
+			danger,
+			optional: [like, follow].filter(Boolean),
+			spare: ["Duplicate", "Reload", "Show Links"]
+				.map((label) => flat.find((row) => !row.user_action && row.label === __(label)))
+				.filter(Boolean),
+		});
 
 		return {
 			...(frm.is_new()
 				? { title: this.title(), subtitle: __(frm.doctype) }
-				: { header: () => this.heading() }),
+				: {
+						header: () =>
+							[this.heading(), copy && this.copy_button(copy)].filter(Boolean),
+				  }),
 			show_close: true,
 			content: (sheet) => {
 				this.sheet = sheet;
@@ -92,7 +97,35 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
-	// these stay in the desktop menu
+	// full rows of tiles only: past two rows the optional ones go, before that spare ones are added
+	fill_rows({ rows, danger, optional, spare }) {
+		const count = rows.length + danger.length;
+		const extra = count % TILES_PER_ROW;
+		if (this.frm.is_new() || !extra) return [...rows, ...danger];
+		const missing = TILES_PER_ROW - extra;
+		const can_drop = optional.length >= extra;
+		const can_add = spare.length >= missing;
+		if (can_drop && (count > 2 * TILES_PER_ROW || !can_add)) {
+			const dropped = optional.slice(0, extra);
+			return [...rows.filter((row) => !dropped.includes(row)), ...danger];
+		}
+		return [...rows, ...spare.slice(0, missing), ...danger];
+	}
+
+	copy_button(row) {
+		return frappe.ui.button({
+			icon: row.icon,
+			variant: "ghost",
+			title: row.label,
+			css_class: "form-menu-sheet__copy",
+			onclick: (e) => {
+				row.onclick(e);
+				this.sheet.close("option");
+			},
+		});
+	}
+
+	// these stay in the desktop menu, or fill up a row of tiles
 	hidden_labels() {
 		const labels = [
 			__("Jump to field"),
