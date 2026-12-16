@@ -169,7 +169,7 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 
 def _add_image(turn: Turn, file_doc: Document) -> None:
 	"""Upload an image as it is, an animation as one storyboard of its frames."""
-	content = file_doc.get_content()
+	content = file_doc.get_content(encodings=[])  # bytes, even for a text file named .gif
 	board = storyboard(content, _extension(file_doc))
 	if board is None:
 		mime = mimetypes.guess_type(file_doc.file_name)[0] or "application/octet-stream"
