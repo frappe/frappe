@@ -140,8 +140,11 @@ frappe.ui.form.Attachments = class Attachments {
 
 		let remove_action = null;
 		if (this.can_delete_attachment()) {
-			remove_action = function (target_id) {
-				me.confirm_remove(target_id);
+			remove_action = function () {
+				const same_name = me
+					.get_attachments()
+					.filter((a) => a.file_name === attachment.file_name);
+				me.confirm_remove(same_name.map((a) => a.name));
 				return false;
 			};
 		}
@@ -659,14 +662,10 @@ frappe.ui.form.Attachments = class Attachments {
 		});
 		return fid;
 	}
-	confirm_remove(fileid) {
-		frappe.confirm(__("Are you sure you want to delete the attachment?"), () => {
-			const attachments = this.get_attachments();
-			const target = attachments.find((attachment) => attachment.name === fileid);
-			attachments
-				.filter((attachment) => attachment.file_name === target.file_name)
-				.forEach((attachment) => this.remove_attachment(attachment.name));
-		});
+	confirm_remove(fileids) {
+		frappe.confirm(__("Are you sure you want to delete the attachment?"), () =>
+			fileids.forEach((fileid) => this.remove_attachment(fileid))
+		);
 	}
 	remove_attachment_by_filename(filename, callback) {
 		this.remove_attachment(this.get_file_id_from_file_url(filename), callback);

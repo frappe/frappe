@@ -18,17 +18,21 @@ test.describe("Form menu sheet", () => {
 		return toggle;
 	};
 
-	test("an attachment can be removed", async ({ page, api }) => {
+	test("removing an attachment keeps another with the same name", async ({ page, api }) => {
 		const file_name = `menu-sheet-${Date.now()}.txt`;
-		await api.insert_doc("File", {
-			file_name,
-			content: "menu sheet",
-			attached_to_doctype: "ToDo",
-			attached_to_name: todo.name,
-		});
+		for (const folder of ["first", "second"]) {
+			await api.insert_doc("File", {
+				file_name,
+				file_url: `https://example.com/${folder}/${file_name}`,
+				attached_to_doctype: "ToDo",
+				attached_to_name: todo.name,
+			});
+		}
 		await page.goto(`/desk/todo/${todo.name}`);
 		await open_section(page, "Attachments");
-		await page.getByRole("button", { name: `Remove ${file_name}`, exact: true }).click();
+		const remove = page.getByRole("button", { name: `Remove ${file_name}`, exact: true });
+		await expect(remove).toHaveCount(2);
+		await remove.first().click();
 
 		const removed = page.waitForResponse((res) =>
 			res.url().includes("frappe.desk.form.utils.remove_attach")
@@ -37,9 +41,9 @@ test.describe("Form menu sheet", () => {
 		expect((await removed).ok()).toBe(true);
 		await expect
 			.poll(() => page.evaluate(() => cur_frm.attachments.get_attachments().length))
-			.toBe(0);
+			.toBe(1);
 		await open_section(page, "Attachments");
-		await expect(page.getByText("No files attached.")).toBeVisible();
+		await expect(remove).toHaveCount(1);
 	});
 
 	test("a share with everyone is shown and can be removed", async ({ page, api }) => {

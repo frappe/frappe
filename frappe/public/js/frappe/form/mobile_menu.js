@@ -443,7 +443,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				})[0];
 				x.addEventListener("click", () => {
 					this.sheet?.close("option");
-					this.frm.attachments.confirm_remove(file.name);
+					this.frm.attachments.confirm_remove([file.name]);
 				});
 				item.append(x);
 			}
