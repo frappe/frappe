@@ -60,17 +60,22 @@ function getSheetEmailCss(sheet: CSSStyleSheet): SheetEmailCss | null {
 	const cached = sheetCss.get(sheet);
 	if (cached?.count === rules.length) return cached;
 	const imports: string[] = [];
-	const filtered = filterRules(rules, sheet.href || document.baseURI, imports);
-	const entry = { count: rules.length, css: withMedia(sheet.media.mediaText, filtered), imports };
+	const media = sheet.media.mediaText;
+	const filtered = filterRules(rules, sheet.href || document.baseURI, imports, media);
+	const entry = { count: rules.length, css: withMedia(media, filtered), imports };
 	sheetCss.set(sheet, entry);
 	return entry;
 }
 
-/** The rules an email can use; @imports whose rules cannot be read go to `imports` as they are. */
+/**
+ * The rules an email can use. @imports whose rules cannot be read go to `imports` as they are,
+ * under `media`, the condition of the sheets around them, as they leave those sheets.
+ */
 export function filterRules(
 	rules: CSSRuleList | CSSRule[],
 	base: string,
-	imports: string[] = []
+	imports: string[] = [],
+	media = ""
 ): string {
 	let css = "";
 	for (const rule of rules) {
@@ -81,16 +86,17 @@ export function filterRules(
 		} else if (typeof CSSPropertyRule !== "undefined" && rule instanceof CSSPropertyRule) {
 			css += rule.cssText;
 		} else if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
-			const inner = filterRules(rule.cssRules, base, imports);
+			const inner = filterRules(rule.cssRules, base, imports, media);
 			const at = rule instanceof CSSMediaRule ? "@media" : "@supports";
 			if (inner) css += `${at} ${rule.conditionText}{${inner}}`;
 		} else if (rule instanceof CSSImportRule) {
 			const imported = rule.styleSheet && readRules(rule.styleSheet);
 			const href = rule.styleSheet?.href || base;
-			if (imported) css += withMedia(rule.media.mediaText, filterRules(imported, href, imports));
-			else imports.push(absoluteUrls(rule.cssText, base));
+			const inner = combineMedia(media, rule.media.mediaText);
+			if (imported) css += withMedia(rule.media.mediaText, filterRules(imported, href, imports, inner));
+			else imports.push(getImportText(rule, base, inner));
 		} else if (typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule) {
-			const inner = filterRules(rule.cssRules, base, imports);
+			const inner = filterRules(rule.cssRules, base, imports, media);
 			if (inner) css += `@layer ${rule.name}{${inner}}`;
 		}
 	}
@@ -107,6 +113,20 @@ export function isEmailSelector(selector: string): boolean {
 	if (/\.prose-f(?![\w-])|\.email-content/.test(selector)) return true;
 	const target = selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "");
 	return !/[.#]/.test(target) && !/\[data-(?!theme)/.test(target);
+}
+
+function getImportText(rule: CSSImportRule, base: string, media: string): string {
+	const layer = rule.layerName == null ? "" : ` layer${rule.layerName ? `(${rule.layerName})` : ""}`;
+	const supports = rule.supportsText ? ` supports(${rule.supportsText})` : "";
+	return `@import url("${new URL(rule.href, base).href}")${layer}${supports}${media ? ` ${media}` : ""};`;
+}
+
+/** Both media query lists at once; a list with a media type goes first, as the syntax needs. */
+export function combineMedia(outer: string, inner: string): string {
+	if (!outer || outer === "all") return inner;
+	if (!inner || inner === "all") return outer;
+	const pairs = outer.split(",").flatMap((a) => inner.split(",").map((b) => [a.trim(), b.trim()]));
+	return pairs.map(([a, b]) => (b.startsWith("(") ? `${a} and ${b}` : `${b} and ${a}`)).join(", ");
 }
 
 function withMedia(media: string, css: string): string {
