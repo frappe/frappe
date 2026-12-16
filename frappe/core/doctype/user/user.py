@@ -32,6 +32,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.sessions import clear_sessions, hash_sid
 from frappe.twofactor import should_run_2fa
 from frappe.utils import (
+	EMAIL_MATCH_PATTERN,
 	cint,
 	escape_html,
 	flt,
@@ -1698,10 +1699,12 @@ def _validate_email_change(user: "User", new_email: str) -> None:
 	):
 		throw(_("Only a System Manager can change your email."), frappe.PermissionError)
 
+	if not EMAIL_MATCH_PATTERN.fullmatch(new_email):
+		throw(_("Enter one email address, like name@example.com."), frappe.InvalidEmailAddressError)
+
 	if new_email == user.email:
 		throw(_("{0} is already your email.").format(frappe.bold(new_email)))
 
-	user.validate_email_type(new_email)
 	user.validate_email_domain(new_email)
 
 	other_user = get_user_by_email(new_email, include_standard_users=True) or frappe.db.get_value(
@@ -1745,7 +1748,9 @@ def _can_send_email() -> bool:
 
 
 def _send_email_change_code(request: dict, step: str, code: str) -> None:
-	app_name = _get_app_name()
+	from frappe.email.email_body import get_brand_name
+
+	app_name = get_brand_name() or _("Frappe")
 	to_old_email = step == "old_email"
 	frappe.sendmail(
 		recipients=request[step],
@@ -1796,10 +1801,6 @@ def _check_email_change_codes(user: str, current_email_code: str, new_email_code
 
 def _email_change_cache_key(user: str) -> str:
 	return f"email_change:{user}"
-
-
-def _get_app_name() -> str:
-	return frappe.get_website_settings("app_name") or frappe.get_system_settings("app_name") or _("Frappe")
 
 
 @frappe.whitelist(methods=["POST"])

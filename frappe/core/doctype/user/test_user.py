@@ -1522,6 +1522,16 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				frappe.db.get_value("User", user.name, "email"), "_test_taken_later@example.com"
 			)
 
+	def test_email_change_accepts_only_a_plain_email_address(self):
+		with test_user(roles=[], generated_id=True) as user:
+			for new_email in (
+				'"<b>Approve this</b>" <_test_display_name@example.com>',
+				"_test_first@example.com, _test_second@example.com",
+			):
+				with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+					self.assertRaises(frappe.InvalidEmailAddressError, request_email_change, new_email)
+				sendmail.assert_not_called()
+
 	def test_email_change_is_refused_if_the_email_changed_meanwhile(self):
 		with test_user(roles=[], generated_id=True) as user:
 			codes = self.request_email_change_codes(user, "_test_requested_email@example.com")
