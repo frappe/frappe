@@ -98,7 +98,7 @@ async def test_each_provider_is_queried_its_own_way(tmp_path, bare_env, monkeypa
 		ModelInfo(name="codex/gpt-5-codex", provider="codex", supports_images=True),
 		ModelInfo(name="gemini/gemini-2.0-flash", provider="gemini", display_name="Gemini 2.0 Flash"),
 		ModelInfo(name="openai/gpt-4o", provider="openai", supports_images=True),
-		ModelInfo(name="opencode-go/grok-4.5", provider="opencode-go", supports_images=True),
-		ModelInfo(name="opencode-go/kimi-k3", provider="opencode-go", supports_images=True),
+		ModelInfo(name="opencode-go/grok-4.5", provider="opencode-go"),
+		ModelInfo(name="opencode-go/kimi-k3", provider="opencode-go"),
 	]
 	assert len(catalog.errors) == 1 and catalog.errors[0].startswith("openai:")

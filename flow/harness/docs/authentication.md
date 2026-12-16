@@ -13,7 +13,7 @@ flow logout openai
 
 API-key providers prompt for a key. `codex` uses OAuth; `flow login codex --manual` prints the authorization URL and accepts a pasted callback URL for headless environments.
 
-The built-in providers are OpenAI, Anthropic, Gemini, OpenRouter, xAI, Groq, DeepSeek, Mistral, Cerebras, Codex, and OpenCode Go. The provider list is the source of truth for the current set:
+The built-in providers are OpenAI, Anthropic, Gemini, OpenRouter, xAI, Groq, DeepSeek, Mistral, Cerebras, Codex, and OpenCode Go. Amazon Bedrock and Google Vertex AI are not supported yet. The provider list is the source of truth for the current set:
 
 ```bash
 flow providers

@@ -26,20 +26,79 @@ def _model(**overrides: Any) -> dict:
 	return doc
 
 
+def _legacy(doc: dict):
+	doc = frappe.get_doc(doc)
+	doc.flags.ignore_validate = True
+	return doc.insert()
+
+
 class TestFlowProviderValidation(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def test_a_provider_is_a_known_litellm_name_with_an_http_base_url(self):
+	def test_a_provider_is_one_flow_knows_with_an_http_base_url(self):
 		for overrides, error in (
-			({"provider": "not-a-real-provider"}, "Unknown provider"),
+			({"provider": "not-a-real-provider"}, "doesn't know"),
+			# Codex signs in, and the mock is for tests
+			({"provider": "codex"}, "doesn't know"),
+			({"provider": "mock"}, "doesn't know"),
 			({"base_url": "not-a-url"}, "Base URL"),
+			# Azure has no address but the resource's own
+			({"provider": "azure"}, "Azure resource"),
 		):
 			with self.subTest(**overrides), self.assertRaisesRegex(frappe.ValidationError, error):
 				frappe.get_doc(_provider(**overrides)).insert()
+		with self.subTest("Azure keeps its address, but one saved without it can still be turned off"):
+			azure = frappe.get_doc(_provider(provider="azure", base_url="https://acme.openai.azure.com"))
+			azure.insert()
+			azure.base_url = ""
+			with self.assertRaisesRegex(frappe.ValidationError, "Azure resource"):
+				azure.save()
+			azure.delete()
+			old = _legacy(_provider(provider="azure"))
+			old.flags.ignore_validate = False
+			old.enabled = 0
+			old.save()
+		with self.subTest("one saved before Flow dropped it can still be turned off"):
+			old = _legacy(_provider(provider="bedrock"))
+			old.flags.ignore_validate = False
+			old.enabled = 0
+			old.save()
+		with self.subTest("LiteLLM's names for a server of one's own still save"):
+			frappe.get_doc(_provider(provider="custom_openai", base_url="https://gw.example.com/v1")).insert()
+		with self.subTest("a server of one's own needs its API"):
+			own = frappe.get_doc(
+				_provider(provider="acme-own", api="chat_completions", base_url="https://gw.example.com")
+			).insert()
+			own.api = ""
+			with self.assertRaisesRegex(frappe.ValidationError, "doesn't know"):
+				own.save()
 		with self.subTest("named by its lowercase name"):
 			doc = frappe.get_doc(_provider(provider="OpenRouter")).insert()
 			self.assertEqual((doc.name, doc.provider), ("openrouter", "openrouter"))
+
+	def test_a_provider_of_ones_own_says_its_api_and_takes_a_name_flow_does_not_know(self):
+		own = {"provider": "my-server", "api": "chat_completions", "base_url": "https://ai.example.com/v1"}
+		for overrides, error in (
+			({"provider": "my server"}, "lowercase letters"),
+			({"provider": "deepseek"}, "knows"),
+			({"provider": "grove"}, "knows"),
+			({"base_url": None}, "Base URL"),
+		):
+			with self.subTest(**overrides), self.assertRaisesRegex(frappe.ValidationError, error):
+				frappe.get_doc(_provider(**{**own, **overrides})).insert()
+		frappe.get_doc(_provider(**own)).insert()
+		model = frappe.get_doc(_model(provider="my-server", model_id="qwen3", api_key=None)).insert()
+		self.assertEqual(
+			model_config(model.name),
+			{
+				"model": "my-server/qwen3",
+				"api_key": "sk-provider",
+				"api_base": "https://ai.example.com/v1",
+				"api": "chat_completions",
+			},
+		)
+		self.assertEqual(model_config(model.name)["api"], "chat_completions")
 
 	def test_a_provider_cannot_be_renamed(self):
 		# its models' ids start with its name
@@ -95,35 +154,6 @@ class TestSiteKeyCredentials(IntegrationTestCase):
 		self.assertEqual(
 			(config["model"], config["api_key"], config["api_base"]),
 			("grove/gpt-x", "grove-key", "https://ai.example.com"),
-		)
-
-	def test_calls_outside_the_flow_server_reach_the_gateway_api_the_flow_server_picks(self):
-		from frappe.flow.lib.model import litellm_route
-
-		gateway = "https://ai.example.com"
-		self.assertEqual(
-			litellm_route("grove/claude-x", gateway), ("anthropic/claude-x", f"{gateway}/anthropic")
-		)
-		self.assertEqual(litellm_route("grove/gpt-x", gateway), ("openai/gpt-x", f"{gateway}/openai/v1"))
-		self.assertEqual(litellm_route("openai/gpt-x", None), ("openai/gpt-x", None))
-
-		# a provider LiteLLM maps for chat only embeds by another route, at the same base
-		server = "http://models.example.com/v1"
-		self.assertEqual(litellm_route("custom_openai/emb-x", server), ("custom_openai/emb-x", server))
-		self.assertEqual(
-			litellm_route("custom_openai/emb-x", server, embedding=True), ("openai/emb-x", server)
-		)
-		self.assertEqual(
-			litellm_route("ollama_chat/nomic-embed-text", "http://localhost:11434", embedding=True),
-			("ollama/nomic-embed-text", "http://localhost:11434"),
-		)
-		# without an address it would reach OpenAI itself
-		self.assertEqual(
-			litellm_route("custom_openai/emb-x", None, embedding=True), ("custom_openai/emb-x", None)
-		)
-		self.assertEqual(
-			litellm_route("openai/text-embedding-3-small", None, embedding=True),
-			("openai/text-embedding-3-small", None),
 		)
 
 	def test_a_grove_model_without_a_site_key_says_so(self):

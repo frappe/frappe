@@ -35,7 +35,10 @@ BUNDLED = {
 		}
 	},
 	"gemini": {"gemini-2.0-flash": {"context": 1_048_576, "output": 8192, "images": True, "tools": True}},
-	"openrouter": {"acme/m": {"context": 32_000, "output": None, "images": False, "tools": True}},
+	"openrouter": {
+		"acme/m": {"context": 32_000, "output": None, "images": False, "tools": True},
+		"acme/thinker": {"context": 32_000, "output": None, "images": False, "tools": True, "reasoning": []},
+	},
 }
 
 
@@ -82,20 +85,23 @@ def test_facts_come_from_the_bundled_list(bare_env):
 	assert model_facts("anthropic/claude-sonnet-4").prices == {"input": 3, "output": 15}
 	assert model_facts("openai/gpt-unlisted") is None
 	assert model_facts("acme/m") is None  # another provider's entry
+	# a model listed as thinking, with no word on how, is not one that does not think
+	assert model_facts("openrouter/acme/thinker").thinking == []
+	assert model_facts("openrouter/acme/m").thinking is None
 
 	assert model_limits("openai/gpt-4o") == (128_000, 16_384)
 	assert model_limits("openrouter/acme/m") == (32_000, None)
 	assert model_limits("openai/gpt-unlisted") == (None, None)
 	# a gateway reads the id behind its prefix
-	assert model_limits("custom_openai/openai/gpt-4o") == (128_000, 16_384)
-	assert model_limits("custom_openai/vendor/unlisted") == (None, None)
+	assert model_limits("custom/openai/gpt-4o") == (128_000, 16_384)
+	assert model_limits("custom/vendor/unlisted") == (None, None)
 	assert model_limits("grove/claude-sonnet-4") == (None, None)  # a bare id names no provider
 
 	assert model_supports_images("anthropic/claude-sonnet-4") is True
 	assert model_supports_images("openrouter/acme/m") is False
 	assert model_supports_images("openai/gpt-unlisted") is None
 	# but a gateway may serve a familiar id with other capabilities
-	assert model_supports_images("custom_openai/openai/gpt-4o") is None
+	assert model_supports_images("custom/openai/gpt-4o") is None
 	# except Grove, which passes the vendor's model through
 	assert model_supports_images("grove/openai/gpt-4o") is True
 	assert model_supports_images("grove/openai/gpt-unlisted") is None
@@ -188,6 +194,7 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 	models_dev = {source: models("m") for source in script.MODELS_DEV_PROVIDERS.values()}
 	models_dev["openai"] = models("gpt-5.6", "gpt-5-pro", "gpt-6-luna", "gpt-5.4-pro")
 	models_dev["openai"]["models"]["text-embedding-3-small"] = {"type": "embedding"}
+	models_dev["azure"] = models("gpt-6-luna")
 	models_dev["groq"]["models"]["shut-down"] = {"status": "deprecated"}
 	models_dev["mistral"]["models"]["retiring"] = {"status": "deprecated"}
 	models_dev["openrouter"] = {"models": {"openai/gpt-5": {"limit": {"context": 400_000, "input": 272_000}}}}
@@ -212,16 +219,53 @@ def test_the_refresh_script_drops_and_fixes_what_the_sources_get_wrong(script):
 	assert listed["openrouter"]["acme/m"]["context"] == 32_000
 	assert listed["openrouter"]["openai/gpt-5"]["context"] == 272_000  # models.dev's input cap
 	assert listed["openrouter"]["openai/gpt-6-luna"]["context"] == 272_000  # the same price rule
+	assert listed["azure"]["gpt-6-luna"]["context"] == 272_000
+
+
+def test_the_refresh_script_names_the_api_of_each_azure_model(script):
+	served = {
+		"gpt-x": {},
+		"grok-x": {"provider": {"shape": "completions"}},
+		"deepseek-x": {"provider": {"npm": "@ai-sdk/openai-compatible"}},
+		"deepseek-v4-x": {
+			"provider": {"shape": "completions"},
+			"reasoning": True,
+			"reasoning_options": [{"type": "effort", "values": ["none", "low", "high", "max"]}],
+		},
+		"claude-x": {
+			"provider": {"npm": "@ai-sdk/anthropic"},
+			"reasoning": True,
+			"reasoning_options": [{"type": "effort", "values": ["low"]}],
+		},
+	}
+	models_dev = {source: {"models": {}} for source in script.MODELS_DEV_PROVIDERS.values()}
+	priced = {model_id: {"cost": {"input": 2}, **model} for model_id, model in served.items()}
+	models_dev["azure"] = {"models": priced}
+	models_dev["openrouter"] = {"models": {}}
+
+	listed = script.build(models_dev, [])["azure"]
+
+	assert {model_id: row["api"] for model_id, row in listed.items()} == {
+		"gpt-x": "responses",
+		"grok-x": "chat_completions",
+		"deepseek-x": "chat_completions",
+		"deepseek-v4-x": "chat_completions",
+		"claude-x": "anthropic_messages",
+	}
+	assert listed["gpt-x"]["cost"] == {"input": 2}  # priced, unlike a subscription
+	# Azure refuses DeepSeek's own "max"
+	assert listed["deepseek-v4-x"]["reasoning"] == [{"type": "effort", "values": ["none", "low", "high"]}]
 
 
 def test_the_bundled_list_is_well_formed():
 	bundled = catalog._bundled_models()
 
-	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex", "opencode-go"}
+	# Azure needs its resource's address, which the flow server's own settings do not store yet
+	assert set(bundled) == {provider.id for provider in PROVIDERS} - {"codex"} | {"azure"}
 	for provider, models in bundled.items():
 		assert models, provider
-		for model_id, row in models.items():
-			where = f"{provider}/{model_id}"
+		for unprefixed_model_id, row in models.items():
+			where = f"{provider}/{unprefixed_model_id}"
 			assert {"context", "output", "images", "tools"} <= set(row), where
 			assert type(row["images"]) is bool and type(row["tools"]) is bool, where
 			for limit in (row["context"], row["output"]):

@@ -97,7 +97,7 @@
 					type="button"
 					:class="TILE"
 					:disabled="Boolean(busy)"
-					@click="emit('manual')"
+					@click="pick(SERVER)"
 				>
 					<span
 						class="lucide-server size-5 flex-none text-ink-gray-7"
@@ -130,22 +130,39 @@
 					{{ picked.server ? picked.name : __("Connect {0}", [picked.name]) }}
 				</p>
 			</div>
-			<!-- a server of one's own: its address, and a key only if it asks for one -->
+			<!-- a server of one's own: its name, the API it speaks, its address, and a key only if it
+			     asks for one -->
 			<template v-if="picked.server">
 				<p class="text-p-base text-ink-gray-5">
-					{{
-						__(
-							"Any server that speaks the OpenAI API, such as vLLM, LM Studio or a LiteLLM proxy."
-						)
-					}}
+					{{ __("A server of your own, such as vLLM, LM Studio or a LiteLLM proxy.") }}
 				</p>
+				<FormControl
+					v-model="name"
+					type="text"
+					:label="__('Name')"
+					:description="
+						__('Its models are named {0}/<model>.', [
+							name.trim().toLowerCase() || 'name',
+						])
+					"
+					placeholder="my-server"
+					autocomplete="off"
+					autofocus
+					:disabled="Boolean(busy)"
+				/>
+				<FormControl
+					v-model="api"
+					type="select"
+					:label="__('API')"
+					:options="getApis()"
+					:disabled="Boolean(busy)"
+				/>
 				<FormControl
 					v-model="url"
 					type="url"
 					:label="__('Server URL')"
 					placeholder="https://models.example.com/v1"
 					autocomplete="off"
-					autofocus
 					:disabled="Boolean(busy)"
 				/>
 			</template>
@@ -159,6 +176,16 @@
 						aria-hidden="true" /></a
 				>{{ KEY_HELP[1] }}
 			</p>
+			<!-- a resource of one's own has an address of its own -->
+			<FormControl
+				v-if="picked.endpoint"
+				v-model="url"
+				type="url"
+				:label="__('Endpoint')"
+				:placeholder="picked.endpoint"
+				autocomplete="off"
+				:disabled="Boolean(busy)"
+			/>
 			<FormControl
 				v-model="key"
 				type="password"
@@ -190,7 +217,7 @@
 					variant="solid"
 					:label="__('Connect')"
 					:loading="Boolean(busy)"
-					:disabled="!(picked.server ? url.trim() : key.trim())"
+					:disabled="!canSubmit"
 				/>
 				<Button
 					v-if="showBack"
@@ -210,11 +237,11 @@ import { Button, ErrorMessage, FormControl, ItemListRow } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import { FLOW_SETTINGS_DIRTY, call } from "./host";
 import ProviderIcon from "./ProviderIcon.vue";
-import { OTHERS, PRODUCTS, detectService, serviceFor, type Service } from "./services";
+import { OTHERS, PRODUCTS, detectService, getApis, serviceFor, type Service } from "./services";
 
 // Connecting an AI provider: pick one and paste its key, which the server checks with it before
 // saving; no model is added. Ollama running beside the site needs no key, and a server of one's
-// own its address. In settings, `manual` asks for the provider form instead. Given a `service`, it starts on that
+// own its name, API and address; Azure its resource's endpoint. Given a `service`, it starts on that
 // one (a new key for it), and Back is `cancel`. A page with a Back of its own passes
 // `showBack: false` and calls `back()` from it. Settings pass `list`: every provider, those
 // `connected` already marked.
@@ -231,7 +258,6 @@ const props = withDefaults(
 // `use`: the first run's pick of a provider connected already, which needs no key again
 const emit = defineEmits<{
 	connected: [event: { service: Pick<Service, "id" | "name"> }];
-	manual: [];
 	cancel: [];
 	picked: [service: Picked | null];
 	use: [service: Pick<Service, "id" | "name">];
@@ -255,16 +281,20 @@ interface Refusal {
 
 const picked = ref<Picked | null>(serviceFor(props.service));
 const key = ref("");
-const url = ref(""); // a server of one's own's address
+const url = ref(""); // the address of a server of one's own, or of an Azure resource
+const name = ref(""); // the name the models of a server of one's own go under
+const api = ref("chat_completions"); // the API a server of one's own speaks
 const busy = ref(""); // the provider being checked
 const error = ref<Refusal | null>(null); // why the key was refused, with where to fix it
 const hint = ref(""); // why Ollama, which has no key line, didn't connect
 const ollama = ref<string[]>([]); // the models of an Ollama running beside the site
 const ready = ref(false); // asked the server what it can offer
 watch(picked, (now) => emit("picked", now), { immediate: true });
-// a typed key or address is unsaved until it connects; Back clears them
+// a typed key, address or name is unsaved until it connects; Back clears them
 const saved = ref(false);
-const unsaved = computed(() => !saved.value && Boolean(key.value.trim() || url.value.trim()));
+const unsaved = computed(
+	() => !saved.value && Boolean(key.value.trim() || url.value.trim() || name.value.trim())
+);
 inject(FLOW_SETTINGS_DIRTY, null)?.(unsaved);
 
 // a key that names its own provider is connected to that one, whichever was picked
@@ -275,7 +305,7 @@ watch(key, (value) => {
 });
 
 const OLLAMA: Picked = { id: "ollama", name: "Ollama" };
-const SERVER: Picked = { id: "custom_openai", name: __("Custom provider"), server: true };
+const SERVER: Picked = { id: "custom", name: __("Custom provider"), server: true };
 // Ollama is saved under LiteLLM's name for its chat endpoint
 const taken = computed(
 	() => new Set(props.connected.map((id) => (id === "ollama_chat" ? "ollama" : id)))
@@ -343,14 +373,22 @@ function back() {
 	picked.value = null;
 	key.value = "";
 	url.value = "";
+	name.value = "";
 	error.value = null;
 }
 
+// a server of one's own needs its name and address; a listed service its key, and its address
+// when it has one of its own
+const canSubmit = computed(() => {
+	if (!picked.value) return false;
+	if (picked.value.server) return Boolean(url.value.trim() && name.value.trim());
+	return Boolean(key.value.trim() && (!picked.value.endpoint || url.value.trim()));
+});
+
 function connect() {
-	if (!picked.value) return;
-	if (picked.value.server) {
-		if (url.value.trim()) check(picked.value, key.value.trim(), url.value.trim());
-	} else if (key.value.trim()) check(picked.value, key.value.trim());
+	if (!picked.value || !canSubmit.value) return;
+	const address = picked.value.server || picked.value.endpoint ? url.value.trim() : undefined;
+	check(picked.value, key.value.trim(), address);
 }
 
 // the server asks the provider, saves it when the key works, and says why when it doesn't
@@ -358,15 +396,19 @@ async function check(service: Picked, apiKey: string | null, baseUrl?: string) {
 	busy.value = service.id;
 	error.value = null;
 	hint.value = "";
+	// a server of one's own goes by the name it was given
+	const provider = service.server ? name.value.trim().toLowerCase() : service.id;
 	try {
 		const result = await call<ConnectResult>("frappe.flow.api.setup.connect", {
-			provider: service.id,
+			provider,
 			api_key: apiKey,
 			base_url: baseUrl,
+			api: service.server ? api.value : undefined,
 		});
 		if (result.ok) {
 			saved.value = true;
-			return emit("connected", { service });
+			const named = service.server ? { ...service, id: provider, name: provider } : service;
+			return emit("connected", { service: named });
 		}
 		error.value = refusal(service, result);
 	} catch (failure) {
