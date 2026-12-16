@@ -3,7 +3,8 @@
 
 import secrets
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import nullcontext
 from datetime import timedelta
 from functools import cached_property, lru_cache
 from typing import Any
@@ -294,7 +295,7 @@ class User(Document):
 		self.validate_allowed_modules()
 		self.validate_user_image()
 		self.set_time_zone()
-		if self.restrict_ip:
+		if self.restrict_ip and self.has_value_changed("restrict_ip"):
 			self.validate_ip_addr()
 
 		if self.language == "Loading...":
@@ -1088,6 +1089,11 @@ class User(Document):
 	def get_restricted_ip_list(self):
 		return get_restricted_ip_list(self)
 
+	def is_ip_in_restricted_networks(self, ip: str | None) -> bool:
+		from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
+
+		return is_ip_in_networks(ip, get_ip_networks(self.restrict_ip or ""))
+
 	@classmethod
 	def find_by_credentials(cls, user_name: str, password: str, validate_password: bool = True):
 		"""Find the user by credentials.
@@ -1161,7 +1167,10 @@ class User(Document):
 		)
 
 	def validate_ip_addr(self):
-		self.restrict_ip = ",".join(self.get_restricted_ip_list())
+		from frappe.utils.ip_network import validate_ip_networks
+
+		networks = validate_ip_networks(self.get_restricted_ip_list())
+		self.restrict_ip = ", ".join(str(network) for network in networks)
 
 
 def email_as_user_id_in_tests() -> bool:
@@ -1402,25 +1411,71 @@ def _get_user_for_update_password(key, old_password):
 	return result
 
 
-def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
+def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, batch_size: int = 10_000):
 	"""Point `owner` and `modified_by` at a renamed user's new name in every table.
 
 	Neither column is indexed, so this runs for minutes on a large site; `commit` releases the
 	read view and its row locks one statement at a time. Running it again is safe. If a new user
 	has taken the old name since, rows written after that user was created are theirs and stay.
+
+	With `commit`, each UPDATE runs at READ COMMITTED: under REPEATABLE READ, InnoDB keeps a lock
+	on every row the scan reads until the statement ends, which blocks writes to the whole table.
+	Doctype tables are also swept `batch_size` rows at a time by `name`, committing after each
+	range, so a row the old user owns stays locked only while its range runs, not the whole scan.
+	A row renamed into an already swept range meanwhile is missed; running again catches it.
+	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
+	from frappe.database.utils import read_committed
+
 	tables = frappe.db.get_tables()
-	for tab in tables:
-		desc = frappe.db.get_table_columns_description(tab)
-		has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
-		table = Table(tab)
-		taken_at = frappe.db.get_value("User", old_name, "creation")
-		for field in has_fields:
-			query = frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
-			if taken_at:
-				written_at = table.creation if field == "owner" else table.modified
-				query = query.where(written_at < taken_at)
-			query.run(auto_commit=commit)
+	# `auto_commit` commits before each UPDATE too, so each one starts a transaction at this level
+	with read_committed() if commit else nullcontext():
+		for tab in tables:
+			desc = frappe.db.get_table_columns_description(tab)
+			has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
+			if not has_fields:
+				continue
+			table = Table(tab)
+			# `name` is the primary key of every doctype table
+			batched = commit and tab.startswith("tab") and any(d.get("name") == "name" for d in desc)
+			for start, end in _name_ranges(table, batch_size) if batched else [(None, None)]:
+				# read per range: a new user can take the old name while the sweep runs
+				taken_at = frappe.db.get_value("User", old_name, "creation")
+				for field in has_fields:
+					query = (
+						frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
+					)
+					if start is not None:
+						query = query.where(table.name >= start)
+					if end is not None:
+						query = query.where(table.name < end)
+					if taken_at:
+						written_at = table.creation if field == "owner" else table.modified
+						query = query.where(written_at < taken_at)
+					query.run(auto_commit=commit)
+	if commit:
+		# the last commit began a transaction at READ COMMITTED; begin the caller's next one at its level
+		frappe.db.commit()  # nosemgrep
+
+
+def _name_ranges(table: Table, size: int) -> Iterator[tuple[Any, Any]]:
+	"""Yield `(start, end)` bounds of `name` that split `table` into ranges of `size` rows.
+
+	`start` is inclusive and `end` exclusive; `None` means unbounded. Each bound is read from the
+	primary key index once the previous range is done.
+	"""
+	start = None
+	while True:
+		query = frappe.qb.from_(table).select(table.name).orderby(table.name).limit(1).offset(size)
+		if start is not None:
+			query = query.where(table.name >= start)
+		end = next(iter(query.run(pluck=True)), None)
+		if end == start:  # `name` isn't unique here, or `size` < 1: sweep the rest at once
+			end = None
+		yield start, end
+		if end is None:
+			return
+		start = end
 
 
 def reset_user_data(user):
@@ -2044,11 +2099,11 @@ def get_user_contact(user: User, old_email: str | None = None) -> str | None:
 			return candidate.name
 
 
-def get_restricted_ip_list(user):
+def get_restricted_ip_list(user) -> list[str] | None:
 	if not user.restrict_ip:
 		return
 
-	return [i.strip() for i in user.restrict_ip.strip().split(",")]
+	return [entry.strip() for entry in user.restrict_ip.split(",") if entry.strip()]
 
 
 @frappe.whitelist(methods=["POST"])

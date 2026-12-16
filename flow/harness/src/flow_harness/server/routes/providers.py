@@ -8,9 +8,11 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from flow_harness.model import registered_providers
 from flow_harness.model.auth import AuthError
 from flow_harness.model.credentials import CredentialStore
 from flow_harness.model.discovery import available_models
+from flow_harness.model.providers.builtin import builtin_api
 from flow_harness.server.policy import ServerPolicy, gate
 from flow_harness.server.utils.provider_auth import (
 	OAuthCoordinator,
@@ -19,6 +21,7 @@ from flow_harness.server.utils.provider_auth import (
 	require_provider,
 	update_custom_provider,
 )
+from flow_harness.session.config import ProviderApi
 
 
 class ApiKeyRequest(BaseModel):
@@ -34,6 +37,7 @@ class CustomProviderRequest(BaseModel):
 	base_url: str = Field(min_length=1, max_length=300)
 	models: list[str] = Field(min_length=1, max_length=50)
 	api_key: str | None = None
+	api: ProviderApi = "chat_completions"
 
 
 class OAuthCompleteRequest(BaseModel):
@@ -60,21 +64,22 @@ def create_providers_router(
 
 	@router.post("/providers/custom")
 	async def save_custom_provider(req: CustomProviderRequest):
-		"""Register an OpenAI-compatible endpoint (Ollama, LM Studio, a gateway)."""
-		name, base_url, models, api_key = _normalized_custom_provider_request(req)
+		"""Register an endpoint (Ollama, LM Studio, a gateway) on one of Flow's APIs."""
+		name, base_url, models, api_key = _validated_custom_provider_fields(req)
 		row = create_custom_provider(
 			credential_store,
 			name=name,
 			base_url=base_url,
 			models=models,
 			api_key=api_key,
+			api=req.api,
 		)
 		return {"provider": row}
 
 	@router.put("/providers/custom/{provider_id}")
 	async def edit_custom_provider(provider_id: str, req: CustomProviderRequest):
 		"""Rewrite a stored endpoint in place; a blank api_key keeps the saved one."""
-		name, base_url, models, api_key = _normalized_custom_provider_request(req)
+		name, base_url, models, api_key = _validated_custom_provider_fields(req)
 		row = update_custom_provider(
 			credential_store,
 			provider_id,
@@ -82,6 +87,7 @@ def create_providers_router(
 			base_url=base_url,
 			models=models,
 			api_key=api_key,
+			api=req.api,
 		)
 		if row is None:
 			raise HTTPException(status_code=404, detail="no such custom endpoint")
@@ -120,7 +126,7 @@ def create_providers_router(
 	return router
 
 
-def _normalized_custom_provider_request(
+def _validated_custom_provider_fields(
 	req: CustomProviderRequest,
 ) -> tuple[str, str, tuple[str, ...], str | None]:
 	base_url = req.base_url.strip().rstrip("/")
@@ -138,6 +144,15 @@ def _normalized_custom_provider_request(
 			status_code=422,
 			detail="Model ids need a provider prefix, for example ollama/llama3.2",
 		)
+	# a prefix Flow has a client for keeps it, so an API other than its own would go unused
+	for model in models:
+		prefix, _, unprefixed_model_id = model.partition("/")
+		if prefix in registered_providers() and builtin_api(prefix, base_url) != req.api:
+			raise HTTPException(
+				status_code=422,
+				detail=f"Flow sends {prefix}/ models its own way, not on the API picked here: "
+				f"give them another prefix, for example my-server/{unprefixed_model_id}",
+			)
 	name = req.name.strip()
 	if not name:
 		raise HTTPException(status_code=422, detail="Name must not be empty")

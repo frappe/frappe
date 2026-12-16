@@ -26,7 +26,7 @@ export function useRecordList(
 	}: {
 		query: Ref<string>;
 		filters?: () => Record<string, unknown>;
-		app?: () => string | undefined;
+		app?: () => string | string[] | undefined;
 	},
 ) {
 	const page = useFlowSettingsHost();
@@ -43,7 +43,7 @@ export function useRecordList(
 	// app's list after its save
 	const allFilters = () => {
 		const own = spec.byApp && app();
-		return own ? { ...filters(), app: ["in", [own, ""]] } : filters();
+		return own ? { ...filters(), app: ["in", [...[own].flat(), ""]] } : filters();
 	};
 
 	// by value: a getter may hand back an equal object anew
@@ -167,8 +167,13 @@ export function useRecord(
 
 	const isNew = computed(() => !props.spec.single && !doc.value?.name);
 	const canWrite = computed(() => page.can(props.spec.doctype, isNew.value ? "create" : "write"));
+	// an app's own record is deleted only with the app
 	const canDelete = computed(
-		() => !isNew.value && !props.spec.single && page.can(props.spec.doctype, "delete"),
+		() =>
+			!isNew.value &&
+			!props.spec.single &&
+			!doc.value?.is_system_generated &&
+			page.can(props.spec.doctype, "delete"),
 	);
 	// a record not loaded, or that failed to load, has no edits
 	const dirty = computed(() => !!doc.value && JSON.stringify(doc.value) !== original.value);

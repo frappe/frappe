@@ -15,7 +15,7 @@
 		v-else-if="view === 'provider'"
 		:spec="specs.providers"
 		:name="editing"
-		:title="editing ? __('Edit provider') : __('Custom provider')"
+		:title="__('Edit provider')"
 		:back="__('Back to models')"
 		@saved="(doc) => (editing = doc.name)"
 		@deleted="leave"
@@ -48,7 +48,6 @@
 			list
 			@picked="(service) => (connecting = service)"
 			@connected="connected"
-			@manual="openProvider(null)"
 			@cancel="leave"
 		/>
 	</SettingsPage>
@@ -174,6 +173,17 @@
 					class="break-words pt-2"
 					:message="addErrors[service.name]"
 				/>
+				<!-- it stays while its name is checked, so a wrong one can be corrected -->
+				<DeploymentName
+					v-if="modelNeedingDeployment[service.name]"
+					class="max-w-[400px] pt-2"
+					:model="modelNeedingDeployment[service.name].slice(service.name.length + 1)"
+					:disabled="Boolean(adding[service.name])"
+					@add="
+						(deployment) =>
+							add(service, modelNeedingDeployment[service.name], deployment)
+					"
+				/>
 				<p v-if="!service.models.length" class="py-3 text-sm text-ink-gray-5">
 					{{ __("No models yet.") }}
 				</p>
@@ -228,6 +238,7 @@ import {
 } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import BackHeader from "../Settings/BackHeader.vue";
+import DeploymentName from "./DeploymentName.vue";
 import DocForm from "./DocForm.vue";
 import { call, useFlowSettingsHost } from "./host";
 import ModelRow from "./ModelRow.vue";
@@ -235,6 +246,7 @@ import { confirmTurnOff } from "./records";
 import ProviderIcon from "./ProviderIcon.vue";
 import {
 	addableModels,
+	lacksDeployment,
 	serviceFor,
 	type Model,
 	type ProviderGroup,
@@ -264,6 +276,7 @@ const listing = ref<string | null>(null);
 const known = ref<Record<string, string[]>>({}); // provider → its model ids, asked once
 const adding = reactive<Record<string, string>>({}); // provider → the model being checked before it's added
 const addErrors = reactive<Record<string, string>>({}); // provider → why the model last picked wasn't added
+const modelNeedingDeployment = reactive<Record<string, string>>({}); // provider → the model id Azure has under another name, if any
 const setup = ref<{ back: () => void } | null>(null);
 const connecting = ref<Pick<Service, "id" | "name"> | null>(null); // the provider the key is for, named in the page's heading
 const connectTitle = computed(() => {
@@ -320,7 +333,7 @@ function openModel(name: string) {
 	view.value = "model";
 }
 
-function openProvider(name: string | null) {
+function openProvider(name: string) {
 	editing.value = name;
 	view.value = "provider";
 }
@@ -360,6 +373,7 @@ async function toggle(model: Model, on: boolean) {
 // Add model opening: the last one's failure goes, and the provider's list is asked for
 function opened(provider: string) {
 	addErrors[provider] = "";
+	modelNeedingDeployment[provider] = "";
 	list(provider);
 }
 
@@ -382,17 +396,21 @@ function addable(service: ProviderGroup) {
 	);
 }
 // the server asks it one message and saves it only if it answers; its row comes then
-async function add(service: ProviderGroup, id: string) {
+async function add(service: ProviderGroup, id: string, deployment?: string) {
 	adding[service.name] = id.slice(service.name.length + 1);
 	addErrors[service.name] = "";
 	try {
-		const model = await call<Model & { check: { ok: boolean; message?: string } }>(
-			"frappe.flow.api.setup.add_model",
-			{
-				provider: service.name,
-				model_id: id,
-			}
-		);
+		const model = await call<
+			Model & { check: { ok: boolean; reason?: string; message?: string } }
+		>("frappe.flow.api.setup.add_model", {
+			provider: service.name,
+			model_id: id,
+			...(deployment && { deployment }),
+		});
+		// a name that was asked stays to be corrected, whatever refused it
+		const needsName =
+			!model.check.ok && (deployment || lacksDeployment(service.name, model.check));
+		modelNeedingDeployment[service.name] = needsName ? id : "";
 		if (!model.check.ok) return (addErrors[service.name] = model.check.message ?? "");
 		service.models.push(model);
 		page.changed("Flow Model");

@@ -57,7 +57,14 @@ class TestDaemonClient(UnitTestCase):
 				lambda: self.client.set_model("s1", "openai/gpt-5", api_key="k", api_base="https://b"),
 				"POST",
 				"/sessions/s1/model",
+				# no field for a provider Flow knows: an older flow server refuses it
 				{"model": "openai/gpt-5", "api_key": "k", "api_base": "https://b"},
+			),
+			(
+				lambda: self.client.set_model("s1", "acme/m", api_base="https://b", api="anthropic_messages"),
+				"POST",
+				"/sessions/s1/model",
+				{"model": "acme/m", "api_key": None, "api_base": "https://b", "api": "anthropic_messages"},
 			),
 			(
 				lambda: self.client.set_model("s1", "openai/gpt-5", model_params={"route": "x"}),

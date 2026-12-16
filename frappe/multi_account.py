@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 import frappe
 from frappe import _
-from frappe.auth import clear_cookies, validate_ip_address
+from frappe.auth import clear_cookies, is_ip_allowed
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 from frappe.rate_limiter import rate_limit
 from frappe.realtime.util import get_hostname
@@ -239,9 +239,7 @@ def get_parked_session(sid: str) -> frappe._dict | None | bool:
 	if not frappe.get_cached_value("User", data.user, "enabled"):
 		return None
 
-	try:
-		validate_ip_address(data.user)
-	except frappe.AuthenticationError:
+	if not is_ip_allowed(data.user):
 		return False
 
 	return frappe._dict(user=data.user, last_updated=last_updated)

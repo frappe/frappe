@@ -11,6 +11,7 @@ from frappe.integrations.doctype.social_login_key.test_social_login_key import (
 )
 from frappe.integrations.doctype.token_cache.token_cache import TokenCache
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
@@ -20,6 +21,7 @@ def get_user(usr, pwd):
 	user.enabled = 1
 	user.first_name = "_Test"
 	user.new_password = pwd
+	user.send_welcome_email = 0
 	user.roles = []
 	user.append("roles", {"doctype": "Has Role", "parentfield": "roles", "role": "System Manager"})
 	user.insert()
@@ -239,31 +241,11 @@ class TestConnectedApp(IntegrationTestCase):
 			self.assertRaises(frappe.PermissionError, has_token, self.connected_app.name, self.user.name)
 
 	def tearDown(self):
-		def delete_if_exists(attribute):
-			doc = getattr(self, attribute, None)
-			if doc:
-				doc.delete(force=True)
-
-		self._start_fresh_database_write()
-
-		delete_if_exists("token_cache")
-		delete_if_exists("connected_app")
-
-		if getattr(self, "oauth_client", None):
-			tokens = frappe.get_all("OAuth Bearer Token", filters={"client": self.oauth_client.name})
-			for token in tokens:
-				doc = frappe.get_doc("OAuth Bearer Token", token.name)
-				doc.delete()
-
-			codes = frappe.get_all("OAuth Authorization Code", filters={"client": self.oauth_client.name})
-			for code in codes:
-				doc = frappe.get_doc("OAuth Authorization Code", code.name)
-				doc.delete()
-
-		frappe.db.commit()
-
-		self._start_fresh_database_write()
-		delete_if_exists("user")
-		delete_if_exists("oauth_client")
-
-		frappe.db.commit()
+		if token_cache := getattr(self, "token_cache", None):
+			delete_committed_docs("Token Cache", token_cache.name)
+		delete_committed_docs("Connected App", self.connected_app.name)
+		client = self.oauth_client.name
+		for doctype in ("OAuth Bearer Token", "OAuth Authorization Code"):
+			delete_committed_docs(doctype, *frappe.get_all(doctype, {"client": client}, pluck="name"))
+		delete_committed_docs("OAuth Client", client)
+		delete_committed_docs("User", self.user.name)

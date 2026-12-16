@@ -6,7 +6,10 @@ one streamed answer back into ordered content blocks.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, get_args
@@ -27,7 +30,7 @@ from flow_harness.events import (
 	UserMessage,
 )
 from flow_harness.model.base import ModelRequest
-from flow_harness.model.catalog import ModelFacts
+from flow_harness.model.catalog import ModelFacts, model_facts
 from flow_harness.model.content import (
 	TOOL_IMAGE_PREFACE,
 	ResolvedImage,
@@ -35,32 +38,43 @@ from flow_harness.model.content import (
 	resolve_user_content,
 	tool_result_text,
 )
-from flow_harness.model.provider_api import ProviderApiModel, _build_tool_call, _integer
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel, _build_tool_call, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
 _EFFORT_LADDER: tuple[ReasoningEffort, ...] = ("minimal", "low", "medium", "high", "xhigh", "max")
+_MISTRAL_CALL_ID = re.compile(r"[a-zA-Z0-9]{9}")
 
 
 class ChatCompletionsModel(ProviderApiModel):
 	api = "chat_completions"
 	path = "/chat/completions"
 
+	@property
+	def _compatibility(self) -> ChatCompletionsCompatibility:
+		return chat_completions_compatibility(self.provider, self._unprefixed_model_id, self._url)
+
 	def _payload(self, request: ModelRequest, params: dict[str, Any]) -> dict[str, Any]:
+		compatibility = self._compatibility
 		if params.get("reasoning_effort") in get_args(ReasoningEffort):
 			# any other value goes as written
 			params = {**_thinking_params(params.pop("reasoning_effort"), self), **params}
+		messages = _openai_messages(request, self)
+		if compatibility.needs_cache_marks:
+			_mark_cache_breakpoints(messages)
 		payload: dict[str, Any] = {
-			"model": self._model_id,
-			"messages": _openai_messages(request, self),
+			"model": self._unprefixed_model_id,
+			"messages": messages,
 			**params,
-			# always read as a stream; the usage comes in its last chunk
 			"stream": True,
-			"stream_options": {"include_usage": True},
 		}
+		if compatibility.accepts_stream_options:
+			payload["stream_options"] = {"include_usage": True}
 		if request.tools:
-			payload["tools"] = request.tools
+			payload["tools"] = (
+				_cache_last_tool(request.tools) if compatibility.needs_cache_marks else request.tools
+			)
 		if request.max_output_tokens is not None:
-			payload["max_completion_tokens"] = request.max_output_tokens
+			payload[compatibility.max_tokens_field] = request.max_output_tokens
 		return payload
 
 	def _request_headers(self) -> dict[str, str]:
@@ -74,20 +88,88 @@ class ChatCompletionsModel(ProviderApiModel):
 		)
 
 
+@dataclass(frozen=True, slots=True)
+class ChatCompletionsCompatibility:
+	"""What a provider does differently on this API (pi's compat)."""
+
+	# `max_completion_tokens` on OpenAI's address, for OpenAI's own models, on Grove and on Azure
+	max_tokens_field: str = "max_tokens"
+	# "deepseek" for DeepSeek's own service, "openrouter" for OpenRouter, "ollama" for Ollama
+	thinking_style: str = "openai"
+	# not Mistral
+	accepts_stream_options: bool = True
+	# the model's earlier thinking back as `reasoning_content`; not Groq or Mistral
+	accepts_reasoning_content: bool = True
+	# a DeepSeek model on any host: `reasoning_content` on every earlier answer, even empty
+	requires_reasoning_content: bool = False
+	# OpenRouter's Claude, Gemini and MiniMax cache only the prompt parts marked
+	needs_cache_marks: bool = False
+	# Mistral: 9-character tool call ids
+	needs_short_call_ids: bool = False
+
+
+def chat_completions_compatibility(
+	provider: str, unprefixed_model_id: str, url: str
+) -> ChatCompletionsCompatibility:
+	"""Found from the provider, the model and the address, as pi does."""
+	# who serves the model; behind Grove, the vendor in the model id
+	vendor = unprefixed_model_id.partition("/")[0] if provider == "grove" else provider
+	model_name = unprefixed_model_id.lower()
+	# a provider of one's own at a known service's address is that service (pi)
+	is_mistral = provider == "mistral" or "api.mistral.ai" in url
+	is_openrouter = vendor == "openrouter" or "openrouter.ai" in url
+	# DeepSeek's own service: only it has the on/off thinking switch (pi, opencode)
+	is_deepseek = vendor == "deepseek" or "deepseek.com" in url
+	# a DeepSeek model on any host wants `reasoning_content` back (opencode)
+	serves_deepseek = is_deepseek or "deepseek-v4" in model_name
+	accepts_reasoning = vendor not in {"groq", "mistral"} and not is_mistral
+	if is_deepseek:
+		thinking_style = "deepseek"
+	elif is_openrouter:
+		thinking_style = "openrouter"
+	elif vendor in {"ollama", "ollama_chat"}:
+		thinking_style = "ollama"
+	else:
+		thinking_style = "openai"
+	# behind a proxy under OpenAI's name; another model there is a server of one's own
+	is_openai_model = provider == "openai" and model_facts(f"openai/{unprefixed_model_id}") is not None
+	uses_max_completion_tokens = provider in {"grove", "azure"} or is_openai_model or "api.openai.com" in url
+	needs_cache_marks = is_openrouter and any(name in model_name for name in ("claude", "gemini", "minimax"))
+	return ChatCompletionsCompatibility(
+		max_tokens_field="max_completion_tokens" if uses_max_completion_tokens else "max_tokens",
+		thinking_style=thinking_style,
+		accepts_stream_options=not is_mistral,
+		accepts_reasoning_content=accepts_reasoning,
+		requires_reasoning_content=serves_deepseek and accepts_reasoning,
+		needs_cache_marks=needs_cache_marks,
+		needs_short_call_ids=is_mistral,
+	)
+
+
 def _thinking_params(effort: ReasoningEffort, model: ChatCompletionsModel) -> dict[str, Any]:
-	"""A thinking level as `reasoning_effort`, at a level the model has. A model that is not in
-	the bundled list gets the level as asked."""
+	"""The nearest level the model has; an unlisted model gets a common level (pi)."""
 	facts = model._facts
 	efforts = facts.efforts if facts else []
+	thinking_style = model._compatibility.thinking_style
+	# DeepSeek's on/off switch, for a model that thinks
+	uses_deepseek_switch = thinking_style == "deepseek" and (facts is None or facts.thinking is not None)
 	if effort == "off":
-		if "none" in efforts:
-			return {"reasoning_effort": "none"}
-		if "deepseek" in model._model_id and facts is not None and facts.can_stop_thinking:
-			return {"thinking": {"type": "disabled"}}  # DeepSeek's switch
-		return {}
-	if facts is None:
-		return {"reasoning_effort": effort}
-	level = _nearest_effort(effort, efforts)
+		if "none" in efforts or thinking_style == "ollama":
+			return {"reasoning_effort": "none"}  # Ollama takes it for every model
+		if uses_deepseek_switch:
+			return {"thinking": {"type": "disabled"}}
+		if thinking_style == "openrouter" and facts is not None and facts.can_stop_thinking:
+			return {"reasoning": {"enabled": False}}
+		# no off switch: the lowest level
+		level = _nearest_effort("minimal", efforts)
+		return {"reasoning_effort": level} if level else {}
+	if thinking_style == "ollama" or facts is None or (facts.thinking is not None and not efforts):
+		level = {"minimal": "low", "xhigh": "high", "max": "high"}.get(effort, effort)
+	else:
+		level = _nearest_effort(effort, efforts)
+	if level and uses_deepseek_switch:
+		# a level alone does not turn it on
+		return {"thinking": {"type": "enabled"}, "reasoning_effort": level}
 	return {"reasoning_effort": level} if level else {}
 
 
@@ -98,6 +180,36 @@ def _nearest_effort(effort: ReasoningEffort, efforts: list[str]) -> str | None:
 		if level in efforts:
 			return level
 	return None
+
+
+_CACHE_CONTROL = {"type": "ephemeral"}
+
+
+def _mark_cache_breakpoints(messages: list[dict[str, Any]]) -> None:
+	"""Mark cache boundaries in the prompt."""
+	if messages and messages[0]["role"] == "system":
+		_mark_content(messages[0])
+	for message in reversed(messages):
+		if message["role"] in ("user", "tool"):
+			_mark_content(message)
+			break
+
+
+def _mark_content(message: dict[str, Any]) -> None:
+	"""The mark goes on the last content part, so plain text becomes one."""
+	content = message["content"]
+	if not content:
+		return
+	parts = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+	parts[-1] = {**parts[-1], "cache_control": _CACHE_CONTROL}
+	message["content"] = parts
+
+
+def _cache_last_tool(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+	"""Mark the tool prefix without changing the request schemas."""
+	marked = list(tools)
+	marked[-1] = {**marked[-1], "cache_control": _CACHE_CONTROL}
+	return marked
 
 
 @dataclass(slots=True)
@@ -123,9 +235,11 @@ class _ResponseAssembler:
 		"""Fold one chunk into the answer; return the live events it produced."""
 		self.response_id = self.response_id or chunk.get("id")
 		self.response_model = self.response_model or chunk.get("model")
-		if isinstance(chunk.get("usage"), Mapping):
-			self.raw_usage = chunk["usage"]  # some providers send a running count: the last one stands
 		choices = chunk.get("choices")
+		# Kimi sends it in the choice; with a running count the last one wins
+		usage = chunk.get("usage") or (choices[0].get("usage") if choices else None)
+		if isinstance(usage, Mapping):
+			self.raw_usage = usage
 		if not choices:
 			return []
 		delta = choices[0].get("delta") or {}
@@ -137,7 +251,7 @@ class _ResponseAssembler:
 
 	def _add_reasoning(self, delta: Mapping[str, Any]) -> list[AnyEvent]:
 		# the field's name differs by provider
-		text = delta.get("reasoning_content") or delta.get("reasoning")
+		text = delta.get("reasoning_content") or delta.get("reasoning") or _content_parts(delta, "thinking")
 		if not text or not isinstance(text, str):
 			return []
 		if self.blocks and isinstance(self.blocks[-1], ThinkingContent):
@@ -148,6 +262,8 @@ class _ResponseAssembler:
 
 	def _add_text(self, delta: Mapping[str, Any]) -> list[AnyEvent]:
 		text = delta.get("content")
+		if isinstance(text, list):
+			text = _content_parts(delta, "text")
 		if not text or not isinstance(text, str):
 			return []
 		if self.blocks and isinstance(self.blocks[-1], TextContent):
@@ -159,21 +275,41 @@ class _ResponseAssembler:
 	def _add_tool_calls(self, delta: Mapping[str, Any]) -> list[AnyEvent]:
 		events: list[AnyEvent] = []
 		for fragment in delta.get("tool_calls") or []:
-			position = fragment.get("index") or 0
+			function = fragment.get("function") or {}
+			call_id = fragment.get("id")
+			unnamed = call_id == "null"  # Mistral's word for no id
+			if unnamed:
+				call_id = None
+			position = self._position(fragment.get("index"), call_id, function.get("name"))
 			if position not in self.partial_calls:
 				self.partial_calls[position] = {"id": "", "name": "", "arguments": ""}
 				self.blocks.append(position)
 			parts = self.partial_calls[position]
-			function = fragment.get("function") or {}
-			parts["id"] = fragment.get("id") or parts["id"]
+			if unnamed and not parts["id"]:
+				call_id = uuid.uuid4().hex[:9]  # an id of Mistral's shape
+			parts["id"] = call_id or parts["id"]
 			parts["name"] = function.get("name") or parts["name"]
 			# the provider splits the JSON at arbitrary points
-			parts["arguments"] += function.get("arguments") or ""
+			arguments = function.get("arguments") or ""
+			# Mistral may send an object
+			parts["arguments"] += arguments if isinstance(arguments, str) else json.dumps(arguments)
 			# announce only once both halves of the identity have arrived
 			if position not in self.announced_calls and parts["id"] and parts["name"]:
 				self.announced_calls.add(position)
 				events.append(ToolCallStarted(id=parts["id"], name=parts["name"]))
 		return events + self._ready_tool_calls()
+
+	def _position(self, index: Any, call_id: str | None, name: str | None) -> int:
+		"""The call a fragment belongs to. Without an index, a new id or name starts a call."""
+		if isinstance(index, int):
+			return index
+		last = max(self.partial_calls, default=-1)
+		if last < 0:
+			return 0
+		parts = self.partial_calls[last]
+		if (call_id and call_id != parts["id"]) or (not call_id and name and parts["name"]):
+			return last + 1
+		return last
 
 	def _ready_tool_calls(self, *, allow_empty: bool = False) -> list[AnyEvent]:
 		events: list[AnyEvent] = []
@@ -208,7 +344,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=self.response_model if self.response_model != model._model_id else None,
+			response_model=self.response_model if self.response_model != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.finish_reason}"
@@ -220,15 +356,40 @@ class _ResponseAssembler:
 	def usage(self, facts: ModelFacts | None) -> Usage:
 		raw = self.raw_usage or {}
 		details = raw.get("prompt_tokens_details") or {}
+		input_tokens = _integer(raw.get("prompt_tokens"))
+		output_tokens = _integer(raw.get("completion_tokens"))
+		thinking = _integer((raw.get("completion_tokens_details") or {}).get("reasoning_tokens"))
+		if _integer(raw.get("total_tokens")) == input_tokens + output_tokens + thinking:
+			output_tokens += thinking  # xAI counts thinking apart
 		usage = Usage(
-			input_tokens=_integer(raw.get("prompt_tokens")),  # counts the cached tokens too
-			output_tokens=_integer(raw.get("completion_tokens")),
-			cache_read_tokens=_integer(details.get("cached_tokens")),
+			input_tokens=input_tokens,  # includes cached tokens
+			output_tokens=output_tokens,
+			# the second name is DeepSeek's, the third Kimi's
+			cache_read_tokens=_integer(
+				details.get("cached_tokens") or raw.get("prompt_cache_hit_tokens") or raw.get("cached_tokens")
+			),
 			cache_write_tokens=_integer(details.get("cache_write_tokens")),
 		)
-		if facts is not None:
+		stated = raw.get("cost")  # OpenRouter's stated cost
+		if isinstance(stated, (int, float)) and not isinstance(stated, bool):
+			usage.cost = float(stated)
+		elif facts is not None:
 			usage.cost = facts.cost(usage)
 		return usage
+
+
+def _content_parts(delta: Mapping[str, Any], kind: str) -> str:
+	"""Mistral's list of parts; thinking parts hold text parts."""
+	content = delta.get("content")
+	if not isinstance(content, list):
+		return ""
+	texts: list[Any] = []
+	for part in content:
+		if not isinstance(part, Mapping) or part.get("type") != kind:
+			continue
+		inner = part.get("thinking") if kind == "thinking" else [part]
+		texts += [item.get("text") for item in inner or [] if isinstance(item, Mapping)]
+	return "".join(text for text in texts if isinstance(text, str))
 
 
 def _stop_reason(value: str | None, *, has_tools: bool) -> StopReason:
@@ -236,7 +397,8 @@ def _stop_reason(value: str | None, *, has_tools: bool) -> StopReason:
 	turn must stay "length" so the loop refuses its half-written calls."""
 	if value in {"tool_calls", "tool_use"}:
 		return "tool_use"
-	if value in {"length", "max_tokens", "MAX_TOKENS", "incomplete"}:
+	# the last is Mistral's, for a full context
+	if value in {"length", "max_tokens", "MAX_TOKENS", "incomplete", "model_length"}:
 		return "length"
 	if value in {"abort", "aborted", "cancelled", "canceled"}:
 		return "aborted"
@@ -273,6 +435,8 @@ def _openai_messages(request: ModelRequest, model: ChatCompletionsModel) -> list
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			assistant = _assistant_wire(message, model)
 			if assistant["content"] or "tool_calls" in assistant:  # an empty turn is rejected
 				out.append(assistant)
@@ -282,7 +446,7 @@ def _openai_messages(request: ModelRequest, model: ChatCompletionsModel) -> list
 			out.append(
 				{
 					"role": "tool",
-					"tool_call_id": message.tool_call_id,
+					"tool_call_id": _call_id(message.tool_call_id, model),
 					"content": tool_result_text(message, supports_images=supports_images),
 				}
 			)
@@ -325,12 +489,22 @@ def _assistant_wire(message: AssistantMessage, model: ChatCompletionsModel) -> d
 	if message.tool_calls:
 		assistant["tool_calls"] = [
 			{
-				"id": call.id,
+				"id": _call_id(call.id, model),
 				"type": "function",
 				"function": {"name": call.name, "arguments": json.dumps(call.arguments)},
 			}
 			for call in message.tool_calls
 		]
-	if reasoning_parts:
+	compatibility = model._compatibility
+	if reasoning_parts and compatibility.accepts_reasoning_content:
 		assistant["reasoning_content"] = "".join(reasoning_parts)
+	elif compatibility.requires_reasoning_content:
+		assistant["reasoning_content"] = ""
 	return assistant
+
+
+def _call_id(call_id: str, model: ChatCompletionsModel) -> str:
+	"""Mistral's older models need 9-character ids; others are hashed to that shape."""
+	if not model._compatibility.needs_short_call_ids or _MISTRAL_CALL_ID.fullmatch(call_id):
+		return call_id
+	return hashlib.sha256(call_id.encode()).hexdigest()[:9]

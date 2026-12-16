@@ -128,12 +128,16 @@ class DaemonClient:
 		api_key: str | None = None,
 		api_base: str | None = None,
 		model_params: dict | None = None,
+		api: str | None = None,
 	) -> dict:
 		body = {
 			"model": model,
 			"api_key": api_key,
 			"api_base": api_base,
 		}
+		# only a provider of one's own has one; an older flow server refuses the field
+		if api:
+			body["api"] = api
 		if model_params:
 			body["model_params"] = model_params
 		return self._call("POST", f"/sessions/{sid}/model", json=body)

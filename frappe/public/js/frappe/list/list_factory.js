@@ -31,7 +31,13 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 					me.set_cur_list();
 				};
 				if (use_v2) {
-					frappe.require("kanban.bundle.js", () => build(frappe.views.KanbanV2View));
+					frappe.require(
+						[
+							"kanban.bundle.js",
+							frappe.utils.is_rtl() ? "rtl_kanban.bundle.css" : "kanban.bundle.css",
+						],
+						() => build(frappe.views.KanbanV2View)
+					);
 				} else {
 					build(frappe.views.KanbanView);
 				}

@@ -54,10 +54,6 @@ _OVERLOADED_MARKERS = (
 )
 # OpenRouter's reset time, in epoch milliseconds, inside its error body
 _RATE_LIMIT_RESET = re.compile(r'"x-ratelimit-reset"\s*:\s*"?(\d{13})\b', re.IGNORECASE)
-# LiteLLM's wrapping of a provider's message: `litellm.APIError: APIError: OpenAIException - <message>`
-_LITELLM_WRAPPING = re.compile(r"^litellm\.(\w+):\s*(?:\1:\s*)?(?:\w+Exception\s*-\s*)?")
-# and the exception it says to catch, after some
-_LITELLM_ADVICE = re.compile(r"\.?\s*Handle with `litellm\.\w+`\.?$")
 
 
 class ProviderError(Exception):
@@ -77,7 +73,7 @@ class ProviderError(Exception):
 		self.retryable = retryable
 		self.status_code = status_code
 		self.provider = provider
-		self.detail = _truncate(_unwrapped(detail.strip()) or "Unknown provider error")
+		self.detail = _truncate(detail.strip() or "Unknown provider error")
 		self.retry_after_seconds = retry_after_seconds
 		status = f" (HTTP {status_code})" if status_code is not None else ""
 		super().__init__(f"{provider} {kind.replace('_', ' ')} error{status}: {self.detail}")
@@ -92,12 +88,19 @@ def provider_error_from_http(
 ) -> ProviderError:
 	"""Classify a native provider HTTP response."""
 	detail = provider_error_detail(body) or f"HTTP {status_code}"
-	return _classify_untyped(
+	error = _classify_untyped(
 		provider=provider,
 		detail=detail,
 		status_code=status_code,
 		headers=headers,
 	)
+	if error.kind == "rate_limit" and error.retry_after_seconds is None:
+		# OpenRouter puts the reset time in the body
+		raw = body.decode(errors="replace") if isinstance(body, bytes) else body
+		error.retry_after_seconds = _rate_limit_reset_seconds(
+			raw if isinstance(raw, str) else json.dumps(raw)
+		)
+	return error
 
 
 def normalize_provider_error(error: Exception, *, provider: str) -> ProviderError:
@@ -127,54 +130,6 @@ def normalize_provider_error(error: Exception, *, provider: str) -> ProviderErro
 		provider=provider,
 		detail=detail,
 		status_code=status_code,
-		headers=headers,
-	)
-
-
-def normalize_litellm_error(error: Exception, *, provider: str) -> ProviderError:
-	"""Map LiteLLM's public exception hierarchy into Flow's error model."""
-	from litellm import exceptions as litellm_exceptions
-
-	if isinstance(error, litellm_exceptions.MidStreamFallbackError) and error.original_exception is not None:
-		return normalize_litellm_error(error.original_exception, provider=provider)
-
-	status_code, headers, detail = _exception_context(error)
-	kind: ProviderErrorKind
-	retryable: bool
-
-	if isinstance(error, litellm_exceptions.ContextWindowExceededError):
-		kind, retryable = "context_overflow", False
-	elif isinstance(error, litellm_exceptions.BudgetExceededError):
-		kind, retryable = "rate_limit", False
-	elif isinstance(error, litellm_exceptions.RateLimitError):
-		kind = "rate_limit"
-		limit_type = getattr(error, "rate_limit_type", None)
-		retryable = limit_type not in {"budget", "max_iterations"} and not _has_non_transient_rate_limit(
-			detail
-		)
-	elif isinstance(error, litellm_exceptions.Timeout):
-		kind, retryable = "timeout", True
-	elif isinstance(error, litellm_exceptions.APIConnectionError):
-		kind, retryable = "transport", True
-	elif isinstance(
-		error,
-		(
-			litellm_exceptions.AuthenticationError,
-			litellm_exceptions.PermissionDeniedError,
-		),
-	):
-		kind, retryable = "auth", _is_expired_auth(detail)
-	elif isinstance(error, litellm_exceptions.APIResponseValidationError):
-		kind, retryable = "unknown", False
-	else:
-		return normalize_provider_error(error, provider=provider)
-
-	return _provider_error(
-		kind=kind,
-		retryable=retryable,
-		status_code=status_code,
-		provider=provider,
-		detail=detail,
 		headers=headers,
 	)
 
@@ -229,10 +184,32 @@ def provider_error_detail(value: Any) -> str:
 		# and by flow's own HTTP boundary.
 		for key in ("type", "code", "message", "detail"):
 			item = source.get(key)
+			if key in ("message", "detail") and isinstance(item, (Mapping, list)):
+				item = _faults(item)  # Mistral and FastAPI send a list
 			# Anthropic's envelope types every error body "error": it says nothing
 			if isinstance(item, str) and item.strip() and item.strip() != "error":
 				parts.append(item.strip())
+		# OpenRouter: the upstream provider's message
+		metadata = source.get("metadata")
+		raw = metadata.get("raw") if isinstance(metadata, Mapping) else None
+		if isinstance(raw, (Mapping, list)):
+			raw = json.dumps(raw)
+		if isinstance(raw, str) and raw.strip():
+			parts.append(raw.strip())
 	return ": ".join(dict.fromkeys(parts))
+
+
+def _faults(value: Mapping | list) -> str:
+	"""Each fault's place and message; never the refused value, which may hold a key."""
+	faults = value.get("detail") if isinstance(value, Mapping) else value
+	if not isinstance(faults, list):
+		return ""
+	said = []
+	for fault in faults:
+		if isinstance(fault, Mapping) and isinstance(fault.get("msg"), str):
+			where = ".".join(str(part) for part in fault.get("loc") or ())
+			said.append(f"{where}: {fault['msg']}" if where else fault["msg"])
+	return "; ".join(said)
 
 
 def _classify_untyped(
@@ -321,16 +298,6 @@ def _exception_context(
 		or type(error).__name__
 	)
 	return status_code, headers or None, detail
-
-
-def _unwrapped(text: str) -> str:
-	"""The provider's own message out of LiteLLM's wrapping, a JSON body read like any other."""
-	message = _LITELLM_ADVICE.sub("", _LITELLM_WRAPPING.sub("", text, count=1))
-	if message == text:
-		return text
-	if message[:2] in ("b'", 'b"') and message[-1:] == message[1]:
-		message = message[2:-1]  # a body LiteLLM printed as bytes
-	return provider_error_detail(message) or text
 
 
 def _status_code(error: Exception, response: Any) -> int | None:

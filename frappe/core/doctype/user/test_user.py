@@ -14,6 +14,7 @@ import frappe.exceptions
 from frappe.client import set_value
 from frappe.core.doctype.user.user import (
 	User,
+	_name_ranges,
 	bulk_add_roles,
 	bulk_remove_roles,
 	change_password,
@@ -39,8 +40,8 @@ from frappe.model.delete_doc import delete_doc
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
-from frappe.tests.test_query_builder import db_type_is, unimplemented_for
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
+from frappe.tests.utils import delete_committed_docs, toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
 	add_days,
@@ -62,18 +63,37 @@ from frappe.www.login import sanitize_redirect
 user_module = frappe.core.doctype.user.user
 
 
+PASSWORD_SETTINGS = ("enable_password_policy", "minimum_password_score", "password_reset_limit")
+
+
 class TestUser(IntegrationTestCase):
 	def setUp(self):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
+		self.password_settings = get_password_settings()
+		# the tests expect no password policy, and the rollback after each test turns it back on
+		frappe.db.set_single_value(
+			"System Settings", {"enable_password_policy": 0, "minimum_password_score": ""}
+		)
 
 	def tearDown(self):
-		# disable password strength test
-		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
-		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
-		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
+		# code under test that commits also commits these settings, and the rollback then undoes
+		# their restore, so put back the values the test found
+		frappe.db.rollback()
+		frappe.clear_document_cache("System Settings", "System Settings")
 		frappe.set_user("Administrator")
+		if changed := {
+			field: value
+			for field, value in get_password_settings().items()
+			if value != self.password_settings[field]
+		}:
+			for field in changed:
+				value, default = self.password_settings[field]
+				frappe.db.set_single_value("System Settings", field, value)
+				# saving System Settings also copies the field to the site defaults
+				frappe.db.set_default(field, default)
+			frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
@@ -523,8 +543,6 @@ class TestUser(IntegrationTestCase):
 		frappe.delete_doc("User", new_name)
 
 	def test_user_rename_refuses_another_users_email(self):
-		frappe.db.savepoint("rename_email_clash")
-		self.addCleanup(frappe.db.rollback, save_point="rename_email_clash")
 		with test_user(roles=[], generated_id=True) as other:
 			user = frappe.new_doc(
 				"User", email="rename-clash@example.com", first_name="Clash", send_welcome_email=0
@@ -594,6 +612,151 @@ class TestUser(IntegrationTestCase):
 		self.assertEqual(
 			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
 		)
+
+	def test_owner_sweep_in_batches_rewrites_every_range(self):
+		old_name = get_or_create_user("test_owner_sweep_batches@example.com")
+		new_name = "test_owner_sweep_batches_new@example.com"
+		taken_at = frappe.db.get_value("User", old_name, "creation")
+
+		todos = [frappe.get_doc({"doctype": "ToDo", "description": "swept"}).insert() for _ in range(6)]
+		for i, todo in enumerate(todos):
+			# odd rows were written by a new user who took the old name: they stay theirs
+			written_at = add_to_date(taken_at, minutes=1 if i % 2 else -1)
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", [t.name for t in todos])})
+
+		ranges = []
+
+		def name_ranges(table, size):
+			for bounds in _name_ranges(table, size):
+				ranges.append(bounds)
+				yield bounds
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			# one row per range, so every row starts a range and a wrong bound misses it
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
+
+		self.assertGreaterEqual(len(ranges), len(todos))
+		for i, todo in enumerate(todos):
+			expected = old_name if i % 2 else new_name
+			self.assertEqual(
+				frappe.db.get_value("ToDo", todo.name, ["owner", "modified_by"]), (expected, expected)
+			)
+
+	def test_owner_sweep_leaves_rows_of_a_user_who_takes_the_old_name_midway(self):
+		old_name, new_name = "test_owner_sweep_taken_midway", "test_owner_sweep_taken_midway_new"
+		email = "test_owner_sweep_taken_midway@example.com"
+		frappe.delete_doc("User", get_user_by_email(email), force=True, ignore_missing=True)
+		now = frappe.utils.now_datetime()
+
+		before, after = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("written before the rename", "written by the new holder")
+		)
+		for todo, written_at in ((before, add_to_date(now, days=-1)), (after, add_to_date(now, days=1))):
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", old_name, force=True, ignore_missing=True)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (before.name, after.name))})
+
+		def name_ranges(table, size):
+			ranges = _name_ranges(table, size)
+			first = next(ranges)
+			# the old name is free when the sweep starts, and taken before its first range runs
+			frappe.new_doc("User", email=email, first_name="_Test", send_welcome_email=0).insert(
+				ignore_permissions=True, set_name=old_name
+			)
+			yield first
+			yield from ranges
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
+
+		self.assertEqual(
+			frappe.db.get_value("ToDo", before.name, ["owner", "modified_by"]), (new_name, new_name)
+		)
+		self.assertEqual(
+			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
+		)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_owner_sweep_does_not_block_writes_to_other_rows(self):
+		old_name, new_name = "test_owner_sweep_lock@example.com", "test_owner_sweep_lock_new@example.com"
+		swept, other_row = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("owned by the renamed user", "owned by someone else")
+		)
+		frappe.db.set_value("ToDo", swept.name, "owner", old_name, update_modified=False)
+		# the second connection only sees committed rows
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (swept.name, other_row.name))})
+
+		conf = frappe.conf
+		other = get_db(
+			socket=conf.db_socket,
+			host=conf.db_host,
+			port=conf.db_port,
+			user=conf.db_user,
+			password=conf.db_password,
+			cur_db_name=conf.db_name,
+		)
+		other.connect()
+		self.addCleanup(other.close)
+		other.sql("set session innodb_lock_wait_timeout = 1")
+
+		blocked = []
+		commit = frappe.db.commit
+
+		def delete_other_row_before_the_sweep_commits():
+			# the sweep's UPDATE on tabToDo has run and still holds its locks
+			if frappe.db.last_query.startswith("UPDATE `tabToDo`") and not blocked:
+				try:
+					other.sql("delete from `tabToDo` where name = %s", other_row.name)
+					blocked.append(False)
+				except frappe.QueryTimeoutError:
+					blocked.append(True)
+				other.rollback()
+			commit()
+
+		with patch.object(frappe.db, "commit", delete_other_row_before_the_sweep_commits):
+			rewrite_owner_fields(old_name, new_name, commit=True)
+
+		self.assertEqual(blocked, [False])
+		self.assertEqual(frappe.db.get_value("ToDo", swept.name, "owner"), new_name)
+
+		# the caller's transaction is back at REPEATABLE READ: it doesn't see a commit made after it began
+		def read():
+			return frappe.db.sql("select description from `tabToDo` where name = %s", other_row.name)
+
+		before = read()
+		other.sql("update `tabToDo` set description = 'changed' where name = %s", other_row.name)
+		other.commit()
+		self.assertEqual(read(), before)
+		# end the snapshot: with innodb_snapshot_isolation on, the cleanup's delete of the row
+		# changed above would fail with 1020
+		frappe.db.rollback()
 
 	def test_user_rename_and_delete_blocked_while_owner_sweep_is_pending(self):
 		freed, renamed, other, unrelated = (
@@ -916,12 +1079,12 @@ class TestUser(IntegrationTestCase):
 			user.save()
 			self.assertFalse(user.default_app)
 
-			frappe.set_user(user.name)
-			user.db_set("default_app", "next_erp")
-			user.reload()
-			self.assertTrue(user.default_app)
+			with self.set_user(user.name):
+				user.db_set("default_app", "next_erp")
+				user.reload()
+				self.assertTrue(user.default_app)
 
-			get_default_path()  # defaults will also trigger hooks logic
+				get_default_path()  # defaults will also trigger hooks logic
 
 	def test_reset_password_finds_the_user_by_email(self):
 		from frappe.core.doctype.user.user import reset_password
@@ -1141,6 +1304,7 @@ class TestUser(IntegrationTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			self.addCleanup(delete_alerts_for, user.name)
 			response = self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
 				{"user": user.name, "reason": "test", "sid": self.sid},
@@ -1148,6 +1312,23 @@ class TestImpersonation(FrappeAPITestCase):
 			self.assertEqual(response.status_code, 200)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+def get_password_settings() -> dict:
+	return {
+		field: (
+			frappe.db.get_single_value("System Settings", field),
+			frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": field}, "defvalue"),
+		)
+		for field in PASSWORD_SETTINGS
+	}
+
+
+def delete_alerts_for(user):
+	frappe.db.rollback()
+	delete_committed_docs(
+		"Notification Log", *frappe.get_all("Notification Log", {"for_user": user}, pluck="name")
+	)
 
 
 class TestUserEmailHelpers(IntegrationTestCase):
@@ -1736,8 +1917,13 @@ def test_user(
 		yield user
 		commit and frappe.db.commit()
 	finally:
-		user.delete(force=True, ignore_permissions=True)
-		commit and frappe.db.commit()
+		if commit:
+			delete_committed_docs("User", user.name)
+		else:
+			contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
+			user.delete(force=True, ignore_permissions=True)
+			for contact in contacts:
+				frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
 
 
 def get_or_create_user(email: str) -> str:

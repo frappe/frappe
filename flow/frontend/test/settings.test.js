@@ -21,6 +21,7 @@ const { dialog, loadComponent, loadModule, toast, transport } = await import(
 const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocPanel.vue");
 const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
 const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
+const ConnectSetup = await loadComponent("@framework/ui/components/FlowSettings/ConnectSetup.vue");
 const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
 
 const changes = [];
@@ -184,6 +185,17 @@ test("saving keeps the form open; deleting goes back to the list, without the re
 	assert.equal(again.querySelector("[data-stub=DocForm]"), null);
 });
 
+test("a record that comes with an app has no Delete; one made on the site has", async (t) => {
+	const menu = async (record) => {
+		transport.answers["frappe.client.get"] = () => ({ name: "source-1", title: "ToDo", ...record });
+		const el = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
+		await until(() => el.querySelector("input"));
+		return el.querySelector("[aria-label='More actions']");
+	};
+	assert.equal(await menu({ is_system_generated: 1 }), null);
+	assert.ok(await menu({ is_system_generated: 0 }));
+});
+
 test("link and multilink search the server, keeping their options while it loads and the selection always", async (t) => {
 	for (const typeName of ["link", "multilink"]) {
 		transport.calls.length = 0;
@@ -260,15 +272,73 @@ test("a provider is picked from the list, and a saved one outside it still shows
 	const labels = (el) => [...el.querySelectorAll("button")].map((b) => b.textContent);
 	const doc = { doctype: "Flow Provider", provider: "" };
 	const el = mount(t, FieldControl, { field, doc });
-	assert.ok(labels(el).includes("LiteLLM proxy"));
+	assert.ok(labels(el).includes("Cerebras") && !labels(el).includes("LiteLLM proxy"));
 	[...el.querySelectorAll("button")].find((b) => b.textContent === "Anthropic").click();
 	assert.equal(doc.provider, "anthropic");
 
 	const saved = mount(t, FieldControl, {
 		field,
-		doc: { doctype: "Flow Provider", provider: "azure" },
+		doc: { doctype: "Flow Provider", provider: "bedrock" },
 	});
-	assert.equal(labels(saved).at(-1), "azure");
+	assert.equal(labels(saved).at(-1), "bedrock");
+});
+
+test("a server of one's own is connected under the name it is given, with its API", async (t) => {
+	transport.answers["frappe.flow.api.setup.setup_options"] = { ollama: [] };
+	transport.answers["frappe.flow.api.setup.connect"] = { ok: true };
+	const connected = [];
+	const el = mount(t, ConnectSetup, { list: true, onConnected: (event) => connected.push(event) });
+	const tile = () => [...el.querySelectorAll("button")].find((b) => b.textContent.includes("Custom provider"));
+	await until(tile);
+	tile().click();
+	await nextTick();
+	const control = (label) => el.querySelector(`[data-control="${label}"]`);
+	type(control("Name"), "My-Server ");
+	[...control("API").querySelectorAll("button")].find((b) => b.textContent === "Anthropic messages").click();
+	type(control("Server URL"), "https://ai.example.com/v1");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => connected.length);
+
+	const [, args] = transport.calls.findLast(([method]) => method === "frappe.flow.api.setup.connect");
+	assert.deepEqual(args, {
+		provider: "my-server",
+		api_key: "",
+		base_url: "https://ai.example.com/v1",
+		api: "anthropic_messages",
+	});
+	assert.deepEqual(connected[0].service, { id: "my-server", name: "my-server", server: true });
+});
+
+test("Azure is connected with its key and its resource's endpoint", async (t) => {
+	transport.answers["frappe.flow.api.setup.setup_options"] = { ollama: [] };
+	transport.answers["frappe.flow.api.setup.connect"] = { ok: true };
+	const connected = [];
+	const el = mount(t, ConnectSetup, { list: true, onConnected: (event) => connected.push(event) });
+	const tile = () => [...el.querySelectorAll("button")].find((b) => b.textContent.includes("Azure"));
+	await until(tile);
+	tile().click();
+	await nextTick();
+	const control = (label) => el.querySelector(`[data-control="${label}"]`);
+	const asked = () => transport.calls.filter(([method]) => method === "frappe.flow.api.setup.connect").length;
+	const before = asked();
+	// the key alone connects nothing: the resource has an address of its own
+	type(control("API key"), "azure-key");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await nextTick();
+	assert.equal(asked(), before);
+	type(control("Endpoint"), "https://acme.openai.azure.com ");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => connected.length);
+
+	const [, args] = transport.calls.findLast(([method]) => method === "frappe.flow.api.setup.connect");
+	assert.deepEqual(
+		[args.provider, args.api_key, args.base_url, args.api],
+		["azure", "azure-key", "https://acme.openai.azure.com", undefined]
+	);
+	assert.equal(connected[0].service.id, "azure");
 });
 
 test("a provider's models show without its prefix, a late answer for another is dropped, and a typed id stays when none come", async (t) => {
@@ -280,9 +350,9 @@ test("a provider's models show without its prefix, a late answer for another is 
 	const doc = reactive({ doctype: "Flow Model", provider: "openrouter", model_id: "" });
 	const el = mount(t, FieldControl, { field, doc });
 	await until(() => pending.openrouter);
-	doc.provider = "custom_openai";
-	await until(() => pending.custom_openai);
-	pending.custom_openai(["custom_openai/openai/gpt-6-sol"]);
+	doc.provider = "custom";
+	await until(() => pending.custom);
+	pending.custom(["custom/openai/gpt-6-sol"]);
 	await until(() => el.textContent.includes("gpt-6-sol"));
 	pending.openrouter(["openrouter/anthropic/claude-sonnet-4.6"]);
 	await new Promise((resolve) => setImmediate(resolve));
@@ -293,13 +363,13 @@ test("a provider's models show without its prefix, a late answer for another is 
 		["openai/gpt-6-sol", "Use the typed id"]
 	);
 	options[0].click();
-	assert.equal(doc.model_id, "custom_openai/openai/gpt-6-sol");
+	assert.equal(doc.model_id, "custom/openai/gpt-6-sol");
 
 	// an id typed while the list loads stays when no list comes back
-	doc.provider = "litellm_proxy";
-	await until(() => pending.litellm_proxy);
+	doc.provider = "my-server";
+	await until(() => pending["my-server"]);
 	type(el, "acme/model-x");
-	pending.litellm_proxy([]);
+	pending["my-server"]([]);
 	await until(() => doc.model_id === "acme/model-x");
 	await nextTick();
 	assert.equal(el.querySelector("input").value, "acme/model-x");
@@ -599,6 +669,60 @@ test("the Models tab lists each provider's models, switches one on without askin
 	await until(() => turnedOff);
 	assert.deepEqual(turnedOff, { doctype: "Flow Provider", name: "anthropic", fieldname: "enabled", value: 0 });
 	await until(() => !button("Add model"));
+});
+
+test("an Azure model deployed under another name is added once that name is given", async (t) => {
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	transport.answers["frappe.flow.api.setup.services"] = () => ({
+		services: [
+			{ name: "azure", label: "Azure", enabled: 1, base_url: "https://acme.openai.azure.com", models: [] },
+		],
+		other: [],
+	});
+	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = ["azure/gpt-x"];
+	const asked = [];
+	transport.answers["frappe.flow.api.setup.add_model"] = (args) => {
+		asked.push(args);
+		if (args.deployment === "slow")
+			return { check: { ok: false, reason: "unreachable", message: "Couldn't reach Azure from this server." } };
+		const message = args.deployment
+			? `Azure has no deployment called ${args.deployment}.`
+			: "Azure doesn't offer this model to your key.";
+		if (args.deployment !== "prod") return { check: { ok: false, reason: "not_offered", message } };
+		return { name: "GPT-x", title: "GPT-x", model_id: "azure/gpt-x", enabled: 1, check: { ok: true } };
+	};
+	const el = mount(t, ModelsPanel);
+	await until(() => el.textContent.includes("No models yet."));
+	const deployment = () => el.querySelector("form [data-control=text]");
+	assert.equal(deployment(), null);
+	[...el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add model").click();
+	await until(() => el.querySelectorAll("[role=option]").length);
+	el.querySelector("[role=option]").click();
+	await until(deployment);
+	assert.ok(el.textContent.includes("If your deployment of gpt-x has another name, enter it."));
+	assert.deepEqual(asked, [{ provider: "azure", model_id: "azure/gpt-x" }]);
+
+	// a name Azure doesn't have stays in the box, to be corrected
+	type(deployment(), "typo");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("Azure has no deployment called typo."));
+	assert.equal(deployment().querySelector("input").value, "typo");
+	// as does one that got no answer
+	type(deployment(), "slow");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("Couldn't reach Azure from this server."));
+	assert.equal(deployment().querySelector("input").value, "slow");
+
+	type(deployment(), " prod ");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("GPT-x"));
+	assert.deepEqual(asked[3], { provider: "azure", model_id: "azure/gpt-x", deployment: "prod" });
+	assert.equal(deployment(), null);
 });
 
 test("a provider is deleted from its menu with its models", async (t) => {

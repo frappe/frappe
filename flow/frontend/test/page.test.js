@@ -39,7 +39,7 @@ const { coreDialog, loadComponent, loadModule, transport } = await import("./hel
 const { hostMode } = await loadModule("panel.js");
 const FlowPage = await loadComponent("chat/FlowPage.vue");
 const ShareChat = await loadComponent("chat/ShareChat.vue");
-const SetupState = await loadComponent("chat/SetupState.vue");
+const SetupPanel = await loadComponent("@framework/ui/components/FlowSettings/SetupPanel.vue");
 
 const boot = {
 	csrf_token: "token",
@@ -485,8 +485,7 @@ test("without a model the normal page shows the setup state and no composer, and
 	});
 	const el = mountPage(t, { boot: { ...boot, models: [] } });
 	await until(() => called("frappe.flow.api.list_sessions"));
-	await nextTick();
-	assert.ok(el.querySelector("[data-stub=SetupState]"));
+	await until(() => el.querySelector("[data-stub=SetupPanel]"));
 	assert.ok(!el.textContent.includes("What can I help you with?"));
 	assert.equal(el.querySelector("textarea"), null);
 	assert.ok(
@@ -512,14 +511,12 @@ test("without a model the normal page shows the setup state and no composer, and
 			{ ...boot, models: [], permissions, providers: provider ? [provider] : [], site_key: siteKey },
 			{ refresh: () => refreshes++ }
 		);
-		const state = { opened: 0 };
 		const setup = document.createElement("div");
-		const app = createApp(SetupState).use(router);
-		app.provide("flow", { setSettingsOpen: () => state.opened++ });
+		const app = createApp(SetupPanel);
 		app.provide("flowPage", page);
 		app.mount(setup);
 		t.after(() => app.unmount());
-		return { page, setup, state };
+		return { page, setup };
 	};
 
 	// one who may add providers and models connects in place, their own server too
@@ -577,7 +574,7 @@ test("without a model the normal page shows the setup state and no composer, and
 });
 
 test("the site key's notice links the processors, adds the key's provider once accepted and says why when it can't", async (t) => {
-	const SiteKeyNotice = await loadComponent("chat/setup/SiteKeyNotice.vue");
+	const SiteKeyNotice = await loadComponent("@framework/ui/components/FlowSettings/SiteKeyNotice.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	const events = [];

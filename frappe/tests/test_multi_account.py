@@ -121,7 +121,9 @@ class TestMultiAccount(IntegrationTestCase):
 	def setUp(self):
 		self.set_settings(allow_multiple_accounts=1, max_accounts_per_browser=5)
 		for user in self.users.values():
-			frappe.db.set_value("User", user, {"enabled": 1, "simultaneous_sessions": 10})
+			frappe.db.set_value(
+				"User", user, {"enabled": 1, "simultaneous_sessions": 10, "restrict_ip": None}
+			)
 			update_password(user, self.password)
 			for sid_hash in self.get_session_ids(user):
 				delete_session(sid_hash=sid_hash)
@@ -262,6 +264,11 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual((browser.sid, browser.parked), (sid, parked))
 		self.assertEqual(browser.user, self.b)
 
+	def test_max_accounts_unset(self):
+		self.set_settings(max_accounts_per_browser=0)
+		browser = self.browser_with_a_and_b()
+		self.assertEqual([row["user"] for row in browser.accounts()], [self.b, self.a])
+
 	def test_max_accounts_minimum(self):
 		settings = frappe.get_doc("System Settings")
 		settings.allow_multiple_accounts = 1
@@ -295,6 +302,13 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual(browser.user, self.b)
 		self.assertEqual(browser.parked, {})
 
+	def test_parked_account_restricted_to_another_ip(self):
+		browser = self.browser_with_a_and_b()
+		frappe.db.set_value("User", self.a, "restrict_ip", "192.168.255.254")
+		response = browser.call("list_accounts")
+		self.assertEqual([row["user"] for row in response.json["message"]], [self.b])
+		self.assertNotIn("_server_messages", response.json)
+
 	def test_forged_switch_is_refused(self):
 		browser = self.browser_with_a_and_b()
 		other = Browser()
@@ -313,10 +327,13 @@ class TestMultiAccount(IntegrationTestCase):
 	def test_csrf_token_is_required(self):
 		browser = self.browser_with_a_and_b()
 		browser.enable_csrf()
-		response = browser.call("switch_account", {"n": 0}, headers={"X-Frappe-CSRF-Token": "wrong"})
+		other_port = {"Origin": f"{ORIGIN}:8443", "Sec-Fetch-Site": "same-site"}
+		response = browser.call(
+			"switch_account", {"n": 0}, headers={**other_port, "X-Frappe-CSRF-Token": "wrong"}
+		)
 		self.assertEqual(response.status_code, 400)
 		self.assertEqual(browser.user, self.b)
-		self.assertEqual(browser.switch(0).status_code, 200)
+		self.assertEqual(browser.call("switch_account", {"n": 0}, headers=other_port).status_code, 200)
 		self.assertEqual(browser.user, self.a)
 
 	def test_foreign_origin_is_refused(self):

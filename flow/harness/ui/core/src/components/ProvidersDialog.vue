@@ -92,6 +92,13 @@
 					<input v-model="customName" :class="FIELD" :placeholder="__('Local Ollama')" />
 				</label>
 				<label class="block">
+					<span class="mb-1.5 block text-sm-medium text-ink-gray-7">{{ __("API") }}</span>
+					<!-- native, as the fields beside it: a menu portalled outside the palette would close it -->
+					<select v-model="customApi" :class="FIELD">
+						<option v-for="api in APIS" :key="api.value" :value="api.value">{{ api.label }}</option>
+					</select>
+				</label>
+				<label class="block">
 					<span class="mb-1.5 block text-sm-medium text-ink-gray-7">{{ __("Base URL") }}</span>
 					<input v-model="customBaseUrl" :class="FIELD" placeholder="http://localhost:11434/v1" />
 				</label>
@@ -291,7 +298,16 @@ const CUSTOM_OPTION = {
 	custom_setup: true,
 }
 
+// the APIs an endpoint's server may speak, named as Frappe's Flow Provider names them
+const APIS = [
+	{ label: __("OpenAI chat completions"), value: "chat_completions" },
+	{ label: __("Anthropic messages"), value: "anthropic_messages" },
+	{ label: __("OpenAI Responses"), value: "responses" },
+	{ label: __("Google Gemini"), value: "gemini" },
+]
+
 const customName = ref("")
+const customApi = ref("chat_completions")
 const customBaseUrl = ref("")
 const customApiKey = ref("")
 const customModelIds = ref("")
@@ -320,6 +336,7 @@ async function saveCustom() {
 	try {
 		const payload = {
 			name: customName.value.trim(),
+			api: customApi.value,
 			base_url: customBaseUrl.value.trim(),
 			models: customModels.value,
 			api_key: customApiKey.value.trim() || null,
@@ -376,6 +393,7 @@ function select(p) {
 	callbackUrl.value = ""
 	authorizeUrl.value = ""
 	customName.value = p.custom ? p.name : ""
+	customApi.value = (p.custom && p.api) || "chat_completions"
 	customBaseUrl.value = p.custom ? p.source : p.custom_setup ? "http://localhost:11434/v1" : ""
 	customApiKey.value = "" // never echoed back; blank means "keep the saved key"
 	customModelIds.value = p.custom ? (p.models ?? []).join("\n") : ""
