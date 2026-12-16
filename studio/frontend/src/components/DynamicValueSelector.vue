@@ -120,16 +120,18 @@ const dynamicValueOptions = computed(() => {
 		}
 
 		// Data Sources group
-		const dataSourceOptions = Object.keys(pageScope.resources).map((resourceName) => {
-			const completion =
-				pageScope.resources[resourceName]?.resource_type === "Document"
-					? `${resourceName}.doc`
-					: `${resourceName}.data`
-			return {
-				value: completion,
+		const dataSourceOptions = Object.entries(pageScope.resources).flatMap(([resourceName, resource]) => {
+			const isDocument = resource?.resource_type === "Document"
+			const path = isDocument ? `${resourceName}.doc` : `${resourceName}.data`
+			const value = isDocument ? resource.doc : resource?.data
+			const option = {
+				value: path,
 				label: resourceName,
-				type: "array",
+				type: Array.isArray(value) ? "array" : value == null ? "" : typeof value,
 			}
+			// list rows already get their fields from the Repeater or List row scope
+			if (option.type !== "object") return [option]
+			return [option, ...getSlotScopeOptions({ [path]: value })]
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
