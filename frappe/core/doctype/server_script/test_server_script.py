@@ -1065,6 +1065,12 @@ frappe.get_doc(
 				safe_exec(code)
 			self.assertFalse(path.exists())
 
+		path.parent.mkdir(parents=True, exist_ok=True)
+		path.write_text("x = 1")
+		with self.assertRaises(SyntaxError):
+			safe_exec('frappe.new_doc("Server Script")._remove_file_unless_reused()')
+		self.assertTrue(path.exists())
+
 	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
 		from unittest.mock import patch
 

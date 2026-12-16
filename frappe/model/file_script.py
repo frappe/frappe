@@ -129,12 +129,12 @@ class FileScriptMixin:
 		path = self.get_file_path()
 		if os.path.exists(path):
 			self.set(self.file_script_field, Path(path).read_text())
-		frappe.db.after_commit.add(partial(self.remove_file_unless_reused, path))
+		frappe.db.after_commit.add(self._remove_file_unless_reused)
 
-	def remove_file_unless_reused(self, path: str):
+	def _remove_file_unless_reused(self):
 		"""Imports delete and reinsert a record in one transaction; the new record keeps the file."""
 		if not frappe.db.exists(self.doctype, {"name": self.name, "script_source": "File"}):
-			remove_file(path)
+			remove_file(self.get_file_path())
 
 	def get_compiled_file_code(self):
 		"""Compile the file, recompiling only when its mtime changes."""
