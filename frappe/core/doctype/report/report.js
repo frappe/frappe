@@ -11,7 +11,7 @@ frappe.ui.form.on("Report", {
 				"Standard reports can only be edited by Administrator in developer mode."
 			);
 			const is_builder = frm.doc.report_type === "Report Builder";
-			if (is_builder || frappe.user.is_report_manager()) {
+			if (is_builder ? frappe.model.can_create("Report") : frappe.user.is_report_manager()) {
 				message +=
 					" " +
 					__("To make your own version, use {0} in {1}.", [
