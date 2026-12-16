@@ -3,7 +3,9 @@
 """Keep a doctype's Python code field in `sites/<site>/scripts/<folder>/<name>.py`.
 
 A doctype sets `file_script_field` and `file_script_outputs` and calls these functions from its hooks.
-They stay off the document because sandboxed code can call or replace anything on a document."""
+They stay off the document because sandboxed code can call or replace anything on a document.
+Sandboxed code can also queue calls or run commit callbacks early, so once it has run in a request,
+script files are neither written nor removed."""
 
 import builtins
 import os
@@ -136,13 +138,14 @@ def get_stub_content(doc) -> str:
 
 def write_stub(doc):
 	"""Call from `on_update`: write what `validate` approved, on the first save as File. Never
-	overwrites an existing file; a rollback removes it."""
+	overwrites an existing file; a rollback removes it. Imports skip `validate`, so they write nothing."""
 	content = _approved_content.pop(doc, None)
 	if not is_file_script(doc):
 		return
 	path = get_path(doc)
 	before = doc.get_doc_before_save()
-	if os.path.exists(path) or (content is None and before and before.script_source == "File"):
+	was_file = bool(before) and before.script_source == "File"
+	if os.path.exists(path) or (content is None and (was_file or doc.flags.ignore_validate)):
 		return
 	check_can_move_to_file()
 	if content is None:
@@ -151,7 +154,7 @@ def write_stub(doc):
 	# the path comes from get_path, which validates the name
 	with open(path, "w") as f:  # nosemgrep
 		f.write(content)
-	frappe.db.after_rollback.add(partial(remove_file, path))
+	frappe.db.after_rollback.add(partial(remove_file_unless_reused, get_doctype(doc), doc.name, path))
 
 
 def remove(doc):
@@ -163,11 +166,18 @@ def remove(doc):
 	path = get_path(doc)
 	if os.path.exists(path):
 		doc.set(type(doc).file_script_field, Path(path).read_text())
-	frappe.db.after_commit.add(partial(remove_file_unless_reused, get_doctype(doc), doc.name, path))
+	frappe.db.after_commit.add(partial(remove_deleted_file, get_doctype(doc), doc.name, path))
+
+
+def remove_deleted_file(doctype: str, name: str, path: str):
+	"""Sandboxed code can run commit callbacks before the delete commits, so keep the file once it ran."""
+	if not getattr(frappe.local, "has_run_sandboxed_code", False):
+		remove_file_unless_reused(doctype, name, path)
 
 
 def remove_file_unless_reused(doctype: str, name: str, path: str):
-	"""Imports delete and reinsert a record in one transaction; the new record keeps the file."""
+	"""Keep the file while a File record still uses it: one an import reinserted, or one whose
+	transaction has not ended because sandboxed code ran this callback early."""
 	if not frappe.db.exists(doctype, {"name": name, "script_source": "File"}):
 		remove_file(path)
 

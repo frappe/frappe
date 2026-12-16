@@ -927,6 +927,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 	def test_rollback_removes_a_new_script_file(self):
 		import os
 
+		frappe.db.savepoint("new_file_script")
 		script = frappe.get_doc(
 			doctype="Server Script",
 			name="test_file_rollback",
@@ -936,8 +937,43 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		).insert()
 		path = file_script.get_path(script)
 		self.assertTrue(os.path.exists(path))
+		frappe.local.has_run_sandboxed_code = True
+		frappe.db.rollback(save_point="new_file_script")
 		frappe.db.after_rollback.run()
 		self.assertFalse(os.path.exists(path))
+
+	def test_importing_a_file_script_writes_no_file(self):
+		import os
+
+		script = frappe.get_doc(
+			doctype="Server Script",
+			name="test_file_import",
+			script_type="API",
+			api_method="test_file_import",
+			script_source="File",
+		)
+		script.flags.ignore_validate = True
+		script.insert()
+		self.addCleanup(self.delete_script, script)
+		self.assertFalse(os.path.exists(file_script.get_path(script)))
+
+	def test_hooks_running_callbacks_early_keep_the_file(self):
+		import os
+
+		self.make_server_script_hook("After Save", "frappe.db.after_rollback.run()")
+		self.make_server_script_hook("After Delete", "frappe.db.after_commit.run()")
+		frappe.local.has_run_sandboxed_code = False
+		script = self.make_database_script("test_early_callbacks")
+		path = file_script.get_path(script)
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		frappe.local.has_run_sandboxed_code = False
+		script.script_source = "File"
+		script.save()
+		self.assertTrue(os.path.exists(path))
+
+		frappe.local.has_run_sandboxed_code = False
+		script.delete()
+		self.assertTrue(os.path.exists(path))
 
 	def test_deleting_database_script_leaves_files_alone(self):
 		import os
@@ -1147,10 +1183,8 @@ script.on_update()
 		).insert()
 		hook.db_set("script_source", script_source)
 		frappe.client_cache.delete_value("server_script_map")
-		self.addCleanup(
-			lambda: frappe.db.exists("Server Script", hook.name)
-			and frappe.delete_doc("Server Script", hook.name, force=True)
-		)
+		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
+		self.addCleanup(frappe.db.delete, "Server Script", hook.name)
 		return hook
 
 	def test_background_jobs_cannot_move_code_to_file(self):
@@ -1198,9 +1232,10 @@ script.on_update()
 		return script
 
 	def delete_script(self, script):
-		"""Each test acts as one request; cleanup runs as a new one."""
+		"""Each test acts as one request; cleanup runs as a new one that commits."""
 		frappe.local.has_run_sandboxed_code = False
 		script.delete()
+		frappe.db.after_commit.run()
 
 	def write_file_script(self, script, body):
 		import os
