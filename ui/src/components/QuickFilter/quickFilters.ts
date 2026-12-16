@@ -4,6 +4,7 @@ import type {
   FilterOperator,
   FilterValue,
 } from "../Filter/types";
+import { ASSIGNED_TO } from "../Filter/getFilterableFields";
 
 // Fieldtype groups, re-declared here (as `operators.ts` does) so this stays a
 // pure, frappe-ui-free helper. A Quick Filter projects over the shared Filter
@@ -24,6 +25,10 @@ const TEXT_TYPES = ["Data", "Small Text", "Text", "Long Text", "Text Editor"];
  *  control dispatch agree. */
 export const isNameField = (field: FilterField) => field.fieldname === "name";
 
+/** Assigned To picks a user, matched as one of the record's assignees (`like`). */
+export const isAssignedToField = (field: FilterField) =>
+  field.fieldname === ASSIGNED_TO;
+
 /**
  * The operator(s) a Quick Filter owns for a field, default first. A port of CRM's
  * `['Check','Select','Link','Date','Datetime'] → direct value` mapping, with one
@@ -35,6 +40,7 @@ export const isNameField = (field: FilterField) => field.fieldname === "name";
  */
 export function quickFilterOperators(field: FilterField): FilterOperator[] {
   if (isNameField(field)) return ["like", "equals"];
+  if (isAssignedToField(field)) return ["like"];
   if (LINK_TYPES.includes(field.fieldtype)) return ["equals"];
   if (EQUALS_TYPES.includes(field.fieldtype)) return ["equals"];
   if (TEXT_TYPES.includes(field.fieldtype)) return ["like", "equals"];
