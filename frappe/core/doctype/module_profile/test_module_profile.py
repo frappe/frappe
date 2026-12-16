@@ -2,6 +2,8 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.core.doctype.user.test_user import test_user
+from frappe.core.doctype.user.user import get_modules_blocked_by_profiles
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
@@ -302,3 +304,37 @@ class TestModuleProfile(IntegrationTestCase):
 		user.save()
 		self.assertEqual(user.module_profiles, [])
 		self.assertEqual([bm.module for bm in user.block_modules], ["Desk"])
+
+	def test_get_modules_blocked_by_profiles(self):
+		self.make_two_profiles()
+
+		self.assertEqual(
+			get_modules_blocked_by_profiles('["_Test Module Profile", "_Test Module Profile 2"]'), ["Desk"]
+		)
+		self.assertEqual(get_modules_blocked_by_profiles(["_Test Module Profile"]), ["Core", "Desk"])
+		self.assertRaises(frappe.ValidationError, get_modules_blocked_by_profiles, "[]")
+
+	def test_get_modules_blocked_by_profiles_requires_read_permission(self):
+		self.make_two_profiles()
+		profiles = ["_Test Module Profile"]
+
+		with test_user(roles=["Desk User"]) as user:
+			frappe.db.set_value("Module Profile", "_Test Module Profile", "owner", user.name)
+			add_user_permission("Module Profile", "_Test Module Profile", user.name)
+			with self.set_user(user.name):
+				self.assertRaises(frappe.PermissionError, get_modules_blocked_by_profiles, profiles)
+
+		with self.set_user("Guest"):
+			self.assertRaises(frappe.PermissionError, get_modules_blocked_by_profiles, profiles)
+
+	def make_two_profiles(self):
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile",
+			block_modules=[{"module": "Core"}, {"module": "Desk"}],
+		).insert()
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile 2",
+			block_modules=[{"module": "Desk"}, {"module": "Website"}],
+		).insert()

@@ -350,18 +350,13 @@ class User(Document):
 		"""Keep deprecated role_profile_name in sync for list view display."""
 		self.role_profile_name = self.role_profiles[0].role_profile if self.role_profiles else None
 
-	@frappe.whitelist(methods=["POST"])
 	def populate_module_profile_modules(self) -> None:
 		"""Block only the modules that every selected module profile blocks."""
 		if not self.module_profiles:
 			return
 
-		profiles = [frappe.get_cached_doc("Module Profile", p.module_profile) for p in self.module_profiles]
-		blocked_by_all = set.intersection(*({d.module for d in p.block_modules} for p in profiles))
-		self.set(
-			"block_modules",
-			[{"module": d.module} for d in profiles[0].block_modules if d.module in blocked_by_all],
-		)
+		modules = _get_modules_blocked_by_profiles([p.module_profile for p in self.module_profiles])
+		self.set("block_modules", [{"module": module} for module in modules])
 
 	def move_module_profile_to_module_profiles(self) -> None:
 		"""Handle the deprecated module_profile field when it is set programmatically.
@@ -1837,6 +1832,30 @@ def throttle_user_creation():
 
 	if frappe.db.get_creation_count("User", 60) > frappe.local.conf.get("throttle_user_limit", 60):
 		frappe.throw(_("Throttled"))
+
+
+@frappe.whitelist(methods=["GET"])
+@frappe.read_only()
+def get_modules_blocked_by_profiles(module_profiles: list[str] | str) -> list[str]:
+	"""Return the modules that every given Module Profile blocks.
+
+	Args:
+	        module_profiles: Names of Module Profiles, as a list or a JSON array.
+
+	Returns:
+	        list[str]: Module names, in the order of the first profile's blocked modules.
+	"""
+	frappe.has_permission("Module Profile", "read", throw=True)
+	module_profiles = frappe.parse_json(module_profiles)
+	if not module_profiles:
+		frappe.throw(_("Select at least one Module Profile"), title=_("Missing Module Profiles"))
+	return _get_modules_blocked_by_profiles(module_profiles)
+
+
+def _get_modules_blocked_by_profiles(module_profiles: list[str]) -> list[str]:
+	profiles = [frappe.get_cached_doc("Module Profile", name) for name in module_profiles]
+	blocked_by_all = set.intersection(*({d.module for d in p.block_modules} for p in profiles))
+	return [d.module for d in profiles[0].block_modules if d.module in blocked_by_all]
 
 
 def create_contact(user, ignore_links=False, ignore_mandatory=False, old_email=None):

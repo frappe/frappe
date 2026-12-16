@@ -454,17 +454,27 @@ frappe.ui.form.on("User Module Profile", {
 });
 
 function populate_module_profile_modules(frm) {
-	const has_profiles = frm.doc.module_profiles.length > 0;
+	const profiles = frm.doc.module_profiles.map((row) => row.module_profile);
 	if (frm.module_editor) {
-		frm.module_editor.disable = has_profiles ? 1 : 0;
+		frm.module_editor.disable = profiles.length ? 1 : 0;
 	}
-	if (!has_profiles) {
+	if (!profiles.length) {
 		frm.module_editor?.show();
 		return;
 	}
-	frm.call("populate_module_profile_modules").then(() => {
-		frm.module_editor?.show();
-	});
+	frappe
+		.xcall(
+			"frappe.core.doctype.user.user.get_modules_blocked_by_profiles",
+			{ module_profiles: profiles },
+			"GET"
+		)
+		.then((modules) => {
+			const current = frm.doc.module_profiles.map((row) => row.module_profile);
+			if (current.join() !== profiles.join()) return;
+			frm.clear_table("block_modules");
+			modules.forEach((module) => frm.add_child("block_modules", { module }));
+			frm.module_editor?.show();
+		});
 }
 
 function has_access_to_edit_user() {
