@@ -53,6 +53,12 @@ def maybe_later(slow: bool = False, *, ctx: ToolContext) -> str:
 	return frappe.session.user
 
 
+@tool(background=True, queue="short")
+def short_later(*, ctx: ToolContext) -> str:
+	"""The user this tool runs as; queued on the short queue."""
+	return frappe.session.user
+
+
 @tool
 def later(*, ctx: ToolContext) -> Pending:
 	"""Answers under the call's token later."""
@@ -88,6 +94,7 @@ class TestToolCallback(IntegrationTestCase):
 			self.flow_tool(slug, type="Imported", import_path=f"{MODULE}.{slug}")
 		self.flow_tool("boom", type="Script", code=BOOM)
 		self.flow_tool("whoami_later", type="Script", code=WHOAMI, background=1)
+		self.flow_tool("short_later", type="Imported", import_path=f"{MODULE}.short_later", background=1)
 		model = frappe.get_doc(
 			{
 				"doctype": "Flow Model",
@@ -108,6 +115,7 @@ class TestToolCallback(IntegrationTestCase):
 			"frappe/read_screen",
 			"whoami",
 			"whoami_later",
+			"short_later",
 			"maybe_later",
 			"write_then_fail",
 			"callback_context",
@@ -370,6 +378,11 @@ class TestToolCallback(IntegrationTestCase):
 			enqueue.assert_called_once()
 			# the job itself passes no token, so it runs the tool
 			self.assertEqual(self.call("maybe_later", {"slow": True}), inline)
+
+	def test_a_background_tool_can_choose_its_queue(self):
+		with patch("frappe.enqueue") as enqueue:
+			self.assertTrue(self.call("short_later", result_token="t1")["pending"])
+		self.assertEqual(enqueue.call_args.kwargs["queue"], "short")
 
 	def test_a_tool_may_answer_later_under_the_calls_token(self):
 		with patch("frappe.enqueue") as enqueue:
