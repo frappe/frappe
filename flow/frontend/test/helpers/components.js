@@ -36,6 +36,7 @@ const real = new Set([
 	"ModelButton.vue",
 	"DocPanel.vue",
 	"ModelRow.vue",
+	"DeploymentName.vue",
 	"FieldControl.vue",
 	"CodeField.vue",
 	"SettingsPage.vue",

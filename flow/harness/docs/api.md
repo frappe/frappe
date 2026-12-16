@@ -57,8 +57,8 @@ The server resolves credentials and prompt context itself; do not send API keys,
 | `POST /tenants/reload` | Re-reads the tenants file after its writer edited or removed a site, and returns the site count; a file it cannot read is a 400. Takes any site's token. |
 | `GET /models` | Lists models available to configured providers, each with the provider's `display_name` where its listing gives one, and non-fatal discovery errors. |
 | `GET /providers` | Lists built-in and custom providers plus their setup state. |
-| `POST /providers/custom` | Saves an OpenAI-compatible endpoint: `name`, `base_url`, `models`, optional `api_key`. |
-| `PUT /providers/custom/{id}` | Rewrites a stored endpoint with the same fields; a blank `api_key` keeps the saved one. |
+| `POST /providers/custom` | Saves an endpoint: `name`, `base_url`, `models`, optional `api_key`, and `api`, the API its server speaks (`chat_completions` when left out, or `anthropic_messages`, `responses`, `gemini`). A model whose prefix Flow has its own client for is refused unless that client uses the same API; `openai/` models at an address of one's own are asked by `chat_completions`. |
+| `PUT /providers/custom/{id}` | Rewrites a stored endpoint with the same fields; a blank `api_key` keeps the saved one, a left-out `api` is `chat_completions`. |
 | `POST /providers/{id}/api-key` | Stores an API key. |
 | `DELETE /providers/{id}` | Removes a stored provider or custom-endpoint credential. |
 | `POST /providers/{id}/oauth/start` | Starts browser OAuth and returns an authorization URL. |

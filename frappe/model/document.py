@@ -1175,6 +1175,7 @@ class Document(_DocumentBase):
 		self.set_user_and_timestamp()
 		self.set_docstatus()
 		self.check_if_latest()
+		self.set_unknown_children_as_new()
 		self.set_parent_in_children()
 		self.set_name_in_children()
 
@@ -1855,6 +1856,29 @@ class Document(_DocumentBase):
 		for d in self.get_all_children():
 			d.parent = self.name
 			d.parenttype = self.doctype
+
+	def set_unknown_children_as_new(self):
+		"""A child row keeps its name only when it is a row of the same table of this document in the
+		database. Any other row is inserted as a new row with a new name."""
+		previous = self.get_doc_before_save()
+		if not previous or getattr(self.meta, "is_virtual", False):
+			return
+
+		converted = False
+		for fieldname, child_doctype in self._non_computed_table_fieldnames.items():
+			if is_virtual_doctype(child_doctype):
+				continue
+
+			names = {str(d.name) for d in previous.get(fieldname) or ()}
+			for d in self.get(fieldname) or ():
+				if not d.is_new() and str(d.name) not in names:
+					d.set("__islocal", 1)
+					d.name = None
+					converted = True
+
+		if converted:
+			# defaults were set before these rows became new
+			self._set_defaults()
 
 	def set_name_in_children(self):
 		# Set name for any new children
@@ -4412,6 +4436,7 @@ def db_insert_in_bulk(rows: list[Document]) -> None:
 			raise
 
 		frappe.db.rollback(save_point=BULK_INSERT_SAVEPOINT)
+		frappe.db.release_savepoint(BULK_INSERT_SAVEPOINT)
 		frappe.db.transaction_writes = transaction_writes
 		for row in rows:
 			row.db_insert()

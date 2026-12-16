@@ -41,7 +41,7 @@ from flow_harness.model.content import (
 	tool_result_text,
 )
 from flow_harness.model.errors import ProviderError
-from flow_harness.model.provider_api import ProviderApiModel, _build_tool_call, _integer
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel, _build_tool_call, _integer
 from flow_harness.model.tool_display import tool_call_display_ready_event, with_tool_call_displays
 
 ANTHROPIC_VERSION = "2023-06-01"
@@ -50,6 +50,12 @@ DEFAULT_MAX_TOKENS = 32_000
 # pi's budgets for Anthropic's budget-based thinking. The map has no xhigh/max rungs:
 # pi clamps both down to high on this path, and so does flow.
 _ANTHROPIC_BUDGETS: dict[str, int] = {"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384}
+# opus-4-5, or the older 3-7-sonnet; a date is no version
+_CLAUDE_VERSION = re.compile(
+	r"(?:opus|sonnet|haiku|fable|mythos)-(?P<major>\d{1,2})(?:[.-](?P<minor>\d{1,2}))?(?!\d)"
+	r"|claude-(?P<old_major>\d{1,2})(?:[.-](?P<old_minor>\d{1,2}))?-(?:opus|sonnet|haiku)",
+	re.IGNORECASE,
+)
 # the smallest thinking budget
 _MIN_THINKING_BUDGET = 1024
 _CACHE_CONTROL = {"type": "ephemeral"}
@@ -71,7 +77,7 @@ class AnthropicMessagesModel(ProviderApiModel):
 		if "thinking" not in params and "output_config" not in params:
 			params = {**params, **_thinking_params(effort, self)}
 		payload: dict[str, Any] = {
-			"model": self._model_id,
+			"model": self._unprefixed_model_id,
 			"max_tokens": self.max_output_tokens or DEFAULT_MAX_TOKENS,
 			"messages": _anthropic_messages(request, self),
 			**params,
@@ -119,26 +125,38 @@ class AnthropicMessagesModel(ProviderApiModel):
 
 
 def _thinking_params(effort: Any, model: AnthropicMessagesModel) -> dict[str, Any]:
-	"""A thinking level in Anthropic's fields. A Claude that takes "max", or is not in the
-	bundled list, gets an effort; an older one gets a token budget."""
+	"""A thinking level in Anthropic's fields: a token budget for an older Claude, an effort
+	for a newer one."""
 	if effort not in get_args(ReasoningEffort):
 		return {}
 	facts = model._facts
 	efforts = facts.efforts if facts else []
 	if effort == "off":
-		if facts is not None and facts.can_stop_thinking:
+		# one on a token budget thinks only when asked to
+		if (facts is not None and facts.can_stop_thinking) or _thinks_on_token_budget(model):
 			return {"thinking": {"type": "disabled"}}
 		# the newest models cannot stop thinking: they get the lowest level
 		return {"output_config": {"effort": "low"}} if "low" in efforts else {}
-	if facts is not None and "max" not in efforts:
-		# every newer Claude takes "max": one without it is older, and takes a token budget
+	if _thinks_on_token_budget(model):
 		budget = _ANTHROPIC_BUDGETS.get(effort, _ANTHROPIC_BUDGETS["high"])
 		return {"thinking": {"type": "enabled", "budget_tokens": budget}}
 	level = "low" if effort == "minimal" else effort
 	if efforts and level not in efforts:
-		level = "high"  # only xhigh can be missing
+		# the nearest level it has
+		level = "xhigh" if level == "max" and "xhigh" in efforts else "high"
 	# without `display` the newest models hide their thinking
 	return {"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": level}}
+
+
+def _thinks_on_token_budget(model: AnthropicMessagesModel) -> bool:
+	"""Claude 3.7 and 4.0 to 4.5 (opencode). A name without a Claude version goes by the
+	bundled list: no "max" means a budget."""
+	named = _CLAUDE_VERSION.search(model._unprefixed_model_id)
+	if named is None:
+		return model._facts is not None and "max" not in model._facts.efforts
+	major = int(named["major"] or named["old_major"])
+	minor = int(named["minor"] or named["old_minor"] or 0)
+	return (major, minor) == (3, 7) or (major == 4 and minor < 6)
 
 
 def _fit_thinking_budget(payload: dict[str, Any]) -> None:
@@ -277,7 +295,7 @@ class _ResponseAssembler:
 			api=model.api,
 			provider=model.provider,
 			model=model.model,
-			response_model=self.response_model if self.response_model != model._model_id else None,
+			response_model=self.response_model if self.response_model != model._unprefixed_model_id else None,
 			response_id=self.response_id,
 			stop_reason=stop_reason,
 			error_message=f"The provider stopped the answer: {self.refusal or self.finish_reason}"
@@ -341,6 +359,8 @@ def _anthropic_messages(request: ModelRequest, model: AnthropicMessagesModel) ->
 				# drop this turn's results too: an answer without its call is rejected
 				dropped_calls.update(call.id for call in message.tool_calls)
 				continue
+			# a later turn may use one of those ids again
+			dropped_calls.difference_update(call.id for call in message.tool_calls)
 			assistant = _assistant_wire(message, model)
 			if assistant:  # an empty turn is rejected
 				out.append({"role": "assistant", "content": assistant})
