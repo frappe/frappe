@@ -17,6 +17,14 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="white">
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
+		{% if phone_page %}
+		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
+		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
+		<link rel="modulepreload" href="/assets/frappe/node_modules/vue/dist/vue.runtime.esm-browser.prod.js">
+		{% if phone_page == "profile" %}
+		<link rel="modulepreload" href="/assets/frappe/js/frappe/ui/user_settings_dialog.js">
+		{% endif %}
+		{% endif %}
 		{% if desk_theme.lower() == "automatic" %}
 		<style>
 			/* The dark theme tokens only apply once desk.js swaps data-theme from

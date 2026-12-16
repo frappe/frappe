@@ -72,6 +72,11 @@ def get_context(context):
 	if frappe.get_system_settings("enable_telemetry") and os.getenv("FRAPPE_SENTRY_DSN"):
 		app_include_js.append("sentry.bundle.js")
 
+	# Let the browser fetch the requested component in parallel with Desk and getpage.
+	route = frappe.request.path.removeprefix("/desk/").partition("/")[0]
+	if route in ("profile", "notifications", "search"):
+		context["phone_page"] = route
+
 	context.update(
 		{
 			"no_cache": 1,
