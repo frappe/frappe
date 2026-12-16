@@ -5,6 +5,11 @@ frappe.ui.form.on("Web Template", {
 	refresh: function (frm) {
 		if (!frappe.boot.developer_mode && frm.doc.standard) {
 			frm.disable_form();
+			frm.set_intro(
+				__("Standard templates cannot be edited. Create a new template instead.")
+			);
+		} else {
+			frm.set_intro("");
 		}
 
 		frm.toggle_display("standard", frappe.boot.developer_mode);

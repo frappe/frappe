@@ -16,8 +16,10 @@ frappe.ui.form.on("Website Theme", {
 		if (!frm.doc.custom && !frappe.boot.developer_mode) {
 			frm.set_read_only();
 			frm.disable_save();
+			frm.set_intro(__("The standard theme cannot be edited. Create a new theme instead."));
 		} else {
 			frm.enable_save();
+			frm.set_intro("");
 		}
 		frm.set_df_property("custom_scss", "max_lines", 45);
 	},
