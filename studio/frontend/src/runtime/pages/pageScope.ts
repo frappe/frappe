@@ -349,9 +349,7 @@ export function createPageScope(
 	}
 
 	function getValueFromVariable(variablePath: string, localContext: ExpressionEvaluationContext = {}) {
-		const pathParts = getPathParts(variablePath)
-		if (!pathParts) return undefined
-		const [name, ...path] = pathParts
+		const [name, ...path] = getVariablePathParts(variablePath)
 		const value = findValue(name, [localContext, pageScriptBindings.value, variables.value])
 		return path.reduce((current, key) => (current && typeof current === "object" ? current[key] : null), value)
 	}
@@ -364,8 +362,7 @@ export function createPageScope(
 		localContext?: ExpressionEvaluationContext,
 		componentBindings?: Record<string, any>,
 	) {
-		const pathParts = getPathParts(variablePath)
-		if (!pathParts) return
+		const pathParts = getVariablePathParts(variablePath)
 		const rootKey = pathParts[0]
 		if (setValueInBinding(componentBindings?.[rootKey], pathParts, value)) return
 		if (localContext && localContext[rootKey] !== undefined) {
@@ -388,6 +385,11 @@ export function createPageScope(
 			return true
 		}
 		return false
+	}
+
+	// the Variables menu saves a dot path such as `rows.0.name`, which is not a JS member chain
+	function getVariablePathParts(variablePath: string): string[] {
+		return getPathParts(variablePath) ?? variablePath.split(".")
 	}
 
 	// PAGE SCRIPT

@@ -162,7 +162,7 @@ describe("page script host", () => {
 
 	it("syncs a control with a field of a reactive object the script returns", () => {
 		const scope = usePageScope()
-		const form = reactive({ leave_type: "", "postal-code": "411001" })
+		const form = reactive({ leave_type: "", "postal-code": "411001", dates: ["2026-12-21"] })
 		const draft = reactive<Record<string, string>>({})
 		const input = (componentId: string, name: string) =>
 			getBlockInstance({
@@ -174,6 +174,7 @@ describe("page script host", () => {
 			input("leave-type", "form.leave_type"),
 			input("reason", "draft.reason"),
 			input("postal-code", 'form["postal-code"]'),
+			input("from-date", "form.dates.0"),
 		]
 		cy.wrap(installPageScript(() => ({ form, draft })))
 		mountHost(() =>
@@ -186,10 +187,12 @@ describe("page script host", () => {
 		cy.get("input").first().type("Casual Leave")
 		cy.get("input").eq(1).type("Family event")
 		cy.get("input").eq(2).should("have.value", "411001").clear().type("560001")
+		cy.get("input").eq(3).should("have.value", "2026-12-21").clear().type("2026-12-22")
 		cy.then(() => {
 			expect(form.leave_type).to.equal("Casual Leave")
 			expect(draft.reason, "a field the object did not have yet").to.equal("Family event")
 			expect(form["postal-code"], "a key in brackets").to.equal("560001")
+			expect(form.dates[0], "a dot path that the Variables menu saves").to.equal("2026-12-22")
 			expect(scope.variables).not.to.have.any.keys("form", "draft", 'form["postal-code"]')
 			form.leave_type = "Sick Leave"
 		})
