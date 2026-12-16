@@ -71,6 +71,20 @@ class TestListView(IntegrationTestCase):
 		}
 		self.assertEqual(data["Administrator"], 1)
 
+	def test_assigned_to_count_leaves_out_closed_assignments(self):
+		note = frappe.get_doc(doctype="Note", title="Test closed assignment").insert()
+		frappe.get_doc(
+			doctype="ToDo",
+			description="Test closed assignment",
+			allocated_to="Administrator",
+			reference_type="Note",
+			reference_name=note.name,
+			status="Closed",
+		).insert()
+
+		data = get_group_by_count("Note", json.dumps([["name", "=", note.name]]), "assigned_to")
+		self.assertEqual(data, [])
+
 	def test_get_group_by_invalid_field(self):
 		self.assertRaises(
 			ValueError,
