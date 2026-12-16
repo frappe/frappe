@@ -152,7 +152,7 @@
 		</div>
 
 		<div class="success-footer">
-			{% if success_url %}
+			{% if success_url and not web_form_doc.in_preview %}
 				<div class="success_url_message">
 					<p>
 						{% set success_link = '<a href="{0}">{1}</a>'.format(success_url, _("Click here")) %}
