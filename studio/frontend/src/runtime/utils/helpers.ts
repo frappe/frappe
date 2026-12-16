@@ -92,13 +92,6 @@ function setValueInObject(obj: Record<string, any>, pathParts: string[], value: 
 	obj[pathParts[pathParts.length - 1]] = value
 }
 
-// `form["postal-code"]` and `rows[0].name` give ["form", "postal-code"] and ["rows", "0", "name"]
-function getPathParts(path: string): string[] {
-	return Array.from(path.matchAll(/\[("(?:[^"\\]|\\.)*")\]|[^.[\]]+/g), ([part, quotedKey]) =>
-		quotedKey ? JSON.parse(quotedKey) : part,
-	)
-}
-
 function generateId() {
 	return Math.random().toString(36).substr(2, 9);
 }
@@ -158,7 +151,6 @@ export {
 	kebabToCamelCase,
 	isObjectEmpty,
 	setValueInObject,
-	getPathParts,
 	generateId,
 	fetchAppPage,
 	getInitialVariableValue,

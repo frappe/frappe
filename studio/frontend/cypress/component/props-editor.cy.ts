@@ -66,7 +66,13 @@ describe("props editor", () => {
 		syncWith("title", () => cy.contains('[role="option"]', "form.leave_type").click())
 		cy.wrap(block).its("componentProps.title.name").should("equal", "form.leave_type")
 
-		syncWith("error", () => cy.get('[data-slot="search"] input').type("form.reason{enter}"))
+		syncWith("error", () => {
+			cy.get('[data-slot="search"] input').type("form.reason")
+			cy.contains('Use "form.reason"').should("be.visible")
+			cy.get('[data-slot="search"] input').type(" + 1")
+			cy.contains('Use "form.reason + 1"').should("not.exist")
+			cy.get('[data-slot="search"] input').clear().type("form.reason{enter}")
+		})
 		cy.wrap(block).its("componentProps.error.name").should("equal", "form.reason")
 		cy.then(() => (scope.pageScriptBindings = {}))
 	})

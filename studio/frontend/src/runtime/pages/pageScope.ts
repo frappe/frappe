@@ -9,10 +9,10 @@ import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPa
 import { compilePageScript } from "@/runtime/browserRuntime/appRuntime"
 import * as globalUtils from "@/runtime/utils/globalUtils"
 import { useSocket } from "@/runtime/socket"
-import { getInitialVariableValue, getPathParts, setValueInObject } from "@/runtime/utils/helpers"
+import { getInitialVariableValue, setValueInObject } from "@/runtime/utils/helpers"
 import { isDynamicValue, normalizeDynamicValue } from "@/runtime/utils/code"
 import { DYNAMIC_EXPRESSION_CONTENT_REGEX } from "@/runtime/utils/constants"
-import { isFunctionExpression, toOptionalChaining } from "@/runtime/utils/parseCode"
+import { getPathParts, isFunctionExpression, toOptionalChaining } from "@/runtime/utils/parseCode"
 import type {
 	Filters,
 	Resource,
@@ -349,7 +349,9 @@ export function createPageScope(
 	}
 
 	function getValueFromVariable(variablePath: string, localContext: ExpressionEvaluationContext = {}) {
-		const [name, ...path] = getPathParts(variablePath)
+		const pathParts = getPathParts(variablePath)
+		if (!pathParts) return undefined
+		const [name, ...path] = pathParts
 		const value = findValue(name, [localContext, pageScriptBindings.value, variables.value])
 		return path.reduce((current, key) => (current && typeof current === "object" ? current[key] : null), value)
 	}
@@ -363,6 +365,7 @@ export function createPageScope(
 		componentBindings?: Record<string, any>,
 	) {
 		const pathParts = getPathParts(variablePath)
+		if (!pathParts) return
 		const rootKey = pathParts[0]
 		if (setValueInBinding(componentBindings?.[rootKey], pathParts, value)) return
 		if (localContext && localContext[rootKey] !== undefined) {

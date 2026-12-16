@@ -48,7 +48,7 @@ import type { VariableOption } from "@/runtime/types/Studio/StudioPageVariable"
 import type { StudioComponentInput } from "@/runtime/types/Studio/StudioComponent"
 import type { SlotScope } from "@/types"
 import { isObjectEmpty } from "@/utils/helpers"
-import { getBindingType } from "@/runtime/utils/parseCode"
+import { getBindingType, getPathParts } from "@/runtime/utils/parseCode"
 import { usePageScope } from "@/runtime/stores/codeStore"
 import Link2 from "~icons/lucide/link-2"
 import LucideCirclePlus from "~icons/lucide/circle-plus"
@@ -178,7 +178,9 @@ const comboboxOptions = computed(() => {
 			label: "Use typed path",
 			slot: "typed-path",
 			condition: ({ query }: { query: string }) =>
-				Boolean(query.trim()) && !optionValues.includes(query.trim()),
+				Boolean(query.trim()) &&
+				!optionValues.includes(query.trim()) &&
+				(!bindVariable.value || getPathParts(query.trim()) !== null),
 			onClick: ({ query }: { query: string }) => emit("update:modelValue", query.trim(), bindVariable.value),
 		},
 	]
