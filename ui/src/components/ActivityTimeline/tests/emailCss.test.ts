@@ -1,5 +1,5 @@
 // An email iframe gets only the host CSS an email can use, not every app rule.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { filterRules, getEmailCss, isEmailSelector } from "../emailCss";
 
 afterEach(() => {
@@ -54,6 +54,37 @@ describe("filterRules", () => {
     expect(css).toContain(".prose-f");
     expect(css).not.toContain(".flex");
     expect(css).not.toContain(".grid");
+  });
+});
+
+describe("filterRules with @import", () => {
+  class FakeImportRule {
+    media = { mediaText: "print" };
+    constructor(
+      public cssText: string,
+      public styleSheet: { href: string; cssRules: CSSRuleList } | null
+    ) {}
+  }
+
+  it("follows a readable import and keeps an unreadable one as it is", () => {
+    vi.stubGlobal("CSSImportRule", FakeImportRule);
+    const readable = new FakeImportRule('@import url("same.css") print;', {
+      href: "http://site.test/same.css",
+      cssRules: addStyle(".prose-f { color: red; } .flex { display: flex; }").cssRules,
+    });
+    const unreadable = new FakeImportRule('@import url("fonts.css") print;', {
+      href: "https://fonts.test/fonts.css",
+      get cssRules(): CSSRuleList {
+        throw new DOMException("cross-origin");
+      },
+    });
+    const imports: string[] = [];
+
+    const css = filterRules([readable, unreadable] as unknown as CSSRule[], "https://fonts.test/", imports);
+    expect(css).toContain("@media print{.prose-f");
+    expect(css).not.toContain(".flex");
+    expect(imports).toEqual(['@import url("https://fonts.test/fonts.css") print;']);
+    vi.unstubAllGlobals();
   });
 });
 

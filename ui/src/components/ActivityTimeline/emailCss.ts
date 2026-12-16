@@ -3,17 +3,25 @@
 // them (several hundred KB) into every email made each iframe slow to build.
 
 interface EmailCss {
+	// unreadable @imports first, where @import is valid, then the filtered rules
 	css: string;
 	// stylesheets whose rules cannot be read, such as another origin's: linked as they are
 	unreadable: HTMLLinkElement[];
 }
 
+interface SheetEmailCss {
+	count: number;
+	css: string;
+	// @imports of sheets whose rules cannot be read, such as another origin's: kept as they are
+	imports: string[];
+}
+
 // a sheet's email CSS, rebuilt when its rule count changes; an edited <style> gets a new sheet
-const sheetCss = new WeakMap<CSSStyleSheet, { count: number; css: string }>();
+const sheetCss = new WeakMap<CSSStyleSheet, SheetEmailCss>();
 
 /**
  * Put the host CSS an email can use into the iframe's head, as one style tag.
- * `onAsyncLoad` (height re-measure) runs when a linked sheet loads.
+ * `onAsyncLoad` (height re-measure) runs when a linked or imported sheet loads.
  */
 export function applyCssToIframe(iframe: HTMLIFrameElement, onAsyncLoad?: () => void): void {
 	const doc = iframe.contentDocument;
@@ -22,6 +30,7 @@ export function applyCssToIframe(iframe: HTMLIFrameElement, onAsyncLoad?: () => 
 	const anchor = doc.head.firstChild;
 	const style = doc.createElement("style");
 	style.textContent = css;
+	if (onAsyncLoad) style.addEventListener("load", onAsyncLoad);
 	doc.head.insertBefore(style, anchor);
 	for (const link of unreadable) {
 		const clone = link.cloneNode(true) as HTMLLinkElement;
@@ -31,28 +40,38 @@ export function applyCssToIframe(iframe: HTMLIFrameElement, onAsyncLoad?: () => 
 }
 
 export function getEmailCss(): EmailCss {
+	let imports = "";
 	let css = "";
 	const unreadable: HTMLLinkElement[] = [];
 	for (const sheet of document.styleSheets) {
 		if (sheet.disabled) continue;
 		const sheetEmailCss = getSheetEmailCss(sheet);
-		if (sheetEmailCss !== null) css += sheetEmailCss;
-		else if (sheet.ownerNode instanceof HTMLLinkElement) unreadable.push(sheet.ownerNode);
+		if (sheetEmailCss) {
+			imports += sheetEmailCss.imports.join("");
+			css += sheetEmailCss.css;
+		} else if (sheet.ownerNode instanceof HTMLLinkElement) unreadable.push(sheet.ownerNode);
 	}
-	return { css, unreadable };
+	return { css: imports + css, unreadable };
 }
 
-function getSheetEmailCss(sheet: CSSStyleSheet): string | null {
+function getSheetEmailCss(sheet: CSSStyleSheet): SheetEmailCss | null {
 	const rules = readRules(sheet);
 	if (!rules) return null;
 	const cached = sheetCss.get(sheet);
-	if (cached?.count === rules.length) return cached.css;
-	const css = withMedia(sheet.media.mediaText, filterRules(rules, sheet.href || document.baseURI));
-	sheetCss.set(sheet, { count: rules.length, css });
-	return css;
+	if (cached?.count === rules.length) return cached;
+	const imports: string[] = [];
+	const filtered = filterRules(rules, sheet.href || document.baseURI, imports);
+	const entry = { count: rules.length, css: withMedia(sheet.media.mediaText, filtered), imports };
+	sheetCss.set(sheet, entry);
+	return entry;
 }
 
-export function filterRules(rules: CSSRuleList | CSSRule[], base: string): string {
+/** The rules an email can use; @imports whose rules cannot be read go to `imports` as they are. */
+export function filterRules(
+	rules: CSSRuleList | CSSRule[],
+	base: string,
+	imports: string[] = []
+): string {
 	let css = "";
 	for (const rule of rules) {
 		if (rule instanceof CSSStyleRule) {
@@ -62,15 +81,16 @@ export function filterRules(rules: CSSRuleList | CSSRule[], base: string): strin
 		} else if (typeof CSSPropertyRule !== "undefined" && rule instanceof CSSPropertyRule) {
 			css += rule.cssText;
 		} else if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
-			const inner = filterRules(rule.cssRules, base);
+			const inner = filterRules(rule.cssRules, base, imports);
 			const at = rule instanceof CSSMediaRule ? "@media" : "@supports";
 			if (inner) css += `${at} ${rule.conditionText}{${inner}}`;
-		} else if (rule instanceof CSSImportRule && rule.styleSheet) {
-			const imported = readRules(rule.styleSheet);
-			const href = rule.styleSheet.href || base;
-			if (imported) css += withMedia(rule.media.mediaText, filterRules(imported, href));
+		} else if (rule instanceof CSSImportRule) {
+			const imported = rule.styleSheet && readRules(rule.styleSheet);
+			const href = rule.styleSheet?.href || base;
+			if (imported) css += withMedia(rule.media.mediaText, filterRules(imported, href, imports));
+			else imports.push(absoluteUrls(rule.cssText, base));
 		} else if (typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule) {
-			const inner = filterRules(rule.cssRules, base);
+			const inner = filterRules(rule.cssRules, base, imports);
 			if (inner) css += `@layer ${rule.name}{${inner}}`;
 		}
 	}
