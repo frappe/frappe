@@ -280,7 +280,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					icon: "tag",
 					summary: tags.join(", "),
 					body: this.tags(tags),
-					add: () => this.add_tag(),
+					add: () => this.pick_tags(),
 					add_label: __("Add Tag"),
 				})
 			);
@@ -505,72 +505,122 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				: (docinfo.shared || []).filter((s) => s && s.user).map((s) => s.user);
 		};
 
+		this.search_step({
+			title: kind === "assign" ? __("Assign To") : __("Share With"),
+			placeholder: __("Search people"),
+			fetch: (txt) =>
+				frappe.xcall("frappe.desk.search.search_link", {
+					doctype: "User",
+					txt,
+					filters: { enabled: 1, user_type: "System User" },
+					page_length: 20,
+				}),
+			options: (users) => {
+				const chosen = current();
+				return users.map(({ value: user }) => ({
+					label: frappe.user.full_name(user),
+					description: user,
+					image: frappe.user.image(user) || undefined,
+					selected: chosen.includes(user),
+					onclick: () => {
+						if (kind === "assign") {
+							return chosen.includes(user) ? this.unassign(user) : this.assign(user);
+						}
+						return chosen.includes(user) ? this.unshare(user) : this.share(user);
+					},
+				}));
+			},
+		});
+	}
+
+	pick_tags() {
+		const current = () => (this.frm.doc._user_tags || "").split(",").filter(Boolean);
+		const create = (tag) => this.set_tags(tag, "add_tag");
+		const step = this.search_step({
+			title: __("Add Tag"),
+			placeholder: __("Search or create a tag"),
+			fetch: (txt) =>
+				frappe.xcall("frappe.desk.doctype.tag.tag.get_tags", {
+					doctype: this.frm.doctype,
+					txt: txt.toLowerCase(),
+				}),
+			options: (tags, txt) => {
+				const chosen = current();
+				const known = txt ? tags : [...new Set([...chosen, ...tags])];
+				const rows = known.map((tag) => ({
+					label: tag,
+					selected: chosen.includes(tag),
+					onclick: () =>
+						this.set_tags(tag, chosen.includes(tag) ? "remove_tag" : "add_tag"),
+				}));
+				const exists = known.some((tag) => tag.toLowerCase() === txt.toLowerCase());
+				if (txt && !exists) {
+					rows.unshift({
+						label: __("Create {0}", [txt]),
+						icon: "plus",
+						onclick: () => create(txt).then(() => step.clear()),
+					});
+				}
+				return rows;
+			},
+			on_enter: (txt) => !current().includes(txt) && create(txt).then(() => step.clear()),
+		});
+	}
+
+	/** A step with a search box over rows that toggle: a tap keeps the step open and redraws it. */
+	search_step({ title, placeholder, fetch, options, on_enter }) {
+		const sheet = this.sheet;
 		const body = document.createElement("div");
 		body.className = "flex flex-col";
 		const list = document.createElement("div");
 		list.className = "flex flex-col";
-
 		const search = frappe.ui.form.make_control({
-			df: {
-				fieldtype: "Data",
-				fieldname: "search",
-				placeholder: __("Search people"),
-				input_class: "input-sm",
-			},
+			df: { fieldtype: "Data", fieldname: "search", placeholder, input_class: "input-sm" },
 			parent: $(body),
 			render_input: true,
 		});
 		body.append(list);
 
-		const sheet = this.sheet;
-		const draw = (results) => {
-			// a reply can arrive after the sheet is closed
-			if (this.sheet !== sheet) return;
-			const chosen = current();
-			list.replaceChildren(
-				this.sheet.build_options(
-					results.map((r) => ({
-						label: frappe.user.full_name(r.value),
-						description: r.value,
-						image: frappe.user.image(r.value) || undefined,
-						selected: chosen.includes(r.value),
-						onclick: () => {
-							const done = chosen.includes(r.value)
-								? kind === "assign"
-									? this.unassign(r.value)
-									: this.unshare(r.value)
-								: kind === "assign"
-								? this.assign(r.value)
-								: this.share(r.value);
-							return Promise.resolve(done).then(() => {
-								draw(results);
-								return false;
-							});
-						},
-					}))
-				)
-			);
+		const value = () => (search.$input.val() || "").trim();
+		const draw = (results, txt) => {
+			// a reply can arrive after the sheet is closed, or after more typing
+			if (this.sheet !== sheet || value() !== txt) return;
+			const rows = options(results, txt).map((row) => ({
+				...row,
+				onclick: () =>
+					Promise.resolve(row.onclick()).then(() => {
+						draw(results, txt);
+						return false;
+					}),
+			}));
+			list.replaceChildren(sheet.build_options(rows));
 		};
+		const find = () => {
+			const txt = value();
+			return fetch(txt).then((results) => draw(results || [], txt));
+		};
+		search.$input.on("input", frappe.utils.debounce(find, 200));
+		if (on_enter) {
+			search.$input.on("keydown", (e) => {
+				if (e.key !== "Enter" || e.originalEvent?.isComposing || !value()) return;
+				e.preventDefault();
+				on_enter(value());
+			});
+		}
+		find();
 
-		const find = frappe.utils.debounce((txt) => {
-			frappe
-				.xcall("frappe.desk.search.search_link", {
-					doctype: "User",
-					txt: txt || "",
-					filters: { enabled: 1, user_type: "System User" },
-					page_length: 20,
-				})
-				.then((results) => draw(results || []));
-		}, 200);
-		search.$input.on("input", () => find(search.get_input_value()));
-		find("");
-
-		this.sheet.push({
-			title: kind === "assign" ? __("Assign To") : __("Share With"),
+		sheet.push({
+			title,
 			content: body,
 			on_show: () => search.$input.trigger("focus"),
 		});
-		this.sheet.set_height?.("full");
+		sheet.set_height("full");
+		return {
+			clear: () => {
+				search.$input.val("");
+				return find();
+			},
+		};
 	}
 
 	upload() {
@@ -632,15 +682,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				value: 0,
 			})
 			.then(() => this.reload_docinfo());
-	}
-
-	add_tag() {
-		frappe.prompt(
-			{ fieldtype: "Data", fieldname: "tag", label: __("Tag"), reqd: 1 },
-			({ tag }) => this.set_tags(tag.trim(), "add_tag"),
-			__("Add Tag"),
-			__("Add")
-		);
 	}
 
 	remove_tag(tag) {
