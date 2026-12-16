@@ -25,6 +25,14 @@ const OWNER: FilterField = {
   options: "User",
 };
 
+const ASSIGNED_TO: FilterField = {
+  label: "Assigned To",
+  value: "_assign",
+  fieldname: "_assign",
+  fieldtype: "Text",
+  options: "User",
+};
+
 const apps: App[] = [];
 
 beforeEach(() => {
@@ -38,11 +46,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mount(filters: Filter[], currentUserOption = true) {
+async function mount(filters: Filter[], currentUserOption = true, field = OWNER) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const app = createApp({
-    render: () => h(QuickFilter, { doctype: "ToDo", fields: [OWNER], filters, currentUserOption }),
+    render: () => h(QuickFilter, { doctype: "ToDo", fields: [field], filters, currentUserOption }),
   });
   app.mount(host);
   apps.push(app);
@@ -74,5 +82,29 @@ describe("QuickFilter on a User link", () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(input.value).toBe("@me");
     expect(api.readLinkTitle).not.toHaveBeenCalled();
+  });
+});
+
+describe("QuickFilter on Assigned To", () => {
+  it("picks a user, @me first, instead of taking text", async () => {
+    await openList(await mount([], true, ASSIGNED_TO));
+    await vi.waitFor(() => expect(shownOptions()).toEqual(["@me", "Ann"]));
+  });
+
+  it("picks users when a host declares the field without options", async () => {
+    await openList(await mount([], true, { ...ASSIGNED_TO, options: undefined }));
+    await vi.waitFor(() => expect(shownOptions()).toEqual(["@me", "Ann"]));
+    expect(api.searchLinks.mock.calls[0]?.[0]).toBe("User");
+  });
+
+  it("shows a stored assignee by their name", async () => {
+    api.readLinkTitle.mockResolvedValue("Ann Lee");
+    const input = await mount(
+      [{ fieldname: "_assign", operator: "like", value: "a1b2c3d4e5" }],
+      true,
+      ASSIGNED_TO
+    );
+    await vi.waitFor(() => expect(input.value).toBe("Ann Lee"));
+    expect(api.readLinkTitle).toHaveBeenCalledWith("User", "a1b2c3d4e5");
   });
 });
