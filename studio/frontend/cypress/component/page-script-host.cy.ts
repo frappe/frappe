@@ -9,12 +9,16 @@ import {
 	onMounted,
 	onScopeDispose,
 	onUnmounted,
+	reactive,
 	ref,
 	watch,
 } from "vue"
 
 import { usePageScope } from "@/runtime/stores/codeStore"
 import PageScriptHost from "@/runtime/components/PageScriptHost.vue"
+import AppComponent from "@/runtime/components/AppComponent.vue"
+import { registerGlobalComponents } from "@/runtime/globals"
+import { getBlockInstance } from "@/runtime/utils/serializer"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
 
 const page = { name: "probe-page", script: "" } as StudioPage
@@ -38,6 +42,7 @@ function mountHost(slot?: () => any) {
 					? h(PageScriptHost, { key: scope.pageScriptVersion }, slot ? { default: slot } : undefined)
 					: null,
 		}),
+		{ global: { plugins: [pinia, { install: registerGlobalComponents }] } },
 	)
 }
 
@@ -153,6 +158,26 @@ describe("page script host", () => {
 			scope.evaluateDynamicValues("{{ missing }}")
 		})
 		cy.get("@consoleError").should("have.been.calledOnce")
+	})
+
+	it("syncs a control with a field of a reactive object the script returns", () => {
+		const scope = usePageScope()
+		const form = reactive({ leave_type: "" })
+		const block = getBlockInstance({
+			componentName: "TextInput",
+			componentId: "leave-type",
+			componentProps: { modelValue: { $type: "variable", name: "form.leave_type" } },
+		})
+		cy.wrap(installPageScript(() => ({ form })))
+		mountHost(() => h(AppComponent, { block }))
+
+		cy.get("input").type("Casual Leave")
+		cy.then(() => {
+			expect(form.leave_type).to.equal("Casual Leave")
+			expect(scope.variables).not.to.have.property("form")
+			form.leave_type = "Sick Leave"
+		})
+		cy.get("input").should("have.value", "Sick Leave")
 	})
 
 	it("holds the page back until an async setup resolves", () => {

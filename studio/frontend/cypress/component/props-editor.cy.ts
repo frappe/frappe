@@ -1,6 +1,7 @@
 import { pinia } from "../support/component"
 
 import { setActivePinia } from "pinia"
+import { reactive } from "vue"
 // @ts-ignore
 import { resourcesPlugin } from "frappe-ui"
 import { NumberCard } from "frappe-ui/charts"
@@ -11,6 +12,7 @@ import { COMPONENTS } from "@/data/components"
 import { getBlockInstance } from "@/runtime/utils/serializer"
 import { registerGlobalComponents } from "@/runtime/globals"
 import { getComponentProps } from "@/utils/components"
+import { usePageScope } from "@/runtime/stores/codeStore"
 
 const propRow = (propName: string) => cy.contains(".group", new RegExp(`^\\s*${propName}\\s*$`))
 
@@ -49,6 +51,24 @@ describe("props editor", () => {
 	it("saves a number prop as a number, also when it accepts null", () => {
 		propRow("delta").find("input").should("have.attr", "type", "number").clear().type("0").blur()
 		cy.wrap(block).its("componentProps.delta").should("equal", 0)
+	})
+
+	it("syncs a prop with a field of an object that the page script returns", () => {
+		const scope = usePageScope() as any
+		scope.pageScriptBindings = { form: reactive({ leave_type: "Casual Leave" }) }
+		const syncWith = (propName: string, pick: () => void) => {
+			propRow(propName).find("button").first().click()
+			cy.get('[data-slot="footer"] [role="switch"]').click()
+			pick()
+			cy.wrap(block).its(`componentProps.${propName}`).should("have.property", "$type", "variable")
+		}
+
+		syncWith("title", () => cy.contains('[role="option"]', "form.leave_type").click())
+		cy.wrap(block).its("componentProps.title.name").should("equal", "form.leave_type")
+
+		syncWith("error", () => cy.get('[data-slot="search"] input').type("form.reason{enter}"))
+		cy.wrap(block).its("componentProps.error.name").should("equal", "form.reason")
+		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 })
 

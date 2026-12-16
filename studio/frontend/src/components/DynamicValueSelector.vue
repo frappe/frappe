@@ -20,6 +20,8 @@
 			/>
 		</template>
 
+		<template #item-typed-path="{ query }">Use "{{ query.trim() }}"</template>
+
 		<template #footer v-if="dynamicValueOptions.length > 0">
 			<div
 				class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1 text-base"
@@ -35,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useAttrs, watch } from "vue"
+import { computed, ref, unref, useAttrs, watch } from "vue"
 import { Combobox, Switch, Tooltip } from "frappe-ui"
 import IconButton from "@/components/IconButton.vue"
 import useStudioStore from "@/stores/studioStore"
@@ -139,14 +141,10 @@ const dynamicValueOptions = computed(() => {
 		}
 
 		// Page script bindings group (refs/reactive/computed/functions
-		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).map(([name, binding]) => {
+		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).flatMap(([name, binding]) => {
 			const bindingType = getBindingType(binding)
 			const value = bindingType === "function" ? `${name}()` : name
-			return {
-				value,
-				label: name,
-				type: bindingType,
-			}
+			return [{ value, label: name, type: bindingType }, ...getFieldOptions(name, unref(binding))]
 		})
 		if (pageScriptOptions.length > 0) {
 			groups.push({
@@ -160,23 +158,43 @@ const dynamicValueOptions = computed(() => {
 })
 
 // Combobox normalizes every option's `type` to "option", so the binding type goes in `description`
-const comboboxOptions = computed(() =>
-	dynamicValueOptions.value.map((group) => ({
-		...group,
-		options: group.options.map(({ type, ...option }) => ({ ...option, description: type?.toLowerCase() })),
-	})),
-)
+const comboboxOptions = computed(() => {
+	const optionValues = dynamicValueOptions.value.flatMap((group) =>
+		group.options.map((option) => option.value),
+	)
+	return [
+		...dynamicValueOptions.value.map((group) => ({
+			...group,
+			options: group.options.map(({ type, ...option }) => ({ ...option, description: type?.toLowerCase() })),
+		})),
+		{
+			type: "custom" as const,
+			key: "typed-path",
+			label: "Use typed path",
+			slot: "typed-path",
+			condition: ({ query }: { query: string }) =>
+				Boolean(query.trim()) && !optionValues.includes(query.trim()),
+			onClick: ({ query }: { query: string }) => emit("update:modelValue", query.trim(), bindVariable.value),
+		},
+	]
+})
 
 function getSlotScopeOptions(slotScope?: SlotScope | null): VariableOption[] {
-	return Object.entries(slotScope || {}).flatMap(([name, value]) => {
-		if (value && typeof value === "object" && !Array.isArray(value)) {
-			return Object.keys(value).map((key) => ({
-				value: `${name}.${key}`,
-				label: `${name}.${key}`,
-				type: typeof value[key],
-			}))
-		}
-		return [{ value: name, label: name, type: typeof value }]
-	})
+	return Object.entries(slotScope || {}).flatMap(([name, value]) =>
+		isFieldObject(value) ? getFieldOptions(name, value) : [{ value: name, label: name, type: typeof value }],
+	)
+}
+
+function getFieldOptions(name: string, value: unknown): VariableOption[] {
+	if (!isFieldObject(value)) return []
+	return Object.entries(value).map(([key, fieldValue]) => ({
+		value: `${name}.${key}`,
+		label: `${name}.${key}`,
+		type: typeof fieldValue,
+	}))
+}
+
+function isFieldObject(value: unknown): value is Record<string, unknown> {
+	return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
 </script>

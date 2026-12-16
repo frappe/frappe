@@ -364,23 +364,27 @@ export function createPageScope(
 	) {
 		const pathParts = variablePath.split(".")
 		const rootKey = pathParts[0]
-		if (setValueInRef(componentBindings?.[rootKey], pathParts, value)) return
+		if (setValueInBinding(componentBindings?.[rootKey], pathParts, value)) return
 		if (localContext && localContext[rootKey] !== undefined) {
 			setValueInObject(localContext, variablePath, value)
 			return
 		}
-		if (setValueInRef(pageScriptBindings.value[rootKey], pathParts, value)) return
+		if (setValueInBinding(pageScriptBindings.value[rootKey], pathParts, value)) return
 		setValueInObject(variables.value, variablePath, value)
 	}
 
-	function setValueInRef(binding: unknown, pathParts: string[], value: any): boolean {
-		if (!isRef(binding)) return false
-		if (pathParts.length === 1) {
-			binding.value = value
-		} else {
-			setValueInObject(binding.value as Record<string, any>, pathParts.slice(1).join("."), value)
+	function setValueInBinding(binding: unknown, pathParts: string[], value: any): boolean {
+		const fieldPath = pathParts.slice(1).join(".")
+		if (isRef(binding)) {
+			if (fieldPath) setValueInObject(binding.value as Record<string, any>, fieldPath, value)
+			else binding.value = value
+			return true
 		}
-		return true
+		if (fieldPath && binding && typeof binding === "object") {
+			setValueInObject(binding as Record<string, any>, fieldPath, value)
+			return true
+		}
+		return false
 	}
 
 	// PAGE SCRIPT
