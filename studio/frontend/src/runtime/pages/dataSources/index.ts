@@ -1,4 +1,4 @@
-import { computed, watch } from "vue"
+import { computed, effectScope, watch, type EffectScope } from "vue"
 import type {
 	Filters,
 	Resource,
@@ -60,15 +60,19 @@ async function addDocumentResource(
 	// A filter change means a new docname, so the entry is replaced with a resource for that document.
 	// loadDoc is the entry's only writer; latestRequest keeps only the newest lookup's result.
 	let latestRequest = 0
+	let docScope: EffectScope | undefined
 	async function loadDoc(currentFilters: Partial<Filters>) {
 		const request = ++latestRequest
 		const docname = await helpers.resolveDocnameFromFilters(resource, currentFilters)
 		if (request !== latestRequest) return
+		// The replaced document has watchers, and they keep it in memory until the page closes.
+		docScope?.stop()
 		if (!docname) {
 			pageResources[resource.resource_name] = undefined
 			return
 		}
-		const doc = helpers.runInResourceScope(() => builders.getDocumentResource(resource, helpers, docname))
+		docScope = helpers.runInResourceScope(() => effectScope())
+		const doc = docScope.run(() => builders.getDocumentResource(resource, helpers, docname))!
 		// carry over the editor's config stamps (see setResourceConfig in setPageResources)
 		const oldDoc = pageResources[resource.resource_name]
 		if (oldDoc?.resource_id) {
