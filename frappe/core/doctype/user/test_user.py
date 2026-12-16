@@ -26,12 +26,10 @@ from frappe.core.doctype.user.user import (
 	request_email_change,
 	reset_password,
 	rewrite_owner_fields,
-	send_new_email_code,
 	set_first_password,
 	sign_up,
 	test_password_strength,
 	update_password,
-	verify_current_email,
 	verify_password,
 )
 from frappe.database import get_db
@@ -1259,70 +1257,66 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			user.save()
 			self.assertEqual(user.email, "_test_random_id@example.com")
 
-	def sent_code(self, sendmail, recipient):
-		self.assertEqual(sendmail.call_args.kwargs["recipients"], recipient)
-		return sendmail.call_args.kwargs["args"]["code"]
-
-	def request_email_change_code(self, user):
+	def request_email_change_codes(self, user, new_email):
+		"""Request an email change as `user`; returns the codes sent to the current and the new email."""
 		with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
-			request_email_change()
-		return self.sent_code(sendmail, user.email)
+			request_email_change(new_email)
 
-	def new_email_code(self, user, code, new_email):
-		with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
-			verify_current_email(code)
-			send_new_email_code(new_email)
-		return self.sent_code(sendmail, new_email.strip().lower())
+		codes = {call.kwargs["recipients"]: call.kwargs["args"]["code"] for call in sendmail.call_args_list}
+		self.assertEqual(set(codes), {user.email, new_email.strip().lower()})
+		return codes[user.email], codes[new_email.strip().lower()]
 
 	def test_users_change_their_email_with_codes_sent_to_both_addresses(self):
 		with test_user(roles=[], generated_id=True) as user:
-			old_email = user.email
-			old_code = self.request_email_change_code(user)
-			new_code = self.new_email_code(user, old_code, " _Test_Email_Change_Code@Example.com ")
-			self.assertEqual(frappe.db.get_value("User", user.name, "email"), old_email)
-
+			current_code, new_code = self.request_email_change_codes(
+				user, " _Test_Email_Change_Code@Example.com "
+			)
 			with self.set_user(user.name):
-				confirm_email_change(new_code)
+				confirm_email_change(current_code, new_code)
 				self.assertEqual(
 					frappe.db.get_value("User", user.name, "email"), "_test_email_change_code@example.com"
 				)
-				self.assertRaisesRegex(frappe.ValidationError, "expired", confirm_email_change, new_code)
-
-	def test_email_change_codes_work_once_in_order(self):
-		with test_user(roles=[], generated_id=True) as user:
-			old_code = self.request_email_change_code(user)
-			with self.set_user(user.name):
-				self.assertRaisesRegex(frappe.ValidationError, "expired", confirm_email_change, old_code)
 				self.assertRaisesRegex(
-					frappe.ValidationError, "expired", send_new_email_code, "_test_code_order@example.com"
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
 				)
 
-			self.new_email_code(user, old_code, "_test_code_order@example.com")
+	def test_email_change_needs_both_codes(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(user, "_test_both_codes@example.com")
 			with self.set_user(user.name):
-				self.assertRaisesRegex(frappe.ValidationError, "expired", verify_current_email, old_code)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "current email", confirm_email_change, new_code, new_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "new email", confirm_email_change, current_code, current_code
+				)
+			self.assertNotEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_both_codes@example.com"
+			)
 
 	def test_email_change_request_ends_after_five_wrong_codes(self):
 		with test_user(roles=[], generated_id=True) as user:
-			code = self.request_email_change_code(user)
-			wrong_code = f"{(int(code) + 1) % 10**6:06}"
+			current_code, new_code = self.request_email_change_codes(user, "_test_wrong_codes@example.com")
+			wrong_code = f"{(int(new_code) + 1) % 10**6:06}"
 			with self.set_user(user.name):
 				for _ in range(4):
 					self.assertRaisesRegex(
-						frappe.ValidationError, "incorrect", verify_current_email, wrong_code
+						frappe.ValidationError, "incorrect", confirm_email_change, current_code, wrong_code
 					)
-				self.assertRaisesRegex(frappe.ValidationError, "Too many", verify_current_email, wrong_code)
-				self.assertRaisesRegex(frappe.ValidationError, "expired", verify_current_email, code)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "Too many", confirm_email_change, current_code, wrong_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
+				)
 
 	def test_a_new_email_change_request_replaces_the_old_one(self):
 		with test_user(roles=[], generated_id=True) as user:
-			first_code = self.request_email_change_code(user)
-			second_code = self.request_email_change_code(user)
+			first_codes = self.request_email_change_codes(user, "_test_first_new_email@example.com")
+			second_codes = self.request_email_change_codes(user, "_test_second_new_email@example.com")
 			with self.set_user(user.name):
-				self.assertRaises(frappe.ValidationError, verify_current_email, first_code)
-
-			new_code = self.new_email_code(user, second_code, "_test_second_new_email@example.com")
-			with self.set_user(user.name):
-				confirm_email_change(new_code)
+				self.assertRaises(frappe.ValidationError, confirm_email_change, *first_codes)
+				confirm_email_change(*second_codes)
 			self.assertEqual(
 				frappe.db.get_value("User", user.name, "email"), "_test_second_new_email@example.com"
 			)
@@ -1332,33 +1326,28 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			test_user(roles=[], generated_id=True) as user,
 			test_user(roles=[], generated_id=True) as other,
 		):
-			old_code = self.request_email_change_code(user)
 			with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
-				verify_current_email(old_code)
-				self.assertRaises(frappe.ValidationError, send_new_email_code, other.email)
-				send_new_email_code("_test_taken_later@example.com")
-			self.assertEqual(sendmail.call_count, 1)
-			new_code = self.sent_code(sendmail, "_test_taken_later@example.com")
+				self.assertRaises(frappe.ValidationError, request_email_change, other.email)
+			sendmail.assert_not_called()
+
+			codes = self.request_email_change_codes(user, "_test_taken_later@example.com")
 			other.reload()
 			other.email = "_test_taken_later@example.com"
 			other.save()
 
 			with self.set_user(user.name):
-				self.assertRaisesRegex(frappe.ValidationError, "already used", confirm_email_change, new_code)
+				self.assertRaisesRegex(frappe.ValidationError, "already used", confirm_email_change, *codes)
 			self.assertNotEqual(
 				frappe.db.get_value("User", user.name, "email"), "_test_taken_later@example.com"
 			)
 
 	def test_email_change_is_refused_if_the_email_changed_meanwhile(self):
 		with test_user(roles=[], generated_id=True) as user:
-			old_code = self.request_email_change_code(user)
-			new_code = self.new_email_code(user, old_code, "_test_requested_email@example.com")
+			codes = self.request_email_change_codes(user, "_test_requested_email@example.com")
 			frappe.db.set_value("User", user.name, "email", "_test_changed_by_admin@example.com")
 
 			with self.set_user(user.name):
-				self.assertRaisesRegex(
-					frappe.ValidationError, "changed after", confirm_email_change, new_code
-				)
+				self.assertRaisesRegex(frappe.ValidationError, "changed after", confirm_email_change, *codes)
 			self.assertEqual(
 				frappe.db.get_value("User", user.name, "email"), "_test_changed_by_admin@example.com"
 			)
@@ -1369,7 +1358,9 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			change_settings("System Settings", disallow_email_change=1),
 			self.set_user(user.name),
 		):
-			self.assertRaises(frappe.PermissionError, request_email_change)
+			self.assertRaises(
+				frappe.PermissionError, request_email_change, "_test_disallowed_email@example.com"
+			)
 
 	def test_change_email_shows_only_for_own_profile_when_allowed(self):
 		with (
