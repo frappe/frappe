@@ -10,6 +10,7 @@ from frappe.website.serve import get_response_content
 
 class TestWebPage(IntegrationTestCase):
 	def setUp(self):
+		frappe.local.has_run_sandboxed_code = False
 		frappe.db.delete("Web Page")
 		for t in self.globalTestRecords["Web Page"]:
 			frappe.get_doc(t).insert()

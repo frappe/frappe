@@ -7,7 +7,7 @@ They stay off the document because sandboxed code can call or replace anything o
 
 import builtins
 import os
-import sys
+import weakref
 from functools import partial
 from pathlib import Path
 
@@ -15,7 +15,6 @@ import frappe
 from frappe import _
 from frappe.integrations.frappe_providers.pilot_editor import get_pilot_editor_url, is_pilot_editor_embeddable
 from frappe.utils.safe_exec import (
-	SERVER_SCRIPT_FILE_PREFIX,
 	ServerScriptNotEnabled,
 	UnavailableEnv,
 	is_safe_exec_enabled,
@@ -25,6 +24,7 @@ from frappe.utils.safe_exec import (
 SCRIPTS_FOLDER = "scripts"
 
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
+_approved_content: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 @frappe.whitelist(methods=["GET"])
@@ -62,7 +62,7 @@ def get_path(doc) -> str:
 
 def validate(doc):
 	"""Call from `validate`: File is one-way, and only where the code is written changes."""
-	doc.flags.code_to_migrate = None
+	_approved_content.pop(doc, None)
 	validate_source_change(doc)
 	if is_file_script(doc):
 		validate_file_name(doc)
@@ -83,48 +83,32 @@ def validate_source_change(doc):
 		)
 	if not is_file_script_allowed():
 		frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
-	check_not_sandboxed()
-	check_no_database_doc_events(doc)
+	check_can_move_to_file()
 	field = type(doc).file_script_field
 	code = doc.get(field) or (before and before.get(field))
 	path = get_path(doc)
 	if (before or code) and os.path.exists(path):
 		frappe.throw(_("{0} already exists. Remove it before switching to File").format(path))
-	doc.flags.code_to_migrate = code
+	_approved_content[doc] = code or get_stub_content(doc)
 
 
-def check_not_sandboxed():
-	"""Script files run as plain Python, so sandboxed code may not write or remove them."""
-	if frappe.flags.in_safe_exec or is_sandboxed_code_on_stack():
-		frappe.throw(_("Code running in the sandbox cannot change script files"), frappe.PermissionError)
-
-
-def check_no_database_doc_events(doc):
-	"""A Database doc event on this doctype could edit the record while a System Manager saves it."""
-	doctype = get_doctype(doc)
-	if frappe.db.exists(
-		"Server Script",
-		{
-			"script_type": "DocType Event",
-			"reference_doctype": doctype,
-			"script_source": "Database",
-			"disabled": 0,
-		},
-	):
+def check_can_move_to_file():
+	"""Code moves to File only from a request, so a queued job cannot write it."""
+	check_not_sandboxed()
+	if frappe.job:
 		frappe.throw(
-			_("Disable the Database doc event scripts on {0} before moving code to File").format(_(doctype)),
-			frappe.PermissionError,
+			_("Code can only be moved to File from Desk, not in a background job"), frappe.PermissionError
 		)
 
 
-def is_sandboxed_code_on_stack() -> bool:
-	"""Sandboxed code can queue functions, such as commit callbacks, that run after `in_safe_exec` is reset."""
-	frame = sys._getframe(1)
-	while frame:
-		if frame.f_code.co_filename.startswith((SERVER_SCRIPT_FILE_PREFIX, "<safe_eval>")):
-			return True
-		frame = frame.f_back
-	return False
+def check_not_sandboxed():
+	"""Script files run as plain Python. Sandboxed code can queue calls that run later in the request,
+	so no script file changes once it has run."""
+	if getattr(frappe.local, "has_run_sandboxed_code", False):
+		frappe.throw(
+			_("Script files cannot be changed in a request where Database scripts ran"),
+			frappe.PermissionError,
+		)
 
 
 def on_load(doc):
@@ -151,19 +135,22 @@ def get_stub_content(doc) -> str:
 
 
 def write_stub(doc):
-	"""Call from `on_update`: create the file on first save as File. Never overwrites an existing file;
-	a rollback removes it."""
+	"""Call from `on_update`: write what `validate` approved, on the first save as File. Never
+	overwrites an existing file; a rollback removes it."""
+	content = _approved_content.pop(doc, None)
 	if not is_file_script(doc):
 		return
 	path = get_path(doc)
-	if os.path.exists(path):
+	before = doc.get_doc_before_save()
+	if os.path.exists(path) or (content is None and before and before.script_source == "File"):
 		return
-	check_not_sandboxed()
-	check_no_database_doc_events(doc)
+	check_can_move_to_file()
+	if content is None:
+		frappe.throw(_("{0} {1} was moved to File after validation").format(_(get_doctype(doc)), doc.name))
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	# the path comes from get_path, which validates the name
 	with open(path, "w") as f:  # nosemgrep
-		f.write(doc.flags.code_to_migrate or get_stub_content(doc))
+		f.write(content)
 	frappe.db.after_rollback.add(partial(remove_file, path))
 
 

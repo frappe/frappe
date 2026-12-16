@@ -24,6 +24,9 @@ class TestReport(IntegrationTestCase):
 		cls.enterClassContext(cls.enable_safe_exec())
 		return super().setUpClass()
 
+	def setUp(self):
+		frappe.local.has_run_sandboxed_code = False
+
 	def test_aggregate_column_field_info(self):
 		"""Aggregate column gets proper label and fieldtype"""
 		from frappe.core.doctype.report.report import get_group_by_field

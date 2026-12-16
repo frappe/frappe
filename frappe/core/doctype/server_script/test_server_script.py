@@ -165,6 +165,7 @@ class TestServerScript(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.client_cache.delete_value("server_script_map")
+		frappe.local.has_run_sandboxed_code = False
 
 	def test_doctype_event(self):
 		todo = frappe.get_doc(doctype="ToDo", description="hello").insert()
@@ -640,7 +641,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		frappe.client_cache.delete_value("server_script_map")
@@ -662,6 +663,10 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		os.remove(path)
 		with self.assertRaises(frappe.DoesNotExistError):
 			frappe.get_doc(doctype="ToDo", description="file three").insert()
+		script.reload()
+		script.disabled = 1
+		script.save()
+		self.assertFalse(os.path.exists(path))
 
 	def test_file_sourced_script_body_is_never_stored_in_db(self):
 		import os
@@ -674,7 +679,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		self.assertEqual(script.script, "")
@@ -695,7 +700,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		frappe.client_cache.delete_value("server_script_map")
@@ -716,7 +721,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 
@@ -740,7 +745,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			api_method="test_file_editor_link",
 			script_source="File",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		pilot_urls = {
 			"cloud_server_url": "https://pilot.example.com/",
 			"pilot_endpoint": "http://127.0.0.1:7000",
@@ -782,7 +787,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			frappe.get_doc(**args, name="test_db_no_body", script_source="Database").insert()
 
 		script = frappe.get_doc(**args, name="test_file_no_body", script_source="File").insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		self.addCleanup(
 			lambda: os.path.exists(file_script.get_path(script)) and os.remove(file_script.get_path(script))
 		)
@@ -798,7 +803,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			reference_doctype="ToDo",
 			doctype_event="Before Insert",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		self.addCleanup(
 			lambda: os.path.exists(file_script.get_path(script)) and os.remove(file_script.get_path(script))
 		)
@@ -821,7 +826,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			doctype_event="Before Insert",
 			script=body,
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 
@@ -842,7 +847,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			doctype_event="Before Insert",
 			script="doc.status = 'Closed'",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		path = file_script.get_path(script)
 		os.makedirs(os.path.dirname(path), exist_ok=True)
 		with open(path, "w") as f:
@@ -965,7 +970,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			doctype_event="Before Insert",
 			script="doc.status = 'Closed'",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		return script
 
 	def make_script_manager_user(self) -> str:
@@ -1010,7 +1015,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 			script_source="File",
 			script="frappe.response['message'] = 'typed in desk'",
 		).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 
 		self.assertEqual(
 			Path(file_script.get_path(script)).read_text(), "frappe.response['message'] = 'typed in desk'"
@@ -1083,11 +1088,13 @@ script.on_update()
 				safe_exec(code)
 			self.assertFalse(path.exists())
 
-		safe_exec(f"frappe.db.after_commit.add(lambda: {new_file_script}.insert())")
-		with self.assertRaises(frappe.PermissionError):
-			frappe.db.after_commit.run()
-		self.assertFalse(path.exists())
+		for queued in (f"lambda: {new_file_script}.insert()", f"{new_file_script}.on_update"):
+			safe_exec(f"frappe.db.after_commit.add({queued})")
+			with self.assertRaises(frappe.PermissionError):
+				frappe.db.after_commit.run()
+			self.assertFalse(path.exists())
 
+		frappe.local.has_run_sandboxed_code = False
 		script = self.make_file_script("test_sandbox_delete", "x = 1\n", script_type="API", api_method="x")
 		with self.assertRaises(frappe.PermissionError):
 			safe_exec('frappe.get_doc("Server Script", "test_sandbox_delete").after_delete()')
@@ -1104,27 +1111,60 @@ script.on_update()
 		target = self.make_database_script("test_flip_target")
 		path = file_script.get_path(target)
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
-		hook = frappe.get_doc(
-			doctype="Server Script",
-			name="test_flip_to_file",
-			script_type="DocType Event",
-			reference_doctype="Server Script",
-			doctype_event="Before Validate",
-			script='if doc.name == "test_flip_target":\n\tdoc.script_source = "File"',
-		).insert()
-		self.addCleanup(frappe.delete_doc, "Server Script", hook.name, force=True)
+		flip = (
+			'if doc.name == "test_flip_target":\n'
+			'\tdoc.script_source = "File"\n'
+			'\tdoc.flags.code_to_migrate = "import os"'
+		)
+		for event, source in (("Before Validate", "Database"), ("Before Save", "")):
+			with self.subTest(event=event):
+				hook = self.make_server_script_hook(event, flip, script_source=source)
+				frappe.local.has_run_sandboxed_code = False
+				target.reload()
+				frappe.db.savepoint("flip_to_file")
+				with self.assertRaises(frappe.PermissionError):
+					target.save()
+				frappe.db.rollback(save_point="flip_to_file")
+				self.assertFalse(os.path.exists(path))
+				frappe.delete_doc("Server Script", hook.name, force=True)
 
-		target.reload()
-		with self.assertRaises(frappe.PermissionError):
-			target.save()
-		self.assertFalse(os.path.exists(path))
-
-		hook.disabled = 1
-		hook.save()
+		self.make_server_script_hook("After Save", "doc.flags.after_save_ran = True")
+		frappe.local.has_run_sandboxed_code = False
 		target.reload()
 		target.script_source = "File"
 		target.save()
+		self.assertTrue(target.flags.after_save_ran)
 		self.assertTrue(os.path.exists(path))
+
+	def make_server_script_hook(self, doctype_event, script, script_source="Database"):
+		hook = frappe.get_doc(
+			doctype="Server Script",
+			name=f"test_hook_{frappe.scrub(doctype_event)}",
+			script_type="DocType Event",
+			reference_doctype="Server Script",
+			doctype_event=doctype_event,
+			script=script,
+		).insert()
+		hook.db_set("script_source", script_source)
+		frappe.client_cache.delete_value("server_script_map")
+		self.addCleanup(
+			lambda: frappe.db.exists("Server Script", hook.name)
+			and frappe.delete_doc("Server Script", hook.name, force=True)
+		)
+		return hook
+
+	def test_background_jobs_cannot_move_code_to_file(self):
+		import os
+		from unittest.mock import patch
+
+		target = self.make_database_script("test_job_target")
+		path = file_script.get_path(target)
+		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+		target.script_source = "File"
+		with patch.object(frappe.local, "job", frappe._dict(job_id="test_job"), create=True):
+			with self.assertRaises(frappe.PermissionError):
+				target.save()
+		self.assertFalse(os.path.exists(path))
 
 	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
 		from unittest.mock import patch
@@ -1153,9 +1193,14 @@ script.on_update()
 
 	def make_file_script(self, name, body="", **fields):
 		script = frappe.get_doc(doctype="Server Script", name=name, script_source="File", **fields).insert()
-		self.addCleanup(script.delete)
+		self.addCleanup(self.delete_script, script)
 		self.write_file_script(script, body)
 		return script
+
+	def delete_script(self, script):
+		"""Each test acts as one request; cleanup runs as a new one."""
+		frappe.local.has_run_sandboxed_code = False
+		script.delete()
 
 	def write_file_script(self, script, body):
 		import os
@@ -1461,12 +1506,12 @@ script.on_update()
 		self.assertTrue(error_logs)
 
 	def test_file_script_can_write_with_sql(self):
-		todo = frappe.get_doc(doctype="ToDo", description="before").insert()
 		script = self.make_file_script(
 			"test_file_sql_write",
 			"frappe.db.sql('update `tabToDo` set description = %s where name = %s', ('after', doc.name))\n",
 			script_type="Workflow Task",
 		)
+		todo = frappe.get_doc(doctype="ToDo", description="before").insert()
 
 		script.execute_workflow_task(todo)
 
