@@ -1,0 +1,251 @@
+.direct-desk-page [data-slot="profile"] {
+	height: 100%;
+	overflow-y: auto;
+	padding: 12px 16px 40px;
+	background: var(--surface-gray-1);
+	color: var(--ink-gray-9);
+	font-size: 16px;
+	font-weight: 420;
+	line-height: 1.35;
+	letter-spacing: 0.02em;
+
+	> * + * {
+		margin-top: 24px;
+	}
+
+	button {
+		background: transparent;
+		border: 0;
+		padding: 0 12px;
+		min-height: 32px;
+		font: inherit;
+		color: inherit;
+		text-align: start;
+	}
+
+	button:active {
+		background: var(--surface-gray-2);
+	}
+
+	svg {
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+	}
+
+	header,
+	.profile-picture {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+	}
+
+	header {
+		padding: 20px 0 16px;
+	}
+
+	.profile-photo,
+	.profile-name {
+		font-size: 26px;
+		font-weight: 600;
+		letter-spacing: 0.005em;
+		line-height: 1.6;
+	}
+
+	.profile-photo {
+		display: grid;
+		place-items: center;
+		width: 120px;
+		height: 120px;
+		overflow: hidden;
+		border-radius: 50%;
+		background: var(--surface-gray-3);
+		color: var(--ink-gray-7);
+		box-shadow: var(--shadow-sm);
+	}
+
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.profile-name {
+		max-width: 100%;
+		margin-top: 12px;
+	}
+
+	.profile-name,
+	h1,
+	[data-slot="profile-row-label"],
+	[data-slot="profile-row-value"] {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.profile-heading {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.profile-heading button {
+		padding: 0 6px;
+	}
+
+	h1 {
+		margin: 0;
+		font-size: 17px;
+		font-weight: 600;
+		letter-spacing: 0.015em;
+	}
+
+	[data-slot="profile-group-label"],
+	p {
+		padding-inline-start: 16px;
+		margin-bottom: 8px;
+		color: var(--ink-gray-5);
+		font-weight: 500;
+	}
+
+	nav,
+	.profile-fields,
+	section[aria-busy] {
+		overflow: hidden;
+		border-radius: var(--radius-7);
+		background: var(--surface-base);
+	}
+
+	nav button {
+		display: block;
+		width: 100%;
+		padding: 0;
+	}
+
+	.profile-row-inner {
+		display: flex;
+	}
+
+	[data-slot="profile-row-prefix"] {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 56px;
+		height: 56px;
+		color: var(--ink-gray-8);
+	}
+
+	.profile-row-body {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		align-items: center;
+		min-height: 56px;
+		margin-inline-end: 16px;
+		gap: 12px;
+		color: var(--ink-gray-4);
+	}
+
+	button + button .profile-row-body,
+	[role="switch"] + [role="switch"] {
+		box-shadow: inset 0 1px var(--outline-gray-1);
+	}
+
+	[data-slot="profile-row-label"] {
+		flex: 1;
+		color: var(--ink-gray-9);
+	}
+
+	[data-slot="profile-row-value"] {
+		max-width: 50%;
+		font-size: 15px;
+		color: var(--ink-gray-5);
+	}
+
+	.profile-fields {
+		display: grid;
+		gap: 16px;
+		padding: 16px;
+	}
+
+	label {
+		margin: 0;
+		font-size: 14px;
+		color: var(--ink-gray-6);
+	}
+
+	input {
+		display: block;
+		width: 100%;
+		padding: 4px 8px;
+		margin-top: 4px;
+		border: 0;
+		font-size: 16px;
+		background: var(--surface-gray-2);
+		color: var(--ink-gray-9);
+		border-radius: var(--radius);
+	}
+
+	.profile-fields button {
+		color: var(--surface-base);
+		background: var(--ink-gray-9);
+		border-radius: var(--radius);
+		text-align: center;
+	}
+
+	label > .required-mark::after {
+		content: " *";
+		color: var(--red-500);
+	}
+
+	.profile-fields button:disabled {
+		color: var(--ink-gray-4);
+		background: var(--surface-gray-2);
+	}
+
+	nav [role="switch"] {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 12px 16px;
+		font-size: 14px;
+	}
+
+	small {
+		display: block;
+		color: var(--ink-gray-5);
+		margin-top: 4px;
+		font-size: 13px;
+	}
+
+	[role="switch"] .profile-track {
+		display: flex;
+		flex: 0 0 30px;
+		border-radius: 10px;
+		padding: 2px;
+		background: var(--surface-gray-4);
+	}
+
+	.profile-track::before {
+		content: "";
+		background: var(--surface-base);
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+	}
+
+	[role="switch"][aria-checked="true"] .profile-track {
+		justify-content: end;
+		background: var(--ink-gray-9);
+	}
+
+	.profile-skeleton {
+		margin: 22px 56px;
+		width: 50%;
+		height: 12px;
+		background: var(--surface-gray-2);
+	}
+}
