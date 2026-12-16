@@ -95,9 +95,9 @@ def get_pdf(
 	options: dict | None = None,
 	output: "PdfWriter" | None = None,
 	print_format: str | None = None,
-	pdf_generator: str = "chrome",
+	pdf_generator: str = "PlutoPrint",
 ):
-	"""Render `html` to PDF with Chromium or PlutoPrint."""
+	"""Render `html` to PDF with PlutoPrint, or with Chromium when PlutoPrint cannot render it."""
 	from pypdf import PdfReader
 
 	from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
@@ -105,7 +105,7 @@ def get_pdf(
 
 	options = dict(options or {})
 	password = options.pop("password", None)
-	if pdf_generator == "PlutoPrint" and not options.get("page-ranges") and plutoprint_can_render(html):
+	if not options.get("page-ranges") and plutoprint_can_render(html):
 		pdf = PDFTransformer(PlutoBrowser(print_format, html, options)).transform_pdf(output=output)
 	else:
 		from frappe.utils.chromium import ChromiumManager
@@ -151,7 +151,7 @@ def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
 def get_plutoprint_pdf(print_format, html, options, output, pdf_generator=None):
 	if pdf_generator != "PlutoPrint":
 		return
-	return get_pdf(html, options, output, print_format=print_format, pdf_generator="PlutoPrint")
+	return get_pdf(html, options, output, print_format=print_format)
 
 
 def get_print_format_styles(soup: "BeautifulSoup") -> list["cssutils.css.Property"]:
