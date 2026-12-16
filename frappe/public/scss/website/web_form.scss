@@ -1,11 +1,10 @@
 @import "../common/form";
-@import "web_form_variables";
 
 [data-doctype="Web Form"] {
 	.page-content-wrapper {
 		.container {
 			.page_content {
-				max-width: $web-form-max-width;
+				max-width: 800px;
 				margin: auto;
 
 				.tooltip-content {
@@ -30,7 +29,7 @@
 					border-top-left-radius: var(--radius-md);
 					border-top-right-radius: var(--radius-md);
 					background-color: var(--fg-color);
-					padding: 2rem 2rem 0;
+					padding: var(--web-form-padding) var(--web-form-padding) 0;
 
 					@include media-breakpoint-down(sm) {
 						padding: 1.5rem 1.5rem 0;
@@ -38,10 +37,10 @@
 
 					.web-form-banner-image {
 						display: block;
-						width: calc(100% + 4rem);
+						width: calc(100% + 2 * var(--web-form-padding));
 						max-width: none;
-						height: 120px;
-						margin: -2rem -2rem 1.5rem;
+						margin: calc(-1 * var(--web-form-padding))
+							calc(-1 * var(--web-form-padding)) 1.5rem;
 						object-fit: cover;
 						border-top-left-radius: var(--radius-md);
 						border-top-right-radius: var(--radius-md);
@@ -92,11 +91,11 @@
 
 				.web-form {
 					background-color: var(--fg-color);
-					padding: 1.5rem 2rem 2rem;
+					padding: 1.5rem var(--web-form-padding) var(--web-form-padding);
 					border: 1px solid var(--dark-border-color);
 					border-top: none;
-					border-bottom-left-radius: var(--radius);
-					border-bottom-right-radius: var(--radius);
+					border-bottom-left-radius: var(--radius-md);
+					border-bottom-right-radius: var(--radius-md);
 
 					@include media-breakpoint-down(sm) {
 						padding: 1rem 1.5rem 1.5rem;

@@ -46,7 +46,7 @@ onMounted(() => store.fetch());
 		class="form-builder-container"
 		@click="store.form.selected_field = null"
 	>
-		<div class="form-container">
+		<div class="form-container" :class="{ 'web-form-canvas': store.is_web_form }">
 			<div
 				class="form-main"
 				:class="{ preview: store.preview, 'web-form-canvas': store.is_web_form }"
@@ -84,6 +84,10 @@ onMounted(() => store.fetch());
 		flex: 1;
 		min-width: 0;
 		background-color: var(--disabled-control-bg);
+	}
+
+	.form-container.web-form-canvas {
+		background-color: transparent;
 	}
 
 	.form-sidebar {

@@ -85,7 +85,7 @@ onMounted(() => {
 
 <template>
 	<div class="web-form-card">
-		<div v-if="header.banner_image" class="banner">
+		<div v-if="header.banner_image" class="banner h-30">
 			<img :src="header.banner_image" :alt="__('Banner Image')" />
 			<div v-if="!store.read_only" class="banner-actions">
 				<button class="btn btn-default btn-xs" @click="attach_banner">
@@ -135,20 +135,17 @@ onMounted(() => {
 </template>
 
 <style lang="scss" scoped>
-@import "../../../scss/website/web_form_variables";
-
 .web-form-card {
-	max-width: $web-form-max-width;
+	max-width: 800px;
 	margin: var(--margin-lg) auto;
-	border: 1px solid var(--border-color);
-	border-radius: var(--border-radius-lg);
+	border: 1px solid var(--dark-border-color);
+	border-radius: var(--radius-md);
 	background-color: var(--fg-color);
 	overflow: hidden;
 }
 
 .banner {
 	position: relative;
-	height: 120px;
 
 	img {
 		width: 100%;
@@ -171,7 +168,16 @@ onMounted(() => {
 }
 
 .page-header {
-	padding: var(--padding-lg) var(--padding-lg) var(--padding-md);
+	padding: var(--web-form-padding) var(--web-form-padding) var(--padding-md);
+}
+
+.banner + .page-header {
+	padding-top: 1.5rem;
+}
+
+// lines the page tabs up with the title; each tab pads its label by 15px
+:deep(.tab-header) {
+	padding-left: calc(var(--web-form-padding) - 15px);
 }
 
 // keeps its space, so the title doesn't jump when it shows
@@ -246,7 +252,7 @@ onMounted(() => {
 	display: flex;
 	justify-content: center;
 	gap: var(--margin-xs);
-	padding: 0 var(--padding-lg) var(--padding-lg);
+	padding: 0 var(--web-form-padding) var(--web-form-padding);
 	font-size: var(--text-sm);
 	color: var(--text-muted);
 
