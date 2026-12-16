@@ -1116,6 +1116,7 @@ def check_preview(web_form: str, data: str | dict, web_form_request_key: str | N
 
 	web_form.validate_submission(doc, uploaded_fields=uploaded_fields)
 	check_preview_submission(doc, ignore_mandatory=bool(uploaded_fields) or web_form.allow_incomplete)
+	return {}
 
 
 def check_preview_submission(doc, ignore_mandatory: bool):
@@ -1123,8 +1124,9 @@ def check_preview_submission(doc, ignore_mandatory: bool):
 	Passwords and text editor images are skipped, since they are stored outside the row."""
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_mandatory = ignore_mandatory
-	doc.flags.ignore_save_passwords = True
-	doc._extract_images_from_text_editor = lambda: None
+	for d in [doc, *doc.get_all_children()]:
+		d.flags.ignore_save_passwords = True
+		d._extract_images_from_text_editor = lambda: None
 	is_new = doc.is_new()
 	if is_new:
 		doc.set("__islocal", True)

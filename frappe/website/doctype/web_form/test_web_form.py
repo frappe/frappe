@@ -514,7 +514,7 @@ class TestWebForm(IntegrationTestCase):
 		doc = {"doctype": "Event", "subject": "_Test Preview Submit", "starts_on": "2014-09-09 10:00:00"}
 
 		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
-			check_preview(web_form=web_form.name, data=json.dumps(doc))
+			self.assertEqual(check_preview(web_form=web_form.name, data=json.dumps(doc)), {})
 			self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
 
 			# Event.validate rejects an end before the start
