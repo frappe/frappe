@@ -71,6 +71,7 @@ watch(
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
 const pageScope = usePageScope()
+const VALID_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 
 const dynamicValueOptions = computed(() => {
 	const groups = []
@@ -132,9 +133,7 @@ const dynamicValueOptions = computed(() => {
 			// list rows already get their fields from the Repeater or List row scope
 			if (option.type !== "object") return [option]
 			const fieldOptions = Object.entries(value).map(([key, fieldValue]) => {
-				const fieldPath = /^[A-Za-z_$][\w$]*$/.test(key)
-					? `${path}.${key}`
-					: `${path}[${JSON.stringify(key)}]`
+				const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
 				return { value: fieldPath, label: fieldPath, type: typeof fieldValue }
 			})
 			return [option, ...fieldOptions]
