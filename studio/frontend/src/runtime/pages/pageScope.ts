@@ -3,8 +3,9 @@ import {
 	type ComputedRef, h,
 } from "vue"
 import { useCall } from "frappe-ui"
-import { addV1PageResource } from "@/runtime/pages/dataSources/v1"
-import { addV2PageResource } from "@/runtime/pages/dataSources/v2"
+import { addDataSource } from "@/runtime/pages/dataSources"
+import * as dataSourcesV1 from "@/runtime/pages/dataSources/v1"
+import * as dataSourcesV2 from "@/runtime/pages/dataSources/v2"
 import { studioPageResources } from "@/runtime/data/studioResources"
 import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
@@ -90,9 +91,9 @@ export function createPageScope(
 	}
 
 	async function addPageResource(resource: Resource, pageResources: Record<string, any>) {
-		const addResource = usesDataSourceV2() ? addV2PageResource : addV1PageResource
+		const builders = usesDataSourceV2() ? dataSourcesV2 : dataSourcesV1
 		return resourceScope.run(() =>
-			addResource(resource, pageResources, {
+			addDataSource(resource, pageResources, builders, {
 				getEvaluatedFilters,
 				getAPIParams,
 				getTransforms,
