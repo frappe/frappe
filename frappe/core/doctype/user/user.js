@@ -356,6 +356,13 @@ frappe.ui.form.on("User", {
 			],
 		});
 
+		const server_message = (r) => JSON.parse(JSON.parse(r._server_messages)[0]).message;
+		const show_error = (r) => dialog.set_alert(server_message(r), "danger");
+		const error_handlers = {
+			ValidationError: show_error,
+			InvalidEmailAddressError: show_error,
+		};
+
 		const show_step = (step, fieldnames) => {
 			dialog.set_title(__("Change Email ({0}/2)", [step]));
 			for (const name of ["new_email", ...code_fields]) {
@@ -387,6 +394,7 @@ frappe.ui.form.on("User", {
 						method: method("request_email_change"),
 						args: { new_email },
 						freeze: true,
+						error_handlers,
 					})
 					.then(({ message: current_email }) =>
 						ask_for_codes(current_email, new_email.trim().toLowerCase())
@@ -431,12 +439,10 @@ frappe.ui.form.on("User", {
 						},
 						freeze: true,
 						error_handlers: {
+							...error_handlers,
 							LinkExpired: (r) => {
 								ask_for_new_email(__("Send New Codes"));
-								dialog.set_alert(
-									JSON.parse(JSON.parse(r._server_messages)[0]).message,
-									"warning"
-								);
+								dialog.set_alert(server_message(r), "warning");
 							},
 						},
 					})
