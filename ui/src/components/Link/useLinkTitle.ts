@@ -13,20 +13,42 @@ export function useLinkTitle(
   name: MaybeRefOrGetter<string | null | undefined>,
   enabled: MaybeRefOrGetter<boolean>
 ): ComputedRef<string | undefined> {
-  const keyOf = () => {
+  const valueKey = () => {
     const target = toValue(doctype);
     const value = toValue(name);
-    return toValue(enabled) && target && value ? `${target}::${value}` : undefined;
+    return toValue(enabled) && target && value ? keyOf(target, value) : undefined;
   };
-  watch(keyOf, (key) => key && read(key, toValue(doctype)!, String(toValue(name))), { immediate: true });
+  watch(valueKey, (key) => key && read(toValue(doctype)!, String(toValue(name))), { immediate: true });
   return computed(() => {
-    const key = keyOf();
+    const key = valueKey();
     const title = key ? titles[key] : undefined;
     return title && title !== toValue(name) ? title : undefined;
   });
 }
 
-function read(key: string, doctype: string, name: string) {
+/** `useLinkTitle` for several values of one doctype: each value with a title of its own, mapped to it. */
+export function useLinkTitles(
+  doctype: MaybeRefOrGetter<string | undefined>,
+  names: MaybeRefOrGetter<string[]>,
+  enabled: MaybeRefOrGetter<boolean>
+): ComputedRef<Map<string, string>> {
+  const target = () => (toValue(enabled) ? toValue(doctype) : undefined);
+  const wanted = () => (target() ? toValue(names).filter(Boolean) : []);
+  watch(wanted, (values) => values.forEach((value) => read(target()!, value)), { immediate: true });
+  return computed(() => {
+    const found = new Map<string, string>();
+    for (const value of wanted()) {
+      const title = titles[keyOf(target()!, value)];
+      if (title && title !== value) found.set(value, title);
+    }
+    return found;
+  });
+}
+
+const keyOf = (doctype: string, name: string) => `${doctype}::${name}`;
+
+function read(doctype: string, name: string) {
+  const key = keyOf(doctype, name);
   if (asked.has(key)) return;
   asked.add(key);
   // A failed read is not asked again on this page, so a missing permission cannot repeat its message.
