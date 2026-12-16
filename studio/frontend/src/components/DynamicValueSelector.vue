@@ -131,7 +131,13 @@ const dynamicValueOptions = computed(() => {
 			}
 			// list rows already get their fields from the Repeater or List row scope
 			if (option.type !== "object") return [option]
-			return [option, ...getSlotScopeOptions({ [path]: value })]
+			const fieldOptions = Object.entries(value).map(([key, fieldValue]) => {
+				const fieldPath = /^[A-Za-z_$][\w$]*$/.test(key)
+					? `${path}.${key}`
+					: `${path}[${JSON.stringify(key)}]`
+				return { value: fieldPath, label: fieldPath, type: typeof fieldValue }
+			})
+			return [option, ...fieldOptions]
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
