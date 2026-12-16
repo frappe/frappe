@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import json
 from unittest import skipIf
 
 import frappe
@@ -267,6 +268,52 @@ class TestCustomField(IntegrationTestCase):
 			{"doctype": "Custom Field", "dt": "ToDo", "label": "é" * 40, "fieldtype": "Data"}
 		)
 		self.assertRaises(frappe.ValidationError, field.insert)
+
+	def test_deleting_a_field_moves_the_fields_placed_after_it(self):
+		self.enterContext(self.set_user("test@example.com"))
+		for insert_after, *sibling_idx in (("status", 4, 3), ("status", 6, 4), (None, 6, 7)):
+			doctype = self.make_doctype("status")
+			anchor, *siblings = (
+				create_custom_field(doctype, {"label": label, "insert_after": insert_after})
+				for label in ("Anchor", "Sibling", "Other Sibling")
+			)
+			placed, placed_next = (
+				create_custom_field(doctype, {"label": label, "insert_after": anchor.fieldname})
+				for label in ("Placed", "Placed Next")
+			)
+			for field, idx in zip(
+				(anchor, *siblings, placed, placed_next), (5, *sibling_idx, 0, 1), strict=True
+			):
+				frappe.db.set_value("Custom Field", field.name, "idx", idx)
+			fieldnames = [df.fieldname for df in frappe.get_meta(doctype, cached=False).fields]
+
+			anchor.delete()
+			self.assertEqual(
+				[df.fieldname for df in frappe.get_meta(doctype, cached=False).fields],
+				[fieldname for fieldname in fieldnames if fieldname != anchor.fieldname],
+			)
+
+		placed.reload()
+		placed.insert_after = placed.fieldname
+		self.assertRaisesRegex(frappe.ValidationError, "Insert After cannot be set as", placed.save)
+
+	def test_deleting_a_field_follows_the_saved_field_order(self):
+		self.enterContext(self.set_user("test@example.com"))
+		for order, insert_after in (
+			(["anchor", "placed", "status"], None),
+			(["status", "placed", "anchor"], "status"),
+		):
+			doctype = self.make_doctype("status")
+			anchor = create_custom_field(
+				doctype, {"fieldname": "anchor", "label": "Anchor", "insert_after": "status"}
+			)
+			placed = create_custom_field(
+				doctype, {"fieldname": "placed", "label": "Placed", "insert_after": "anchor"}
+			)
+			make_property_setter(doctype, None, "field_order", json.dumps(order), "Data", for_doctype=True)
+
+			anchor.delete()
+			self.assertEqual(frappe.db.get_value("Custom Field", placed.name, "insert_after"), insert_after)
 
 	def test_deleting_a_field_of_a_deleted_doctype(self):
 		self.enterContext(self.set_user("test@example.com"))
