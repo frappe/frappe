@@ -203,6 +203,34 @@ class TestCustomizeForm(IntegrationTestCase):
 
 		make_test_records_for_doctype("Custom Field")
 
+	def test_system_manager_keeps_administrator_field(self):
+		user = frappe.new_doc(
+			"User",
+			email=f"test_customize_{frappe.generate_hash(length=8)}@example.com",
+			first_name="Customizer",
+			send_welcome_email=0,
+			roles=[{"role": "System Manager"}],
+		).insert()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", user.name)
+		d = self.get_customize_form("Event")
+		fields = d.get("fields")
+		fields.insert(0, fields.pop(fields.index(d.get("fields", {"fieldname": self.field.fieldname})[0])))
+		d.run_method("save_customization")
+
+		with self.set_user(user.name):
+			d = self.get_customize_form("Event")
+			d.get("fields").remove(d.get("fields", {"fieldname": self.field.fieldname})[0])
+			d.get("fields", {"fieldname": "subject"})[0].description = "_Test Description"
+			d.run_method("save_customization")
+
+			self.assertTrue(frappe.db.exists("Custom Field", self.field.name))
+			self.assertEqual(frappe.get_meta("Event").fields[0].fieldname, self.field.fieldname)
+			self.assertEqual(frappe.get_meta("Event").get_field("subject").description, "_Test Description")
+
+			d.run_method("reset_to_defaults")
+			self.assertTrue(frappe.db.exists("Custom Field", self.field.name))
+
 	def test_reset_to_defaults(self):
 		d = frappe.get_doc("Customize Form")
 		d.doc_type = "Event"

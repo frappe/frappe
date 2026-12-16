@@ -250,7 +250,7 @@ class CustomField(Document):
 
 	def on_trash(self):
 		# check if Admin owned field
-		if self.owner == "Administrator" and frappe.session.user != "Administrator":
+		if only_administrator_can_delete(self):
 			frappe.throw(
 				_(
 					"Custom Field {0} is created by the Administrator and can only be deleted through the Administrator account."
@@ -327,6 +327,10 @@ class CustomField(Document):
 			}
 
 		self._no_perm_log = True
+
+
+def only_administrator_can_delete(field):
+	return field.owner == "Administrator" and frappe.session.user != "Administrator"
 
 
 @frappe.whitelist(methods=["GET", "POST"])
