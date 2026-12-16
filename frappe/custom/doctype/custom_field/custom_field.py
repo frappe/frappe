@@ -252,6 +252,8 @@ class CustomField(Document):
 		# delete property setter entries
 		delete_property_setter(self.dt, field_name=self.fieldname)
 
+		self.move_fields_placed_after()
+
 		# update doctype layouts
 		doctype_layouts = frappe.get_all("DocType Layout", filters={"document_type": self.dt}, pluck="name")
 
@@ -264,6 +266,44 @@ class CustomField(Document):
 					break
 
 		frappe.clear_cache(doctype=self.dt)
+
+	def move_fields_placed_after(self):
+		filters = {"insert_after": self.fieldname, "dt": self.dt}
+		to_sort = frappe.get_all("Custom Field", filters, pluck="fieldname")
+		if not to_sort:
+			return
+
+		fieldnames = []
+		if frappe.db.exists("DocType", self.dt):
+			fieldnames = [df.fieldname for df in frappe.get_meta(self.dt, cached=False).fields]
+
+		insert_after = self.insert_after
+		if self.fieldname in fieldnames:
+			fields_before = fieldnames[: fieldnames.index(self.fieldname)]
+			insert_after = next((f for f in reversed(fields_before) if f not in to_sort), None)
+
+		frappe.db.set_value("Custom Field", filters, "insert_after", insert_after)
+
+		# fields with the same Insert After show the highest idx first, fields at the top the lowest
+		if insert_after:
+			start = self.idx + 1
+			fieldnames.reverse()
+		else:
+			start = 0
+			to_sort = frappe.get_all(
+				"Custom Field",
+				{"insert_after": ("is", "not set"), "dt": self.dt, "name": ("!=", self.name)},
+				pluck="fieldname",
+			)
+
+		for idx, fieldname in enumerate((f for f in fieldnames if f in to_sort), start):
+			frappe.db.set_value(
+				"Custom Field",
+				{"fieldname": fieldname, "dt": self.dt},
+				"idx",
+				idx,
+				update_modified=False,
+			)
 
 	def validate_insert_after(self, meta):
 		if not meta.get_field(self.insert_after):
