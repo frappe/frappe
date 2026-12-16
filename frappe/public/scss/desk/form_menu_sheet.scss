@@ -313,7 +313,8 @@
 	}
 
 	.file-uploader .file-preview-outline {
-		padding: calc(var(--spacing) * 2) 0;
+		gap: calc(var(--spacing) * 2);
+		padding: calc(var(--spacing) * 2) 0 0;
 		border: 0;
 
 		&:hover {
