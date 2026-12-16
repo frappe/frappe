@@ -49,7 +49,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.flatMap((row) => (row && row.options ? row.options : [row]))
 			.filter(Boolean)
 			.map((row) => ({ ...row, icon: row.icon || lookup(ROW_ICONS, row.label) }));
-		const own = flat.filter((row) => row.user_action);
+		const custom_buttons = flat.filter((row) => row.user_action);
 		const hidden = this.hidden_labels();
 		const standard = flat.filter((row) => !row.user_action && !hidden.includes(row.label));
 		const take = (label) => standard.find((row) => row.label === label);
@@ -83,7 +83,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			show_close: true,
 			content: (sheet) => {
 				this.sheet = sheet;
-				return this.render({ own, actions });
+				return this.render({ custom_buttons, actions });
 			},
 			on_close: () => (this.sheet = null),
 		};
@@ -129,14 +129,14 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return strip_html(String(value || frm.docname));
 	}
 
-	render({ own, actions }) {
+	render({ custom_buttons, actions }) {
 		const sheet = this.sheet;
 		const root = document.createElement("div");
 		root.className = "form-menu-sheet flex flex-col";
 		// iOS Safari applies :active only inside an element that listens for touches
 		root.addEventListener("touchstart", () => {}, { passive: true });
 
-		if (own.length) root.append(this.own_actions(own));
+		if (custom_buttons.length) root.append(this.group_custom_buttons(custom_buttons));
 
 		this.details = document.createElement("div");
 		this.details.className = "form-menu-sheet__details flex flex-col";
@@ -150,7 +150,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return root;
 	}
 
-	own_actions(rows) {
+	group_custom_buttons(rows) {
 		const wrap = document.createElement("div");
 		wrap.className = "flex flex-col";
 		const loose = rows.filter((row) => !Array.isArray(row.submenu));
