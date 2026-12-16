@@ -80,3 +80,30 @@ describe("prop input types", () => {
 		expect(props.title.inputType).to.equal("text")
 	})
 })
+
+describe("dynamic value selector", () => {
+	it("lists the fields of a data source and quotes a key that is not an identifier", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
+		const scope = usePageScope() as any
+		scope.resources = {
+			employee: {
+				data: { first_name: "Sam", middle_name: null, skills: [], "date of joining": "2020-01-01" },
+			},
+		}
+		const block = getBlockInstance({ componentName: "NumberCard", componentProps: { title: "" } })
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+
+		propRow("title").find("button").first().click()
+		cy.contains('[role="option"]', "employee.data.first_name").should("contain", "string")
+		cy.contains('[role="option"]', "employee.data.middle_name").should("not.contain", "object")
+		cy.contains('[role="option"]', "employee.data.skills").should("contain", "array")
+		cy.contains('[role="option"]', 'employee.data["date of joining"]').click()
+		cy.wrap(block).its("componentProps.title").should("equal", '{{ employee.data["date of joining"] }}')
+		cy.then(() => (scope.resources = {}))
+	})
+})
