@@ -342,6 +342,7 @@
   },
   {
    "default": "0",
+   "description": "Only hides the Login link in the website navbar.",
    "fieldname": "hide_login",
    "fieldtype": "Check",
    "label": "Hide Login"
@@ -504,7 +505,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 12:46:32.058712",
+ "modified": "2026-12-15 22:01:05.506379",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Website Settings",
