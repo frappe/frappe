@@ -226,6 +226,9 @@ test.describe("Phone tab bar", () => {
 		await personal.click();
 		await expect(profile.getByRole("button", { name: "Back to Profile" })).toBeInViewport();
 		await expect(profile).toHaveJSProperty("scrollTop", 0);
+		const field = await profile.getByLabel("First Name").boundingBox();
+		const bar = await page.locator("es-bottom-bar:visible").boundingBox();
+		expect(field.y + field.height).toBeLessThanOrEqual(bar.y);
 	});
 
 	test("notifications shows a skeleton until its module has mounted", async ({ page }) => {
