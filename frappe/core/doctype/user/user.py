@@ -1751,19 +1751,22 @@ def _send_email_change_code(request: dict, step: str, code: str) -> None:
 	from frappe.email.email_body import get_brand_name
 
 	app_name = get_brand_name() or _("Frappe")
-	to_old_email = step == "old_email"
+	if step == "old_email":
+		template = "email_change_code_current"
+		subject = _("{0} - Code to confirm your email change for {1}").format(code, app_name)
+	else:
+		template = "email_change_code_new"
+		subject = _("{0} - Code to confirm your new email for {1}").format(code, app_name)
+
 	frappe.sendmail(
 		recipients=request[step],
-		subject=_("Your code to change your email for {0}").format(app_name)
-		if to_old_email
-		else _("Confirm your new email for {0}").format(app_name),
-		template="email_change_code",
+		subject=subject,
+		template=template,
 		args={
 			"code": code,
 			"minutes": EMAIL_CHANGE_CODE_EXPIRY_MINUTES,
 			"app_name": app_name,
 			"new_email": request["new_email"],
-			"to_old_email": to_old_email,
 		},
 		with_container=True,
 		wrapper="templates/emails/auth_email.html",
