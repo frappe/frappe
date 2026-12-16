@@ -239,13 +239,17 @@ test.describe("Phone tab bar", () => {
 
 	test("phone pages load directly without page islands", async ({ page }) => {
 		const islands = [];
+		const page_requests = [];
 		page.on("request", (request) => {
+			if (request.url().includes("frappe.desk.desk_page.getpage"))
+				page_requests.push(request.url());
 			if (request.url().includes("/island/pages/")) islands.push(request.url());
 		});
 		await page.setViewportSize(PHONE);
 		await page.goto("/desk/search");
 		const body = page.locator(".direct-desk-page:visible");
 		await expect(body.getByPlaceholder("Search or type a command")).toBeVisible();
+		expect(page_requests).toEqual([]);
 		await page.evaluate(() => frappe.set_route("profile"));
 		await expect(body.getByText("Personal Info", { exact: true })).toBeVisible();
 		await page.evaluate(() => frappe.set_route("notifications"));

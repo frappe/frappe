@@ -72,6 +72,9 @@
 			if (!window.frappe) window.frappe = {};
 
 			frappe.boot = {{ frappe.utils.orjson_dumps(boot, default=frappe.json_handler) }};
+			{% if phone_page_doc %}
+			frappe.boot.docs.push({{ phone_page_doc }});
+			{% endif %}
 			frappe._messages = {};
 			frappe.csrf_token = "{{ csrf_token }}";
 

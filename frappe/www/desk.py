@@ -11,7 +11,9 @@ from urllib.parse import urlencode
 import frappe
 import frappe.sessions
 from frappe import _
+from frappe.desk.desk_page import get as get_page
 from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.response import json_handler
 
 SCRIPT_TAG_PATTERN = re.compile(r"\<script[^<]*\</script\>")
 CLOSING_SCRIPT_TAG_PATTERN = re.compile(r"</script\>")
@@ -72,10 +74,20 @@ def get_context(context):
 	if frappe.get_system_settings("enable_telemetry") and os.getenv("FRAPPE_SENTRY_DSN"):
 		app_include_js.append("sentry.bundle.js")
 
-	# Let the browser fetch the requested component in parallel with Desk and getpage.
+	# A direct visit can load the requested page with Desk, without waiting for getpage.
 	route = frappe.request.path.removeprefix("/desk/").partition("/")[0]
 	if route in ("profile", "notifications", "search"):
-		context["phone_page"] = route
+		try:
+			page = get_page(route)
+		except (frappe.DoesNotExistError, frappe.PermissionError):
+			# Let the normal Desk router handle missing or restricted pages.
+			frappe.clear_last_message()
+		else:
+			context["phone_page"] = route
+			# Page scripts can contain closing script tags. Keep them inside the JSON string.
+			context["phone_page_doc"] = frappe.utils.orjson_dumps(page, default=json_handler).replace(
+				"<", "\\u003c"
+			)
 
 	context.update(
 		{
