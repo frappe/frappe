@@ -63,6 +63,14 @@ def png_bytes(text: str | None = None) -> bytes:
 	return buffer.getvalue()
 
 
+def gif_bytes(frames: int) -> bytes:
+	"""A GIF of `frames` frames, each a different colour."""
+	images = [Image.new("RGB", (40, 30), (i * 30, 0, 0)) for i in range(frames)]
+	buffer = io.BytesIO()
+	images[0].save(buffer, format="GIF", save_all=True, append_images=images[1:])
+	return buffer.getvalue()
+
+
 def _ensure_user(email):
 	if user := get_user_by_email(email):
 		return user
@@ -391,6 +399,30 @@ class TestBuildTurn(IntegrationTestCase):
 				self.assertRaisesRegex(frappe.ValidationError, "No readable text found in pic.png"),
 			):
 				build_turn(self.session, "read it", [file_doc.name])
+
+	def test_an_animated_gif_is_sent_as_one_storyboard_of_its_frames(self):
+		animated = _file(file_name="clip.gif", content=gif_bytes(9))
+		with patch(VISION, return_value=True):
+			turn = build_turn(self.session, "what happens", [animated.name])
+		self.assertEqual(
+			turn.message,
+			"what happens\nclip.gif is an animation or video. It is shown as one image of 6 frames "
+			"in order, left to right and top to bottom.",
+		)
+		[(name, content, mime)] = turn.images
+		self.assertEqual((name, mime), ("clip.gif", "image/png"))
+		with Image.open(io.BytesIO(content)) as sheet:
+			self.assertEqual((sheet.format, sheet.size), ("PNG", (2 * 40 + 10, 3 * 30 + 20)))
+			# first and last frames, top left and bottom right
+			self.assertEqual(sheet.getpixel((0, 0))[0], 0)
+			self.assertEqual(sheet.getpixel((89, 109))[0], 8 * 30)
+
+		still = gif_bytes(1)
+		file_doc = _file(file_name="still.gif", content=still)
+		with patch(VISION, return_value=True):
+			turn = build_turn(self.session, "what is this", [file_doc.name])
+		self.assertEqual(turn.message, "what is this")
+		self.assertEqual(turn.images, [("still.gif", still, "image/gif")])
 
 	def test_a_staged_image_is_ocred_once_for_whichever_model_needs_it(self):
 		# staged for a text-only model: its OCR is reused, and a vision model still gets the image
