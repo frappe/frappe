@@ -43,13 +43,13 @@ class IntegrationTestUserInvitation(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		super().tearDownClass()
+		frappe.set_user("Administrator")
 		IntegrationTestUserInvitation.delete_all_invitations()
 		IntegrationTestUserInvitation.delete_all_user_roles()
 		frappe.db.delete("Email Queue")
 		for user_email in emails:
 			if frappe.db.exists("User", user_email):
 				frappe.delete_doc("User", user_email)
-		frappe.set_user("Administrator")
 		# some of the code under test commit internally
 		frappe.db.commit()  # nosemgrep
 

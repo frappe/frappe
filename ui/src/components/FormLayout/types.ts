@@ -117,6 +117,8 @@ export interface RawMetaField {
    * `resolveFieldConditionals` refuses to let an override lift.
    */
   perm_denied?: boolean | 0 | 1;
+  /** The server masks this field for the reader; see `FieldMeta.masked`. `getdoctype` sets it per user. */
+  masked?: boolean | 0 | 1;
   /** Whether a child-table field shows as a grid column. */
   in_list_view?: boolean | 0 | 1;
   /** A child-table field's grid width, 1–10; 0 is Auto. */

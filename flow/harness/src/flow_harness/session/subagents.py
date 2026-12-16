@@ -218,12 +218,13 @@ def _child_inputs(
 	prompt = agent.system_prompt
 	if prompt is None and config.system_prompt is not None:
 		prompt = strip_tool_from_prompt(config.system_prompt, subagent.name)
-	own_model = (agent.model, agent.api_key, agent.api_base, agent.model_params) != (None,) * 4
+	own_model = (agent.model, agent.api_key, agent.api_base, agent.api, agent.model_params) != (None,) * 5
 	if own_model:
 		config = config.model_copy(
 			update={
 				"api_key": agent.api_key,
 				"api_base": agent.api_base,
+				"api": agent.api,
 				"model_params": agent.model_params or {},
 			}
 		)

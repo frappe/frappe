@@ -283,8 +283,8 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 	sync_telemetry_preference() {
 		// Apply the opt-out from the final committed values, not on each checkbox
 		// change, so toggling within a slide stays reversible — disable() is one-way.
-		// Server-side the preference lands only at wizard completion, so setup
-		// events (funnel, persona) are captured regardless of the choice.
+		// Server-side the preference lands only at wizard completion, so on a site
+		// that already has telemetry on, setup events are captured whatever the choice.
 		if (frappe.telemetry.enabled && !this.values.enable_telemetry) {
 			frappe.telemetry.disable();
 		}
@@ -567,7 +567,7 @@ frappe.setup.slides_settings = [
 				fieldname: "enable_telemetry",
 				label: __("Share usage data to help us improve"),
 				fieldtype: "Check",
-				default: cint(frappe.telemetry.can_enable()),
+				default: 0,
 				depends_on: "eval:frappe.telemetry.can_enable()",
 			},
 		],

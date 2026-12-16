@@ -24,14 +24,11 @@ const SECTION_BREAK = "Section Break";
 const COLUMN_BREAK = "Column Break";
 const TABLE = "Table";
 
-/** Fieldtypes the form drops: the layout breaks, and two with no control. */
-export const DROPPED_FIELDTYPES = new Set([
-  TAB_BREAK,
-  SECTION_BREAK,
-  COLUMN_BREAK,
-  "Fold",
-  "Attachment Gallery",
-]);
+/** Fieldtypes the form drops: the layout breaks, and Fold, which has no control. */
+export const DROPPED_FIELDTYPES = new Set([TAB_BREAK, SECTION_BREAK, COLUMN_BREAK, "Fold"]);
+
+/** A row has no files of its own, and its dialog has no saved record to read them from: a child table leaves these out. */
+const RECORD_ONLY_FIELDTYPES = new Set(["Attachment Gallery"]);
 
 /**
  * App hook to attach per-field presentation/behavior during the build. Called
@@ -173,7 +170,8 @@ function childFieldsOf(
   childMetas: ChildMetas
 ): RawMetaField[] | undefined {
   const meta = childMetaOf(field, childMetas);
-  return Array.isArray(meta) ? meta : meta?.fields;
+  const fields = Array.isArray(meta) ? meta : meta?.fields;
+  return fields?.filter((f) => !RECORD_ONLY_FIELDTYPES.has(f.fieldtype));
 }
 
 /** `false` only when the child meta says Editable Grid is off; a bare field list cannot say. */
@@ -210,9 +208,11 @@ export function mapField(
     // Absent unless something applied the gate — a layout built straight from
     // meta has no floor, so nothing here is refused.
     permDenied: !!field.perm_denied,
+    // The value is the server's placeholder, so the field only reads it.
+    masked: !!field.masked,
     // The `Read Only` fieldtype is always read-only; conditional read-only is
     // baked in `resolveLayout`.
-    readOnly: !!field.read_only || field.fieldtype === READ_ONLY,
+    readOnly: !!field.read_only || !!field.masked || field.fieldtype === READ_ONLY,
     dependsOn: field.depends_on,
     mandatoryDependsOn: field.mandatory_depends_on,
     readOnlyDependsOn: field.read_only_depends_on,

@@ -23,6 +23,16 @@ class TestWorkflow(IntegrationTestCase):
 		make_test_records("User")
 		cls.enterClassContext(cls.enable_safe_exec())
 
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		frappe.set_user("Administrator")
+		frappe.delete_doc_if_exists("Workflow", "Test ToDo")
+		frappe.delete_doc_if_exists("Workflow", "Test Domain")
+		if frappe.db.exists("User", "test2@example.com"):
+			frappe.get_doc("User", "test2@example.com").remove_roles("Test Approver", "System Manager")
+		frappe.db.commit()  # nosemgrep
+
 	def setUp(self):
 		self.patcher = patch("frappe.attach_print", return_value={})
 		self.patcher.start()

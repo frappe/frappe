@@ -103,6 +103,8 @@ class PrintFormat(Document):
 		self.set_onload("pdf_generator", resolve_pdf_generator(self))
 
 	def before_save(self):
+		from frappe.utils.pdf_generator.pluto import plutoprint_blockers
+
 		if self.print_format_for == "Report":
 			self.custom_format = 1
 
@@ -111,7 +113,8 @@ class PrintFormat(Document):
 			and not self.custom_format
 			and self.pdf_generator not in STORED_RENDERERS
 		):
-			self.pdf_generator = "chrome"
+			use_plutoprint = self.is_new() and not self.pdf_generator and not plutoprint_blockers(self)
+			self.pdf_generator = "PlutoPrint" if use_plutoprint else "chrome"
 
 	def get_html(self, docname, letterhead=None):
 		from frappe.utils.print_format_generator import get_html

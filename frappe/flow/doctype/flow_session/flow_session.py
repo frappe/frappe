@@ -141,7 +141,7 @@ class FlowSession(Document):
 		"""This session's flow server config. Tools go as schemas; the server calls back to run them."""
 		from frappe.flow.daemon import lifecycle
 		from frappe.flow.doctype.flow_agent.flow_agent import DEFAULT_MAX_ITERATIONS
-		from frappe.flow.lib.model import model_config
+		from frappe.flow.lib.model import is_model_supported, model_config
 		from frappe.flow.tools.builtins import SCREEN_TOOL_SLUG
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
@@ -184,7 +184,12 @@ class FlowSession(Document):
 				"Flow Settings", "Flow Settings", "search_api_key"
 			)
 		small_model = frappe.db.get_single_value("Flow Settings", "small_model")
-		if small_model and frappe.db.get_value("Flow Model", small_model, "enabled"):
+		# one on a provider Flow dropped is left out: the chat's own model does its side jobs
+		if (
+			small_model
+			and frappe.db.get_value("Flow Model", small_model, "enabled")
+			and is_model_supported(small_model)
+		):
 			config["small_model"] = model_config(small_model, check_permission=False)
 		if agent.token_budget:  # none: no cap
 			config["token_budget"] = agent.token_budget
@@ -349,6 +354,7 @@ class FlowSession(Document):
 				api_key=config["api_key"],
 				api_base=config["api_base"],
 				model_params=config.get("model_params"),
+				api=config.get("api"),
 			)
 
 	def set_title(self, title: str) -> None:

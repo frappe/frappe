@@ -16,6 +16,17 @@ export function isFlowEnabled(): Readonly<Ref<boolean | null>> {
   return readonly(state);
 }
 
+/** Asks the server again after a change that can turn Flow on or off, such as a first model. */
+export async function refreshFlowEnabled(): Promise<void> {
+  const current = state;
+  if (!current) return;
+  try {
+    current.value = Boolean(await frappeRequest({ url: FLOW_ENABLED_METHOD, method: "GET" }));
+  } catch {
+    // the answer stays as it was
+  }
+}
+
 /** Drops the shared answer, so one test's site cannot reach the next. */
 export function resetFlowEnabled(): void {
   state = null;

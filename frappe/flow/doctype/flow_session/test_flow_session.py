@@ -692,8 +692,11 @@ class TestFlowSessionServerConfig(IntegrationTestCase):
 		SessionConfig.model_validate(config)
 		self.assertEqual(config["small_model"]["model"], "openai/gpt-4o-mini")
 		self.assertEqual(config["small_model"]["api_key"], "sk-small")
+		# so does one on a provider Flow dropped
+		small.db_set("model_id", "bedrock/claude-x")
+		self.assertNotIn("small_model", self.config())
 		# a disabled one leaves the side jobs to the chat's model
-		small.db_set("enabled", 0)
+		small.db_set({"model_id": "openai/gpt-4o-mini", "enabled": 0})
 		self.assertNotIn("small_model", self.config())
 
 	def test_the_sites_search_provider_travels_with_its_key(self):

@@ -75,6 +75,20 @@ class TestFlowEnabled(IntegrationTestCase):
 		self._model(api_key="sk-own")
 		self.assertTrue(self._is_enabled())
 
+	def test_a_model_on_a_provider_flow_dropped_does_not_enable_flow(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Flow Model",
+				"title": "Dropped Model",
+				"model_id": "bedrock/claude-x",
+				"api_key": "sk-own",
+				"enabled": 1,
+			}
+		)
+		doc.flags.ignore_validate = True
+		doc.insert()
+		self.assertFalse(self._is_enabled())
+
 	def test_another_providers_row_does_not_enable_a_model(self):
 		self._provider("anthropic")
 		self._model()

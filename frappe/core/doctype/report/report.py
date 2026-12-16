@@ -37,6 +37,7 @@ class Report(Document):
 		add_translate_data: DF.Check
 		columns: DF.Table[ReportColumn]
 		default_print_format: DF.Link | None
+		description: DF.SmallText | None
 		disable_prepared_report_automation: DF.Check
 		disabled: DF.Check
 		doctype_to_sync: DF.Table[DoctypeToSync]

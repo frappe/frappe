@@ -23,9 +23,11 @@ import type {
  *
  * `key` is what the override is trying to turn off; the floor only applies when
  * that same flag is the one carrying the denial (a `read` denial sets
- * `readOnly` and says nothing about `hidden`).
+ * `readOnly` and says nothing about `hidden`). A masked field holds the server's
+ * placeholder, so it stays read-only too.
  */
 function isFloor(f: FieldMeta, key: "hidden" | "readOnly" | "reqd"): boolean {
+  if (f.masked && key !== "hidden") return true;
   return !!f.permDenied && (key === "reqd" ? !!f.readOnly : !!f[key]);
 }
 
@@ -39,7 +41,7 @@ function warnRefused(f: FieldMeta, key: string, wanted: boolean): void {
   warned.add(once);
   console.warn(
     `[FormLayout] ignored override.${key} = ${wanted} on "${f.fieldname}": ` +
-      "the reader's access is denied here, which an override cannot lift."
+      "the reader's access is denied or the value is masked here, which an override cannot lift."
   );
 }
 
@@ -120,6 +122,7 @@ export function resolveFieldConditionals<
       evaluateDependsOn(f.mandatoryDependsOn, doc, parent));
   const readOnly =
     f.readOnly ||
+    !!f.masked ||
     f.fieldtype === "Read Only" ||
     (!!f.readOnlyDependsOn &&
       evaluateDependsOn(f.readOnlyDependsOn, doc, parent));

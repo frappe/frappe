@@ -12,6 +12,8 @@ NON_VISION_IMAGE_PLACEHOLDER = "(image contents unavailable to the current model
 NON_VISION_IMAGE_FILE = "(image contents unavailable to the current model; open it with your tools at {path})"
 MISSING_ATTACHMENT_PLACEHOLDER = "(attachment unavailable: {name})"
 FILE_PLACEHOLDER = "(contents not included; open it with your tools at {path})"
+# labels the user turn that carries tool images, so the model knows where they came from
+TOOL_IMAGE_PREFACE = "Images returned by the tool calls above:"
 
 
 @dataclass(frozen=True)

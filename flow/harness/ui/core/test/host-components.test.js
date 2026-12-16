@@ -2934,6 +2934,63 @@ test("the providers list says it is loading, and a sign-in check still in flight
 	assert.ok(!el.textContent.includes("Waiting for sign-in"))
 })
 
+test("a custom endpoint is saved with the API its server speaks and opens again with it, and a new one starts on chat completions", async (t) => {
+	const box = { id: "custom-box", name: "Box", custom: true, configured: true, source: "http://box/v1", models: ["box/m"], api: "gemini" }
+	const saved = []
+	const flow = {
+		client: {
+			providers: async () => ({ providers: [box] }),
+			updateCustomProvider: async (id, payload) => (saved.push(payload), { provider: box }),
+			saveCustomProvider: async (payload) => {
+				saved.push(payload)
+				return { provider: { ...box, id: "custom-studio", name: payload.name, source: payload.base_url, models: payload.models, api: payload.api } }
+			},
+		},
+		notify() {},
+		refreshModels() {},
+	}
+	const { el } = mount(t, ProvidersDialog, {}, flow)
+	await settle()
+	const row = (text) => [...el.querySelectorAll("button")].find((b) => b.textContent.includes(text))
+	const type = (field, value) => {
+		field.value = value
+		field.dispatchEvent(new window.Event("input"))
+	}
+	const submit = async () => {
+		el.querySelector("form").dispatchEvent(new window.Event("submit"))
+		await settle()
+	}
+
+	row("Box").click()
+	await nextTick()
+	await submit()
+	assert.equal(saved.pop().api, "gemini")
+
+	el.querySelector("[data-stub='PalettePanel']").dispatchEvent(new window.Event("back"))
+	await nextTick()
+	row("Add custom endpoint").click()
+	await nextTick()
+	type(el.querySelector("input"), "Studio")
+	type(el.querySelector("textarea"), "studio/qwen3")
+	await nextTick()
+	await submit()
+	assert.equal(saved.pop().api, "chat_completions")
+
+	// the saved one stays open, and another API can be picked for it
+	const api = el.querySelector("select")
+	api.value = "anthropic_messages"
+	api.dispatchEvent(new window.Event("change"))
+	await nextTick()
+	await submit()
+	assert.deepEqual(saved.pop(), {
+		name: "Studio",
+		api: "anthropic_messages",
+		base_url: "http://localhost:11434/v1",
+		models: ["studio/qwen3"],
+		api_key: null,
+	})
+})
+
 test("the skills settings say they are loading until the folders are read, and a new skill can't take a name already in its folder, listed or not", async (t) => {
 	let list
 	const listed = new Promise((resolve) => (list = resolve))
