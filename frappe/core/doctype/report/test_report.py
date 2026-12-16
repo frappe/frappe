@@ -672,6 +672,7 @@ result = [
 		self.assertFalse(frappe.db.get_value("Report", report.name, "report_script"))
 
 		report.delete()
+		frappe.db.after_commit.run()
 		self.assertFalse(os.path.exists(path))
 
 	def test_file_script_report_cannot_replace_request_flags(self):

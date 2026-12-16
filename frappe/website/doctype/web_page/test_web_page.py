@@ -80,6 +80,7 @@ class TestWebPage(IntegrationTestCase):
 			self.assertIn("<div>file:[1]</div>", get_response_content("/test-file-context"))
 
 		web_page.delete()
+		frappe.db.after_commit.run()
 		self.assertFalse(os.path.exists(path))
 
 	def test_switching_to_file_moves_context_script(self):

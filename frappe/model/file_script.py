@@ -3,6 +3,7 @@
 
 import builtins
 import os
+from functools import partial
 from pathlib import Path
 
 import frappe
@@ -13,6 +14,11 @@ from frappe.utils.safe_exec import ServerScriptNotEnabled, UnavailableEnv, is_sa
 SCRIPTS_FOLDER = "scripts"
 
 _compiled_file_cache: dict[str, tuple[int, object]] = {}
+
+
+def remove_file(path: str):
+	_compiled_file_cache.pop(path, None)
+	Path(path).unlink(missing_ok=True)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -54,6 +60,7 @@ class FileScriptMixin:
 			)
 		if not is_file_script_allowed():
 			frappe.throw(_("Only a System Manager can move a script to File"), frappe.PermissionError)
+		self.validate_outside_sandbox()
 		code = self.get(self.file_script_field) or (before and before.get(self.file_script_field))
 		path = self.get_file_path()
 		if (before or code) and os.path.exists(path):
@@ -92,27 +99,37 @@ class FileScriptMixin:
 		self.validate_file_name()
 		return frappe.get_site_path(SCRIPTS_FOLDER, self.file_script_folder, f"{self.name}.py")
 
+	def validate_outside_sandbox(self):
+		"""Script files run as plain Python, so code running in the sandbox may not write or remove them."""
+		if frappe.flags.in_safe_exec:
+			frappe.throw(_("Code running in the sandbox cannot change script files"), frappe.PermissionError)
+
 	def get_file_stub_content(self) -> str:
 		return f"# {self.doctype}: {self.name}\n# Settings live on the {self.doctype} record; this file is the code only.\n\n"
 
 	def ensure_file_stub(self):
-		"""Scaffold the file on first save. Never overwrites an existing file."""
+		"""Scaffold the file on first save. Never overwrites an existing file; a rollback removes it."""
 		if not self.is_file_script:
 			return
 		path = self.get_file_path()
 		if os.path.exists(path):
 			return
+		self.validate_outside_sandbox()
 		os.makedirs(os.path.dirname(path), exist_ok=True)
 		with open(path, "w") as f:
 			f.write(self.flags.code_to_migrate or self.get_file_stub_content())
+		frappe.db.after_rollback.add(partial(remove_file, path))
 
 	def remove_file_script(self):
+		"""Copies the code into the record for Deleted Document, then removes the file once the
+		transaction commits, so a rollback keeps it."""
 		if not self.is_file_script:
 			return
+		self.validate_outside_sandbox()
 		path = self.get_file_path()
-		_compiled_file_cache.pop(path, None)
 		if os.path.exists(path):
-			os.remove(path)
+			self.set(self.file_script_field, Path(path).read_text())
+		frappe.db.after_commit.add(partial(remove_file, path))
 
 	def get_compiled_file_code(self):
 		"""Compile the file, recompiling only when its mtime changes."""

@@ -864,6 +864,49 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.assertTrue(os.path.exists(path))
 
 		script.delete()
+		self.assertTrue(os.path.exists(path))
+		frappe.db.after_commit.run()
+		self.assertFalse(os.path.exists(path))
+
+	def test_restoring_a_deleted_file_script_restores_its_code(self):
+		from pathlib import Path
+
+		from frappe.core.doctype.deleted_document.deleted_document import restore
+
+		script = frappe.get_doc(
+			doctype="Server Script",
+			name="test_file_restore",
+			script_type="API",
+			api_method="test_file_restore",
+			script_source="File",
+			script="frappe.response['message'] = 'kept'",
+		).insert()
+		path = Path(script.get_file_path())
+		self.addCleanup(path.unlink, missing_ok=True)
+		script.delete()
+		frappe.db.after_commit.run()
+		self.assertFalse(path.exists())
+
+		deleted = frappe.db.get_value(
+			"Deleted Document", {"deleted_name": "test_file_restore"}, order_by="creation desc"
+		)
+		restore(deleted, alert=False)
+		self.assertEqual(path.read_text(), "frappe.response['message'] = 'kept'")
+		self.assertEqual(frappe.db.get_value("Server Script", "test_file_restore", "script"), "")
+
+	def test_rollback_removes_a_new_script_file(self):
+		import os
+
+		script = frappe.get_doc(
+			doctype="Server Script",
+			name="test_file_rollback",
+			script_type="API",
+			api_method="test_file_rollback",
+			script_source="File",
+		).insert()
+		path = script.get_file_path()
+		self.assertTrue(os.path.exists(path))
+		frappe.db.after_rollback.run()
 		self.assertFalse(os.path.exists(path))
 
 	def test_deleting_database_script_leaves_files_alone(self):
@@ -974,6 +1017,33 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		new_script("test_existing_file").insert()
 		self.addCleanup(frappe.delete_doc, "Server Script", "test_existing_file")
 		self.assertEqual(path.read_text(), "frappe.response['message'] = 'already on disk'\n")
+
+	def test_sandboxed_code_cannot_write_script_files(self):
+		from pathlib import Path
+
+		path = Path(frappe.get_site_path("scripts", "server_script", "test_sandbox_write.py"))
+		self.addCleanup(path.unlink, missing_ok=True)
+		write_directly = """
+script = frappe.new_doc("Server Script")
+script.name = "test_sandbox_write"
+script.script_source = "File"
+script.flags.code_to_migrate = "import os"
+script.ensure_file_stub()
+"""
+		save_as_file = """
+frappe.get_doc(
+	doctype="Server Script",
+	name="test_sandbox_write",
+	script_type="API",
+	api_method="test_sandbox_write",
+	script_source="File",
+	script="import os",
+).insert()
+"""
+		for code in (write_directly, save_as_file):
+			with self.assertRaises(frappe.PermissionError):
+				safe_exec(code)
+			self.assertFalse(path.exists())
 
 	def test_script_cannot_move_to_file_while_server_scripts_are_disabled(self):
 		from unittest.mock import patch
