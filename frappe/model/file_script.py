@@ -3,13 +3,20 @@
 
 import builtins
 import os
+import sys
 from functools import partial
 from pathlib import Path
 
 import frappe
 from frappe import _
 from frappe.integrations.frappe_providers.pilot_editor import get_pilot_editor_url, is_pilot_editor_embeddable
-from frappe.utils.safe_exec import ServerScriptNotEnabled, UnavailableEnv, is_safe_exec_enabled, safe_exec
+from frappe.utils.safe_exec import (
+	SERVER_SCRIPT_FILE_PREFIX,
+	ServerScriptNotEnabled,
+	UnavailableEnv,
+	is_safe_exec_enabled,
+	safe_exec,
+)
 
 SCRIPTS_FOLDER = "scripts"
 
@@ -35,6 +42,19 @@ class FileScriptMixin:
 
 	file_script_field: str
 	file_script_outputs: tuple[str, ...] = ()
+
+	def __setattr__(self, name, value):
+		check_file_script_attribute(name)
+		super().__setattr__(name, value)
+
+	def set(self, key, value, as_value=False):
+		check_file_script_attribute(key)
+		return super().set(key, value, as_value)
+
+	def update(self, d):
+		for key in d:
+			check_file_script_attribute(key)
+		return super().update(d)
 
 	@property
 	def is_file_script(self) -> bool:
@@ -85,7 +105,7 @@ class FileScriptMixin:
 
 	@property
 	def file_script_folder(self) -> str:
-		return frappe.scrub(self.doctype)
+		return frappe.scrub(type(self)._DOCTYPE_NAME)
 
 	def validate_file_name(self):
 		"""The name becomes the file name, so it cannot hold a path."""
@@ -102,7 +122,7 @@ class FileScriptMixin:
 
 	def validate_outside_sandbox(self):
 		"""Script files run as plain Python, so code running in the sandbox may not write or remove them."""
-		if frappe.flags.in_safe_exec:
+		if frappe.flags.in_safe_exec or is_sandboxed_code_on_stack():
 			frappe.throw(_("Code running in the sandbox cannot change script files"), frappe.PermissionError)
 
 	def get_file_stub_content(self) -> str:
@@ -221,3 +241,24 @@ class FileScriptMixin:
 			defer_insert=True,
 		)
 		frappe.throw(f"{_('File scripts cannot replace frappe.flags.')} {hint}".strip())
+
+
+FILE_SCRIPT_ATTRIBUTES = frozenset(
+	{name for name in vars(FileScriptMixin) if not name.startswith("__")} | {"file_script_field"}
+)
+
+
+def check_file_script_attribute(name):
+	"""The mixin's methods decide which file is read, written and run, so no document may replace them."""
+	if name in FILE_SCRIPT_ATTRIBUTES:
+		frappe.throw(_("{0} cannot be changed on a document").format(name), frappe.PermissionError)
+
+
+def is_sandboxed_code_on_stack() -> bool:
+	"""Sandboxed code can queue functions, such as commit callbacks, that run after `in_safe_exec` is reset."""
+	frame = sys._getframe(1)
+	while frame:
+		if frame.f_code.co_filename.startswith((SERVER_SCRIPT_FILE_PREFIX, "<safe_eval>")):
+			return True
+		frame = frame.f_back
+	return False

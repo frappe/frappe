@@ -1083,6 +1083,32 @@ frappe.get_doc(
 				safe_exec(code)
 			self.assertFalse(path.exists())
 
+		safe_exec(
+			"frappe.db.after_commit.add(lambda: frappe.get_doc("
+			'doctype="Server Script", name="test_sandbox_write", script_type="API", '
+			'api_method="test_sandbox_write", script_source="File", script="import os").insert())'
+		)
+		with self.assertRaises(frappe.PermissionError):
+			frappe.db.after_commit.run()
+		self.assertFalse(path.exists())
+
+		replace_method = 'frappe.new_doc("Server Script").validate_outside_sandbox = None'
+		set_method = 'frappe.new_doc("Server Script").set("get_file_path", None)'
+		update_outputs = 'frappe.new_doc("Server Script").update({"file_script_outputs": ("Path",)})'
+		for code in (replace_method, set_method, update_outputs):
+			with self.assertRaises(frappe.PermissionError):
+				safe_exec(code)
+
+		moved = {}
+		safe_exec(
+			'script = frappe.new_doc("Server Script")\n'
+			'script.doctype = "../private/files"\n'
+			'script.name = "test_sandbox_write"\n'
+			"path = script.get_file_path()",
+			_locals=moved,
+		)
+		self.assertEqual(Path(moved["path"]), path)
+
 		path.parent.mkdir(parents=True, exist_ok=True)
 		path.write_text("x = 1")
 		with self.assertRaises(SyntaxError):
