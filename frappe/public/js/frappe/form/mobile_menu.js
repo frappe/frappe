@@ -49,7 +49,9 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.flatMap((row) => (row && row.options ? row.options : [row]))
 			.filter(Boolean)
 			.map((row) => ({ ...row, icon: row.icon || lookup(ROW_ICONS, row.label) }));
-		const custom_buttons = flat.filter((row) => row.user_action);
+		const custom_buttons = flat
+			.filter((row) => row.user_action)
+			.map((row) => ({ ...row, icon: row.mobile_icon || row.icon }));
 		const hidden = this.hidden_labels();
 		const standard = flat.filter((row) => !row.user_action && !hidden.includes(row.label));
 		const take = (label) => standard.find((row) => row.label === label);
@@ -160,6 +162,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			const actions = groups.find((row) => row.label === __("Actions"));
 			folded = {
 				label: __("Actions"),
+				icon: actions?.icon,
 				submenu: [...loose, ...(actions ? actions.submenu : [])],
 			};
 			groups = [folded, ...groups.filter((row) => row !== actions)];
@@ -174,7 +177,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			wrap.append(
 				this.disclosure({
 					label: row.label,
-					icon: lookup(GROUP_ICONS, row.label) || "square-mouse-pointer",
+					icon: row.icon || lookup(GROUP_ICONS, row.label) || "square-mouse-pointer",
 					summary: String(row.submenu.length),
 					body: this.sheet.build_options(row.submenu),
 					open: row === folded,

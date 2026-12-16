@@ -139,7 +139,9 @@ frappe.ui.form.on("User", {
 						};
 						frappe.set_route("List", "User Permission");
 					},
-					__("Permissions")
+					__("Permissions"),
+					"default",
+					"shield"
 				);
 
 				frm.add_custom_button(
@@ -170,7 +172,9 @@ frappe.ui.form.on("User", {
 						frappe.ui.show_change_password_dialog(frm.doc.name, () =>
 							frm.reload_doc()
 						),
-					__("Password")
+					__("Password"),
+					"default",
+					"key-round"
 				);
 			}
 
@@ -184,7 +188,9 @@ frappe.ui.form.on("User", {
 						},
 					});
 				},
-				__("Password")
+				__("Password"),
+				"default",
+				"key-round"
 			);
 
 			if (frappe.user.has_role("System Manager")) {
