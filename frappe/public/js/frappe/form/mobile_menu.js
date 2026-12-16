@@ -265,7 +265,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			this.disclosure({
 				label: __("Attachments"),
 				icon: "paperclip",
-				summary: files.length ? __("{0} files", [files.length]) : "",
+				summary: this.files_summary(files),
 				body: this.files(files),
 				add:
 					can_attach &&
@@ -299,7 +299,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			this.disclosure({
 				label: __("Shared With"),
 				icon: "share-2",
-				summary: shared.length ? __("{0} people", [shared.length]) : "",
+				summary: this.people_summary(shared),
 				body: this.people(
 					shared,
 					can_share && ((user) => this.unshare(user)),
@@ -313,8 +313,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 	people_summary(users) {
 		if (!users.length) return "";
-		if (users.length > 2) return __("{0} people", [users.length]);
-		return users.map((user) => frappe.user.full_name(user)).join(", ");
+		return users.length === 1 ? __("1 person") : __("{0} people", [users.length]);
+	}
+
+	files_summary(files) {
+		if (!files.length) return "";
+		return files.length === 1 ? __("1 file") : __("{0} files", [files.length]);
 	}
 
 	people(users, remove, empty_text) {
