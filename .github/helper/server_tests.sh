@@ -23,10 +23,17 @@ update_json() {
 
 # Pilot installs only frappe's `dev` extra; the tests need these too.
 install_test_packages() {
+	# Sync, so that packages frappe dropped also leave a restored bench.
+	local dev="$RUNNER_TEMP/bench-dev-dependencies.txt" all="$RUNNER_TEMP/requirements.txt"
 	python -c 'import sys, tomllib; print(*(name + spec for name, spec in tomllib.load(open(sys.argv[1], "rb"))["tool"]["bench"]["dev-dependencies"].items()), sep="\n")' \
-		"$BENCH/apps/frappe/pyproject.toml" > "$RUNNER_TEMP/bench-dev-dependencies.txt"
-	uv pip install --quiet --python "$SITE_PYTHON" \
-		-e "$BENCH/apps/frappe[test]" -r "$RUNNER_TEMP/bench-dev-dependencies.txt"
+		"$BENCH/apps/frappe/pyproject.toml" > "$dev"
+	(
+		cd "$BENCH/apps/frappe"
+		# The bench dev-dependencies win over the dev extra, as they do in a bench.
+		{ echo "-e .[dev,test]" && cat "$dev"; } |
+			uv pip compile --quiet --python "$SITE_PYTHON" --override "$dev" -o "$all" -
+		uv pip sync --quiet --python "$SITE_PYTHON" "$all"
+	)
 }
 
 init_bench() {
