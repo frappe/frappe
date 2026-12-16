@@ -191,7 +191,7 @@ jobs:
 
       # The script holds the longer steps of this job.
       - id: bench
-        name: Set up the Pilot bench
+        name: Update the Pilot bench
         env:
           PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock', 'island-toolchain/yarn.lock') }}
         run: bash .github/helper/server_tests.sh bench
