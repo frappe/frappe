@@ -22,12 +22,9 @@ export * from "./utils";
 export * from "./components/Grid";
 export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
-<<<<<<< HEAD
 export * from "./components/ActionMenu";
 export * from "./components/IconPicker";
-=======
 export * from "./components/Tag";
->>>>>>> 76c4700 (feat(ui): add Tag chip and TagPicker for app-scoped document tags)
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
 export * from "./components/SidePanel";

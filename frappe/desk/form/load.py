@@ -12,14 +12,7 @@ import frappe.desk.form.meta
 import frappe.utils
 from frappe import _, _dict
 from frappe.core.doctype.comment.comment import get_document_comments
-<<<<<<< HEAD
-=======
-from frappe.deprecation_dumpster import (
-	get_title_values_for_link_and_dynamic_link_fields,
-	get_title_values_for_table_and_multiselect_fields,
-)
 from frappe.desk.doctype.tag.tag import get_tag_colors
->>>>>>> f1572fe (fix(tags): draw Desk sidebar tags in their stored colour on first paint)
 from frappe.desk.form.document_follow import is_document_followed
 from frappe.desk.link_title import send_link_titles
 from frappe.model.document import Document

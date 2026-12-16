@@ -2,10 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
-<<<<<<< HEAD
-=======
 from frappe import _, get_installed_apps
->>>>>>> 96c57f6 (feat(tags): add tag colour, apps and Tag timeline comments)
 from frappe.model.document import Document
 from frappe.query_builder import DocType
 from frappe.utils import unique

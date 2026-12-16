@@ -1,9 +1,6 @@
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD
-from frappe.desk.doctype.tag.tag import add_tag
-=======
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.doctype.tag.tag import (
 	DocTags,
@@ -14,7 +11,6 @@ from frappe.desk.doctype.tag.tag import (
 	update_document_tags,
 )
 from frappe.desk.form.load import get_docinfo
->>>>>>> 96c57f6 (feat(tags): add tag colour, apps and Tag timeline comments)
 from frappe.desk.reportview import get_stats
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_model_utils import set_user
@@ -49,8 +45,6 @@ class TestTag(IntegrationTestCase):
 			),
 			{"_user_tags": [["Standard", 1], ["No Tags", 0]]},
 		)
-<<<<<<< HEAD
-=======
 
 	def test_get_tags(self):
 		doc = frappe.get_doc({"doctype": "ToDo", "description": "tag test"}).insert()
@@ -236,4 +230,3 @@ class TestAppTags(IntegrationTestCase):
 			{"doctype": "Tag", "name": "Checked", "apps": [{"app_name": "frappe"}, {"app_name": "frappe"}]}
 		)
 		self.assertRaises(frappe.ValidationError, tag.insert)
->>>>>>> 96c57f6 (feat(tags): add tag colour, apps and Tag timeline comments)

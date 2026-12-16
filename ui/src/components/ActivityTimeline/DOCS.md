@@ -194,8 +194,6 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 ### Record rows with actions
 
 `RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
@@ -221,18 +219,10 @@ every email in the thread has the same subject.
 </ActivityTimeline>
 ```
 
-`LogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
-=======
-`TagLogItem` draws "Jane added tag <chip>" from a `tag_log` row. The chip dot takes the
-Tag's `color`; a deleted Tag has no colour and draws gray. Live rows carry no colour, so
-the feed reuses one it already holds for that tag, else it refetches.
-=======
 `TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
 (the `Tag` component shows colours).
->>>>>>> f2ce3b5 (fix(timeline): show tag rows as plain text and fold adds and removes)
 
 `LogItem` / `TagLogItem` / `VersionItem` are one-liners with no regions — replace the whole row via
->>>>>>> c714a3a (feat(timeline): show tag added and removed rows)
 `#item-{type}` if you need to change them.
 
 ## Custom activities
