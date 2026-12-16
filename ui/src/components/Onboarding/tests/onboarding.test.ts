@@ -44,6 +44,28 @@ describe("useOnboarding", () => {
     createResourceMock.mockReset();
   });
 
+  it("asks for the saved status once, however many components use it", async () => {
+    const { useOnboarding } = await import("../onboarding");
+
+    // like a timeline of 285 rows, for a user with no saved steps
+    for (let row = 0; row < 285; row++) useOnboarding("frappecrm");
+    createResourceMock.mock.calls[0][0].onSuccess({});
+    for (let row = 0; row < 285; row++) useOnboarding("frappecrm");
+
+    expect(createResourceMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again after the status request fails", async () => {
+    const { useOnboarding } = await import("../onboarding");
+
+    useOnboarding("frappecrm");
+    useOnboarding("frappecrm");
+    createResourceMock.mock.calls[0][0].onError();
+    useOnboarding("frappecrm");
+
+    expect(createResourceMock).toHaveBeenCalledTimes(2);
+  });
+
   it("closes the panel once the saved status shows onboarding is finished", async () => {
     const { onboarding, showHelpModal, onStatusLoaded } = await load();
 
