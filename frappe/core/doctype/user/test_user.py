@@ -27,7 +27,15 @@ from frappe.frappeclient import FrappeClient
 from frappe.model.delete_doc import delete_doc
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import add_to_date, get_url
+from frappe.utils import (
+	add_to_date,
+	extract_email_id,
+	get_email_addresses,
+	get_mail_sender,
+	get_url,
+	get_user_by_email,
+	get_user_display_id,
+)
 from frappe.www.login import sanitize_redirect
 
 user_module = frappe.core.doctype.user.user
@@ -769,6 +777,46 @@ class TestImpersonation(FrappeAPITestCase):
 			)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+class TestUserEmailHelpers(FrappeTestCase):
+	def test_get_user_display_id(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(get_user_display_id(user.name), user.email)
+
+		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
+		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		with self.set_user("Guest"):
+			self.assertEqual(get_user_display_id(), "Guest")
+
+	def test_get_email_addresses(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(
+				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
+			)
+
+		with test_user(roles=[], enabled=0) as user:
+			self.assertEqual(get_email_addresses([user.name]), set())
+			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
+
+	def test_get_user_by_email(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
+
+		self.assertIsNone(get_user_by_email(None))
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertIsNone(get_user_by_email(admin_email))
+		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
+
+	def test_get_mail_sender(self):
+		self.assertEqual(get_mail_sender("Administrator"), "Administrator")
+		self.assertEqual(get_mail_sender("Guest"), "Guest")
+
+		with test_user(roles=[]) as user:
+			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
+			with self.set_user(user.name):
+				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
 
 
 @contextmanager
