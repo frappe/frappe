@@ -988,7 +988,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				this.view.timeline.format_days(range.from, range.to),
 				range.label,
 			]),
-			icon: "plane",
+			icon: "tree-palm",
 			theme: "yellow",
 		})[0];
 	}
