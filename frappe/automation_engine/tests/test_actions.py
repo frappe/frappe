@@ -24,7 +24,6 @@ from frappe.automation_engine.actions.core import (
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import enable_safe_exec
-from frappe.utils.logging import get_log_db
 
 
 def make_todo(**kwargs):
@@ -311,7 +310,7 @@ class TestActions(IntegrationTestCase):
 
 		self.assertEqual(sendmail.call_args.kwargs["recipients"], [user.email, "outside@example.com"])
 		self.assertTrue(
-			get_log_db().exists(
+			frappe.db.exists(
 				"Error Log",
 				{
 					"reference_doctype": "ToDo",
