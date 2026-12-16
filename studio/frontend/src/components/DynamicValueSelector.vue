@@ -128,13 +128,13 @@ const dynamicValueOptions = computed(() => {
 			const option = {
 				value: path,
 				label: resourceName,
-				type: Array.isArray(value) ? "array" : value == null ? "" : typeof value,
+				type: getValueType(value),
 			}
 			// list rows already get their fields from the Repeater or List row scope
 			if (option.type !== "object") return [option]
 			const fieldOptions = Object.entries(value).map(([key, fieldValue]) => {
 				const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
-				return { value: fieldPath, label: fieldPath, type: typeof fieldValue }
+				return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
 			})
 			return [option, ...fieldOptions]
 		})
@@ -185,5 +185,9 @@ function getSlotScopeOptions(slotScope?: SlotScope | null): VariableOption[] {
 		}
 		return [{ value: name, label: name, type: typeof value }]
 	})
+}
+
+function getValueType(value: unknown) {
+	return Array.isArray(value) ? "array" : value == null ? "" : typeof value
 }
 </script>
