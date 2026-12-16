@@ -364,7 +364,7 @@ def init(
 	if not cache or not client_cache:
 		setup_redis_cache_connection()
 
-	setup_module_map(include_all_apps=not (is_request or is_job or frappe.flags.in_migrate))
+	setup_module_map(include_all_apps=not (is_request or is_job))
 
 	local.initialised = True
 
