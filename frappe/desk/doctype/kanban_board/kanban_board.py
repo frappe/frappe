@@ -223,44 +223,22 @@ def default_image_field(doctype: str) -> str | None:
 
 def default_card_fieldnames(doctype: str) -> list[str]:
 	"""In-list-view fields, else mandatory ones; the page picks the same when the table is empty."""
-	from frappe.model import no_value_fields, table_fields
-
 	meta = frappe.get_meta(doctype)
-
-	def usable(df):
-		return (
-			df.fieldtype not in no_value_fields
-			and df.fieldtype not in table_fields
-			and df.fieldtype != "Check"
-			and not df.hidden
-		)
-
-	fieldnames = [df.fieldname for df in meta.fields if df.in_list_view and usable(df)]
-	if not fieldnames:
-		fieldnames = [df.fieldname for df in meta.fields if df.reqd and usable(df)]
-	return fieldnames[:6]
+	fields = meta.get_display_fields(
+		"in_list_view", usable=lambda df: df.fieldtype != "Check" and not df.hidden
+	)
+	return [df.fieldname for df in fields][:6]
 
 
 def default_preview_fieldnames(doctype: str) -> list[str]:
 	"""Same source as link previews: in-preview fields, else mandatory ones."""
-	from frappe.model import no_value_fields, table_fields
-
 	meta = frappe.get_meta(doctype)
 	skip = {meta.get_title_field(), meta.image_field, "name"}
-
-	def usable(df):
-		return (
-			df.fieldtype not in no_value_fields
-			and df.fieldtype not in table_fields
-			and df.fieldtype != "Check"
-			and not df.hidden
-			and df.fieldname not in skip
-		)
-
-	fieldnames = [df.fieldname for df in meta.fields if df.in_preview and usable(df)]
-	if not fieldnames:
-		fieldnames = [df.fieldname for df in meta.fields if df.reqd and usable(df)]
-	return fieldnames[:6]
+	fields = meta.get_display_fields(
+		"in_preview",
+		usable=lambda df: df.fieldtype != "Check" and not df.hidden and df.fieldname not in skip,
+	)
+	return [df.fieldname for df in fields][:6]
 
 
 def default_group_by_fieldnames(doctype: str) -> list[str]:
