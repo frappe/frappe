@@ -226,7 +226,7 @@
    "description": "Changes to this rule also reach sites that have customized this DocType's permissions.",
    "fieldname": "sync_to_custom_permissions",
    "fieldtype": "Check",
-   "label": "Sync to Custom Permissions",
+   "label": "Sync on Migrate",
    "show_description_on_click": 1
   },
   {
@@ -244,7 +244,7 @@
  "istable": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-01 17:22:57.228660",
+ "modified": "2026-12-16 17:32:29.632351",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "DocPerm",
