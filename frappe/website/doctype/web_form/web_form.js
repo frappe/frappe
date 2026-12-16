@@ -1181,8 +1181,11 @@ function open_page_preview(frm) {
 	}
 	// opened before the save, since browsers block tabs opened after an await
 	const tab = window.open("", "_blank");
-	frm.save().then(
-		() => (tab.location = url()),
+	// on_error runs for both client and server failures; save() itself never rejects
+	frm.save(
+		null,
+		(r) => !r.exc && (tab.location = url()),
+		null,
 		() => tab.close()
 	);
 }
