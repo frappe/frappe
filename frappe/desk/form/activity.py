@@ -23,7 +23,7 @@ EMAIL_PAGE_SIZE = 20
 MILESTONE_PAGE_SIZE = 20
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_activity_timeline(
 	doctype: str,
 	name: str | int,
@@ -103,7 +103,7 @@ def parse_visible_types(visible_types) -> tuple[set[str] | None, list[str] | Non
 	return types, version_fields
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict:
 	doc = frappe.get_lazy_doc(doctype, name, check_permission=True)
 	user_info: dict = {}
@@ -113,7 +113,7 @@ def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict
 	return {"activities": emails, "has_more_emails": has_more_emails}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_more_milestone_activities(doctype: str, name: str | int, start: int) -> dict:
 	doc = frappe.get_lazy_doc(doctype, name, check_permission=True)
 	user_info: dict = {}

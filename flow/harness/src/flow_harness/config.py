@@ -33,6 +33,9 @@ PROFILE = os.environ.get("FLOW_PROFILE") or "local"
 
 # comma-separated host[:port] values a session callback_url may target ("deployed" only)
 CALLBACK_HOSTS = [h.strip() for h in os.environ.get("FLOW_CALLBACK_HOSTS", "").split(",") if h.strip()]
+# Seconds without a request or a running session before a daemon that systemd started on its
+# socket exits; the socket stays, so the next request starts it again. 0 keeps it running.
+IDLE_EXIT_SECONDS = int(os.environ.get("FLOW_IDLE_EXIT_SECONDS") or 0)
 
 # JSON object overriding individual ServerPolicy fields of the chosen profile (`flow serve` only)
 POLICY = os.environ.get("FLOW_POLICY") or None

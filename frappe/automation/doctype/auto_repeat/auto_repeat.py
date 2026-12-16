@@ -236,7 +236,7 @@ class AutoRepeat(Document):
 	def is_completed(self):
 		return self.end_date and getdate(self.end_date) < getdate(today())
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_auto_repeat_schedule(self):
 		schedule_details = []
 		start_date = getdate(self.start_date)
@@ -523,7 +523,7 @@ class AutoRepeat(Document):
 			doc.doctype, doc.name, self.name
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def fetch_linked_contacts(self):
 		if self.reference_doctype and self.reference_document:
 			res = get_contacts_linking_to(
@@ -637,7 +637,7 @@ def get_auto_repeat_entries(date=None):
 	return query.run(as_dict=1)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_auto_repeat(
 	doctype: str,
 	docname: str | int,
@@ -659,7 +659,7 @@ def make_auto_repeat(
 
 
 # method for reference_doctype filter
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_auto_repeat_doctypes(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | dict | list
@@ -687,7 +687,7 @@ def get_auto_repeat_doctypes(
 	return [[d] for d in docs if txt in d]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_reference(docname: str, reference: str):
 	doc = frappe.get_doc("Auto Repeat", str(docname))
 	doc.check_permission("write")

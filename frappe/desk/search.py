@@ -13,6 +13,7 @@ import frappe
 from frappe import _, bold, is_whitelisted
 from frappe.app_state import get_disabled_modules
 from frappe.database.schema import SPECIAL_CHAR_PATTERN
+from frappe.handler import is_valid_http_method
 from frappe.model import get_permitted_fields
 from frappe.model.qb_query import get_order_by
 from frappe.permissions import has_permission
@@ -61,7 +62,7 @@ class LinkSearchResults(TypedDict):
 
 
 # this is called by the Link Field
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=60, stale_while_revalidate=5 * 60)
 def search_link(
 	doctype: str,
@@ -148,7 +149,7 @@ def make_dict_from_filter_list(filters: list) -> dict:
 
 
 # this is called by the search box
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def search_widget(
 	doctype: str,
 	txt: str,
@@ -225,7 +226,9 @@ def search_widget(
 			frappe.flags.ignore_user_permissions_for_doctype = doctype
 
 		try:
-			is_whitelisted(frappe.get_attr(query))
+			query_fn = frappe.get_attr(query)
+			is_whitelisted(query_fn)
+			is_valid_http_method(query_fn)
 			# guarded by is_whitelisted above
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 			values = frappe.call(
@@ -635,7 +638,7 @@ def get_translated_relevance(name: str, txt: str) -> float:
 MAX_MENTIONS_PAGE_LENGTH = 20
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_names_for_mentions(search_term: str, page_length: int = 10):
 	if not search_term or not search_term.strip():
 		return []
@@ -676,7 +679,7 @@ def get_user_groups():
 	return frappe.get_all("User Group", fields=["name as id", "name as value"], update={"is_group": True})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def awesomebar_search(txt: str) -> list[dict]:
 	"""Collect extra Awesome Bar results from the `awesomebar_search` hook.
 
@@ -743,7 +746,7 @@ def _normalize_awesomebar_result(item) -> dict | None:
 	return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_link_title(doctype: str, docname: str | int):
 	meta = frappe.get_meta(doctype)
 

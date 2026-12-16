@@ -76,7 +76,14 @@ frappe.db = {
 			.then((docname) => call_v2_api("GET", document_path(doctype, docname)))
 			.then((doc) => {
 				doc = drop_nulls(doc);
-				frappe.model.sync(doc);
+				// don't overwrite unsaved edits of a doc open in a form; a row's edits mark its parent
+				const local_doc = locals[doc.doctype]?.[doc.name];
+				const form_doc = local_doc?.parenttype
+					? locals[local_doc.parenttype]?.[local_doc.parent]
+					: local_doc;
+				if (!form_doc?.__unsaved) {
+					frappe.model.sync(doc);
+				}
 				return doc;
 			});
 	},
@@ -118,7 +125,8 @@ frappe.db = {
 	get_link_options(doctype, txt = "", filters = {}, page_length = 0, include_image = false) {
 		return new Promise((resolve) => {
 			frappe.call({
-				type: "GET",
+				// many names in the filters would make the URL too long
+				type: JSON.stringify(filters || {}).length > 2000 ? "QUERY" : "GET",
 				method: "frappe.desk.search.search_link",
 				args: {
 					doctype,
@@ -129,6 +137,11 @@ frappe.db = {
 				},
 				callback(r) {
 					resolve(r.message);
+				},
+				// runs after the callback, and on every failure (timeouts and expired sessions skip
+				// error): a failed search shows no rows, so a waiting list doesn't load forever
+				always() {
+					resolve([]);
 				},
 			});
 		});

@@ -256,7 +256,7 @@ def format_email_header(header_map, language, docname):
 	return dict(zip(header_map.keys(), messages, strict=True))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_notification_logs(limit: int = 20, read: int | None = None):
 	# Administrator may read everyone's logs, but the panel and the badge are about their own
 	filters = {"for_user": frappe.session.user}
@@ -282,12 +282,12 @@ def get_notification_logs(limit: int = 20, read: int | None = None):
 	return {"notification_logs": notification_logs, "user_info": user_info}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def mark_all_as_read():
 	_mark_as_read({})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def mark_as_read(docname: str):
 	if docname:
 		_mark_as_read({"name": str(docname)})
@@ -306,7 +306,7 @@ def _mark_as_read(filters: dict):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def trigger_indicator_hide():
 	frappe.publish_realtime("indicator_hide", user=frappe.session.user)
 

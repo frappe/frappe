@@ -16,6 +16,7 @@ from frappe.core.api.file import (
 	create_new_folder,
 	get_attached_images,
 	get_files_in_folder,
+	get_spreadsheet_preview,
 	move_file,
 	unzip_file,
 )
@@ -1711,6 +1712,46 @@ class TestAttachment(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("File", file.name))
 
 
+class TestTextEditorRowImages(IntegrationTestCase):
+	"""A new record's row image, as the kit's Text Editor sends it before the first save."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		cls.child = new_doctype(
+			istable=1, fields=[{"fieldname": "notes", "fieldtype": "Text Editor", "label": "Notes"}]
+		).insert()
+		cls.parent = new_doctype(
+			fields=[{"fieldname": "rows", "fieldtype": "Table", "options": cls.child.name, "label": "Rows"}]
+		).insert()
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.delete_doc_if_exists("DocType", cls.parent.name)
+		frappe.delete_doc_if_exists("DocType", cls.child.name)
+		# The tables drop with DDL, but the DocType rows stay uncommitted and would come back.
+		frappe.db.commit()  # nosemgrep
+
+	def test_row_image_becomes_a_file_on_the_parent(self):
+		doc = frappe.get_doc(
+			doctype=self.parent.name,
+			rows=[
+				{
+					"notes": '<p><img src="data:image/png;filename=my-shot-1.png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="></p>'
+				}
+			],
+		).insert()
+
+		file = frappe.get_doc("File", {"attached_to_doctype": self.parent.name, "attached_to_name": doc.name})
+		self.assertEqual(file.file_name, "my-shot-1.png")
+		self.assertTrue(file.file_url.startswith("/private/files/"))
+		self.assertIn(f'<img src="{file.unique_url}"', doc.rows[0].notes)
+		self.assertNotIn("data:", doc.rows[0].notes)
+
+
 class TestCopyAttachmentsFromAmendedFrom(IntegrationTestCase):
 	"""Test that attached_to_field and folder are copied when amending a document."""
 
@@ -3205,3 +3246,78 @@ class TestFilePermissionQuery(UnitTestCase):
 		):
 			# should not raise frappe.exceptions.DoesNotExistError
 			get_permission_query_conditions(user="test1@example.com")
+
+
+class TestSpreadsheetPreview(IntegrationTestCase):
+	def setUp(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		date = frappe.utils.getdate("2026-12-01")
+		rows = [["Item", "Qty", "Date", "Batch"], *([f"Item {i}", i, date, "B 00:00:00"] for i in range(150))]
+		self.file = self.attach_xlsx(make_xlsx(rows, "Sheet1").getvalue())
+
+	def attach_xlsx(self, content):
+		with self.set_user("test@example.com"):
+			todo = frappe.get_doc(doctype="ToDo", description="spreadsheet preview").insert()
+			return frappe.get_doc(
+				doctype="File",
+				file_name="preview.xlsx",
+				attached_to_doctype="ToDo",
+				attached_to_name=todo.name,
+				is_private=1,
+				content=content,
+			).insert()
+
+	def test_returns_first_rows_and_total(self):
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(self.file.name)
+
+		self.assertEqual(preview["rows"][0], ["Item", "Qty", "Date", "Batch"])
+		self.assertEqual(preview["rows"][1], ["Item 0", "0", "2026-12-01", "B 00:00:00"])
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertEqual(preview["total_rows"], 150)
+
+	def test_needs_read_permission(self):
+		with self.set_user("test1@example.com"):
+			self.assertRaises(frappe.PermissionError, get_spreadsheet_preview, self.file.name)
+
+	def test_rejects_unreadable_file(self):
+		file = self.attach_xlsx(b"not a spreadsheet")
+		with self.set_user("test@example.com"):
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_rejects_linked_file(self):
+		with self.set_user("test@example.com"):
+			file = frappe.get_doc(
+				doctype="File", file_url="https://example.com/report.xlsx", file_name="report.xlsx"
+			).insert()
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_returns_first_columns_and_total(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		file = self.attach_xlsx(make_xlsx([[f"Column {i}" for i in range(30)]], "Sheet1").getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"][0]), 20)
+		self.assertEqual(preview["total_columns"], 30)
+
+	def test_unknown_total_when_sheet_has_no_size(self):
+		from io import BytesIO
+
+		from openpyxl import Workbook
+
+		workbook = Workbook(write_only=True)
+		sheet = workbook.create_sheet()
+		for i in range(150):
+			sheet.append([f"Row {i}"])
+		content = BytesIO()
+		workbook.save(content)
+
+		file = self.attach_xlsx(content.getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertIsNone(preview["total_rows"])

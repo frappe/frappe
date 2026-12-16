@@ -10,15 +10,17 @@ import type { FieldMeta } from "../Fields/types";
 export type FieldDisplay = (
   field: FieldMeta,
   value: unknown,
-  records?: RecordContext
+  records?: RecordContext,
+  /** A Date, Time or Datetime field's own dayjs format, as a host hands its picker in `ui.props.format`. */
+  format?: string
 ) => string;
 
 /** `displayValue` bound to the site's format defaults, a Currency field's currency and link titles. */
 export function useFieldDisplay(): FieldDisplay {
   const titles = inject(LinkTitlesKey, null);
-  return (field, value, records = {}) => {
+  return (field, value, records = {}, format) => {
     const defaults = getFormatDefaults();
-    const formats = dateTimeFormats();
+    const formats = { ...dateTimeFormats(), ...ownFormat(field.fieldtype, format) };
     return displayValue(value, field, {
       precision: resolvePrecision(field),
       currency:
@@ -37,4 +39,12 @@ export function useFieldDisplay(): FieldDisplay {
       linkTitles: titles?.value,
     });
   };
+}
+
+function ownFormat(fieldtype: string, format: string | undefined) {
+  if (!format) return {};
+  if (fieldtype === "Date") return { date: format };
+  if (fieldtype === "Time") return { time: format };
+  if (fieldtype === "Datetime") return { datetime: format };
+  return {};
 }

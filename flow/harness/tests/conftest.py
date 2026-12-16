@@ -1,12 +1,7 @@
-import os
-
 import pytest
 
 from flow_harness import settings
 from flow_harness.session import workspaces
-
-# litellm's bundled model map; the live one changes upstream without notice
-os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 
 @pytest.fixture(autouse=True)

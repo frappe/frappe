@@ -18,6 +18,8 @@ export function useInputFrame(props: FieldComponentProps) {
 interface PickerFrameOptions {
   /** Turns the field's description into what the picker shows; the field's own by default. */
   describe?: (description?: string) => string | undefined;
+  /** In a panel row the list opens over the row (frappe-ui's item-aligned list), not below it. */
+  overRow?: boolean;
 }
 
 /**
@@ -29,6 +31,7 @@ export function usePickerFrame(props: FieldComponentProps, options: PickerFrameO
   const frame = useInputFrame(props);
   return computed(() => {
     if (!props.panel) return { ...frame.value, description: describe(props.field.description) };
+    if (options.overRow) return { variant: "ghost", size: "sm", class: "w-full" };
     return {
       variant: "ghost",
       size: "sm",

@@ -261,7 +261,7 @@ class Event(Document):
 			sync_user_settings()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_attending_status(event_name: str, attendee: str, status: str):
 	event_doc = frappe.get_doc("Event", event_name)
 	caller = frappe.session.user
@@ -365,7 +365,7 @@ def send_event_digest():
 			)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=5 * 60, stale_while_revalidate=60 * 60)
 def get_events(
 	start: str | date,

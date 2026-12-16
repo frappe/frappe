@@ -53,8 +53,10 @@
 				<code>openEmailAway</code>. The record page below mounts
 				<code>RecordEmailDock</code> under its feed: its Email button calls
 				<code>openEmail</code>, which docks the writer there. Pop it out, or dock a
-				floating one back; it stays the same writer. Each record keeps its own draft, also
-				across a reload; Grace is unsubscribed. The server is faked here.
+				floating one back; it stays the same writer. Minimize the docked writer: the dock's
+				<code>#pill-actions</code> slot adds the page's own Add a comment button to its
+				pill. Each record keeps its own draft, also across a reload; Grace is unsubscribed.
+				The server is faked here.
 			</p>
 			<RecordEmail />
 			<pre
@@ -175,7 +177,13 @@ const recordEmailSnippet = `<!-- Once, at the app's root. Every hook is optional
 />
 
 <!-- On a record page, under the feed: openEmail docks the writer here. -->
-<RecordEmailDock :doctype="doctype" :name="name" />
+<RecordEmailDock :doctype="doctype" :name="name">
+  <!-- The docked writer's minimized pill shows these before its Close. -->
+  <template #pill-actions>
+    <Button icon="lucide-message-square" variant="ghost" size="sm"
+            label="Add a comment" tooltip="Add a comment" @click="openComment" />
+  </template>
+</RecordEmailDock>
 <Button
   :label="hasEmailDraft(doctype, name) ? 'Open email draft' : 'Email'"
   @click="openEmail(doctype, name, { to: doc.email_id })"

@@ -4,7 +4,7 @@ const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 
 vi.mock("frappe-ui", () => ({ frappeRequest: requestMock }));
 
-import { FLOW_ENABLED_METHOD, isFlowEnabled, resetFlowEnabled } from "../flow";
+import { FLOW_ENABLED_METHOD, isFlowEnabled, refreshFlowEnabled, resetFlowEnabled } from "../flow";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -37,5 +37,19 @@ describe("isFlowEnabled", () => {
     expect(second.value).toBe(true);
     expect(requestMock).toHaveBeenCalledTimes(1);
     expect(requestMock).toHaveBeenCalledWith({ url: FLOW_ENABLED_METHOD, method: "GET" });
+  });
+
+  it("asks again on refresh, and keeps the answer when that request fails", async () => {
+    requestMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const enabled = isFlowEnabled();
+    await flush();
+    expect(enabled.value).toBe(false);
+
+    await refreshFlowEnabled();
+    expect(enabled.value).toBe(true);
+
+    requestMock.mockRejectedValueOnce(new Error("offline"));
+    await refreshFlowEnabled();
+    expect(enabled.value).toBe(true);
   });
 });

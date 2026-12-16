@@ -56,7 +56,7 @@ class AttachmentQueue(Document):
 				title=_("Unsupported File"),
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def link_to_document(self, document_name: str | int) -> str:
 		# created_document is a Dynamic Link, so a claim always reads back as a string.
 		document_name = cstr(document_name)

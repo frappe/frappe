@@ -329,7 +329,7 @@ class AutoEmailReport(Document):
 		return self.dynamic_date_period and self.from_date_field and self.to_date_field
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download(name: str):
 	"""Download report locally"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
@@ -346,7 +346,7 @@ def download(name: str):
 	frappe.local.response.filename = auto_email_report.get_file_name()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_now(name: str):
 	"""Send Auto Email report now"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
@@ -439,7 +439,7 @@ def get_half_year_start(as_str=False):
 
 	half_year = 1 if today_date.month <= 6 else 2
 
-	year = today_date.year if half_year == 1 else today_date.year + 1
+	year = today_date.year
 	month = 1 if half_year == 1 else 7
 	day = 1
 

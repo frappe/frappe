@@ -19,11 +19,13 @@ export interface GridColumn {
   align?: "left" | "right" | "center";
   /**
    * Initial track width in px, e.g. set from layout/meta. Omit for a flexible
-   * column that shares leftover space (`1fr`) down to 128px, past which the grid
+   * column that shares leftover space down to its `minWidth`, past which the grid
    * scrolls sideways. Drag-resizing the column's right
    * edge overrides this at runtime.
    */
   width?: number;
+  /** A flexible column's floor in px (default 128). */
+  minWidth?: number;
 }
 
 /** Validation error shown below the grid: a message string, or an `Error` with `messages[]`. */
@@ -41,6 +43,11 @@ export interface GridProps {
   cannotAddRows?: boolean;
   /** Hide every way to delete a row. Rows can still be added and edited. */
   cannotDeleteRows?: boolean;
+  /**
+   * Cells draw read-only and a row click emits `edit`, so rows are edited in the
+   * consumer's dialog (Frappe's Editable Grid off). Add, delete, select and reorder stay.
+   */
+  rowClickEdits?: boolean;
   /** Optional heading shown above the grid. */
   label?: string;
   /** Helper text rendered below the grid. Hidden while an error is shown. */
@@ -81,7 +88,8 @@ export type GridEmits = {
   /** Rows were deleted, carrying them as they last were. */
   remove: [payload: { rows: Record<string, any>[] }];
   /**
-   * The user picked Edit in a row's menu (the ⋯ button or a right-click). Carries
+   * The user picked Edit in a row's menu (the ⋯ button or a right-click), or clicked
+   * a row of a `disabled` or `rowClickEdits` grid. Carries
    * the row and its index. `Grid` stays oblivious to *how* a row is edited — the
    * consumer (e.g. `TableField`) opens a dialog and renders the row however it likes.
    */
@@ -104,4 +112,8 @@ export interface GridCellSlotProps<T extends GridColumn = GridColumn> {
 export interface GridSlots<T extends GridColumn = GridColumn> {
   /** Render/edit one cell. Falls back to plain text when not provided. */
   cell?: (props: GridCellSlotProps<T>) => any;
+  /** Replaces the description text. */
+  description?: () => any;
+  /** The header cell above the row menus, for a host's column settings button. */
+  settings?: () => any;
 }

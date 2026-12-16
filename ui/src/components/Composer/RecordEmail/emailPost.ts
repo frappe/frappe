@@ -13,7 +13,7 @@ import {
   isEmailOpenOn,
   openEmail,
   readEmailDraft,
-  replaceEmailDraft,
+  setEmailDraft,
   storedEmailDraft,
 } from "./emailStore";
 import type { EmailComposerHostOptions } from "./hostOptions";
@@ -110,7 +110,7 @@ function track(doctype: string, draft: EmailDraft, schedule?: EmailSchedule) {
 function restore(doctype: string, name: string, failed: EmailDraft) {
   const current = readEmailDraft(doctype, name);
   const newer = storedEmailDraft(doctype, name) && !isBlankEmailDraft(current);
-  replaceEmailDraft(
+  setEmailDraft(
     doctype,
     name,
     newer ? mergeEmailDrafts(failed, current) : { ...failed }

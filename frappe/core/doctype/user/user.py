@@ -1,7 +1,8 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import nullcontext
 from datetime import timedelta
 from functools import cached_property, lru_cache
 from typing import Any
@@ -21,6 +22,7 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 )
 from frappe.desk.notifications import clear_notifications
 from frappe.model.document import Document, get_controller
+from frappe.model.naming import make_autoname
 from frappe.model.rename_doc import rename_doc
 from frappe.query_builder import Criterion, DocType, Order, Table
 from frappe.query_builder.functions import IfNull
@@ -213,18 +215,21 @@ class User(Document):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
 
-	def before_naming(self):
-		# data import keeps the given name and skips autoname
-		if self.name and self.name not in STANDARD_USERS:
-			self.name = self.name.strip().lower()
-
 	def autoname(self):
-		"""set name as Email Address"""
 		if self.get("is_admin") or self.get("is_guest"):
 			self.name = self.first_name
-		else:
+		elif frappe.in_test and self._email_as_id_in_test():
 			self.email = self.email.strip().lower()
 			self.name = self.email
+		elif self.meta.autoname != "hash":
+			self.name = make_autoname("hash", self.doctype)
+
+	def _email_as_id_in_test(self) -> bool:
+		if self.flags.email_as_id:
+			return True
+		if self.flags.random_id:
+			return False
+		return email_as_user_id_in_tests()
 
 	def onload(self):
 		from frappe.utils.modules import get_blockable_module_names
@@ -253,14 +258,9 @@ class User(Document):
 		if not frappe.in_test:
 			self.password_strength_test()
 
-		if self.name not in STANDARD_USERS and not self.flags.skip_email_from_name:
-			self.email = self.name
-			self.validate_email_type(self.name)
-
-		if self.email:
-			self.email = self.email.strip().lower()
-			if self.has_value_changed("email"):
-				self.validate_email_domain(self.email)
+		self.validate_email()
+		if self.is_new():
+			self.validate_id_is_not_another_users_email()
 
 		self.move_role_profile_name_to_role_profiles()
 		self.populate_role_profile_roles()
@@ -281,7 +281,7 @@ class User(Document):
 		self.validate_allowed_modules()
 		self.validate_user_image()
 		self.set_time_zone()
-		if self.restrict_ip:
+		if self.restrict_ip and self.has_value_changed("restrict_ip"):
 			self.validate_ip_addr()
 
 		if self.language == "Loading...":
@@ -298,7 +298,7 @@ class User(Document):
 			self.send_me_a_copy = 0
 			self.allowed_in_mentions = 0
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def populate_role_profile_roles(self):
 		if not self.role_profiles:
 			return
@@ -761,6 +761,8 @@ class User(Document):
 		frappe.clear_cache(user=old_name)
 		new_name = new_name.strip().lower()
 		self.validate_rename(old_name, new_name)
+		if not merge:
+			self.validate_id_is_not_another_users_email(new_name)
 		return new_name
 
 	def validate_rename(self, old_name, new_name):
@@ -769,8 +771,6 @@ class User(Document):
 			throw(_("User {0} cannot be renamed").format(self.name))
 
 		self.validate_no_pending_owner_sweep(old_name, new_name)
-		self.validate_email_type(new_name)
-		self.validate_email_domain(new_name)
 
 	def validate_no_pending_owner_sweep(self, *names):
 		queue = get_queue("long")
@@ -789,10 +789,48 @@ class User(Document):
 					).format(frappe.bold(name))
 				)
 
+	def validate_email(self):
+		if not self.email:
+			return
+
+		self.email = self.email.strip().lower()
+		if not self.has_value_changed("email"):
+			return
+
+		self.validate_email_change_allowed()
+		self.reset_password_key = ""
+		self.validate_email_type(self.email)
+		self.validate_email_domain(self.email)
+		self.validate_email_is_not_another_users_id()
+
 	def validate_email_type(self, email):
 		from frappe.utils import validate_email_address
 
 		validate_email_address(email, True)
+
+	def validate_email_change_allowed(self):
+		if self.is_new():
+			return
+
+		if self.name == "Guest":
+			throw(_("Guest's email can't be changed."))
+
+		if self.flags.ignore_permissions or "System Manager" in frappe.get_roles():
+			return
+
+		throw(_("Only a System Manager can change a user's email."), frappe.PermissionError)
+
+	def validate_email_is_not_another_users_id(self):
+		"""An email and a user ID mean one user: users created before v17 have their email as ID."""
+		# emails are kept lowercase; an ID from before v17 may not be
+		if self.email != self.name.lower() and frappe.db.exists("User", self.email):
+			throw(_("{0} is already used by another user.").format(frappe.bold(self.email)))
+
+	def validate_id_is_not_another_users_email(self, user_id: str | None = None):
+		"""A given ID (on import, in fixtures or on rename) can't be another user's email: both would mean one user."""
+		user_id = (user_id or self.name).lower()
+		if user_id != self.email and get_user_by_email(user_id, include_standard_users=True):
+			throw(_("{0} is already another user's email.").format(frappe.bold(user_id)))
 
 	def validate_email_domain(self, email):
 		"""Users other than Administrator and Guest can't get an email on the reserved `.invalid` domain."""
@@ -835,12 +873,6 @@ class User(Document):
 					ignore_permissions=True,
 					show_alert=False,
 				)
-
-		old_email = self.email
-		frappe.db.set_value("User", new_name, "email", new_name)
-		if old_email != new_name and not frappe.flags.in_personal_data_deletion:
-			self.email = new_name
-			create_contact(self, ignore_mandatory=True, old_email=old_email)
 
 		if not merge:
 			frappe.db.set_value("DefaultValue", {"parent": old_name}, "parent", new_name)
@@ -1043,6 +1075,11 @@ class User(Document):
 	def get_restricted_ip_list(self):
 		return get_restricted_ip_list(self)
 
+	def is_ip_in_restricted_networks(self, ip: str | None) -> bool:
+		from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
+
+		return is_ip_in_networks(ip, get_ip_networks(self.restrict_ip or ""))
+
 	@classmethod
 	def find_by_credentials(cls, user_name: str, password: str, validate_password: bool = True):
 		"""Find the user by credentials.
@@ -1116,10 +1153,19 @@ class User(Document):
 		)
 
 	def validate_ip_addr(self):
-		self.restrict_ip = ",".join(self.get_restricted_ip_list())
+		from frappe.utils.ip_network import validate_ip_networks
+
+		networks = validate_ip_networks(self.get_restricted_ip_list())
+		self.restrict_ip = ", ".join(str(network) for network in networks)
 
 
-@frappe.whitelist()
+def email_as_user_id_in_tests() -> bool:
+	"""Whether tests keep new users' email as their ID, like users created before v17: when any installed
+	app sets `email_as_user_id_in_tests` in hooks. Otherwise tests give them random IDs, like a site does."""
+	return any(frappe.get_hooks("email_as_user_id_in_tests"))
+
+
+@frappe.whitelist(methods=["GET", "POST"])
 def get_timezones():
 	return {"timezones": _get_timezones()}
 
@@ -1131,7 +1177,7 @@ def _get_timezones():
 	return sorted(pytz.common_timezones)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_all_roles():
 	"""return all roles"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1156,7 +1202,7 @@ def get_all_roles():
 	return sorted([role.get("name") for role in roles])
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_current_user_roles() -> list[str]:
 	"""Return the logged-in user's roles.
 
@@ -1166,7 +1212,7 @@ def get_current_user_roles() -> list[str]:
 	return frappe.get_roles()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_perm_info(role: str):
 	"""get permission info"""
 	frappe.has_permission("Role", "read", throw=True)
@@ -1286,12 +1332,12 @@ def test_password_strength(
 		return {"score": result["score"], "feedback": result["feedback"]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_email_account(email: str):
 	return frappe.get_list("Email Account", filters={"email_id": email})
 
 
-@frappe.whitelist(allow_guest=False)
+@frappe.whitelist(allow_guest=False, methods=["GET", "POST"])
 def get_email_awaiting(user: str):
 	if user != frappe.session.user:
 		frappe.has_permission("User", "read", doc=user, throw=True)
@@ -1351,25 +1397,71 @@ def _get_user_for_update_password(key, old_password):
 	return result
 
 
-def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False):
+def rewrite_owner_fields(old_name: str, new_name: str, commit: bool = False, batch_size: int = 10_000):
 	"""Point `owner` and `modified_by` at a renamed user's new name in every table.
 
 	Neither column is indexed, so this runs for minutes on a large site; `commit` releases the
 	read view and its row locks one statement at a time. Running it again is safe. If a new user
 	has taken the old name since, rows written after that user was created are theirs and stay.
+
+	With `commit`, each UPDATE runs at READ COMMITTED: under REPEATABLE READ, InnoDB keeps a lock
+	on every row the scan reads until the statement ends, which blocks writes to the whole table.
+	Doctype tables are also swept `batch_size` rows at a time by `name`, committing after each
+	range, so a row the old user owns stays locked only while its range runs, not the whole scan.
+	A row renamed into an already swept range meanwhile is missed; running again catches it.
+	Without `commit`, the caller's transaction and its isolation level are left as they are.
 	"""
+	from frappe.database.utils import read_committed
+
 	tables = frappe.db.get_tables()
-	for tab in tables:
-		desc = frappe.db.get_table_columns_description(tab)
-		has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
-		table = Table(tab)
-		taken_at = frappe.db.get_value("User", old_name, "creation")
-		for field in has_fields:
-			query = frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
-			if taken_at:
-				written_at = table.creation if field == "owner" else table.modified
-				query = query.where(written_at < taken_at)
-			query.run(auto_commit=commit)
+	# `auto_commit` commits before each UPDATE too, so each one starts a transaction at this level
+	with read_committed() if commit else nullcontext():
+		for tab in tables:
+			desc = frappe.db.get_table_columns_description(tab)
+			has_fields = [d.get("name") for d in desc if d.get("name") in ["owner", "modified_by"]]
+			if not has_fields:
+				continue
+			table = Table(tab)
+			# `name` is the primary key of every doctype table
+			batched = commit and tab.startswith("tab") and any(d.get("name") == "name" for d in desc)
+			for start, end in _name_ranges(table, batch_size) if batched else [(None, None)]:
+				# read per range: a new user can take the old name while the sweep runs
+				taken_at = frappe.db.get_value("User", old_name, "creation")
+				for field in has_fields:
+					query = (
+						frappe.qb.update(table).set(table[field], new_name).where(table[field] == old_name)
+					)
+					if start is not None:
+						query = query.where(table.name >= start)
+					if end is not None:
+						query = query.where(table.name < end)
+					if taken_at:
+						written_at = table.creation if field == "owner" else table.modified
+						query = query.where(written_at < taken_at)
+					query.run(auto_commit=commit)
+	if commit:
+		# the last commit began a transaction at READ COMMITTED; begin the caller's next one at its level
+		frappe.db.commit()  # nosemgrep
+
+
+def _name_ranges(table: Table, size: int) -> Iterator[tuple[Any, Any]]:
+	"""Yield `(start, end)` bounds of `name` that split `table` into ranges of `size` rows.
+
+	`start` is inclusive and `end` exclusive; `None` means unbounded. Each bound is read from the
+	primary key index once the previous range is done.
+	"""
+	start = None
+	while True:
+		query = frappe.qb.from_(table).select(table.name).orderby(table.name).limit(1).offset(size)
+		if start is not None:
+			query = query.where(table.name >= start)
+		end = next(iter(query.run(pluck=True)), None)
+		if end == start:  # `name` isn't unique here, or `size` < 1: sweep the rest at once
+			end = None
+		yield start, end
+		if end is None:
+			return
+		start = end
 
 
 def reset_user_data(user):
@@ -1439,10 +1531,10 @@ def sign_up(email: str, full_name: str, redirect_to: str) -> tuple[int, str]:
 	user.flags.ignore_password_policy = True
 	user.insert()
 
-	# set default signup role as per Portal Settings
-	default_role = frappe.get_single_value("Portal Settings", "default_role")
-	if default_role:
-		user.add_roles(default_role)
+	from frappe.website.doctype.website_settings.website_settings import get_signup_roles
+
+	if signup_roles := get_signup_roles():
+		user.add_roles(*signup_roles)
 
 	if redirect_to:
 		frappe.cache.hset("redirect_after_login", user.name, sanitize_redirect(redirect_to))
@@ -1537,7 +1629,7 @@ def change_password(user: str, new_password: str, logout_all_sessions: int = 1) 
 	user_doc.save()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]):
 	doctype = "User"
@@ -1704,7 +1796,7 @@ def throttle_user_creation():
 		frappe.throw(_("Throttled"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_module_profile(module_profile: str):
 	frappe.has_permission("Module Profile", "read", throw=True)
 	module_profile = frappe.get_doc("Module Profile", {"module_profile_name": module_profile})
@@ -1825,11 +1917,11 @@ def get_user_contact(user: User, old_email: str | None = None) -> str | None:
 			return candidate.name
 
 
-def get_restricted_ip_list(user):
+def get_restricted_ip_list(user) -> list[str] | None:
 	if not user.restrict_ip:
 		return
 
-	return [i.strip() for i in user.restrict_ip.strip().split(",")]
+	return [entry.strip() for entry in user.restrict_ip.split(",") if entry.strip()]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1852,7 +1944,7 @@ def generate_keys(user: str):
 	return {"api_key": user_details.api_key, "api_secret": api_secret}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def switch_theme(theme: str):
 	if theme in ["Dark", "Light", "Automatic"]:
 		frappe.db.set_value("User", frappe.session.user, "desk_theme", theme)
@@ -1907,7 +1999,7 @@ def impersonate(user: str, reason: str):
 	frappe.local.login_manager.impersonate(user)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @rate_limit(limit=10, seconds=60 * 60, methods="POST")
 def clear_session(sid_hash: str):
 	from frappe.sessions import delete_session

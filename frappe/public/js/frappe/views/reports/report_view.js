@@ -1,9 +1,6 @@
 /**
  * frappe.views.ReportView
  */
-import DataTable from "frappe-datatable";
-
-window.DataTable = DataTable;
 frappe.provide("frappe.views");
 
 frappe.views.ReportView = class ReportView extends frappe.views.ListView {
@@ -320,7 +317,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 	setup_datatable(values) {
 		this.$datatable_wrapper.empty();
-		this.datatable = new DataTable(this.$datatable_wrapper[0], {
+		this.datatable = new frappe.DataTable(this.$datatable_wrapper[0], {
 			columns: this.columns,
 			data: this.get_data(values),
 			getEditor: this.get_editing_object.bind(this),
@@ -717,7 +714,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 		return {
 			initValue: (value) => {
-				return control.set_value(value);
+				const set = control.set_value(value);
+				// as a press on an empty form field does
+				if (!value && control.combobox) control.combobox.open();
+				return set;
 			},
 			setValue: (value) => {
 				control.set_value(value);

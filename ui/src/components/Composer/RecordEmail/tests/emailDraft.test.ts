@@ -124,7 +124,7 @@ describe("an untouched draft", () => {
 });
 
 describe("a body of its own", () => {
-  const signed = asEmailDraft({ content: '<p class="signature">-- Ann</p>' });
+  const signed = asEmailDraft({ content: "<p></p><p>-- Ann</p>" });
 
   it("is not just the signature a fresh open starts with", () => {
     expect(hasOwnBody(signed, signed.content)).toBe(false);
@@ -137,11 +137,36 @@ describe("a body of its own", () => {
     ).toBe(true);
   });
 
-  it("leaves out a .signature element without knowing the signature, and the signature's text with it", () => {
-    expect(hasOwnBody(signed)).toBe(false);
-    const plain = asEmailDraft({ content: "<p>-- Ann</p>" });
-    expect(hasOwnBody(plain)).toBe(true);
-    expect(hasOwnBody(plain, "<p>-- Ann</p>")).toBe(false);
+  it("finds the signature by its text, as the editor drops its classes and wrapper", () => {
+    const signature = '<div class="signature">-- Ann<br>Acme sales</div>';
+    const redrawn = (content: string) => ({ ...signed, content });
+    expect(hasOwnBody(signed)).toBe(true);
+    expect(hasOwnBody(redrawn("<p>-- Ann<br>Acme sales</p>"), signature)).toBe(
+      false
+    );
+    expect(
+      hasOwnBody(
+        redrawn("<p></p><p>-- Ann</p><p>Acme sales</p><p></p>"),
+        signature
+      )
+    ).toBe(false);
+    expect(hasOwnBody(redrawn("<p>-- Ann</p>"), signature)).toBe(true);
+    expect(
+      hasOwnBody(redrawn("<p>Hi-- Ann<br>Acme sales</p>"), signature)
+    ).toBe(true);
+  });
+
+  it("finds a signature of only an image by the image", () => {
+    const logo = '<p><img src="logo.png"></p>';
+    expect(hasOwnBody({ ...signed, content: `<p></p>${logo}` }, logo)).toBe(
+      false
+    );
+    expect(
+      hasOwnBody(
+        { ...signed, content: `<p><img src="a.png"></p>${logo}` },
+        logo
+      )
+    ).toBe(true);
   });
 
   it("counts an image or an attachment", () => {
@@ -160,12 +185,23 @@ describe("a body of its own", () => {
 });
 
 describe("draftPreview", () => {
+  const signature = "<p>-- Ann</p>";
+
   it("shows the first line of text, the signature left out, trailing dots given way", () => {
     expect(
-      draftPreview(
-        '<p class="signature">-- Ann</p><p></p><p>Hi there.</p><p>More</p>'
-      )
+      draftPreview("<p></p><p>Hi there.</p><p>More</p><p>-- Ann</p>", signature)
     ).toBe("Hi there...");
     expect(draftPreview("<p></p>")).toBe("");
+  });
+
+  it("is empty for a body of only the signature", () => {
+    expect(draftPreview("<p></p><p>-- Ann</p>", signature)).toBe("");
+    expect(draftPreview("-- Ann", signature)).toBe("");
+  });
+
+  it("leaves out a signature above the body, as a reply may have it", () => {
+    expect(draftPreview("<p>-- Ann</p><p>Thanks</p>", signature)).toBe(
+      "Thanks..."
+    );
   });
 });

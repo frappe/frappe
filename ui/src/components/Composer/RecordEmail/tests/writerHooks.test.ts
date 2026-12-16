@@ -25,6 +25,7 @@ import {
   clearEmailDraft,
   closeEmail,
   openEmailAway,
+  openEmailTemplates,
   saveEmailDraft,
 } from "../emailStore";
 import { resetEmailTemplates } from "../emailTemplates";
@@ -243,5 +244,23 @@ describe("createTemplate", () => {
       ...document.querySelectorAll("[data-email-template-create]"),
     ].map((button) => button.textContent?.trim());
     expect(creates).toEqual(["Create"]);
+  });
+});
+
+describe("openEmailTemplates", () => {
+  it("shows the template picker as the writer mounts", async () => {
+    await mount();
+    openEmailTemplates("Lead", "L-1", { to: ["ada@example.com"] });
+    await settle();
+    expect(find("[data-email-template]")).not.toBeNull();
+  });
+
+  it("shows the picker in a writer that is already open", async () => {
+    await mount();
+    await openWith({ to: ["ada@example.com"] });
+    expect(find("[data-email-template]")).toBeNull();
+    openEmailTemplates("Lead", "L-1");
+    await settle();
+    expect(find("[data-email-template]")).not.toBeNull();
   });
 });

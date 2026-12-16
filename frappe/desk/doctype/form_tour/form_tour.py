@@ -142,7 +142,7 @@ class FormTour(Document):
 		frappe.cache.delete_key("bootinfo")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_tour(tour_name: str):
 	frappe.only_for("System Manager")
 	for user in frappe.get_all("User", pluck="name"):
@@ -156,7 +156,7 @@ def reset_tour(tour_name: str):
 	frappe.msgprint(_("Successfully reset onboarding status for all users."), alert=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_user_status(value: str, step: str):
 	from frappe.utils.telemetry import capture
 

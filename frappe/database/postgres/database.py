@@ -380,6 +380,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			cursor_factory=PostgresCursor,
 			prepare_threshold=2,
 		)
+		conn.prepared_max = 500
 		# set after connecting, not as startup options, which PgBouncer rejects or drops
 		conn.execute(
 			sql.SQL(
@@ -504,6 +505,9 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if query_type in CREATE_OR_DROP:
 			frappe.client_cache.delete_keys("db_tables::*")
 		if query_type in DDL_QUERY_TYPES:
+			if not self._transaction_has_schema_changes:
+				# other connections see the new schema only after the commit
+				self.after_commit.add(lambda: frappe.client_cache.delete_keys("table_columns::*"))
 			self._transaction_has_schema_changes = True
 		elif query_type == "commit":
 			self._transaction_has_schema_changes = False
@@ -1036,6 +1040,7 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		if ignore_duplicates:
 			return super().bulk_insert(doctype, fields, values, ignore_duplicates=True, chunk_size=chunk_size)
 
+		frappe.qb.validate_doctype(doctype)
 		table_name = get_table_name(doctype)
 		copy_sql = sql.SQL("COPY {}.{} ({}) FROM STDIN").format(
 			sql.Identifier(self.db_schema),
@@ -1048,25 +1053,44 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 		for python_type, dumper in COPY_DUMPERS.items():
 			cursor.adapters.register_dumper(python_type, dumper)
 		integer_positions = self._get_integer_positions(table_name, fields)
+		query = copy_sql.as_string(self._conn)
 		try:
 			for chunk in batched(values, chunk_size, strict=False):
+				self.check_transaction_status(query, "insert")
 				with cursor.copy(copy_sql) as copy:
 					for row in chunk:
 						copy.write_row(_integral_floats_as_ints(row, integer_positions))
-				# COPY bypasses `sql`, so count each chunk as one write, like an INSERT
-				self.transaction_writes += 1
+		except Exception as e:
+			if self.is_deadlocked(e):
+				raise frappe.QueryDeadlockError(e) from e
+			if self.is_timedout(e):
+				raise frappe.QueryTimeoutError(e) from e
+			raise
 		finally:
 			cursor.close()
 
 	def _get_integer_positions(self, table_name: str, fields: list[str]) -> set[int]:
 		"""Positions of `fields` that are integer columns, where COPY needs 1.0 sent as 1."""
+		integer_columns = self._get_integer_columns(table_name)
+		return {position for position, field in enumerate(fields) if field in integer_columns}
+
+	def _get_integer_columns(self, table_name: str) -> list[str]:
+		"""Cached until a schema change commits. Not cached while this transaction changes the schema."""
+		key = f"table_columns::{self.db_schema}::{table_name}::integer"
+		use_cache = not self._transaction_has_schema_changes
+		if use_cache and (integer_columns := frappe.client_cache.get_value(key)) is not None:
+			return integer_columns
+
 		integer_columns = self.sql(
 			"""SELECT column_name FROM information_schema.columns
 			WHERE table_schema = %s AND table_name = %s AND data_type IN ('smallint', 'integer', 'bigint')""",
 			(self.db_schema, table_name),
 			pluck=True,
 		)
-		return {position for position, field in enumerate(fields) if field in integer_columns}
+		# a missing table has none, and every doctype table has integer columns
+		if use_cache and integer_columns:
+			frappe.client_cache.set_value(key, integer_columns)
+		return integer_columns
 
 
 def _integral_floats_as_ints(row, integer_positions):

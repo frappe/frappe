@@ -259,7 +259,7 @@ import { fullToolbar } from "../toolbar";
 import { emptyEmailDraft, hasOwnBody, type EmailDraft } from "./emailDraft";
 import { postEmail, type EmailSchedule } from "./emailPost";
 import { chooseSender, searchRecipients, type SenderChoice } from "./emailSenders";
-import { closeEmail } from "./emailStore";
+import { closeEmail, emailWriterState, takeTemplatesAsk } from "./emailStore";
 import {
 	cachedEmailTemplates,
 	listEmailTemplates,
@@ -408,6 +408,16 @@ function insertEmoji(emoji: string) {
 	insert(emoji);
 	capture("emoji_inserted_in_email", { emoji });
 }
+
+// `openEmailTemplates` asks before or after this writer mounts. After the render, so a writer
+// that a new draft replaces leaves the ask to the new one.
+watch(
+	() => emailWriterState.templatesAsked,
+	() => {
+		if (takeTemplatesAsk(props.doctype, props.name)) openTemplates();
+	},
+	{ immediate: true, flush: "post" }
+);
 
 // The last list shows at once; each open reads it again, so a new template shows up.
 async function openTemplates() {

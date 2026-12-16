@@ -87,6 +87,58 @@ $(document).ready(function () {
 	}
 });
 
+let cloudTrial;
+
+$(document).on("desktop_screen", function (event, data) {
+	const cloud_settings = frappe.boot.cloud_settings;
+	if (!cloud_settings?.enabled || !frappe.boot.setup_complete || frappe.is_mobile()) return;
+
+	cloudTrial ??= frappe
+		.call({
+			method: "frappe.integrations.frappe_providers.cloud_settings.get_billing",
+			type: "GET",
+			silent: true,
+		})
+		.then((r) => r.message?.trial)
+		.catch(() => null);
+
+	cloudTrial.then((trial) => {
+		if (trial?.state !== "Active" || trial.held) return;
+		const partners_link = `<a class="frappe-card-link" href="${getFrappePartnersUrl()}" target="_blank" rel="noopener noreferrer">${__(
+			"partners"
+		)}</a>`;
+		new frappe.ui.Card({
+			parent: $(".icons-container").first(),
+			title: getCloudTrialTitle(trial.days_left),
+			message: __(
+				"Please upgrade for uninterrupted services. Take help from our {0} to get started.",
+				[partners_link]
+			),
+			outline: true,
+			close_button: true,
+			popper: true,
+			primary_button_alignment: "right",
+			primary_action_in_header: true,
+			dismiss_key: `${cloud_settings.site_name}_trial_card_time`,
+			dismiss_it_for: "day",
+			primary_action_label: __("Upgrade"),
+			styles: {
+				"frappe-card-button-bg-color": "var(--surface-gray-2)",
+				"frappe-card-button-color": "var(--ink-gray-7)",
+				"frappe-card-button-outline": "var(--ink-gray-7)",
+			},
+			primary_action: () =>
+				data.desktop.open_cloud_settings(cloud_settings, { tab: "billing" }),
+		});
+	});
+});
+
+function getCloudTrialTitle(days_left) {
+	if (days_left <= 0) return __("Your trial ends today");
+	if (days_left === 1) return __("Your trial ends in 1 day");
+	return __("Your trial ends in {0} days", [days_left]);
+}
+
 function bindTalkToUs(banner_card) {
 	banner_card.card.find(".trial-talk-to-us").on("click", function (event) {
 		event.preventDefault();

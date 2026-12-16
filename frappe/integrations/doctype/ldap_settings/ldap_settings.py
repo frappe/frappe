@@ -437,7 +437,7 @@ def login():
 	frappe.db.commit()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_password(user: str, password: str, logout: int):
 	frappe.only_for("System Manager")
 

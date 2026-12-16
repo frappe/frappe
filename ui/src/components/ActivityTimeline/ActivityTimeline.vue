@@ -36,6 +36,13 @@
 					:id="getKey(activity, i)"
 					class="activity scroll-mt-[20vh]"
 				>
+					<!-- a full-width line above the row, e.g. a band over a run of rows -->
+					<div
+						v-if="slots['before-row'] && activity.type !== 'load_more'"
+						class="px-6 md:px-0"
+					>
+						<slot name="before-row" :activity="activity" :previous="previousRow(i)" />
+					</div>
 					<!-- minmax 0: lets the content column shrink so inner truncation can engage -->
 					<div class="grid w-full grid-cols-[30px_minmax(0,_1fr)] gap-2 px-6 md:px-0">
 						<!-- gutter column: vertical connector line + icon/avatar -->
@@ -154,6 +161,11 @@ defineSlots<
 		empty?: () => any;
 		// override the default "Load more" control
 		load_more?: (props: { loading: boolean; loadMore: () => void }) => any;
+		// a full-width line above a row; `previous` is the row rendered above it
+		"before-row"?: (props: {
+			activity: Activity | CustomActivity;
+			previous?: Activity | CustomActivity;
+		}) => any;
 	}
 >();
 
@@ -211,6 +223,12 @@ function scrollToLatest() {
 	if (!el) return;
 	if (el.scrollHeight > el.clientHeight) el.scrollTop = 0;
 	else el.scrollIntoView({ block: "end" });
+}
+
+// The row drawn above row `index`, the Load More row left out.
+function previousRow(index: number): Activity | CustomActivity | undefined {
+	const above = displayActivities.value[index - 1];
+	return above?.type === "load_more" ? displayActivities.value[index - 2] : above;
 }
 
 // Stable v-for key / scroll-target id; custom rows may omit `key`.

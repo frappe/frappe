@@ -255,6 +255,9 @@ SIMPLE_FIELD_PATTERN = re.compile(r"^\w+$")
 # Pattern for detecting SQL function calls: identifier followed by opening parenthesis
 FUNCTION_CALL_PATTERN = re.compile(r"^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\(", flags=re.ASCII)
 
+# `nulls first` / `nulls last` at the end of an Order By declaration
+NULLS_ORDER_PATTERN = re.compile(r"\s+nulls\s+(first|last)$", flags=re.IGNORECASE)
+
 
 # Pattern to validate field names in SELECT:
 # Allows: name, `name`, name as alias, `name` as alias, table.name, table.name as alias
@@ -1493,14 +1496,14 @@ class Engine:
 			self._apply_default_order_by()
 			return
 
-		parsed_order_fields = self._validate_order_by(order_by)
-		for order_field, order_direction in parsed_order_fields:
+		for order_field, order_direction, nulls in self._validate_order_by(order_by):
 			if self.is_postgres and self.is_aggregate_query:
-				self.query = self.query.orderby(
-					self._normalize_postgres_order_field(order_field), order=order_direction
-				)
-			else:
-				self.query = self.query.orderby(order_field, order=order_direction)
+				order_field = self._normalize_postgres_order_field(order_field)
+			if nulls:
+				# `IS NULL` sorts NULLs the same way on every database, unlike `NULLS FIRST/LAST`
+				nulls_order = Order.desc if nulls == "first" else Order.asc
+				self.query = self.query.orderby(order_field.isnull(), order=nulls_order)
+			self.query = self.query.orderby(order_field, order=order_direction)
 
 	def _can_apply_distinct_order_by(self, order_by: str) -> bool:
 		if not isinstance(order_by, str):
@@ -1678,8 +1681,9 @@ class Engine:
 
 		return parsed_fields
 
-	def _validate_order_by(self, order_by: str) -> list[tuple[Field | int, Order]]:
-		"""Validate the order_by string argument, apply joins for dynamic fields, and return parsed Field objects with directions."""
+	def _validate_order_by(self, order_by: str) -> list[tuple[Field | int, Order, str | None]]:
+		"""Validate the order_by string argument, apply joins for dynamic fields, and return parsed Field
+		objects with directions and the optional `nulls first` / `nulls last` placement."""
 		if not isinstance(order_by, str):
 			frappe.throw(_("Order By must be a string"), TypeError)
 
@@ -1688,6 +1692,11 @@ class Engine:
 
 		for declaration in order_by.split(","):
 			if _order_by := declaration.strip():
+				nulls = None
+				if match := NULLS_ORDER_PATTERN.search(_order_by):
+					nulls = match.group(1).lower()
+					_order_by = _order_by[: match.start()]
+
 				# Extract direction from end of declaration (handles backtick identifiers with spaces)
 				# Check if the last word is a valid direction
 				parts = _order_by.split()
@@ -1707,7 +1716,11 @@ class Engine:
 				assert order_direction in (Order.asc, Order.desc), "order direction must be asc or desc"
 
 				parsed_field = self._validate_and_parse_field_for_clause(field_name, "Order By")
-				parsed_order_fields.append((parsed_field, order_direction))
+				if nulls and isinstance(parsed_field, int):
+					frappe.throw(
+						_("NULLS FIRST/LAST needs a field, not a column position, in Order By"), ValueError
+					)
+				parsed_order_fields.append((parsed_field, order_direction, nulls))
 
 				if direction and direction not in valid_directions:
 					frappe.throw(

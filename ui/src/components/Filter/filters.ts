@@ -29,13 +29,11 @@ const WIRE_OPERATOR: Record<FilterOperator, string> = {
 };
 
 /** Coerce a condition's value into its wire shape. Ported from CRM's
- *  `transformIn`: `like` operators get `%`-wrapped. */
+ *  `transformIn`: `like` operators get `%`-wrapped, a number too (a Number
+ *  quick filter types 50, and `LIKE 50` misses a stored 50.000). */
 function toWireValue(operator: FilterOperator, value: FilterValue): unknown {
-  if (
-    operator.includes("like") &&
-    typeof value === "string" &&
-    !value.includes("%")
-  ) {
+  const isBareText = typeof value === "string" && !value.includes("%");
+  if (operator.includes("like") && (isBareText || typeof value === "number")) {
     return `%${value}%`;
   }
   if (operator === "in" || operator === "not in") {

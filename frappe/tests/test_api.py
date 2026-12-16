@@ -17,7 +17,7 @@ import frappe
 from frappe.installer import update_site_config
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import whitelist_for_tests
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes, whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cint, get_test_client, get_url, get_user_by_email
 
@@ -189,12 +189,8 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		# End any request transaction before deleting fixtures it may have touched.
-		frappe.db.commit()  # nosemgrep
-		for name in cls.GENERATED_DOCUMENTS:
-			frappe.delete_doc_if_exists(cls.DOCTYPE, name)
-		frappe.delete_doc_if_exists("User", cls.user)
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs(cls.DOCTYPE, *cls.GENERATED_DOCUMENTS)
+		delete_committed_docs("User", cls.user)
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_unauthorized_call_v1(self):
@@ -306,6 +302,7 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_delete_document_v1(self):
 		doc_to_delete = choice(self.GENERATED_DOCUMENTS)
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, doc_to_delete)
 		response = self.delete(self.resource(self.DOCTYPE, doc_to_delete))
 		self.assertEqual(response.status_code, 202)
 		self.assertDictEqual(response.json, {"data": "ok"})
@@ -454,15 +451,13 @@ class TestWriteResponsesFieldLevelRead(FrappeAPITestCase):
 		try:
 			frappe.set_user("Administrator")
 			frappe.db.rollback()
-			for webhook in self.webhooks:
-				for log in frappe.get_all("Webhook Request Log", {"webhook": webhook.name}, pluck="name"):
-					frappe.delete_doc("Webhook Request Log", log, force=True)
-				frappe.delete_doc("Webhook", webhook.name, force=True)
+			webhooks = [webhook.name for webhook in self.webhooks]
+			logs = frappe.get_all("Webhook Request Log", {"webhook": ("in", webhooks)}, pluck="name")
+			delete_committed_docs("Webhook Request Log", *logs)
+			delete_committed_docs("Webhook", *webhooks)
 			frappe.client_cache.delete_value("webhooks")
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc("DocType", self.child, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			drop_test_doctypes(self.doctype, self.child)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 
@@ -675,10 +670,7 @@ class TestQueryMethod(FrappeAPITestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("ToDo", cls.todo.name)
-		# The fixture was published for another connection, so persist cleanup.
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs("ToDo", cls.todo.name)
 		super().tearDownClass()
 
 	def test_document_list_v1(self):
@@ -908,6 +900,7 @@ class TestAPIResponse(FrappeAPITestCase):
 			}
 		)
 		file.insert()
+		self.addCleanup(delete_committed_docs, "File", file.name)
 
 		self.assertEqual(self.get(file.unique_url, {"sid": self.sid}).text, test_content)
 		self.assertEqual(self.get(file.file_url, {"sid": self.sid}).text, test_content)

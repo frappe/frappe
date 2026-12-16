@@ -339,7 +339,7 @@ def convert_markdown(doc: "Document") -> None:
 				doc.set(field.fieldname, frappe.utils.sanitize_html(frappe.utils.md_to_html(value)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_html_and_style(
 	doc: str | dict,
 	name: str | None = None,
@@ -450,7 +450,7 @@ def get_preview_page_css(print_format: "PrintFormat" | None = None, html: str = 
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_rendered_raw_commands(
 	doc: str | dict, name: str | None = None, print_format: str | None = None
 ) -> dict:

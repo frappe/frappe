@@ -1,20 +1,25 @@
 <!-- One side panel row: the label in a 130px column, the value in a box that fills the rest.
      The app draws its own control in the default slot. -->
 <template>
-	<div class="grid grid-cols-[130px_minmax(0,1fr)] items-start gap-2">
-		<Tooltip :text="label" :disabled="!truncated">
-			<div class="flex h-7 min-w-0 items-center gap-0.5 text-base text-ink-gray-5">
-				<span ref="text" class="truncate">{{ label }}</span>
-				<span
-					v-if="required"
-					class="shrink-0 text-ink-red-4"
-					role="img"
-					:aria-label="__('Required')"
-					>*</span
-				>
-			</div>
-		</Tooltip>
-		<FieldBox class="group/field flex min-w-0 items-start" :interactive="!readOnly">
+	<div
+		ref="root"
+		class="grid grid-cols-[130px_minmax(0,1fr)] items-start gap-2"
+		:data-label="label"
+		@pointerdown.capture="press"
+		@focusin="onFocusin"
+		@focusout="onFocusout"
+	>
+		<SidePanelLabel
+			:label="label"
+			:required="required"
+			:description="description"
+			:tip="keyboardFocus"
+		/>
+		<FieldBox
+			class="group/field flex min-w-0 items-start"
+			:interactive="!readOnly"
+			:error="error"
+		>
 			<div class="min-w-0 flex-1"><slot /></div>
 			<div v-if="href || $slots.actions" class="flex h-7 shrink-0 items-center gap-1.5 pe-2">
 				<a
@@ -41,16 +46,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
-import { useResizeObserver } from "@vueuse/core";
-import { Tooltip } from "frappe-ui";
+import { computed, ref } from "vue";
 import FieldBox from "../Fields/FieldBox.vue";
 import RecordAnchor from "../Link/RecordAnchor.vue";
 import { translate as __ } from "../../utils/translate";
+import SidePanelLabel from "./SidePanelLabel.vue";
 
 const props = defineProps<{
 	label: string;
 	required?: boolean;
+	/** The field's description, as HTML: a tip on the label shows it. */
+	description?: string | null;
+	/** Turns the box's focus ring and its control red. */
+	error?: boolean;
 	/** A read-only row takes no hover fill. */
 	readOnly?: boolean;
 	/** Where the value opens; draws the open arrow, shown on hover, focus or touch. */
@@ -71,16 +79,33 @@ const ARROW =
 
 const openLabel = computed(() => props.hrefLabel || __("Open {0}", [props.label]));
 
-const text = ref<HTMLElement | null>(null);
-const truncated = ref(false);
+// The description tip shows while a key, not a press, holds focus in the row.
+const root = ref<HTMLElement | null>(null);
+const keyboardFocus = ref(false);
+let pressed = false;
 
-function measure() {
-	truncated.value = !!text.value && text.value.scrollWidth > text.value.clientWidth;
+function press() {
+	if (!props.description) return;
+	pressed = true;
+	// Whichever of up or cancel comes first ends the press and removes both listeners.
+	const listening = new AbortController();
+	const release = () => {
+		listening.abort();
+		setTimeout(() => (pressed = false));
+	};
+	for (const type of ["pointerup", "pointercancel"])
+		document.addEventListener(type, release, { capture: true, signal: listening.signal });
 }
 
-useResizeObserver(text, measure);
-watch(
-	() => props.label,
-	() => nextTick(measure)
-);
+function onFocusin() {
+	if (!pressed && props.description) keyboardFocus.value = true;
+}
+
+// A row swaps its value for its editor while focus moves, so wait for the focus to land.
+function onFocusout() {
+	if (!keyboardFocus.value) return;
+	setTimeout(() => {
+		if (!root.value?.contains(document.activeElement)) keyboardFocus.value = false;
+	});
+}
 </script>
