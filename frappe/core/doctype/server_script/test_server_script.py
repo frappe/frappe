@@ -1015,6 +1015,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		os.utime(path, ns=(1, os.stat(path).st_mtime_ns + 1_000_000))
 		frappe.client_cache.delete_value("server_script_map")
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_file_api_script_over_http(self):
 		self.addCleanup(frappe.db.commit)
 		script = self.make_file_script(
@@ -1034,6 +1035,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.json()["message"], "hello from file")
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_file_api_script_guest_access(self):
 		self.addCleanup(frappe.db.commit)
 		script = self.make_file_script(
@@ -1054,6 +1056,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		frappe.db.commit()
 		self.assertEqual(requests.post(url).json()["message"], "private")
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_file_api_script_rate_limit(self):
 		self.addCleanup(frappe.db.commit)
 		script = self.make_file_script(
