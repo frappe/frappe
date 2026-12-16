@@ -1,6 +1,6 @@
 // An email iframe gets only the host CSS an email can use, not every app rule.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filterRules, getEmailCss, isEmailSelector } from "../emailCss";
+import { combineMedia, filterRules, getEmailCss, isEmailSelector } from "../emailCss";
 
 afterEach(() => {
   document.head.innerHTML = "";
@@ -60,19 +60,21 @@ describe("filterRules", () => {
 describe("filterRules with @import", () => {
   class FakeImportRule {
     media = { mediaText: "print" };
+    layerName = null;
+    supportsText = null;
     constructor(
-      public cssText: string,
+      public href: string,
       public styleSheet: { href: string; cssRules: CSSRuleList } | null
     ) {}
   }
 
   it("follows a readable import and keeps an unreadable one as it is", () => {
     vi.stubGlobal("CSSImportRule", FakeImportRule);
-    const readable = new FakeImportRule('@import url("same.css") print;', {
+    const readable = new FakeImportRule("same.css", {
       href: "http://site.test/same.css",
       cssRules: addStyle(".prose-f { color: red; } .flex { display: flex; }").cssRules,
     });
-    const unreadable = new FakeImportRule('@import url("fonts.css") print;', {
+    const unreadable = new FakeImportRule("fonts.css", {
       href: "https://fonts.test/fonts.css",
       get cssRules(): CSSRuleList {
         throw new DOMException("cross-origin");
@@ -84,7 +86,21 @@ describe("filterRules with @import", () => {
     expect(css).toContain("@media print{.prose-f");
     expect(css).not.toContain(".flex");
     expect(imports).toEqual(['@import url("https://fonts.test/fonts.css") print;']);
+
+    // the condition of the sheet it leaves goes with it
+    imports.length = 0;
+    filterRules([unreadable] as unknown as CSSRule[], "https://fonts.test/", imports, "(min-width: 600px)");
+    expect(imports).toEqual(['@import url("https://fonts.test/fonts.css") print and (min-width: 600px);']);
     vi.unstubAllGlobals();
+  });
+
+  it("combines media query lists, media type first", () => {
+    expect(combineMedia("", "print")).toBe("print");
+    expect(combineMedia("all", "print")).toBe("print");
+    expect(combineMedia("(min-width: 600px)", "print")).toBe("print and (min-width: 600px)");
+    expect(combineMedia("screen, print", "(min-width: 600px)")).toBe(
+      "screen and (min-width: 600px), print and (min-width: 600px)"
+    );
   });
 });
 
