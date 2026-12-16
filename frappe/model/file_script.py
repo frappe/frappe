@@ -5,7 +5,7 @@
 A doctype sets `file_script_field` and `file_script_outputs` and calls these functions from its hooks.
 They stay off the document because sandboxed code can call or replace anything on a document.
 Sandboxed code can also queue calls or run commit callbacks early, so once it has run in a request,
-script files are neither written nor removed."""
+script files are not written, and files are removed only after the transaction ends."""
 
 import builtins
 import os
@@ -170,9 +170,13 @@ def remove(doc):
 
 
 def remove_deleted_file(doctype: str, name: str, path: str):
-	"""Sandboxed code can run commit callbacks before the delete commits, so keep the file once it ran."""
-	if not getattr(frappe.local, "has_run_sandboxed_code", False):
-		remove_file_unless_reused(doctype, name, path)
+	"""Sandboxed code can run commit callbacks before the delete commits. Commit resets
+	`transaction_writes`, so a run with pending writes is early: keep the file and wait for the commit."""
+	if frappe.db.transaction_writes:
+		callback = partial(remove_deleted_file, doctype, name, path)
+		frappe.db.before_commit.add(partial(frappe.db.after_commit.add, callback))
+		return
+	remove_file_unless_reused(doctype, name, path)
 
 
 def remove_file_unless_reused(doctype: str, name: str, path: str):

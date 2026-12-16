@@ -875,7 +875,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		script.delete()
 		self.assertTrue(os.path.exists(path))
-		frappe.db.after_commit.run()
+		self.run_commit_callbacks()
 		self.assertFalse(os.path.exists(path))
 
 	def test_restoring_a_deleted_file_script_restores_its_code(self):
@@ -894,7 +894,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		path = Path(file_script.get_path(script))
 		self.addCleanup(path.unlink, missing_ok=True)
 		script.delete()
-		frappe.db.after_commit.run()
+		self.run_commit_callbacks()
 		self.assertFalse(path.exists())
 
 		deleted = frappe.db.get_value(
@@ -921,7 +921,7 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 
 		frappe.delete_doc("Server Script", script.name, force=1, for_reload=True)
 		frappe.get_doc(fields).insert()
-		frappe.db.after_commit.run()
+		self.run_commit_callbacks()
 		self.assertEqual(path.read_text(), "frappe.response['message'] = 'kept'")
 
 	def test_rollback_removes_a_new_script_file(self):
@@ -974,6 +974,8 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		frappe.local.has_run_sandboxed_code = False
 		script.delete()
 		self.assertTrue(os.path.exists(path))
+		self.run_commit_callbacks()
+		self.assertFalse(os.path.exists(path))
 
 	def test_deleting_database_script_leaves_files_alone(self):
 		import os
@@ -1235,6 +1237,12 @@ script.on_update()
 		"""Each test acts as one request; cleanup runs as a new one that commits."""
 		frappe.local.has_run_sandboxed_code = False
 		script.delete()
+		self.run_commit_callbacks()
+
+	def run_commit_callbacks(self):
+		"""Tests share one transaction; this runs the callbacks the way a real commit would."""
+		frappe.db.before_commit.run()
+		frappe.db.transaction_writes = 0
 		frappe.db.after_commit.run()
 
 	def write_file_script(self, script, body):

@@ -676,6 +676,8 @@ result = [
 		self.assertFalse(frappe.db.get_value("Report", report.name, "report_script"))
 
 		report.delete()
+		frappe.db.before_commit.run()
+		frappe.db.transaction_writes = 0
 		frappe.db.after_commit.run()
 		self.assertFalse(os.path.exists(path))
 

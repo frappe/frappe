@@ -82,6 +82,8 @@ class TestWebPage(IntegrationTestCase):
 			self.assertIn("<div>file:[1]</div>", get_response_content("/test-file-context"))
 
 		web_page.delete()
+		frappe.db.before_commit.run()
+		frappe.db.transaction_writes = 0
 		frappe.db.after_commit.run()
 		self.assertFalse(os.path.exists(path))
 
