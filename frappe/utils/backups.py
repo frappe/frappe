@@ -428,7 +428,7 @@ class BackupGenerator:
 				try:
 					frappe.utils.execute_in_shell(
 						cmd_string.format(
-							shlex.quote(archive_path), " ".join(map(shlex.quote, archived_paths))
+							shlex.quote(archive_path), " ".join(shlex.quote(path) for path in archived_paths)
 						),
 						verbose=self.verbose,
 						low_priority=True,

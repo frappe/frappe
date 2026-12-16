@@ -1125,7 +1125,8 @@ frappe.get_doc(
 		)
 		script.execute_method()
 		self.assertEqual(frappe.response.pop("message"), "hello from file")
-		frappe.db.commit()
+		# the web server only sees committed data
+		frappe.db.commit()  # nosemgrep
 
 		response = requests.post(get_site_url(frappe.local.site) + "/api/method/test_file_api")
 		self.assertEqual(response.status_code, 200)
@@ -1141,7 +1142,8 @@ frappe.get_doc(
 			api_method="test_file_api_private",
 			allow_guest=0,
 		)
-		frappe.db.commit()
+		# the web server only sees committed data
+		frappe.db.commit()  # nosemgrep
 		url = get_site_url(frappe.local.site) + "/api/method/test_file_api_private"
 		self.assertEqual(requests.post(url).status_code, 403)
 
@@ -1149,7 +1151,7 @@ frappe.get_doc(
 		script.enable_rate_limit = 1
 		script.rate_limit_count = 1000
 		script.save()
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep
 		self.assertEqual(requests.post(url).json()["message"], "private")
 
 	@requires_test_service(TestService.WEB_SERVER)
@@ -1168,7 +1170,8 @@ frappe.get_doc(
 		counter_prefix = f"rl:server_script:{script.name}:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
-		frappe.db.commit()
+		# the web server only sees committed data
+		frappe.db.commit()  # nosemgrep
 
 		client = FrappeClient(get_site_url(frappe.local.site))
 		for _ in range(2):

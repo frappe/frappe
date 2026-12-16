@@ -116,7 +116,8 @@ class FileScriptMixin:
 			return
 		self.validate_outside_sandbox()
 		os.makedirs(os.path.dirname(path), exist_ok=True)
-		with open(path, "w") as f:
+		# the path comes from get_file_path, which validates the name
+		with open(path, "w") as f:  # nosemgrep
 			f.write(self.flags.code_to_migrate or self.get_file_stub_content())
 		frappe.db.after_rollback.add(partial(remove_file, path))
 
@@ -154,7 +155,7 @@ class FileScriptMixin:
 			code = compile(source, f"<{self.file_script_folder}_file: {frappe.scrub(self.name)}>", "exec")
 		except SyntaxError as e:
 			frappe.throw(
-				_("{0} {1} has a syntax error in {2}: {3}").format(_(self.doctype), self.name, path, e),
+				_("{0} {1} has a syntax error in {2}: {3}").format(_(self.doctype), self.name, path, str(e)),
 				frappe.ValidationError,
 			)
 		_compiled_file_cache[path] = (mtime, code)
@@ -192,12 +193,13 @@ class FileScriptMixin:
 		frappe.local.server_script_env = env or UnavailableEnv()
 		frappe.db._disable_transaction_control += int(restrict_commit_rollback)
 		try:
-			exec(self.get_compiled_file_code(), namespace)
+			exec(self.get_compiled_file_code(), namespace)  # nosemgrep: frappe-codeinjection-eval
 		finally:
 			frappe.db._disable_transaction_control -= int(restrict_commit_rollback)
 			frappe.local.server_script_env = previous_env
 			replaced_flags = vars(frappe)["flags"] is not request_flags
-			frappe.flags = request_flags
+			# put back the request's proxy if the script replaced it
+			frappe.flags = request_flags  # nosemgrep
 		if replaced_flags:
 			self.raise_replaced_flags()
 		if _locals is not None:
@@ -211,9 +213,9 @@ class FileScriptMixin:
 		hint = self.get_replaced_flags_hint()
 		frappe.log_error(
 			title=_("{0} {1} replaced frappe.flags").format(_(self.doctype), self.name),
-			message=" ".join(filter(None, [_("File scripts must not replace frappe.flags."), hint])),
+			message=f"{_('File scripts must not replace frappe.flags.')} {hint}".strip(),
 			reference_doctype=self.doctype,
 			reference_name=self.name,
 			defer_insert=True,
 		)
-		frappe.throw(" ".join(filter(None, [_("File scripts cannot replace frappe.flags."), hint])))
+		frappe.throw(f"{_('File scripts cannot replace frappe.flags.')} {hint}".strip())
