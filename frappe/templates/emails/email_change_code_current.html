@@ -1,0 +1,6 @@
+<h1 class="email-title">{{ _("Confirm your email change") }}</h1>
+<div class="email-body">
+	<p>{{ _("Enter this code to change your {0} account's email to {1}. It expires in {2} minutes.").format(app_name, new_email, minutes) }}</p>
+	<div class="email-code">{{ code }}</div>
+	<p class="email-ignore">{{ _("If you didn't request this, someone may have access to your account. Don't share this code, and contact your site administrator.") }}</p>
+</div>

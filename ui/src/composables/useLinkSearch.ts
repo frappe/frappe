@@ -2,7 +2,9 @@
 import { computed, ref, shallowRef, toValue } from "vue";
 import type { ComputedRef, MaybeRefOrGetter } from "vue";
 import { searchLinks } from "../components/Link/searchLinks";
+import type { LinkSearchRow } from "../components/Link/searchLinks";
 import { toLinkOption } from "../components/Link/linkOption";
+import { setLinkTitles } from "../components/Link/useLinkTitle";
 
 export interface LinkSearchOption {
   label: string;
@@ -65,12 +67,13 @@ export function useLinkSearches(
     if (!target) return;
     const mine = ++generation;
     const key = currentKey();
+    const linkQuery = toValue(query);
     loading.value = true;
     try {
       // One failed search leaves the others shown; only when all fail is nothing answered.
       const settled = await Promise.allSettled(
         toValue(sets).map(({ filters, limit }) =>
-          searchLinks(target, { txt, filters, limit, query: toValue(query) })
+          searchLinks(target, { txt, filters, limit, query: linkQuery })
         )
       );
       if (mine !== generation) return;
@@ -78,6 +81,7 @@ export function useLinkSearches(
         (result): result is PromiseRejectedResult => result.status === "rejected"
       );
       if (failed && settled.every((result) => result.status === "rejected")) throw failed.reason;
+      if (!linkQuery) shareTitles(target, settled);
       answer.value = {
         key,
         rows: settled.map((result) =>
@@ -98,4 +102,13 @@ export function useLinkSearches(
     error: computed(() => error.value),
     search,
   };
+}
+
+// A doctype's own search labels each row as `get_link_title` would, so a picked value reads nothing.
+function shareTitles(doctype: string, settled: PromiseSettledResult<LinkSearchRow[]>[]) {
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    const rows = result.value ?? [];
+    setLinkTitles(doctype, Object.fromEntries(rows.map((row) => [row.value, row.label ?? ""])));
+  }
 }

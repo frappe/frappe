@@ -63,7 +63,7 @@ def get_symbols() -> list[dict]:
 	)
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_custom_icons(start: int = 0, limit: int = 500) -> dict:
 	"""The site's Custom Icons as sanitized `<symbol>` markup, for a page's sprite.
 
