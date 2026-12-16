@@ -4,13 +4,8 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-<<<<<<< HEAD
-from frappe.model.naming import parse_naming_series
-from frappe.utils.data import cint, evaluate_filters, get_link_to_form
-=======
 from frappe.model.naming import getseries, parse_naming_series
-from frappe.utils.data import evaluate_filters
->>>>>>> 2008b97 (fix(naming): key naming rule counters per resolved prefix)
+from frappe.utils.data import cint, evaluate_filters, get_link_to_form
 
 
 class DocumentNamingRule(Document):
