@@ -107,7 +107,7 @@ describe("dynamic value selector", () => {
 		cy.then(() => (scope.resources = {}))
 	})
 
-	it("lists only the data of a resource and no functions from a page script object", () => {
+	it("lists the data and loading state of a resource and no functions from a page script object", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
 		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
@@ -131,10 +131,16 @@ describe("dynamic value selector", () => {
 				"employee",
 				"employee.data",
 				"employee.data.name",
+				"employee.loading",
+				"employee.error",
 				"tasks",
 				"tasks.data",
+				"tasks.list.loading",
+				"tasks.list.error",
 				"request",
 				"request.doc",
+				"request.get.loading",
+				"request.get.error",
 				"form",
 				"form.leave_type",
 			])

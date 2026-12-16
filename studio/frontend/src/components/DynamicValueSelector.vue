@@ -145,11 +145,11 @@ const dynamicValueOptions = computed(() => {
 		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).flatMap(([name, binding]) => {
 			const bindingType = getBindingType(binding)
 			const value = bindingType === "function" ? `${name}()` : name
-			const option = { value, label: name, type: bindingType }
-			const data = getResourceData(name, unref(binding))
-			if (!data) return [option, ...getFieldOptions(name, unref(binding))]
-			const dataOption = { value: data.path, label: data.path, type: getValueType(data.value) }
-			return [option, dataOption, ...getFieldOptions(data.path, data.value)]
+			const bindingValue = unref(binding)
+			const fieldOptions = isResource(bindingValue)
+				? getResourceOptions(name, bindingValue)
+				: getFieldOptions(name, bindingValue)
+			return [{ value, label: name, type: bindingType }, ...fieldOptions]
 		})
 		if (pageScriptOptions.length > 0) {
 			groups.push({
@@ -201,12 +201,36 @@ function getFieldOptions(path: string, value: unknown): VariableOption[] {
 		})
 }
 
-// a frappe-ui resource offers only its data, the way the Data Sources group does
-function getResourceData(name: string, value: unknown) {
-	if (!isFieldObject(value) || typeof value.reload !== "function") return null
-	if ("doc" in value) return { path: `${name}.doc`, value: value.doc }
-	if ("data" in value) return { path: `${name}.data`, value: value.data }
-	return null
+// frappe-ui resources carry no marker, so a resource is an object with `reload` and `data` or `doc`
+function isResource(value: unknown): value is Record<string, unknown> {
+	return isFieldObject(value) && typeof value.reload === "function" && ("doc" in value || "data" in value)
+}
+
+function getResourceOptions(name: string, resource: Record<string, unknown>): VariableOption[] {
+	const dataPath = "doc" in resource ? `${name}.doc` : `${name}.data`
+	const data = "doc" in resource ? resource.doc : resource.data
+	return [
+		{ value: dataPath, label: dataPath, type: getValueType(data) },
+		...getFieldOptions(dataPath, data),
+		...getStateOptions(name, resource),
+	]
+}
+
+// a list or document resource keeps its loading and error state on the resource that fetches it
+function getStateOptions(name: string, resource: Record<string, unknown>): VariableOption[] {
+	const owners: [string, unknown][] = [
+		[name, resource],
+		[`${name}.list`, resource.list],
+		[`${name}.get`, resource.get],
+	]
+	const owner = owners.find(([, value]) => isFieldObject(value) && "loading" in value)
+	if (!owner) return []
+	const [path, value] = owner as [string, Record<string, unknown>]
+	return ["loading", "error"].map((key) => ({
+		value: `${path}.${key}`,
+		label: `${path}.${key}`,
+		type: getValueType(value[key]),
+	}))
 }
 
 function isFieldObject(value: unknown): value is Record<string, unknown> {
