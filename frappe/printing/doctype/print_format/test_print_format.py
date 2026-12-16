@@ -4,6 +4,7 @@ import os
 import re
 import unittest
 from typing import TYPE_CHECKING, ClassVar
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -60,6 +61,46 @@ class TestPrintFormat(IntegrationTestCase):
 					self.assertEqual(value, doc_dict[key])
 
 		self.addCleanup(os.remove, exported_doc_path)
+
+	def test_standard_format_accepts_only_site_level_changes(self):
+		doc = frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": "_Test Standard Format Lock",
+				"doc_type": "User",
+				"module": "Core",
+				"custom_format": 1,
+				"html": "<p>{{ doc.name }}</p>",
+			}
+		).insert()
+		doc.db_set("standard", "Yes")
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "print-format-manager@example.com",
+				"first_name": "Print Format Manager",
+				"roles": [{"role": "System Manager"}],
+			}
+		).insert()
+
+		with (
+			self.set_user(user.name),
+			patch.object(frappe, "in_test", False),
+			patch.dict(frappe.local.conf, {"developer_mode": 0}),
+		):
+			for disabled in (1, 0):
+				doc = frappe.get_doc("Print Format", doc.name)
+				doc.disabled = disabled
+				doc.save()
+				self.assertEqual(frappe.db.get_value("Print Format", doc.name, "disabled"), disabled)
+
+			doc = frappe.get_doc("Print Format", doc.name)
+			doc.css = "p { color: red; }"
+			self.assertRaises(frappe.ValidationError, doc.save)
+
+			doc = frappe.get_doc("Print Format", doc.name)
+			doc.append("roles", {"role": "System Manager"})
+			self.assertRaises(frappe.ValidationError, doc.save)
 
 
 class TestPrintFormatBuilderElements(IntegrationTestCase):
