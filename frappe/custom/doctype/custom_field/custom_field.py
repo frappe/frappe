@@ -215,6 +215,12 @@ class CustomField(Document):
 		if not self.fieldname:
 			frappe.throw(_("Fieldname not set for Custom Field"))
 
+		if self.insert_after == self.fieldname:
+			frappe.throw(
+				_("Insert After cannot be set as {0}").format(frappe.bold(self.label or self.fieldname)),
+				title=_("Invalid Insert After"),
+			)
+
 		if self.get("translatable", 0) and not supports_translation(self.fieldtype):
 			self.translatable = 0
 
@@ -303,20 +309,6 @@ class CustomField(Document):
 				"idx",
 				idx,
 				update_modified=False,
-			)
-
-	def validate_insert_after(self, meta):
-		if not meta.get_field(self.insert_after):
-			frappe.throw(
-				_(
-					"Insert After field '{0}' mentioned in Custom Field '{1}', with label '{2}', does not exist"
-				).format(self.insert_after, self.name, self.label),
-				frappe.DoesNotExistError,
-			)
-
-		if self.fieldname == self.insert_after:
-			frappe.throw(
-				_("Insert After cannot be set as {0}").format(meta.get_translated_label(self.insert_after))
 			)
 
 	def get_permission_log_options(self, event=None):
