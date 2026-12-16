@@ -1561,17 +1561,17 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			with self.set_user(user.name):
 				doc = frappe.get_doc("User", user.name)
 				doc.run_method("onload")
-				self.assertTrue(doc.get_onload().get("can_change_email"))
+				self.assertTrue(doc.get_onload().get("can_request_email_change"))
 
 				with change_settings("System Settings", disallow_email_change=1):
 					doc = frappe.get_doc("User", user.name)
 					doc.run_method("onload")
-					self.assertFalse(doc.get_onload().get("can_change_email"))
+					self.assertFalse(doc.get_onload().get("can_request_email_change"))
 
 			with self.set_user(manager.name):
 				doc = frappe.get_doc("User", manager.name)
 				doc.run_method("onload")
-				self.assertFalse(doc.get_onload().get("can_change_email"))
+				self.assertFalse(doc.get_onload().get("can_request_email_change"))
 
 	def test_only_system_managers_change_emails(self):
 		with test_user(roles=["Desk User"], generated_id=True) as user, self.set_user(user.name):

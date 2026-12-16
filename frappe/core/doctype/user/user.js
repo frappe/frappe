@@ -174,7 +174,7 @@ frappe.ui.form.on("User", {
 				);
 			}
 
-			if (frm.doc.__onload?.can_change_email) {
+			if (frm.doc.__onload?.can_request_email_change) {
 				frm.add_custom_button(__("Change Email"), () => frm.events.change_email(frm));
 			}
 

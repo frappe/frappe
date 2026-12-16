@@ -237,8 +237,8 @@ class User(Document):
 	def onload(self):
 		from frappe.utils.modules import get_blockable_module_names
 
-		if self.name == frappe.session.user and _can_change_own_email():
-			self.set_onload("can_change_email", True)
+		if self.name == frappe.session.user and _can_request_email_change():
+			self.set_onload("can_request_email_change", True)
 
 			if provider := next(
 				(d.provider for d in self.social_logins if d.provider != "frappe" and d.userid), None
@@ -1733,7 +1733,7 @@ def _validate_ldap_email_change(current_email: str, new_email: str) -> None:
 		throw(_("You sign in with your company directory (LDAP). Ask a System Manager to change your email."))
 
 
-def _can_change_own_email() -> bool:
+def _can_request_email_change() -> bool:
 	return (
 		"System Manager" not in frappe.get_roles()
 		and not frappe.get_system_settings("disallow_email_change")
