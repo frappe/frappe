@@ -769,7 +769,7 @@ def new_page(new_page: dict | str):
 
 	elif not frappe.has_permission(doctype="Workspace", ptype="create"):
 		frappe.flags.error_message = _("User {0} does not have the permission to create a Workspace.").format(
-			frappe.bold(get_user_display_id(frappe.session.user))
+			frappe.bold(get_user_display_id())
 		)
 		raise frappe.PermissionError
 
