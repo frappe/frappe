@@ -18,11 +18,13 @@ from frappe.core.doctype.user.user import (
 	bulk_add_roles,
 	bulk_remove_roles,
 	change_password,
+	confirm_email_change,
 	create_contact,
 	get_all_roles,
 	get_perm_info,
 	handle_password_test_fail,
 	needs_password_setup,
+	request_email_change,
 	reset_password,
 	rewrite_owner_fields,
 	set_first_password,
@@ -1435,6 +1437,141 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			user.first_name = "Renamed"
 			user.save()
 			self.assertEqual(user.email, "_test_random_id@example.com")
+
+	def request_email_change_codes(self, user, new_email):
+		"""Request an email change as `user`; returns the codes sent to the current and the new email."""
+		with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+			request_email_change(new_email)
+
+		codes = {call.kwargs["recipients"]: call.kwargs["args"]["code"] for call in sendmail.call_args_list}
+		self.assertEqual(set(codes), {user.email, new_email.strip().lower()})
+		return codes[user.email], codes[new_email.strip().lower()]
+
+	def test_users_change_their_email_with_codes_sent_to_both_addresses(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(
+				user, " _Test_Email_Change_Code@Example.com "
+			)
+			with self.set_user(user.name):
+				confirm_email_change(current_code, new_code)
+				self.assertEqual(
+					frappe.db.get_value("User", user.name, "email"), "_test_email_change_code@example.com"
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
+				)
+
+	def test_email_change_needs_both_codes(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(user, "_test_both_codes@example.com")
+			with self.set_user(user.name):
+				self.assertRaisesRegex(
+					frappe.ValidationError, "current email", confirm_email_change, new_code, new_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "new email", confirm_email_change, current_code, current_code
+				)
+			self.assertNotEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_both_codes@example.com"
+			)
+
+	def test_email_change_request_ends_after_five_wrong_codes(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(user, "_test_wrong_codes@example.com")
+			wrong_code = f"{(int(new_code) + 1) % 10**6:06}"
+			with self.set_user(user.name):
+				for _ in range(4):
+					self.assertRaisesRegex(
+						frappe.ValidationError, "incorrect", confirm_email_change, current_code, wrong_code
+					)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "Too many", confirm_email_change, current_code, wrong_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
+				)
+
+	def test_a_new_email_change_request_replaces_the_old_one(self):
+		with test_user(roles=[], generated_id=True) as user:
+			first_codes = self.request_email_change_codes(user, "_test_first_new_email@example.com")
+			second_codes = self.request_email_change_codes(user, "_test_second_new_email@example.com")
+			with self.set_user(user.name):
+				self.assertRaises(frappe.ValidationError, confirm_email_change, *first_codes)
+				confirm_email_change(*second_codes)
+			self.assertEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_second_new_email@example.com"
+			)
+
+	def test_email_change_is_refused_for_a_taken_email(self):
+		with (
+			test_user(roles=[], generated_id=True) as user,
+			test_user(roles=[], generated_id=True) as other,
+		):
+			with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+				self.assertRaises(frappe.ValidationError, request_email_change, other.email)
+			sendmail.assert_not_called()
+
+			codes = self.request_email_change_codes(user, "_test_taken_later@example.com")
+			other.reload()
+			other.email = "_test_taken_later@example.com"
+			other.save()
+
+			with self.set_user(user.name):
+				self.assertRaisesRegex(frappe.ValidationError, "already used", confirm_email_change, *codes)
+			self.assertNotEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_taken_later@example.com"
+			)
+
+	def test_email_change_accepts_only_a_plain_email_address(self):
+		with test_user(roles=[], generated_id=True) as user:
+			for new_email in (
+				'"<b>Approve this</b>" <_test_display_name@example.com>',
+				"_test_first@example.com, _test_second@example.com",
+			):
+				with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+					self.assertRaises(frappe.InvalidEmailAddressError, request_email_change, new_email)
+				sendmail.assert_not_called()
+
+	def test_email_change_is_refused_if_the_email_changed_meanwhile(self):
+		with test_user(roles=[], generated_id=True) as user:
+			codes = self.request_email_change_codes(user, "_test_requested_email@example.com")
+			frappe.db.set_value("User", user.name, "email", "_test_changed_by_admin@example.com")
+
+			with self.set_user(user.name):
+				self.assertRaisesRegex(frappe.ValidationError, "changed after", confirm_email_change, *codes)
+			self.assertEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_changed_by_admin@example.com"
+			)
+
+	def test_email_change_can_be_disallowed(self):
+		with (
+			test_user(roles=[], generated_id=True) as user,
+			change_settings("System Settings", disallow_email_change=1),
+			self.set_user(user.name),
+		):
+			self.assertRaises(
+				frappe.PermissionError, request_email_change, "_test_disallowed_email@example.com"
+			)
+
+	def test_change_email_shows_only_for_own_profile_when_allowed(self):
+		with (
+			test_user(roles=["Desk User"], generated_id=True) as user,
+			test_user(roles=["System Manager"], generated_id=True) as manager,
+		):
+			with self.set_user(user.name):
+				doc = frappe.get_doc("User", user.name)
+				doc.run_method("onload")
+				self.assertTrue(doc.get_onload().get("can_request_email_change"))
+
+				with change_settings("System Settings", disallow_email_change=1):
+					doc = frappe.get_doc("User", user.name)
+					doc.run_method("onload")
+					self.assertFalse(doc.get_onload().get("can_request_email_change"))
+
+			with self.set_user(manager.name):
+				doc = frappe.get_doc("User", manager.name)
+				doc.run_method("onload")
+				self.assertFalse(doc.get_onload().get("can_request_email_change"))
 
 	def test_only_system_managers_change_emails(self):
 		with test_user(roles=["Desk User"], generated_id=True) as user, self.set_user(user.name):
