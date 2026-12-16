@@ -126,13 +126,7 @@ const dynamicValueOptions = computed(() => {
 		const dataSourceOptions = Object.entries(pageScope.resources).flatMap(([resourceName, resource]) => {
 			const isDocument = resource?.resource_type === "Document"
 			const path = isDocument ? `${resourceName}.doc` : `${resourceName}.data`
-			const value = isDocument ? resource.doc : resource?.data
-			const option = {
-				value: path,
-				label: resourceName,
-				type: getValueType(value),
-			}
-			return [option, ...getFieldOptions(path, value)]
+			return getDataOptions(path, isDocument ? resource.doc : resource?.data, resourceName)
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
@@ -211,11 +205,11 @@ function isResource(value: unknown): value is Record<string, unknown> {
 function getResourceOptions(name: string, resource: Record<string, unknown>): VariableOption[] {
 	const dataPath = "doc" in resource ? `${name}.doc` : `${name}.data`
 	const data = "doc" in resource ? resource.doc : resource.data
-	return [
-		{ value: dataPath, label: dataPath, type: getValueType(data) },
-		...getFieldOptions(dataPath, data),
-		...getStateOptions(name, resource),
-	]
+	return [...getDataOptions(dataPath, data, dataPath), ...getStateOptions(name, resource)]
+}
+
+function getDataOptions(path: string, data: unknown, label: string): VariableOption[] {
+	return [{ value: path, label, type: getValueType(data) }, ...getFieldOptions(path, data)]
 }
 
 // a list or document resource keeps its loading and error state on the resource that fetches it
@@ -225,14 +219,15 @@ function getStateOptions(name: string, resource: Record<string, unknown>): Varia
 		[`${name}.list`, resource.list],
 		[`${name}.get`, resource.get],
 	]
-	const owner = owners.find(([, value]) => isFieldObject(value) && "loading" in value)
-	if (!owner) return []
-	const [path, value] = owner as [string, Record<string, unknown>]
-	return ["loading", "error"].map((key) => ({
-		value: `${path}.${key}`,
-		label: `${path}.${key}`,
-		type: getValueType(value[key]),
-	}))
+	for (const [path, owner] of owners) {
+		if (!isFieldObject(owner) || !("loading" in owner)) continue
+		return ["loading", "error"].map((key) => ({
+			value: `${path}.${key}`,
+			label: `${path}.${key}`,
+			type: getValueType(owner[key]),
+		}))
+	}
+	return []
 }
 
 function isFieldObject(value: unknown): value is Record<string, unknown> {
