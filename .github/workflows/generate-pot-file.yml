@@ -32,6 +32,10 @@ jobs:
           with:
             node-version: 24
 
+        - uses: pnpm/action-setup@v6
+          with:
+            version: 11.25.0
+
         - name: Get Frappe Release Bot token
           id: app-token
           uses: actions/create-github-app-token@v3

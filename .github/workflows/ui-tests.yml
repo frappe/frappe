@@ -90,10 +90,10 @@ jobs:
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
           db: ${{ matrix.db }}
 
-      - name: Verify yarn.lock
+      - name: Verify lockfiles
         run: |
           cd ${GITHUB_WORKSPACE}/apps/${{ github.event.repository.name }}
-          git diff --exit-code yarn.lock studio/frontend/yarn.lock flow/yarn.lock
+          git diff --exit-code pnpm-lock.yaml studio/frontend/yarn.lock flow/yarn.lock
 
       - name: Restore Playwright browsers
         id: playwright-cache

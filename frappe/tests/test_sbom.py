@@ -115,6 +115,13 @@ class TestSPDX(UnitTestCase):
 	def test_includes_vendored_libraries(self):
 		self.assertDependsOnFrappe("pkg:npm/leaflet@1.2.0")
 
+	def test_includes_root_js_packages(self):
+		(app,) = self.inventory.apps
+		socket_io = next(p for p in self.inventory.direct_dependencies(app) if p.name == "socket.io")
+		self.assertTrue(socket_io.version)
+		self.assertTrue(socket_io.integrity)
+		self.assertIn("engine.io", {p.name for p in self.inventory.direct_dependencies(socket_io)})
+
 	def test_includes_nested_js_roots(self):
 		(app,) = self.inventory.apps
 		self.assertIn("json5", {p.name for p in self.inventory.direct_dependencies(app)})

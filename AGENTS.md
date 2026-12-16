@@ -14,7 +14,7 @@ Frappe is a web framework: Python backend, MariaDB or Postgres, and the desk: th
 
 ## Commands
 
-Run the `bench` commands from the bench folder. Run `pre-commit` from the Frappe checkout at `apps/frappe`. The package manager is `yarn`.
+Run the `bench` commands from the bench folder. Run `pre-commit` from the Frappe checkout at `apps/frappe`. Use pnpm 11 for the root install and Yarn Classic for the nested projects with `yarn.lock`.
 
 - Build desk assets: `bench build --app frappe`.
 - Python tests: `bench --site <site> run-tests --app frappe --module <module>`.

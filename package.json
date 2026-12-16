@@ -84,10 +84,6 @@
     "bufferutil": "^4.0.8",
     "utf-8-validate": "^6.0.3"
   },
-  "resolutions": {
-    "esbuild-plugin-vue3/esbuild": "^0.28.0",
-    "sortablejs": "^1.15.7"
-  },
   "devDependencies": {
     "lucide-static": "1.47.0",
     "source-map-js": "^1.2.1"

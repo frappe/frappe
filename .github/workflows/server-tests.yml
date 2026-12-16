@@ -166,6 +166,10 @@ jobs:
               key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
               restore-keys: uv-${{ runner.os }}-py3.14-
 
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.25.0
+
       - id: runner
         name: Configure the runner
         run: |
@@ -180,6 +184,7 @@ jobs:
           # Cache folder and keys for the steps below. The built assets are
           # keyed on every tracked file the asset build reads.
           echo "yarn-cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "pnpm-store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
           echo "uv-cache-key=uv-${{ runner.os }}-py3.14-${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml') }}" >> "$GITHUB_OUTPUT"
           hash=$({
             git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
@@ -187,7 +192,7 @@ jobs:
           } | sha256sum | cut -d' ' -f1)
           echo "built-assets-key=built-assets-${{ runner.os }}-node24-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
 
-      # bench init skips its yarn install, so it does not wait for the yarn cache.
+      # bench init skips its pnpm install, so it does not wait for the package cache.
       - id: init
         name: Init Bench
         background: true
@@ -202,13 +207,13 @@ jobs:
               { echo "The system packages were not installed within 180 seconds"; exit 1; }
           fi
 
-          # bench init cannot skip the root yarn install. `bench setup requirements
-          # --node` runs it later, so a yarn that does nothing stands in here.
-          mkdir -p "$RUNNER_TEMP/skip-yarn"
-          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/skip-yarn/yarn"
-          chmod +x "$RUNNER_TEMP/skip-yarn/yarn"
+          # bench init cannot skip the root pnpm install. `bench setup requirements
+          # --node` runs it later, so a pnpm that does nothing stands in here.
+          mkdir -p "$RUNNER_TEMP/skip-pnpm"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/skip-pnpm/pnpm"
+          chmod +x "$RUNNER_TEMP/skip-pnpm/pnpm"
 
-          PATH="$RUNNER_TEMP/skip-yarn:$PATH" bench init "$GITHUB_WORKSPACE" \
+          PATH="$RUNNER_TEMP/skip-pnpm:$PATH" bench init "$GITHUB_WORKSPACE" \
             --ignore-exist \
             --frappe-path "$GITHUB_WORKSPACE" \
             --skip-assets \
@@ -239,13 +244,15 @@ jobs:
       # Branches that save the yarn cache start it empty, so it holds only
       # the packages of the current lock files.
       - id: yarn-cache
-        name: Restore yarn cache
+        name: Restore JS package cache
         background: true
         uses: actions/cache/restore@v4
         with:
-          path: ${{ steps.runner.outputs.yarn-cache-dir }}
-          key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
-          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('yarn-v2-{0}-', runner.os) || '' }}
+          path: |
+            ${{ steps.runner.outputs.yarn-cache-dir }}
+            ${{ steps.runner.outputs.pnpm-store }}
+          key: js-v3-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
+          restore-keys: ${{ github.ref != 'refs/heads/develop' && format('js-v3-{0}-', runner.os) || '' }}
 
       - name: Wait for the system packages
         wait: system
@@ -364,14 +371,14 @@ jobs:
           path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
           key: island-toolchain-${{ runner.os }}-node24-${{ hashFiles('island-toolchain/yarn.lock') }}
 
-      - name: Wait for the yarn cache
+      - name: Wait for the JS package cache
         wait: yarn-cache
 
       - name: Install dev/test dependencies
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
         run: |
-          # bench init skipped the root yarn install; --node runs it here.
+          # bench init skipped the root pnpm install; --node runs it here.
           bench setup requirements --dev &
           dev_pid=$!
           bench setup requirements --node &
@@ -393,11 +400,13 @@ jobs:
             CI=Yes bench build --force --production
           fi
 
-      - name: Save yarn cache
+      - name: Save JS package cache
         if: ${{ github.ref == 'refs/heads/develop' && steps.yarn-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
-          path: ${{ steps.runner.outputs.yarn-cache-dir }}
+          path: |
+            ${{ steps.runner.outputs.yarn-cache-dir }}
+            ${{ steps.runner.outputs.pnpm-store }}
           key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
 
       # Keep only the wheels uv built from source: uv downloads the others

@@ -53,15 +53,23 @@ jobs:
           node-version: 24
           check-latest: true
 
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.25.0
+
       - id: yarn-cache-dir-path
-        run: echo "dir=$(yarn cache dir)" >> $GITHUB_OUTPUT
+        run: |
+          echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+          echo "pnpm-store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache/restore@v6
         with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('apps/frappe/yarn.lock', 'apps/frappe/studio/frontend/yarn.lock', 'apps/frappe/flow/yarn.lock') }}
+          path: |
+            ${{ steps.yarn-cache-dir-path.outputs.dir }}
+            ${{ steps.yarn-cache-dir-path.outputs.pnpm-store }}
+          key: js-v3-${{ runner.os }}-${{ hashFiles('apps/frappe/pnpm-lock.yaml', 'apps/frappe/studio/frontend/yarn.lock', 'apps/frappe/flow/yarn.lock') }}
           restore-keys: |
-            yarn-${{ runner.os }}-
+            js-v3-${{ runner.os }}-
 
       - name: Prepare bench layout
         run: |
@@ -75,7 +83,12 @@ jobs:
             local ref="$1"
 
             git -C apps/frappe checkout --force "$ref"
-            yarn --cwd apps/frappe install --frozen-lockfile
+            rm -rf apps/frappe/node_modules
+            if [ -f apps/frappe/pnpm-lock.yaml ]; then
+              pnpm --dir apps/frappe install --frozen-lockfile
+            else
+              yarn --cwd apps/frappe install --frozen-lockfile
+            fi
             rm -rf sites/assets/frappe sites/assets/assets.json apps/frappe/frappe/public/dist
             files=$(python /tmp/compare_default_js_bundle_size.py --esbuild-files)
             (

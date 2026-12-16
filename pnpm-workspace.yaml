@@ -1,0 +1,12 @@
+overrides:
+  # The Vue plugin passes legacy Sass importers to the SFC compiler.
+  "esbuild-plugin-vue3>@vue/compiler-sfc": 3.3.9
+  "esbuild-plugin-vue3>esbuild": "0.28.1"
+  sortablejs: "^1.15.7"
+allowBuilds:
+  "@parcel/watcher": true
+  bufferutil: true
+  core-js: false
+  esbuild: true
+  utf-8-validate: true
+  vue-demi: true
