@@ -7,7 +7,13 @@ import frappe.defaults
 import frappe.model.meta
 import frappe.permissions
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
+from frappe.core.page.permission_manager.permission_manager import (
+	add,
+	get_roles_and_doctypes,
+	remove,
+	reset,
+	update,
+)
 from frappe.desk.form.load import getdoc
 from frappe.installer import _delete_doctypes
 from frappe.permissions import (
@@ -908,3 +914,9 @@ class TestPermissions(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			# No one has this role, so user shouldn't have permission.
 			self.assertNotIn(doctype, get_doctypes_with_read())
+
+	def test_permission_manager_omits_not_allowed_doctypes(self):
+		options = get_roles_and_doctypes()
+		doctypes = [row["value"] for row in options["doctypes"]]
+		for doctype in options["not_allowed_doctypes"]:
+			self.assertNotIn(doctype, doctypes)
