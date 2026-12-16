@@ -76,8 +76,11 @@ function mark_all_as_read() {
 function open(log) {
 	if (!log.read) mark_as_read(log);
 	const link = view.get_item_link(log);
-	if (link.startsWith("/desk")) frappe.set_route(link);
-	else window.location.href = link;
+	if (!link.startsWith("/desk")) return (window.location.href = link);
+
+	const url = new URL(link, window.location.origin);
+	frappe.route_hash = url.hash;
+	frappe.set_route(url.pathname + url.search);
 }
 
 onMounted(() => frappe.realtime.on("notification", load));
