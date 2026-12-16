@@ -19,6 +19,9 @@ const onboardings = reactive<Record<string, OnboardingStep[]>>({});
 const pending = useStorage<Record<string, string[]>>("onboardingPending", {});
 // Queued steps are kept until the saved status has loaded, so that load cannot undo them.
 const statusLoaded: Record<string, boolean> = {};
+// One status request per user and app for the page load, however many components ask.
+// A user with no saved steps has nothing to show it was loaded, so this flag is the guard.
+const statusRequested = new Set<string>();
 const queueStep = (key: string, step: string, completed = true) => {
   const queued = (pending.value[key] ||= []);
   if (!completed) pending.value[key] = queued.filter((name) => name !== step);
@@ -52,19 +55,20 @@ export function useOnboarding(appName: string): UseOnboarding | undefined {
       onboardingStatus.value?.[userId]?.[appName + "_onboarding_status"] || [],
   );
 
-  if (!onboardingSteps.value.length && !isOnboardingStepsCompleted.value) {
+  if (onboardingSteps.value.length || isOnboardingStepsCompleted.value) {
+    statusLoaded[pendingKey] = true;
+  } else if (!statusRequested.has(pendingKey)) {
+    statusRequested.add(pendingKey);
     createResource({
       url: "frappe.onboarding.get_onboarding_status",
-      cache: "onboarding_status",
       auto: true,
+      onError: () => statusRequested.delete(pendingKey),
       onSuccess: (data: Record<string, StoredStep[]>) => {
         onboardingStatus.value[userId] = data;
         statusLoaded[pendingKey] = true;
         syncStatus();
       },
     });
-  } else {
-    statusLoaded[pendingKey] = true;
   }
 
   const stepsCompleted = computed(
