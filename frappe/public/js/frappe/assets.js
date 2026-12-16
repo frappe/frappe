@@ -96,13 +96,33 @@ class AssetManager {
 			return Promise.resolve();
 		}
 
-		const ext = this.extn(path);
-		const handler = this._handlers[ext];
-		this._loading[path] ??= handler(url).then((loaded) => {
-			delete this._loading[path];
-			if (loaded !== false) this._executed.push(path);
-		});
+		const modules = frappe.boot?.desk_source_modules;
+		const handler =
+			modules && Object.hasOwn(modules, path)
+				? () => this.load_module(path, modules[path])
+				: this._handlers[this.extn(path)];
+		this._loading[path] ??= handler(url)
+			.then((loaded) => {
+				if (loaded !== false) this._executed.push(path);
+			})
+			.finally(() => delete this._loading[path]);
 		return this._loading[path];
+	}
+
+	async load_module(path, source) {
+		if (path === "text_editor.bundle.js") {
+			for (const file of ["quill/dist/quill.js", "quill-magic-url/dist/index.js"]) {
+				const src = "/assets/frappe/node_modules/" + file;
+				await this.load_asset(src, src);
+			}
+		}
+		try {
+			await import(source);
+		} catch (error) {
+			// Match the classic script handler so a failed request never leaves Desk frozen.
+			console.error(error);
+			return false;
+		}
 	}
 
 	execute(items, callback) {
@@ -142,6 +162,7 @@ class AssetManager {
 	}
 
 	bundled_asset(path, is_rtl = null) {
+		if (Object.hasOwn(frappe.boot?.desk_source_modules || {}, path)) return path;
 		if (!path.startsWith("/assets") && path.includes(".bundle.")) {
 			if (path.endsWith(".css") && is_rtl) {
 				path = `rtl_${path}`;

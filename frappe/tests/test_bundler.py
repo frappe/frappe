@@ -76,3 +76,49 @@ class TestStudioEditorWatcher(UnitTestCase):
 		os.makedirs(os.path.dirname(path), exist_ok=True)
 		with open(path, "w") as f:
 			json.dump(config, f)
+
+
+class TestDeskModules(UnitTestCase):
+	def test_source_changes_invalidate_the_module_url(self):
+		from pathlib import Path
+		from urllib.parse import unquote
+
+		from frappe.desk.native_modules import JS, SOURCE_MODULES, desk_modules
+		from frappe.hooks import app_include_js
+
+		with tempfile.TemporaryDirectory() as directory:
+			app = Path(directory)
+			root = app / "frappe/public/js"
+			for file in [
+				"ui/island/host.js",
+				"node_modules/vue-demi/lib/index.mjs",
+				"node_modules/fast-deep-equal/index.js",
+				"node_modules/air-datepicker/locale/en.js",
+				"frappe/public/html/print_template.html",
+				"frappe/public/js/example/index.js",
+			]:
+				path = app / file
+				path.parent.mkdir(parents=True, exist_ok=True)
+				path.touch()
+			for name in SOURCE_MODULES:
+				(root / name).parent.mkdir(parents=True, exist_ok=True)
+				(root / name).touch()
+			desk_modules.cache_clear()
+			self.addCleanup(desk_modules.cache_clear)
+			(root / "test.html").write_text("Use `code`")
+			with patch("frappe.get_app_path", return_value=str(root)):
+				first = desk_modules()
+				imports = first["map"]["imports"]
+				self.assertEqual(list(first["entries"]), app_include_js)
+				self.assertEqual(imports[JS + "example"], imports[JS + "example/index.js"])
+				self.assertIn(r"Use \`code\`", unquote(imports[JS + "test.html"]))
+				self.assertIn("/assets/frappe/html/print_template.html", imports)
+				self.assertIn("bottom_bar.bundle.js", first["assets"])
+				self.assertNotIn("workflow_builder.bundle.js", first["assets"])
+				self.assertEqual(len(first["assets"]), len(SOURCE_MODULES))
+				self.assertIn("@fullcalendar/", imports)
+				(root / "example/index.js").write_text("export default 1")
+				desk_modules.cache_clear()
+				second = desk_modules()
+				self.assertNotEqual(imports[JS + "example"], second["map"]["imports"][JS + "example"])
+				self.assertEqual(first["entries"], second["entries"])

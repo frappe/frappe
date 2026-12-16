@@ -1,4 +1,11 @@
 const path = require("path");
+const source_modules = new Set(
+	process.env.FRAPPE_DESK_SOURCE_MODULES === "1"
+		? require("../frappe/desk/source_modules.json").map((file) =>
+				path.resolve(__dirname, "../frappe/public/js", file)
+		  )
+		: []
+);
 const fs = require("fs");
 const os = require("os");
 const { spawn, execFileSync } = require("child_process");
@@ -246,6 +253,7 @@ function build_assets_for_apps(apps, files) {
 		let file_map = {};
 		let style_file_map = {};
 		for (let file of files) {
+			if (source_modules.has(path.resolve(file))) continue;
 			let relative_app_path = path.relative(apps_path, file);
 			let app = relative_app_path.split(path.sep)[0];
 

@@ -74,6 +74,13 @@ def get_context(context):
 	if frappe.get_system_settings("enable_telemetry") and os.getenv("FRAPPE_SENTRY_DSN"):
 		app_include_js.append("sentry.bundle.js")
 
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+		from frappe.desk.native_modules import desk_modules
+
+		modules = desk_modules()
+		context["desk_modules"] = modules
+		boot["desk_source_modules"] = modules["assets"]
+
 	# A direct visit can load the requested page with Desk, without waiting for getpage.
 	route = frappe.request.path.removeprefix("/desk/").partition("/")[0]
 	if route in ("profile", "notifications", "search"):

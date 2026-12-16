@@ -17,10 +17,23 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="white">
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
+		{% if desk_modules %}
+		<script type="importmap">{{ desk_modules.map | tojson }}</script>
+		{% for src in desk_modules.scripts %}
+		<script defer src="{{ src }}"></script>
+		{% endfor %}
+		{% for src in desk_modules.entries.values() %}
+		<link rel="modulepreload" href="{{ src }}">
+		{% endfor %}
+		{% endif %}
 		{% if phone_page %}
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
+		{% if desk_modules %}
+		<link rel="modulepreload" media="(max-width: 767.98px)" href="{{ desk_modules.map.imports.vue }}">
+		{% else %}
 		<link rel="preload" as="script" media="(max-width: 767.98px)" href="{{ bundled_asset('bottom_bar.bundle.js') }}">
+		{% endif %}
 		{% if phone_page == "profile" %}
 		<link rel="modulepreload" href="/assets/frappe/js/frappe/ui/user_settings_dialog.js">
 		{% endif %}
@@ -99,7 +112,13 @@
 		{%- endfor -%}
 
 	{% for include in app_include_js %}
+	{% if desk_modules and include in desk_modules.entries %}
+	<script type="module" src="{{ desk_modules.entries[include] }}"></script>
+	{% elif desk_modules %}
+	<script defer src="{{ bundled_asset(include) }}"></script>
+	{% else %}
 	{{ include_script(include) }}
+	{% endif %}
 	{% endfor %}
 
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
