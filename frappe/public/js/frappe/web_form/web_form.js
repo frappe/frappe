@@ -31,6 +31,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		}
 
 		this.setup_delete_action();
+		this.show_preview_notice();
 
 		this.setup_previous_next_button();
 		this.toggle_section();
@@ -40,6 +41,18 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		this.setup_listeners();
 		frappe.web_form.events.trigger("after_load");
 		this.after_load && this.after_load();
+	}
+
+	show_preview_notice() {
+		if (!this.in_preview) return;
+		frappe.ui
+			.alert({
+				title: __("This is a preview. Submitted responses are checked but not saved."),
+				theme: "blue",
+				dismissible: true,
+				css_class: "web-form-preview-alert mb-4",
+			})
+			.insertBefore(".web-form-header");
 	}
 
 	on(fieldname, handler) {
@@ -417,6 +430,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 				data: this.doc,
 				web_form: this.name,
 				web_form_request_key: this.web_form_request_key,
+				preview: this.in_preview ? 1 : 0,
 				for_payment,
 			},
 			btn: $("btn-primary"),
@@ -446,6 +460,10 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		if (!this.is_new) {
 			$(".success-title").text(__("Updated"));
 			$(".success-message").text(__("Your form has been successfully updated"));
+		}
+
+		if (this.in_preview) {
+			$(".success-message").text(__("This was a preview, so the response was not saved."));
 		}
 
 		$(".web-form-container").hide();
@@ -486,9 +504,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	get_request_query() {
-		return this.web_form_request_key
-			? `?web_form_request_key=${encodeURIComponent(this.web_form_request_key)}`
-			: "";
+		return this.request_query || "";
 	}
 
 	get_discard_url() {

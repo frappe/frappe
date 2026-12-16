@@ -458,6 +458,11 @@ def get_context(context):
 			context.web_form_doc.is_web_form_request = True
 			context.web_form_doc.web_form_request_key = web_form_request.key
 
+		context.web_form_doc.in_preview = self.in_preview()
+		context.request_query = context.web_form_doc.request_query = self.get_request_query(
+			context.get("web_form_request_key")
+		)
+
 		if self.show_sidebar and self.website_sidebar:
 			context.sidebar_items = get_sidebar_items(self.website_sidebar)
 
@@ -641,11 +646,18 @@ def get_context(context):
 			context.web_form_doc.list_columns = self.list_columns
 
 	def redirect_to(self, path: str):
-		query = get_web_form_request_query()
+		frappe.redirect(path + self.get_request_query())
+
+	def in_preview(self) -> bool:
+		"""An editor testing the form from the desk. Their submissions are checked but not saved."""
+		return bool(cint(frappe.form_dict.get("preview"))) and self.has_permission("write")
+
+	def get_request_query(self, key: str | None = None) -> str:
+		query = get_web_form_request_query(key)
 		# without the flag, the router cannot find an unpublished form
-		if frappe.form_dict.get("preview"):
+		if self.in_preview():
 			query += ("&" if query else "?") + "preview=1"
-		frappe.redirect(path + query)
+		return query
 
 	def get_user_response(self) -> str | None:
 		condition_json = json.loads(self.condition_json) if self.condition_json else []
@@ -683,13 +695,10 @@ def get_context(context):
 		"""Load document `doc` and `layout` properties for template"""
 		context.parents = []
 		if self.show_list:
-			list_route = f"{self.route}/list"
-			if web_form_request:
-				list_route += get_web_form_request_query(web_form_request.key)
 			context.parents.append(
 				{
 					"label": _(self.title),
-					"route": list_route,
+					"route": f"{self.route}/list{context.request_query}",
 				}
 			)
 
@@ -1062,6 +1071,28 @@ def process_link_field(
 	return field
 
 
+def check_preview_submission(doc, ignore_mandatory: bool):
+	"""Run the checks of a save, but stop before the write and the after-save hooks.
+	Hooks that write anyway are rolled back."""
+	doc.flags.ignore_permissions = True
+	doc.flags.ignore_mandatory = ignore_mandatory
+	frappe.db.savepoint("web_form_preview")
+	try:
+		doc._set_defaults()
+		doc.set_docstatus()
+		doc.check_if_latest()
+		doc._validate_links()
+		if doc.is_new():
+			doc.run_method("before_insert")
+		doc.run_before_save_methods()
+		doc._validate_mandatory()
+		doc._validate_data_fields()
+		doc._validate_selects()
+		doc._validate_length()
+	finally:
+		frappe.db.rollback(save_point="web_form_preview")
+
+
 def get_web_form_module(doc):
 	if doc.is_standard:
 		return get_doc_module(doc.module, doc.doctype, doc.name)
@@ -1078,6 +1109,7 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 
 	web_form = frappe.get_lazy_doc("Web Form", web_form)
 	web_form.raise_if_unpublished()
+	in_preview = web_form.in_preview()
 	doctype = web_form.doc_type
 	user = frappe.session.user
 	web_form_request = web_form.get_web_form_request(
@@ -1144,6 +1176,12 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 				doc.set(fieldname, value)
 
 	web_form.validate_submission(doc, uploaded_fields={fieldname for fieldname, _ in files})
+
+	if in_preview:
+		check_preview_submission(doc, ignore_mandatory=bool(files) or web_form.allow_incomplete)
+		if web_form.anonymous and frappe.session.user == "Guest" and user:
+			frappe.session.user = user
+		return {}
 
 	if doc.name:
 		if web_form_request:

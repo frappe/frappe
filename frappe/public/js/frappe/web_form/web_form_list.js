@@ -246,8 +246,7 @@ export default class WebFormList {
 	}
 
 	setup_empty_state() {
-		const key = frappe.web_form_doc.web_form_request_key;
-		const query = key ? `?web_form_request_key=${encodeURIComponent(key)}` : "";
+		const query = frappe.web_form_doc.request_query || "";
 		let new_button = `
 			<div class="hidden-xs">
 				<a
@@ -353,8 +352,7 @@ export default class WebFormList {
 			path = path.replace("/list", "");
 		}
 
-		const key = frappe.web_form_doc.web_form_request_key;
-		const query = key ? `?web_form_request_key=${encodeURIComponent(key)}` : "";
+		const query = frappe.web_form_doc.request_query || "";
 		window.location.href = path + "/" + encodeURIComponent(name) + query;
 	}
 
