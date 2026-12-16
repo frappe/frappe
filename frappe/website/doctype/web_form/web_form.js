@@ -139,7 +139,8 @@ frappe.ui.form.on("Web Form", {
 
 		const set_published = (published) => {
 			frm.set_value("published", published);
-			frm.save().then(() => frm.doc.published && show_live_alert(frm));
+			// save() resolves even when the server rejects the save
+			frm.save(null, (r) => !r.exc && frm.doc.published && show_live_alert(frm));
 		};
 
 		if (!frm.doc.published) {
