@@ -28,6 +28,25 @@ export function useLinkTitle(
   });
 }
 
+/** `useLinkTitle` for several values of one doctype: each value with a title of its own, mapped to it. */
+export function useLinkTitles(
+  doctype: MaybeRefOrGetter<string | undefined>,
+  names: MaybeRefOrGetter<string[]>,
+  enabled: MaybeRefOrGetter<boolean>
+): ComputedRef<Map<string, string>> {
+  const target = () => (toValue(enabled) ? toValue(doctype) : undefined);
+  const wanted = () => (target() ? toValue(names).filter(Boolean) : []);
+  watch(wanted, (values) => values.forEach((value) => read(target()!, value)), { immediate: true });
+  return computed(() => {
+    const found = new Map<string, string>();
+    for (const value of wanted()) {
+      const title = titles[keyOf(target()!, value)];
+      if (title && title !== value) found.set(value, title);
+    }
+    return found;
+  });
+}
+
 /**
  * The record's title from the page's cache, read once on a miss. Reactive: undefined while
  * it loads, when the read fails, and when the record has no title of its own.
