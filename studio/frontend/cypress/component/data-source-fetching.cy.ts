@@ -166,6 +166,17 @@ describe("data source fetching", () => {
 				cy.wrap(pageScope.resources).its("userCount.data").should("equal", 1)
 			})
 		})
+
+		it("calls a URL with an origin as saved", () => {
+			const url = `${window.location.origin}/api/v2/method/frappe.ping`
+			cy.intercept(`${url}*`).as("ping")
+			const resource = { resource_name: "ping", resource_type: "API Resource", url, method: "GET", auto: true } as Resource
+
+			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+				requestURL("@ping").should("include", url)
+				cy.wrap(pageScope.resources).its("ping.data").should("equal", "pong")
+			})
+		})
 	})
 
 	describe("Document", () => {
