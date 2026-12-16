@@ -453,6 +453,13 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	handle_success(data) {
+		if (this.in_preview) {
+			$(".success-message").text(__("This was a preview, so the response was not saved."));
+			$(".web-form-container").hide();
+			$(".success-page").removeClass("hide");
+			return;
+		}
+
 		// TODO: remove this (used for payments app)
 		if (this.accept_payment && !this.doc.paid) {
 			window.location.href = data;
@@ -461,10 +468,6 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		if (!this.is_new) {
 			$(".success-title").text(__("Updated"));
 			$(".success-message").text(__("Your form has been successfully updated"));
-		}
-
-		if (this.in_preview) {
-			$(".success-message").text(__("This was a preview, so the response was not saved."));
 		}
 
 		$(".web-form-container").hide();
