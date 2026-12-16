@@ -894,6 +894,26 @@ frappe.qb.from_(todo).select(todo.name).where(todo.name == "{todo.name}").run()
 		self.assertEqual(path.read_text(), "frappe.response['message'] = 'kept'")
 		self.assertEqual(frappe.db.get_value("Server Script", "test_file_restore", "script"), "")
 
+	def test_reimporting_a_file_script_keeps_its_file(self):
+		from pathlib import Path
+
+		fields = dict(
+			doctype="Server Script",
+			name="test_file_reimport",
+			script_type="API",
+			api_method="test_file_reimport",
+			script_source="File",
+		)
+		script = frappe.get_doc(fields).insert()
+		path = Path(script.get_file_path())
+		self.addCleanup(path.unlink, missing_ok=True)
+		path.write_text("frappe.response['message'] = 'kept'")
+
+		frappe.delete_doc("Server Script", script.name, force=1, for_reload=True)
+		frappe.get_doc(fields).insert()
+		frappe.db.after_commit.run()
+		self.assertEqual(path.read_text(), "frappe.response['message'] = 'kept'")
+
 	def test_rollback_removes_a_new_script_file(self):
 		import os
 
