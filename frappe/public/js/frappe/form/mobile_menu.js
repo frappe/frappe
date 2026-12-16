@@ -3,6 +3,8 @@
 
 const PEOPLE_SHOWN = 6;
 const TILES_PER_ROW = 4;
+// stands in for a user in the Shared With list
+const EVERYONE = Symbol("everyone");
 
 const ROW_ICONS = {
 	"Copy to Clipboard": "clipboard",
@@ -326,14 +328,15 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		}
 
 		const can_share = frappe.model.can_share(null, frm);
-		const shared = (docinfo.shared || [])
-			.filter((s) => s && s.user && !s.everyone)
-			.map((s) => s.user);
+		const shares = (docinfo.shared || []).filter(Boolean);
+		const has_everyone = shares.some((s) => s.everyone);
+		const shared = shares.filter((s) => s.user && !s.everyone).map((s) => s.user);
+		if (has_everyone) shared.unshift(EVERYONE);
 		this.details.append(
 			this.disclosure({
 				label: __("Shared With"),
 				icon: "share-2",
-				summary: this.people_summary(shared),
+				summary: has_everyone ? __("Everyone") : this.people_summary(shared),
 				body: this.people(
 					shared,
 					can_share && ((user) => this.unshare(user)),
@@ -361,17 +364,19 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const draw = (all) => {
 			wrap.replaceChildren();
 			for (const user of all ? users : users.slice(0, PEOPLE_SHOWN)) {
-				const name = frappe.user.full_name(user);
+				const everyone = user === EVERYONE;
+				const name = everyone ? __("Everyone") : frappe.user.full_name(user);
 				const pill = document.createElement("span");
 				pill.className = "form-menu-sheet__pill flex items-center";
 				pill.title = name;
 				pill.append(
 					frappe.ui.avatar({
 						label: name,
-						image: frappe.user.image(user),
+						image: everyone ? undefined : frappe.user.image(user),
+						theme: everyone ? "blue" : undefined,
 						size: "sm",
 					})[0],
-					document.createTextNode(name.split(" ")[0])
+					document.createTextNode(everyone ? name : name.split(" ")[0])
 				);
 				if (remove) {
 					const x = document.createElement("button");
@@ -408,10 +413,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	files(files) {
 		const wrap = document.createElement("div");
 		wrap.className = "flex flex-col";
+		const can_delete = files.length && this.frm.attachments.can_delete_attachment();
 		for (const file of files) {
 			const name = file.file_name || file.file_url;
+			const item = document.createElement("div");
+			item.className = "flex items-center";
 			const row = document.createElement("a");
-			row.className = "form-menu-sheet__file flex items-center";
+			row.className = "form-menu-sheet__file flex flex-1 items-center";
 			row.href = this.frm.attachments.get_file_url(file);
 			row.target = "_blank";
 			row.rel = "noopener noreferrer";
@@ -426,7 +434,20 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				lock.setAttribute("aria-label", __("Private"));
 				row.append(lock);
 			}
-			wrap.append(row);
+			item.append(row);
+			if (can_delete) {
+				const x = frappe.ui.button({
+					icon: "x",
+					title: __("Remove {0}", [name]),
+					variant: "ghost",
+				})[0];
+				x.addEventListener("click", () => {
+					this.sheet?.close("option");
+					this.frm.attachments.confirm_remove(file.name);
+				});
+				item.append(x);
+			}
+			wrap.append(item);
 		}
 		if (!files.length) {
 			const empty = document.createElement("p");
@@ -558,7 +579,9 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			const docinfo = frm.get_docinfo() || {};
 			return kind === "assign"
 				? (docinfo.assignments || []).map((a) => a.owner)
-				: (docinfo.shared || []).filter((s) => s && s.user).map((s) => s.user);
+				: (docinfo.shared || [])
+						.filter((s) => s && s.user && !s.everyone)
+						.map((s) => s.user);
 		};
 
 		this.search_step({
@@ -729,11 +752,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 	unshare(user) {
 		const frm = this.frm;
+		const everyone = user === EVERYONE;
 		return frappe
 			.xcall("frappe.share.set_permission", {
 				doctype: frm.doctype,
 				name: frm.docname,
-				user,
+				user: everyone ? "" : user,
+				everyone: everyone ? 1 : 0,
 				permission_to: "read",
 				value: 0,
 			})

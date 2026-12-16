@@ -114,7 +114,7 @@ for (const [label, viewport] of [
 			const fresh = `Fresh ${label}-${Date.now()}`;
 			await open_form(page, todo.name, label);
 			if (label === "phone") {
-				await page.getByRole("button", { name: "Add Tag" }).click();
+				await page.getByRole("button", { name: "Add Tag", exact: true }).click();
 				const search = page.getByPlaceholder("Search or create a tag");
 				await search.fill(fresh);
 				await search.press("Enter");

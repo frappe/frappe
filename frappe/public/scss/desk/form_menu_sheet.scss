@@ -227,6 +227,7 @@
 }
 
 .form-menu-sheet__file {
+	min-width: 0;
 	min-height: calc(var(--spacing) * 10);
 	gap: calc(var(--spacing) * 3);
 	padding: calc(var(--spacing) * 2);
