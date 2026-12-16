@@ -1119,25 +1119,41 @@ def check_preview(web_form: str, data: str | dict, web_form_request_key: str | N
 
 
 def check_preview_submission(doc, ignore_mandatory: bool):
-	"""Run the checks of a save, but stop before the write and the after-save hooks.
-	Hooks that write anyway are rolled back."""
+	"""Run what insert() or save() runs before the write, then roll back.
+	Passwords and text editor images are skipped, since they are stored outside the row."""
 	doc.flags.ignore_permissions = True
 	doc.flags.ignore_mandatory = ignore_mandatory
+	doc.flags.ignore_save_passwords = True
+	doc._extract_images_from_text_editor = lambda: None
+	is_new = doc.is_new()
+	if is_new:
+		doc.set("__islocal", True)
+
+	currently_saving = list(frappe.flags.currently_saving)
 	frappe.db.savepoint("web_form_preview")
 	try:
 		doc._set_defaults()
+		doc._restore_masked_fields_from_db()
+		doc.set_user_and_timestamp()
 		doc.set_docstatus()
 		doc.check_if_latest()
-		doc._validate_links()
-		if doc.is_new():
+		if is_new:
+			doc._validate_links()
 			doc.run_method("before_insert")
+			doc.set_new_name()
+			doc.set_parent_in_children()
+		else:
+			doc.set_unknown_children_as_new()
+			doc.set_parent_in_children()
+			doc.set_name_in_children()
+			doc._validate_links()
+		doc.flags.in_insert = is_new
 		doc.run_before_save_methods()
-		doc._validate_mandatory()
-		doc._validate_data_fields()
-		doc._validate_selects()
-		doc._validate_length()
+		doc._validate()
 	finally:
+		doc.flags.in_insert = False
 		frappe.db.rollback(save_point="web_form_preview")
+		frappe.flags.currently_saving = currently_saving
 
 
 def get_web_form_module(doc):

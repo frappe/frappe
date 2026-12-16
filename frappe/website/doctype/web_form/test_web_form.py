@@ -523,6 +523,37 @@ class TestWebForm(IntegrationTestCase):
 					web_form=web_form.name, data=json.dumps({**doc, "ends_on": "2014-09-08 10:00:00"})
 				)
 
+	def test_preview_checks_table_rows_and_edits(self):
+		web_form = self.make_temp_web_form(
+			allow_edit=1,
+			web_form_fields=[
+				{"fieldname": "subject", "fieldtype": "Data", "label": "Title", "reqd": 1},
+				{
+					"fieldname": "event_participants",
+					"fieldtype": "Table",
+					"label": "Participants",
+					"options": "Event Participants",
+				},
+			],
+		)
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			row = {"reference_doctype": "User", "reference_docname": editor.name}
+			doc = {"doctype": "Event", "subject": "_Test Preview Rows", "event_participants": [row]}
+			check_preview(web_form=web_form.name, data=json.dumps(doc))
+			self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
+
+			with self.assertRaises(frappe.ValidationError):
+				bad_row = {**row, "attending": "Not An Option"}
+				check_preview(
+					web_form=web_form.name, data=json.dumps({**doc, "event_participants": [bad_row]})
+				)
+
+			event = frappe.get_doc({"doctype": "Event", "subject": "_Test Preview Edit"}).insert()
+			edit = {"doctype": "Event", "name": event.name, "subject": "_Test Preview Edited"}
+			check_preview(web_form=web_form.name, data=json.dumps(edit))
+			self.assertEqual(frappe.db.get_value("Event", event.name, "subject"), "_Test Preview Edit")
+
 	def test_preview_check_needs_write_access_to_the_web_form(self):
 		web_form = self.make_temp_web_form()
 		doc = {"doctype": "Event", "subject": "_Test Preview Not Allowed"}
