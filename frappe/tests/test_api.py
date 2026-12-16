@@ -720,15 +720,44 @@ class TestWebsiteUserAccess(IntegrationTestCase):
 			with self.patch_hooks({"override_whitelisted_methods": {desk_only_path: [website_user_path]}}):
 				self.assertEqual(upload(desk_only_path), [])
 
-	def test_website_user_check_needs_the_app_hook(self):
-		with self.set_user(get_test_user("Website User")):
-			self.assertRaises(
-				frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, desk_only_mapped_method
-			)
+	def test_website_user_check_follows_the_app_of_the_method(self):
+		from frappe.apps import get_installed_apps
 
-			for value in ([], [False]):
-				with self.subTest(hook=value), self.patch_hooks({"enforce_website_user_check": value}):
-					frappe.is_whitelisted(desk_only_mapped_method)
+		get_hooks = frappe.get_hooks
+
+		def whitelisted_in(module):
+			def method():
+				pass
+
+			method.__module__ = module
+			frappe.whitelisted.add(method)
+			self.addCleanup(frappe.whitelisted.discard, method)
+			return method
+
+		unchecked_app_method = whitelisted_in("unchecked_app.api")
+		outside_any_app_method = whitelisted_in("json")
+		installed_apps = patch(
+			"frappe.apps.get_installed_apps", return_value=[*get_installed_apps(), "unchecked_app"]
+		)
+
+		for value in ([], [False]):
+
+			def hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
+				if hook == "enforce_website_user_check" and app_name == "unchecked_app":
+					return value
+				return get_hooks(hook, default, app_name)
+
+			with (
+				self.subTest(hook=value),
+				installed_apps,
+				patch.object(frappe, "get_hooks", hooks),
+				self.set_user(get_test_user("Website User")),
+			):
+				frappe.is_whitelisted(unchecked_app_method)
+				self.assertRaises(frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, desk_only_method)
+				self.assertRaises(
+					frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, outside_any_app_method
+				)
 
 	def test_other_user_types_unaffected(self):
 		for user_type in ("System User", "_Test Custom User Type"):

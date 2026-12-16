@@ -678,7 +678,7 @@ def is_whitelisted(method):
 	from frappe.utils.user import is_website_user
 
 	app_name = (method.__module__ or "").split(".", 1)[0]
-	from frappe.apps import get_disabled_apps
+	from frappe.apps import get_disabled_apps, get_installed_apps
 
 	if app_name in get_disabled_apps():
 		throw(_("App {0} is disabled on this site").format(app_name), AppDisabledError)
@@ -696,7 +696,10 @@ def is_whitelisted(method):
 	if (
 		method not in website_user_methods
 		and is_website_user()
-		and any(get_hooks("enforce_website_user_check", app_name=app_name))
+		and (
+			app_name not in get_installed_apps()
+			or any(get_hooks("enforce_website_user_check", app_name=app_name))
+		)
 	):
 		method_path = bold(f"{method.__module__}.{method.__name__}")
 		throw(
