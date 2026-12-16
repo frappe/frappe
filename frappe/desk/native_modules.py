@@ -9,6 +9,7 @@ from urllib.parse import quote
 import frappe
 
 SOURCE_MODULES = json.loads(Path(__file__).with_name("source_modules.json").read_text())
+SOURCE_STYLES = json.loads(Path(__file__).with_name("source_styles.json").read_text())
 JS = "/assets/frappe/js/"
 VENDOR = "/assets/frappe/node_modules/"
 
@@ -27,6 +28,15 @@ GLOBALS = {
 	"air-datepicker": ("air-datepicker/air-datepicker.js", "AirDatepicker"),
 	"awesomplete": ("awesomplete/awesomplete.min.js", "Awesomplete"),
 }
+
+
+@cache
+def shared_assets():
+	"""Use the same public paths on Desk and website pages."""
+	assets = {"bottom_sheet.bundle.js": JS + "bottom_sheet.bundle.js"}
+	for key, path in SOURCE_STYLES.items():
+		assets[key] = assets["rtl_" + key] = "/assets/frappe/" + path
+	return assets
 
 
 def _module(source):

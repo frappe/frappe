@@ -3,6 +3,7 @@
 	"attachment_queue_review.bundle.js",
 	"billing.bundle.js",
 	"bottom_bar.bundle.js",
+	"bottom_sheet.bundle.js",
 	"calendar.bundle.js",
 	"controls.bundle.js",
 	"data_import_tools.bundle.js",

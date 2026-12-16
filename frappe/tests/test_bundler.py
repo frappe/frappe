@@ -79,6 +79,20 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 
 class TestDeskModules(UnitTestCase):
+	def test_shared_assets_are_available_without_compiling_styles(self):
+		from pathlib import Path
+
+		from frappe.desk.native_modules import SOURCE_MODULES, SOURCE_STYLES, shared_assets
+
+		public = Path(__file__).resolve().parents[1] / "public"
+		assets = shared_assets()
+		self.assertIn("bottom_sheet.bundle.js", SOURCE_MODULES)
+		self.assertEqual(assets["bottom_sheet.bundle.js"], "/assets/frappe/js/bottom_sheet.bundle.js")
+		for name, path in SOURCE_STYLES.items():
+			self.assertTrue((public / path).is_file())
+			self.assertEqual(assets[name], "/assets/frappe/" + path)
+			self.assertEqual(assets["rtl_" + name], assets[name])
+
 	def test_source_changes_invalidate_the_module_url(self):
 		from pathlib import Path
 		from urllib.parse import unquote

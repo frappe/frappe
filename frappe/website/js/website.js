@@ -29,6 +29,7 @@ $.extend(frappe, {
 		return path;
 	},
 	add_asset_to_head(link) {
+		if (link === "/assets/frappe/js/bottom_sheet.bundle.js") return import(link);
 		return new Promise((resolve) => {
 			if (frappe._assets_loaded.includes(link)) return resolve();
 			let el;
