@@ -22,6 +22,7 @@ from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils import add_to_date, cint, get_table_name, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	accept,
+	check_preview,
 	delete,
 	delete_multiple,
 	get_form_data,
@@ -513,22 +514,22 @@ class TestWebForm(IntegrationTestCase):
 		doc = {"doctype": "Event", "subject": "_Test Preview Submit", "starts_on": "2014-09-09 10:00:00"}
 
 		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
-			frappe.local.form_dict = frappe._dict(preview=1)
-			self.assertEqual(accept(web_form=web_form.name, data=json.dumps(doc)), {})
+			check_preview(web_form=web_form.name, data=json.dumps(doc))
 			self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
 
 			# Event.validate rejects an end before the start
 			with self.assertRaises(frappe.ValidationError):
-				accept(web_form=web_form.name, data=json.dumps({**doc, "ends_on": "2014-09-08 10:00:00"}))
+				check_preview(
+					web_form=web_form.name, data=json.dumps({**doc, "ends_on": "2014-09-08 10:00:00"})
+				)
 
-	def test_preview_flag_is_ignored_for_users_who_cannot_edit_the_web_form(self):
+	def test_preview_check_needs_write_access_to_the_web_form(self):
 		web_form = self.make_temp_web_form()
-		doc = {"doctype": "Event", "subject": "_Test Preview Flag Ignored"}
+		doc = {"doctype": "Event", "subject": "_Test Preview Not Allowed"}
 
 		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
-			frappe.local.form_dict = frappe._dict(preview=1)
-			accept(web_form=web_form.name, data=json.dumps(doc))
-			self.assertTrue(frappe.db.exists("Event", {"subject": doc["subject"]}))
+			with self.assertRaises(frappe.PermissionError):
+				check_preview(web_form=web_form.name, data=json.dumps(doc))
 
 	def test_preview_keeps_the_preview_flag_in_redirects_and_links(self):
 		def render():

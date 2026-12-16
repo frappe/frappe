@@ -425,12 +425,13 @@ export default class WebForm extends frappe.ui.FieldGroup {
 
 		frappe.call({
 			type: "POST",
-			method: "frappe.website.doctype.web_form.web_form.accept",
+			method: this.in_preview
+				? "frappe.website.doctype.web_form.web_form.check_preview"
+				: "frappe.website.doctype.web_form.web_form.accept",
 			args: {
 				data: this.doc,
 				web_form: this.name,
 				web_form_request_key: this.web_form_request_key,
-				preview: this.in_preview ? 1 : 0,
 				for_payment,
 			},
 			btn: $("btn-primary"),

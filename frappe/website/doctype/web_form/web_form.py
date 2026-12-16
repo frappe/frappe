@@ -1071,6 +1071,53 @@ def process_link_field(
 	return field
 
 
+@frappe.whitelist(methods=["POST"])
+def check_preview(web_form: str, data: str | dict, web_form_request_key: str | None = None):
+	"""Check a submission from ?preview=1 like `accept` does, but save nothing."""
+	data = frappe._dict(frappe.parse_json(data))
+	web_form = frappe.get_doc("Web Form", web_form)
+	web_form.check_permission("write")
+
+	if data.name and not web_form.allow_edit:
+		frappe.throw(_("You are not allowed to update this Web Form Document"))
+
+	web_form_request = web_form.get_web_form_request(
+		web_form_request_key,
+		docname=data.name,
+		allow_used=bool(data.name) or bool(web_form.allow_multiple),
+	)
+	frappe.flags.in_web_form = True
+	doctype = web_form.doc_type
+	meta = frappe.get_meta(doctype)
+	doc = frappe.get_doc(doctype, data.name) if data.name else frappe.new_doc(doctype)
+
+	uploaded_fields = set()
+	for field in web_form.web_form_fields:
+		fieldname = field.fieldname
+		df = meta.get_field(fieldname)
+		value = data.get(fieldname, "")
+		if (
+			df
+			and df.fieldtype in ("Attach", "Attach Image")
+			and value
+			and "data:" in value
+			and "base64" in value
+		):
+			uploaded_fields.add(fieldname)
+			if not doc.name:
+				doc.set(fieldname, "")
+			continue
+		doc.set(fieldname, value)
+
+	if web_form_request:
+		for fieldname, value in web_form_request.get_doc_values().items():
+			if meta.has_field(fieldname):
+				doc.set(fieldname, value)
+
+	web_form.validate_submission(doc, uploaded_fields=uploaded_fields)
+	check_preview_submission(doc, ignore_mandatory=bool(uploaded_fields) or web_form.allow_incomplete)
+
+
 def check_preview_submission(doc, ignore_mandatory: bool):
 	"""Run the checks of a save, but stop before the write and the after-save hooks.
 	Hooks that write anyway are rolled back."""
@@ -1109,7 +1156,6 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 
 	web_form = frappe.get_lazy_doc("Web Form", web_form)
 	web_form.raise_if_unpublished()
-	in_preview = web_form.in_preview()
 	doctype = web_form.doc_type
 	user = frappe.session.user
 	web_form_request = web_form.get_web_form_request(
@@ -1176,12 +1222,6 @@ def accept(web_form: str, data: str | dict, web_form_request_key: str | None = N
 				doc.set(fieldname, value)
 
 	web_form.validate_submission(doc, uploaded_fields={fieldname for fieldname, _ in files})
-
-	if in_preview:
-		check_preview_submission(doc, ignore_mandatory=bool(files) or web_form.allow_incomplete)
-		if web_form.anonymous and frappe.session.user == "Guest" and user:
-			frappe.session.user = user
-		return {}
 
 	if doc.name:
 		if web_form_request:
