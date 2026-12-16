@@ -49,7 +49,7 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 // The data layer reads `data` from the response, and only API v2 sends it.
 function getAPIv2URL(url: string) {
 	if (url.startsWith("/api/method/")) return url.replace("/api/method/", "/api/v2/method/")
-	return url.startsWith("/") ? url : `/api/v2/method/${url}`
+	return url.startsWith("/") || /^https?:\/\//i.test(url) ? url : `/api/v2/method/${url}`
 }
 
 // Without Auto fetch, a resource loads only when a script asks, also after its inputs change.
