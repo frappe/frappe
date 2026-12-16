@@ -255,7 +255,7 @@ test("a link's untouched pick is not a search: every option shows, with the pick
 	assert.deepEqual(searched, ["", "", "far", ""], "and it stops there");
 });
 
-test("an agent may leave its model empty and says what it then runs on; model pickers offer only chat models that are on", async (t) => {
+test("an agent may leave its model empty and says what it then runs on; model pickers offer only models of their kind that are on", async (t) => {
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	const searches = {};
@@ -268,12 +268,14 @@ test("an agent may leave its model empty and says what it then runs on; model pi
 	for (const [key, name] of [
 		["agents", "model"],
 		["flow_settings", "default_model"],
+		["knowledge_settings", "embedding_model"],
 	])
 		mount(t, FieldControl, { field: field(key, name), doc: { doctype: specs[key].doctype } });
-	await until(() => Object.keys(searches).length === 2);
+	await until(() => Object.keys(searches).length === 3);
 	assert.deepEqual(searches, {
 		"Flow Agent": { enabled: 1, embedding: 0 },
 		"Flow Settings": { enabled: 1, embedding: 0 },
+		"Flow Knowledge Settings": { enabled: 1, embedding: 1 },
 	});
 
 	const model = field("agents", "model");
@@ -634,6 +636,19 @@ test("a refused rename keeps the typed title and says why; edits saved before it
 	);
 });
 
+test("a warning sent with a save that worked shows, its other messages don't", async () => {
+	const { call } = await loadModule("@framework/ui/components/FlowSettings/host.ts");
+	transport.answers["frappe.client.save"] = { name: "Embed" };
+	transport.messages["frappe.client.save"] = [
+		{ message: "Saved, but <b>Knowledge</b> can't use it yet", indicator: "orange" },
+		{ message: "Renamed", indicator: "green", alert: 1 },
+	].map((message) => JSON.stringify(message));
+	toast.warnings.length = 0;
+	assert.deepEqual(await call("frappe.client.save"), { name: "Embed" });
+	delete transport.messages["frappe.client.save"];
+	assert.deepEqual(toast.warnings, ["Saved, but Knowledge can't use it yet"]);
+});
+
 test("a settings list and an opened record show the spinner until they load", async (t) => {
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
@@ -676,12 +691,17 @@ test("the Models tab lists each provider's models, switches one on without askin
 	assert.ok(el.textContent.includes("Anthropic2 models"));
 	const button = (label) => [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
 
-	// switched on, it's saved on and nothing else is asked
+	// switched on, it's saved on and nothing else is asked; what the server warns of stays under its
+	// provider, where a toast would pass behind the settings
 	let switched = null;
+	const refused = "Saved, but Knowledge can't use this model yet: Invalid API key";
+	transport.messages["frappe.client.set_value"] = [JSON.stringify({ message: refused, indicator: "orange" })];
 	transport.answers["frappe.client.set_value"] = (args) => void (switched = args);
 	el.querySelector("[aria-label='Claude Opus 5.5 on']").click();
 	await until(() => switched);
 	assert.deepEqual(switched, { doctype: "Flow Model", name: "Claude Opus 5.5", fieldname: "enabled", value: 1 });
+	await until(() => el.textContent.includes(refused));
+	delete transport.messages["frappe.client.set_value"];
 
 	// the provider's own list, without the models it has; the picked one is added and checked
 	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = [

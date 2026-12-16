@@ -90,6 +90,7 @@ const saved = (doc: FlowDoc) => !!doc.name;
 const scriptsOff = (names: string[], boot: FlowBoot) =>
 	names.filter((name) => boot.unavailable_tools?.includes(name));
 const CHAT_MODELS = { enabled: 1, embedding: 0 };
+const EMBEDDING_MODELS = { enabled: 1, embedding: 1 };
 
 /** What turning off the default model stops; the confirm says it. */
 export const defaultOffMessage = () =>
@@ -837,7 +838,10 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Embedding model"),
 					type: "link",
 					link: "Flow Model",
-					description: __("Add one in Models first, such as OpenAI's text-embedding-3-small."),
+					filters: EMBEDDING_MODELS,
+					description: __(
+						"Lists the models with Embedding model on. Add one in Models, such as OpenAI's text-embedding-3-small, or turn it on for one you have.",
+					),
 				},
 				{
 					name: "embedding_dimension",

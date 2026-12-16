@@ -48,14 +48,16 @@ class FlowModel(Document):
 		self._resolve_context_window()
 
 	def on_change(self):
+		from frappe.flow.doctype.flow_knowledge_settings.flow_knowledge_settings import fill_embedding_model
 		from frappe.flow.doctype.flow_settings.flow_settings import fill_default_model, unset_chat_model
 
 		if self.embedding:
 			unset_chat_model(self.name)
 		# not on_update, which db_set skips: adding a saved model again turns it on that way
 		turned_on = self.has_value_changed("enabled") or self.has_value_changed("embedding")
-		if self.enabled and turned_on and not self.embedding:
-			fill_default_model(self.name)
+		if self.enabled and turned_on:
+			fill = fill_embedding_model if self.embedding else fill_default_model
+			fill(self.name)
 		clear_enabled_cache()
 
 	def on_trash(self):

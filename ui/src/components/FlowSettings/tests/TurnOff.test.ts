@@ -11,7 +11,7 @@ import type { FlowDoc, Spec } from "../specs";
 const { call, danger } = vi.hoisted(() => ({ call: vi.fn(), danger: vi.fn() }));
 vi.mock("frappe-ui", async (original) => {
   const ui = await original<typeof import("frappe-ui")>();
-  return { ...ui, call, dialog: { ...ui.dialog, danger } };
+  return { ...ui, frappeRequest: ({ url, params }: { url: string; params: object }) => call(url, params), dialog: { ...ui.dialog, danger } };
 });
 
 const spec: Spec = {

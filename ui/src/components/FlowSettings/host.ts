@@ -1,4 +1,4 @@
-import { call as frappeCall, toast } from "frappe-ui";
+import { frappeRequest, toast } from "frappe-ui";
 import { inject, reactive, type InjectionKey, type Ref } from "vue";
 import { translate as __ } from "../../utils/translate";
 
@@ -122,14 +122,29 @@ interface FrappeError {
 	message?: string;
 }
 
-/** frappe-ui's call, failing with the server's message as plain text for the forms to show. */
-export async function call<T = unknown>(method: string, args: Record<string, unknown> = {}) {
+// Frappe messages may carry markup (<code>…</code>)
+const plain = (text: unknown) => String(text).replace(/<[^>]+>/g, "");
+
+/** frappe-ui's call, failing with the server's message as plain text for the forms to show. `warn`
+ * shows a warning sent with a call that worked, such as a model saved that Knowledge can't use. */
+export async function call<T = unknown>(
+	method: string,
+	args: Record<string, unknown> = {},
+	warn: (message: string) => void = (message) => toast.warning(message),
+) {
+	const showWarnings = (messages: string[]) => {
+		for (const { message, indicator } of messages.map((text) => JSON.parse(text)))
+			if (indicator === "orange") warn(plain(message));
+	};
 	try {
-		return await frappeCall<T>(method, args);
+		return await frappeRequest<T>({
+			url: method,
+			params: args,
+			onServerMessages: showWarnings,
+		});
 	} catch (error) {
 		const { messages, message } = (error ?? {}) as FrappeError;
 		const text = messages?.find(Boolean) ?? message ?? __("Request failed");
-		// Frappe messages may carry markup (<code>…</code>)
-		throw new Error(String(text).replace(/<[^>]+>/g, ""));
+		throw new Error(plain(text));
 	}
 }

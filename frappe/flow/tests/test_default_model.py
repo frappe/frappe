@@ -274,6 +274,78 @@ class TestFillingTheDefault(DefaultModelCase):
 		self.assertTrue(is_enabled())
 
 
+class TestFillingTheEmbeddingModel(DefaultModelCase):
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_single_value(
+			"Flow Knowledge Settings", {"embedding_model": None, "embedding_dimension": 0}
+		)
+		self.probe = self.enterContext(
+			patch("frappe.flow.knowledge.embedder.probe_dimension", return_value=3)
+		)
+
+	def embedder(self, title: str = "Embedder", **fields):
+		return self.model(title, model_id="openai/text-embedding-3-small", embedding=1, **fields)
+
+	def knowledge(self) -> tuple[str | None, int]:
+		settings = frappe.get_doc("Flow Knowledge Settings")
+		return settings.embedding_model or None, settings.embedding_dimension
+
+	def test_only_the_first_embedding_model_that_is_on_fills_it(self):
+		self.model()
+		off = self.embedder(enabled=0)
+		self.assertEqual(self.knowledge(), (None, 0))
+		off.enabled = 1
+		off.save()
+		self.assertEqual(self.knowledge(), (off.name, 3))
+
+		self.embedder("Later Embedder")
+		self.assertEqual(self.knowledge(), (off.name, 3))
+		self.probe.assert_called_once_with(off.name)
+
+	def test_a_model_knowledge_cannot_use_is_saved_and_the_admin_told_why(self):
+		self.probe.side_effect = frappe.ValidationError("Invalid API key")
+		frappe.clear_messages()
+		model = self.embedder()
+		self.assertTrue(frappe.db.exists("Flow Model", model.name))
+		self.assertEqual(self.knowledge(), (None, 0))
+		(message,) = frappe.get_message_log()
+		self.assertEqual(
+			(message.message, message.indicator),
+			("Saved, but Knowledge can't use this model yet: Invalid API key", "orange"),
+		)
+
+		# turned off and on again, it is tried again
+		self.probe.side_effect = None
+		for enabled in (0, 1):
+			model.enabled = enabled
+			model.save()
+		self.assertEqual(self.knowledge(), (model.name, 3))
+
+	def test_the_default_marked_as_an_embedding_model_becomes_knowledges(self):
+		# the site's first model, so the default until the admin marks it
+		for error, knowledge in (
+			(frappe.ValidationError("Invalid API key"), (None, 0)),
+			(None, ("Embedder", 3)),
+		):
+			with self.subTest(error=error):
+				self.probe.side_effect = error
+				model = self.model("Embedder", model_id="openai/text-embedding-3-small")
+				self.assertEqual(default_model(), model.name)
+				model.embedding = 1
+				model.save()
+				self.assertFalse(default_model())
+				self.assertEqual(self.knowledge(), knowledge)
+				if error:
+					model.delete()
+
+	def test_a_migrate_does_not_wait_for_a_model(self):
+		with patch.dict(frappe.flags, {"in_migrate": True}):
+			self.embedder()
+		self.probe.assert_not_called()
+		self.assertEqual(self.knowledge(), (None, 0))
+
+
 class TestMigrate(DefaultModelCase):
 	"""A site from before the default model, where each agent has its own."""
 

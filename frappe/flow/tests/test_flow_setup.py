@@ -218,7 +218,10 @@ class TestFlowSetup(IntegrationTestCase):
 		def embeds(*args, embedding=False, params=None):
 			return None if embedding else unknown
 
-		with patch.object(setup, "_check", side_effect=embeds):
+		with (
+			patch.object(setup, "_check", side_effect=embeds),
+			patch("frappe.flow.knowledge.embedder.probe_dimension", return_value=3),
+		):
 			added = setup.add_model("azure", "text-embedding-3-small", deployment="embed-prod")
 		self.assertTrue(added["embedding"])
 		saved = frappe.get_doc("Flow Model", added["name"])

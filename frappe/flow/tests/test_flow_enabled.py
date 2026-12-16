@@ -98,7 +98,8 @@ class TestFlowEnabled(IntegrationTestCase):
 
 	def test_an_embedding_model_alone_does_not_enable_flow(self):
 		self._provider()
-		self._model(embedding=1)
+		with patch("frappe.flow.knowledge.embedder.probe_dimension", return_value=3):
+			self._model(embedding=1)
 		self.assertFalse(self._is_enabled())
 
 	def test_flow_is_enabled_only_while_an_enabled_agent_has_a_model_that_answers(self):

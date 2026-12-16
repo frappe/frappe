@@ -10,7 +10,7 @@ import {
 const { call } = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("frappe-ui", async (original) => ({
   ...(await original<typeof import("frappe-ui")>()),
-  call,
+  frappeRequest: ({ url, params }: { url: string; params: object }) => call(url, params),
 }));
 // the icon set is an optional peer the test build does not resolve
 vi.mock("../ProviderIcon.vue", () => ({ default: { render: () => null } }));

@@ -254,6 +254,7 @@ export function useRecord(
 		return value;
 	}
 
+	const warn = (text: string) => (error.value = text);
 	async function save() {
 		if (saving.value || !dirty.value) return;
 		saving.value = true;
@@ -263,7 +264,9 @@ export function useRecord(
 			const from = doc.value!.name!;
 			const to = renameTo();
 			const method = isNew.value ? "frappe.client.insert" : "frappe.client.save";
-			const saved = to ? await rename(to) : await call<FlowDoc>(method, { doc: payload() });
+			const saved = to
+				? await rename(to)
+				: await call<FlowDoc>(method, { doc: payload() }, warn);
 			adopt(saved);
 			if (to) page.renamed(props.spec.doctype, from, to);
 			page.changed(props.spec.doctype);
@@ -318,9 +321,7 @@ export function useRecord(
 		const field = renameField.value!;
 		const rest = { ...doc.value, [field]: JSON.parse(original.value)[field] };
 		if (JSON.stringify(rest) !== original.value) {
-			const saved = await call<FlowDoc>("frappe.client.save", {
-				doc: payload(rest),
-			});
+			const saved = await call<FlowDoc>("frappe.client.save", { doc: payload(rest) }, warn);
 			adopt(saved);
 			// these edits stand even if the rename fails
 			page.changed(props.spec.doctype);
