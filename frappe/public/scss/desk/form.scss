@@ -621,3 +621,43 @@ body.full-width {
 		width: 100%;
 	}
 }
+
+.form-mobile-overview {
+	padding: calc(var(--spacing) * 5) var(--padding-md) calc(var(--spacing) * 4);
+
+	&:empty {
+		display: none;
+	}
+}
+
+// with no tab bar to line up with, the overview lines up with the fields under it
+.form-page:not(:has(> .form-tabs-list)) > .form-mobile-overview {
+	padding-inline: calc(var(--padding-md) * 2);
+}
+
+.form-mobile-overview__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+
+	.page-indicator-pill {
+		flex-shrink: 0;
+	}
+}
+
+.form-mobile-overview__title {
+	min-width: 0;
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--font-weight-regular);
+	color: var(--ink-gray-9);
+	overflow-wrap: anywhere;
+
+	// a title can be a whole description
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+	overflow: hidden;
+}
