@@ -43,7 +43,11 @@ afterEach(() => {
 it("copies the address, not the name, on click", async () => {
   chip.click();
   await vi.waitFor(() =>
+<<<<<<< HEAD
     expect(toast.success).toHaveBeenCalledWith("Copied to clipboard.")
+=======
+    expect(toast.success).toHaveBeenCalledWith("jane@example.com copied")
+>>>>>>> e7f49cb (feat(ui): copy a recipient's email by clicking its chip)
   );
   expect(copy).toHaveBeenCalledWith("jane@example.com");
   expect(onUpdate).not.toHaveBeenCalled();

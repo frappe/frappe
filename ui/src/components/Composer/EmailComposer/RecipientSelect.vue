@@ -83,7 +83,11 @@ const emit = defineEmits<{ showCcBcc: []; move: [recipient: Recipient] }>();
 const copyText = useCopyText();
 
 function copyEmail(email: string) {
+<<<<<<< HEAD
 	copyText(email, __("Copied to clipboard."));
+=======
+	copyText(email, __("{0} copied", [email]));
+>>>>>>> e7f49cb (feat(ui): copy a recipient's email by clicking its chip)
 }
 
 // same payload key frappe mail uses, so the two stay swappable
