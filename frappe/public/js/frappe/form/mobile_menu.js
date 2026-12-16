@@ -443,7 +443,11 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		for (const tag of tags) {
 			const pill = document.createElement("span");
 			pill.className = "form-menu-sheet__pill flex items-center";
+			pill.title = tag;
 			pill.append(document.createTextNode(tag));
+			const paint = () => (pill.style.cssText = frappe.tags.color_style(tag));
+			paint();
+			frappe.tags.load_colors().then(paint);
 			const x = document.createElement("button");
 			x.type = "button";
 			x.className = "form-menu-sheet__pill-remove";

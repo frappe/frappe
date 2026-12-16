@@ -184,6 +184,15 @@
 	color: var(--ink-gray-8);
 }
 
+// a tag in its stored colour needs no outline
+.form-menu-sheet__pill[style*="background"] {
+	border-color: transparent;
+
+	.form-menu-sheet__pill-remove {
+		color: inherit;
+	}
+}
+
 // a tag pill has no avatar at its start
 .form-menu-sheet__pill:not(:has(.es-avatar)) {
 	padding-inline-start: calc(var(--spacing) * 3);
