@@ -87,23 +87,9 @@
 		{{ include_icons(path) }}
 		{%- endfor -%}
 
-	{% if desk_modules %}
-	<script type="importmap">{{ desk_modules.map | tojson }}</script>
-	{% for src in desk_modules.scripts %}
-	<script src="{{ src }}"></script>
-	{% endfor %}
-	{% for include in app_include_js %}
-	{% if include in desk_modules.entries %}
-	<script type="module" src="{{ desk_modules.entries[include] }}"></script>
-	{% else %}
-	<script defer src="{{ bundled_asset(include) }}"></script>
-	{% endif %}
-	{% endfor %}
-	{% else %}
 	{% for include in app_include_js %}
 	{{ include_script(include) }}
 	{% endfor %}
-	{% endif %}
 
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
 

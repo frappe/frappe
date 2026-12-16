@@ -14,4 +14,4 @@ import "./frappe/views/render_preview.js";
 import "./frappe/form/form.js";
 import "./frappe/utils/address_and_contact.js";
 import "./frappe/meta_tag.js";
-import "./frappe/doctype/index.js";
+import "./frappe/doctype/";
