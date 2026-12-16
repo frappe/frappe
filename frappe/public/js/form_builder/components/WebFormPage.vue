@@ -85,6 +85,16 @@ watch(
 	}
 );
 
+// the canvas outlives a switch to another Web Form, and Quill reads readOnly only once
+watch(
+	() => store.read_only,
+	(read_only) => {
+		if (!description_control) return;
+		description_control.df.read_only = read_only;
+		description_control.quill?.enable(!read_only);
+	}
+);
+
 onMounted(() => {
 	make_description_control();
 	if (store.frm.is_new() && !header.value.title) title_input.value?.focus();
