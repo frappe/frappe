@@ -797,7 +797,7 @@ def is_sync_tombstone(rule):
 
 
 def sync_custom_perms_with_standard(doctype, standard_perms_before, standard_perms_after, removed_perms):
-	"""Apply the app's changes to rules ticked "Sync to Custom Permissions" to the DocType's Custom DocPerm rows.
+	"""Apply the app's changes to rules ticked "Sync on Migrate" to the DocType's Custom DocPerm rows.
 
 	Each rule is compared with `standard_perms_before`, the standard rules the site had before this
 	migrate, so a change is applied only once. `removed_perms` are the synced deletes.
