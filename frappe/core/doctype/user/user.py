@@ -1182,7 +1182,7 @@ def email_as_user_id_in_tests() -> bool:
 	return any(frappe.get_hooks("email_as_user_id_in_tests"))
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_timezones():
 	return {"timezones": _get_timezones()}
 
@@ -1813,7 +1813,7 @@ def change_password(user: str, new_password: str, logout_all_sessions: int = 1) 
 	user_doc.save()
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 @frappe.validate_and_sanitize_search_inputs
 def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: dict[str, Any]):
 	doctype = "User"
@@ -2128,7 +2128,7 @@ def generate_keys(user: str):
 	return {"api_key": user_details.api_key, "api_secret": api_secret}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def switch_theme(theme: str):
 	if theme in ["Dark", "Light", "Automatic"]:
 		frappe.db.set_value("User", frappe.session.user, "desk_theme", theme)
