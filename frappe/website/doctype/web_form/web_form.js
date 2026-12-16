@@ -1179,6 +1179,8 @@ function open_page_preview(frm) {
 		window.open(url(), "_blank");
 		return;
 	}
+	// save() calls neither callback when this check fails, so the tab would stay blank
+	if (!frappe.ui.form.check_mandatory(frm)) return;
 	// opened before the save, since browsers block tabs opened after an await
 	const tab = window.open("", "_blank");
 	// on_error runs for both client and server failures; save() itself never rejects
