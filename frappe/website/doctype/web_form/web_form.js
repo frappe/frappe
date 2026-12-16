@@ -61,10 +61,9 @@ frappe.ui.form.on("Web Form", {
 
 		frm.trigger("set_doctype_controls");
 		frm.trigger("set_fields");
-		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
-		frm.trigger("add_publish_button");
 		frm.trigger("add_preview_button");
+		frm.trigger("add_publish_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
 	},
@@ -134,29 +133,60 @@ frappe.ui.form.on("Web Form", {
 		validate_page_limit(count_pages(frm));
 	},
 
-	add_website_button(frm) {
-		if (!frm.doc.published || frm.is_new()) return;
-
-		// the sidebar's own link is hidden on the builder tab
-		const label = __("See on Website");
-		frm.add_custom_button(label, () => window.open(`/${frm.doc.route}`, "_blank", "noopener"))
-			.attr({ "data-icon-button": "true", "aria-label": label, title: label })
-			.html(frappe.utils.icon("external-link", "sm"));
-	},
-
 	add_preview_button(frm) {
 		frm.add_custom_button(__("Preview"), () => open_page_preview(frm));
 	},
 
 	add_publish_button(frm) {
-		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
-			frm.set_value("published", !frm.doc.published);
+		frm.publish_button?.destroy();
+		frm.publish_button?.$wrapper.remove();
+		frm.publish_button = null;
+
+		const set_published = (published) => {
+			frm.set_value("published", published);
 			frm.save().then(() => frm.doc.published && show_live_alert(frm));
+		};
+
+		if (!frm.doc.published) {
+			frm.add_custom_button(__("Publish"), () => set_published(1));
+			return;
+		}
+
+		// a form without its DocType has no live page to open
+		if (frm.is_new() || frm.doc.__onload?.created_doctype_deleted) {
+			frm.add_custom_button(__("Unpublish"), () => set_published(0));
+			return;
+		}
+
+		const url = frappe.urllib.get_full_url(frm.doc.route);
+		const open_website = () => window.open(url, "_blank", "noopener");
+		const options = [
+			{
+				label: __("Copy Link"),
+				onclick: () => frappe.utils.copy_to_clipboard(url, __("Link copied")),
+			},
+			{ label: __("Unpublish"), onclick: () => set_published(0) },
+		];
+
+		// add_custom_button has no segmented form, so it is mounted and torn down here
+		frm.publish_button = new frappe.ui.SegmentedButton({
+			label: __("See on Website"),
+			onclick: open_website,
+			options,
 		});
+		frm.page.custom_actions.removeClass("hide").append(frm.publish_button.$wrapper);
+
+		// the toolbar is hidden on mobile, where custom buttons show in the menu
+		for (const { label, onclick } of [
+			{ label: __("See on Website"), onclick: open_website },
+			...options,
+		]) {
+			frm.page.add_menu_item(label, onclick).parent().addClass("hidden-xl");
+		}
 	},
 
 	add_get_fields_button(frm) {
-		frm.add_custom_button(__("Get Fields"), () => {
+		frm.page.add_menu_item(__("Get Fields"), () => {
 			if (!frm.doc.doc_type) {
 				frappe.show_alert({
 					message: __("Select an existing DocType to fetch its fields"),

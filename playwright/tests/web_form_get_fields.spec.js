@@ -111,7 +111,7 @@ async function open_picker_on_leftover_rows(desk, seed) {
 	await open_details(desk.page);
 	await desk.fill_field("doc_type", "ToDo", "Link");
 	await expect.poll(() => desk.page.evaluate(() => cur_frm.doc.doc_type)).toBe("ToDo");
-	await desk.click_custom_action_button("Get Fields");
+	await desk.click_menu_button("Get Fields");
 	await expect(picker(desk)).toBeVisible();
 }
 
@@ -175,7 +175,7 @@ test.describe("Web Form Get Fields", () => {
 			const df = frappe.meta.get_docfield(doctype, "flagged");
 			df.read_only_depends_on = df.mandatory_depends_on;
 		}, SOURCE_DOCTYPE);
-		await desk.click_custom_action_button("Get Fields");
+		await desk.click_menu_button("Get Fields");
 
 		await expect.poll(tooltip(desk, "flagged")).toBe("Depends on: eval:doc.kind == 'Beta'");
 	});
@@ -427,7 +427,7 @@ test.describe("Web Form Get Fields", () => {
 		await page.goto(`/desk/web-form/${EMPTY_ROUTE}`);
 		await expect(page.locator(CANVAS)).toBeAttached();
 
-		await desk.click_custom_action_button("Get Fields");
+		await desk.click_menu_button("Get Fields");
 
 		await expect(page.locator(".msgprint")).toContainText(
 			"No fields are available from Web Form Empty Source"
