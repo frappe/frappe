@@ -1,0 +1,113 @@
+// The host CSS an email iframe can use: fonts, theme variables, element base styles and the
+// prose-f typography. Utility and component rules cannot style an email, and copying all of
+// them (several hundred KB) into every email made each iframe slow to build.
+
+interface EmailCss {
+	css: string;
+	// stylesheets whose rules cannot be read, such as another origin's: linked as they are
+	unreadable: HTMLLinkElement[];
+}
+
+// a sheet's email CSS, rebuilt when its rule count changes; an edited <style> gets a new sheet
+const sheetCss = new WeakMap<CSSStyleSheet, { count: number; css: string }>();
+
+/**
+ * Put the host CSS an email can use into the iframe's head, as one style tag.
+ * `onAsyncLoad` (height re-measure) runs when a linked sheet loads.
+ */
+export function applyCssToIframe(iframe: HTMLIFrameElement, onAsyncLoad?: () => void): void {
+	const doc = iframe.contentDocument;
+	if (!doc?.head) return;
+	const { css, unreadable } = getEmailCss();
+	const anchor = doc.head.firstChild;
+	const style = doc.createElement("style");
+	style.textContent = css;
+	doc.head.insertBefore(style, anchor);
+	for (const link of unreadable) {
+		const clone = link.cloneNode(true) as HTMLLinkElement;
+		if (onAsyncLoad) clone.addEventListener("load", onAsyncLoad);
+		doc.head.insertBefore(clone, anchor);
+	}
+}
+
+export function getEmailCss(): EmailCss {
+	let css = "";
+	const unreadable: HTMLLinkElement[] = [];
+	for (const sheet of document.styleSheets) {
+		if (sheet.disabled) continue;
+		const sheetEmailCss = getSheetEmailCss(sheet);
+		if (sheetEmailCss !== null) css += sheetEmailCss;
+		else if (sheet.ownerNode instanceof HTMLLinkElement) unreadable.push(sheet.ownerNode);
+	}
+	return { css, unreadable };
+}
+
+function getSheetEmailCss(sheet: CSSStyleSheet): string | null {
+	const rules = readRules(sheet);
+	if (!rules) return null;
+	const cached = sheetCss.get(sheet);
+	if (cached?.count === rules.length) return cached.css;
+	const css = withMedia(sheet.media.mediaText, filterRules(rules, sheet.href || document.baseURI));
+	sheetCss.set(sheet, { count: rules.length, css });
+	return css;
+}
+
+export function filterRules(rules: CSSRuleList | CSSRule[], base: string): string {
+	let css = "";
+	for (const rule of rules) {
+		if (rule instanceof CSSStyleRule) {
+			if (isEmailSelector(rule.selectorText)) css += rule.cssText;
+		} else if (rule instanceof CSSFontFaceRule) {
+			css += absoluteUrls(rule.cssText, base);
+		} else if (typeof CSSPropertyRule !== "undefined" && rule instanceof CSSPropertyRule) {
+			css += rule.cssText;
+		} else if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
+			const inner = filterRules(rule.cssRules, base);
+			const at = rule instanceof CSSMediaRule ? "@media" : "@supports";
+			if (inner) css += `${at} ${rule.conditionText}{${inner}}`;
+		} else if (rule instanceof CSSImportRule && rule.styleSheet) {
+			const imported = readRules(rule.styleSheet);
+			const href = rule.styleSheet.href || base;
+			if (imported) css += withMedia(rule.media.mediaText, filterRules(imported, href));
+		} else if (typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule) {
+			const inner = filterRules(rule.cssRules, base);
+			if (inner) css += `@layer ${rule.name}{${inner}}`;
+		}
+	}
+	return css;
+}
+
+/**
+ * Rules an email's markup can match: prose-f typography and the email wrapper, and rules on
+ * elements alone (resets, theme variables on :root and [data-theme]). A class, an id or a
+ * data attribute other than data-theme marks an app component's rule, unless it is only an
+ * exclusion inside :not(), such as p:not(.prose *). A selector list is kept or dropped whole.
+ */
+export function isEmailSelector(selector: string): boolean {
+	if (/\.prose-f(?![\w-])|\.email-content/.test(selector)) return true;
+	const target = selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "");
+	return !/[.#]/.test(target) && !/\[data-(?!theme)/.test(target);
+}
+
+function withMedia(media: string, css: string): string {
+	return media && css ? `@media ${media}{${css}}` : css;
+}
+
+// a font's url() is relative to its stylesheet, which the iframe's inline style is not
+function absoluteUrls(cssText: string, base: string): string {
+	return cssText.replace(/url\((["']?)([^"')]+)\1\)/g, (match, _quote, url) => {
+		try {
+			return `url("${new URL(url, base).href}")`;
+		} catch {
+			return match;
+		}
+	});
+}
+
+function readRules(sheet: CSSStyleSheet): CSSRuleList | null {
+	try {
+		return sheet.cssRules;
+	} catch {
+		return null;
+	}
+}

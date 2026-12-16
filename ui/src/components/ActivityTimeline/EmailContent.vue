@@ -17,7 +17,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useNearScrollArea } from "./nearScrollArea";
-import { applyCssToIframe, bottomFade, stripEmailColors, useDataTheme } from "./utils";
+import { applyCssToIframe } from "./emailCss";
+import { bottomFade, stripEmailColors, useDataTheme } from "./utils";
 
 const props = defineProps<{
 	content: string;
@@ -228,12 +229,14 @@ watch(iframeRef, (iframe) => {
 
 			iframe.contentWindow?.addEventListener("scroll", syncMask, { passive: true });
 
-			// inherit host styles into the iframe; external sheets load async, so re-measure after
+			// the host CSS an email can use; fonts and other-origin sheets load async, so re-measure after
 			applyCssToIframe(iframe, syncHeight);
 
 			// note: helpdesk's per-content font class (Arabic → system-ui) dropped; re-add if needed
 
 			syncHeight();
+			// read after the first layout, which starts the font loads
+			iframe.contentDocument?.fonts?.ready.then(syncHeight);
 
 			// re-dispatch pointerdown so outside-click popovers fire (iframe clicks don't bubble)
 			iframe.contentDocument?.addEventListener("pointerdown", () => {
