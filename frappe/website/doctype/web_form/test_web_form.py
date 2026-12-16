@@ -473,15 +473,20 @@ class TestWebForm(IntegrationTestCase):
 		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
 		page_marker = 'data-doctype="Web Form"'
 
-		def render(user, query_string=""):
-			frappe.set_user(user)
+		def render(query_string=""):
 			frappe.local.form_dict = frappe._dict(preview=1) if query_string else frappe._dict()
 			set_request(method="GET", path="manage-events/new", query_string=query_string)
 			return get_response_content("manage-events/new")
 
-		self.assertIn(page_marker, render("Administrator", "preview=1"))
-		self.assertNotIn(page_marker, render("Administrator"))
-		self.assertNotIn(page_marker, render("Guest", "preview=1"))
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			self.assertIn(page_marker, render("preview=1"))
+			self.assertNotIn(page_marker, render())
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			self.assertNotIn(page_marker, render("preview=1"))
+
+		with self.set_user("Guest"):
+			self.assertNotIn(page_marker, render("preview=1"))
 
 	def test_only_editors_can_submit_an_unpublished_web_form(self):
 		frappe.db.set_value("Web Form", "manage-events", "published", 0)
