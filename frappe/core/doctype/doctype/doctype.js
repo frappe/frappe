@@ -53,6 +53,16 @@ frappe.ui.form.on("DocType", {
 				"description",
 				__("Only Administrator can change this, in developer mode")
 			);
+			for (const fieldname of ["beta", "is_virtual"]) {
+				const df = frappe.meta.docfield_map["DocType"][fieldname];
+				frm.set_df_property(
+					fieldname,
+					"description",
+					`${__(df.description)} ${__(
+						"Only Administrator can change this, in developer mode."
+					)}`
+				);
+			}
 			frm.toggle_enable("is_virtual", 0);
 			frm.toggle_enable("beta", 0);
 			frm.toggle_enable("deprecated", 0);
