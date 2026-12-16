@@ -228,11 +228,11 @@
 				<span v-if="show_file_browser || show_web_link">
 					{{ __("Upload") }}
 				</span>
-				<span v-else-if="files.length === 1">
+				<span v-else-if="pending_files.length === 1">
 					{{ __("Upload file") }}
 				</span>
 				<span v-else>
-					{{ __("Upload {0} files", [files.length]) }}
+					{{ __("Upload {0} files", [pending_files.length]) }}
 				</span>
 			</button>
 		</div>
@@ -537,7 +537,9 @@ function upload_files() {
 		frappe.msgprint(__("Please select a file first."));
 		promise = Promise.reject();
 	} else {
-		promise = frappe.run_serially(files.value.map((file, i) => () => upload_file(file, i)));
+		promise = frappe.run_serially(
+			pending_files.value.map((file) => () => upload_file(file, files.value.indexOf(file)))
+		);
 	}
 	return promise;
 }
@@ -586,6 +588,8 @@ function return_as_dataurl() {
 }
 async function upload_file(file, i) {
 	currently_uploading.value = i;
+	file.failed = false;
+	file.error_message = null;
 
 	const CHUNK_SIZE = frappe.boot.file_chunk_size || 25 * 1024 * 1024;
 
@@ -821,6 +825,7 @@ function url_to_file(url, filename, mime_type) {
 }
 
 // computed
+let pending_files = computed(() => files.value.filter((file) => !file.request_succeeded));
 let can_upload = computed(
 	() =>
 		props.show_upload_button &&
