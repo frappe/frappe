@@ -221,7 +221,12 @@ def is_ci(file):
 
 def is_frontend_code(file):
 	"""Check if the file is frontend code. `.html` in the `frappe` package outside `public` is Jinja rendered on the server."""
-	if os.path.basename(file) in ("package.json", "yarn.lock") and not file.startswith("frappe/"):
+	if os.path.basename(file) in (
+		"package.json",
+		"yarn.lock",
+		"pnpm-lock.yaml",
+		"pnpm-workspace.yaml",
+	) and not file.startswith("frappe/"):
 		return True
 	if (
 		file.startswith("frontend/")

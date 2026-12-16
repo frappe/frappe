@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
@@ -160,7 +161,12 @@ class _Collector:
 	def add_js_dependencies(self, app: App):
 		for root in _js_roots(app.name):
 			manifest = _read_json(root / "package.json") or {}
-			lockfile = _read_yarn_lock(root / "yarn.lock")
+			pnpm_lock = root / "pnpm-lock.yaml"
+			lockfile = (
+				_read_pnpm_lock(pnpm_lock, manifest)
+				if pnpm_lock.is_file()
+				else _read_yarn_lock(root / "yarn.lock")
+			)
 			queue = [(app, name, spec) for name, spec in manifest.get("dependencies", {}).items()]
 
 			while queue:
@@ -298,11 +304,11 @@ def _vcs_source(distribution: importlib.metadata.Distribution) -> tuple[str | No
 
 
 def _js_roots(app: str) -> list[Path]:
-	"""Return each directory in the app that has a yarn.lock and a package.json, at any depth."""
+	"""Return each directory in the app that has a supported lockfile and a package.json, at any depth."""
 	roots = []
 	for directory, subdirectories, files in os.walk(frappe.get_app_path(app, "..")):
 		subdirectories[:] = sorted(d for d in subdirectories if d != "node_modules" and not d.startswith("."))
-		if "yarn.lock" in files and "package.json" in files:
+		if "package.json" in files and ("yarn.lock" in files or "pnpm-lock.yaml" in files):
 			roots.append(Path(directory))
 	return roots
 
@@ -311,6 +317,31 @@ def _read_json(path: Path) -> dict | None:
 	with contextlib.suppress(FileNotFoundError, json.JSONDecodeError):
 		return json.loads(path.read_text())
 	return None
+
+
+def _read_pnpm_lock(path: Path, manifest: dict) -> dict[str, dict]:
+	"""Index pnpm v9 snapshots by the dependency keys used by the collector."""
+	lock = yaml.safe_load(path.read_text()) or {}
+	entries = {}
+	for key, snapshot in lock.get("snapshots", {}).items():
+		# Peer suffixes identify snapshots, but not the published tarball.
+		package = key.partition("(")[0]
+		resolution = lock.get("packages", {}).get(package, {}).get("resolution", {})
+		entries[key] = {
+			"version": package.rsplit("@", 1)[-1],
+			"integrity": resolution.get("integrity"),
+			"resolved": resolution.get("tarball"),
+			"dependencies": snapshot.get("dependencies", {}),
+			"optionalDependencies": snapshot.get("optionalDependencies", {}),
+		}
+
+	# Direct dependencies use ranges in package.json and resolved versions in snapshots.
+	root = lock.get("importers", {}).get(".", {}).get("dependencies", {})
+	for name, spec in manifest.get("dependencies", {}).items():
+		version = root.get(name, {}).get("version")
+		if entry := entries.get(f"{name}@{version}"):
+			entries[f"{name}@{spec}"] = entry
+	return entries
 
 
 def _read_yarn_lock(path: Path) -> dict[str, dict]:
