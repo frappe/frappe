@@ -71,6 +71,7 @@ watch(
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
 const pageScope = usePageScope()
+const VALID_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 
 const dynamicValueOptions = computed(() => {
 	const groups = []
@@ -120,16 +121,22 @@ const dynamicValueOptions = computed(() => {
 		}
 
 		// Data Sources group
-		const dataSourceOptions = Object.keys(pageScope.resources).map((resourceName) => {
-			const completion =
-				pageScope.resources[resourceName]?.resource_type === "Document"
-					? `${resourceName}.doc`
-					: `${resourceName}.data`
-			return {
-				value: completion,
+		const dataSourceOptions = Object.entries(pageScope.resources).flatMap(([resourceName, resource]) => {
+			const isDocument = resource?.resource_type === "Document"
+			const path = isDocument ? `${resourceName}.doc` : `${resourceName}.data`
+			const value = isDocument ? resource.doc : resource?.data
+			const option = {
+				value: path,
 				label: resourceName,
-				type: "array",
+				type: getValueType(value),
 			}
+			// list rows already get their fields from the Repeater or List row scope
+			if (option.type !== "object") return [option]
+			const fieldOptions = Object.entries(value).map(([key, fieldValue]) => {
+				const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
+				return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
+			})
+			return [option, ...fieldOptions]
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
@@ -178,5 +185,9 @@ function getSlotScopeOptions(slotScope?: SlotScope | null): VariableOption[] {
 		}
 		return [{ value: name, label: name, type: typeof value }]
 	})
+}
+
+function getValueType(value: unknown) {
+	return Array.isArray(value) ? "array" : value == null ? "" : typeof value
 }
 </script>
