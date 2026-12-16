@@ -56,12 +56,20 @@ frappe.flow.make_ask_about_error_button = function (error) {
 async function start_chat(message) {
 	const opts = { silent: true };
 	const session = await frappe.xcall("frappe.flow.api.api.create_session", {}, "POST", opts);
-	await frappe.xcall(
-		"frappe.flow.api.api.run",
-		{ session: session.name, message },
-		"POST",
-		opts
-	);
+	try {
+		await frappe.xcall(
+			"frappe.flow.api.api.run",
+			{ session: session.name, message },
+			"POST",
+			opts
+		);
+	} catch (error) {
+		// else each failed click leaves an empty chat in the user's list
+		frappe
+			.xcall("frappe.flow.api.api.delete_session", { session: session.name }, "POST", opts)
+			.catch(() => {});
+		throw error;
+	}
 	return session.name;
 }
 
