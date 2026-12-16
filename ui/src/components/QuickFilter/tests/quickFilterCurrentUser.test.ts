@@ -91,6 +91,12 @@ describe("QuickFilter on Assigned To", () => {
     await vi.waitFor(() => expect(shownOptions()).toEqual(["@me", "Ann"]));
   });
 
+  it("picks users when a host declares the field without options", async () => {
+    await openList(await mount([], true, { ...ASSIGNED_TO, options: undefined }));
+    await vi.waitFor(() => expect(shownOptions()).toEqual(["@me", "Ann"]));
+    expect(api.searchLinks.mock.calls[0]?.[0]).toBe("User");
+  });
+
   it("shows a stored assignee by their name", async () => {
     api.readLinkTitle.mockResolvedValue("Ann Lee");
     const input = await mount(

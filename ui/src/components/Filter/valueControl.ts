@@ -135,7 +135,12 @@ export function valueControl(
     }
     return { control: "multiSelect", props: { field: field! } };
   }
-  if (isAssigneeMatch(f)) return linkControl(field!, ph, extraOptions);
+  if (isAssigneeMatch(f)) {
+    // A host may declare `_assign` without `options`; its values are users all the same.
+    const assignee = { ...field!, options: "User" };
+    const userOptions = currentUserOption ? currentUserOptions(assignee) : [];
+    return linkControl(assignee, ph, userOptions);
+  }
   if (TEXT_OPERATORS.includes(operator)) {
     return { control: "text", props: { type: "text", placeholder: ph } };
   }
