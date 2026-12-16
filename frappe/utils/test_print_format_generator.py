@@ -28,6 +28,7 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				"doctype": "Print Format",
 				"name": name,
 				"doc_type": "ToDo",
+				"pdf_generator": "chrome",
 				"print_format_builder_beta": 1,
 				"custom_format": 0,
 				"standard": "No",
@@ -74,9 +75,9 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_new_non_custom_format_sets_builder_beta(self):
 		"""before_save should set print_format_builder_beta=1 for new non-custom formats."""
-		pf = self._make_print_format()
+		pf = self._make_print_format(pdf_generator=None)
 		self.assertEqual(pf.print_format_builder_beta, 1)
-		self.assertEqual(pf.pdf_generator, "chrome")
+		self.assertEqual(pf.pdf_generator, "PlutoPrint")
 
 	def test_new_custom_format_does_not_set_builder_beta(self):
 		"""before_save must NOT enable builder beta for custom HTML formats."""
