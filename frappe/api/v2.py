@@ -776,6 +776,11 @@ def run_doc_method(method: str, document: dict[str, Any] | str, kwargs=None):
 
 	assert frappe.request.method in PERMISSION_MAP, "run_doc_method route is only mounted for GET/POST/QUERY"
 	doc = frappe.get_doc(document)
+	method_obj = getattr(doc, method)
+	fn = getattr(method_obj, "__func__", method_obj)
+	is_whitelisted(fn)
+	is_valid_http_method(fn)
+
 	ptype = PERMISSION_MAP[frappe.request.method]
 	# unsaved docs need create, not write; `__islocal` comes from the client, so check the DB too
 	# (a Single always exists, whatever name the client sends)
@@ -788,11 +793,6 @@ def run_doc_method(method: str, document: dict[str, Any] | str, kwargs=None):
 		doc.check_permission(ptype)
 	doc._original_modified = doc.modified
 	doc.check_if_latest()
-
-	method_obj = getattr(doc, method)
-	fn = getattr(method_obj, "__func__", method_obj)
-	is_whitelisted(fn)
-	is_valid_http_method(fn)
 
 	new_kwargs = get_newargs(fn, kwargs)
 	response = doc.run_method(method, **new_kwargs)

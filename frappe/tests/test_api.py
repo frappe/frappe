@@ -676,14 +676,25 @@ class TestWebsiteUserAccess(IntegrationTestCase):
 			search_widget("ToDo", "", query=f"{__name__}.website_user_mapped_method")
 
 	def test_website_user_run_doc_method_checks_the_method_before_permissions(self):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.api.v2 import run_doc_method as run_doc_method_v2
 		from frappe.handler import run_doc_method
 
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Website user method check"}).insert()
+		frappe.local.request = Request(EnvironBuilder(path="/", method="POST").get_environ())
+		self.addCleanup(delattr, frappe.local, "request")
+
 		with self.set_user(get_test_user("Website User")):
 			self.assertRaises(
 				frappe.WebsiteUserNotAllowedError, run_doc_method, "add_comment", dt="ToDo", dn=todo.name
 			)
 			self.assertRaises(frappe.PermissionError, run_doc_method, "submit", dt="ToDo", dn=todo.name)
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError, run_doc_method_v2, "add_comment", todo.as_dict()
+			)
+			self.assertRaises(frappe.PermissionError, run_doc_method_v2, "submit", todo.as_dict())
 
 	def test_website_user_upload_handler_checks_the_override(self):
 		from werkzeug.test import EnvironBuilder
