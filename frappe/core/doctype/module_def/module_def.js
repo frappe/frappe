@@ -20,6 +20,11 @@ frappe.ui.form.on("Module Def", {
 
 		if (!frappe.boot.developer_mode) {
 			frm.set_df_property("custom", "read_only", 1);
+			frm.set_df_property(
+				"custom",
+				"description",
+				__("This setting can only be changed in developer mode.")
+			);
 			if (frm.is_new()) {
 				frm.set_value("custom", 1);
 			}
