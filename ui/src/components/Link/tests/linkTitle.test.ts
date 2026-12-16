@@ -113,6 +113,16 @@ describe("titles the page already holds", () => {
     expect(title.value).toBe("Jane Doe");
   });
 
+  it("wins over a read that was still on its way", async () => {
+    let answer!: (title: string) => void;
+    api.readLinkTitle.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const title = useLinkTitle("User", "ab12cd34", true);
+    setLinkTitles("User", { "ab12cd34": "Jane Doe" });
+    answer("Old Name");
+    await settle();
+    expect(title.value).toBe("Jane Doe");
+  });
+
   it("is dropped by a reset, so the next test reads again", async () => {
     setLinkTitles("User", { "ab12cd34": "Jane Doe" });
     resetLinkTitles();
@@ -135,5 +145,33 @@ describe("getLinkTitle", () => {
     await settle();
     expect(getLinkTitle("HD Customer", "CUST-1")).toBe("Title of CUST-1");
     expect(api.readLinkTitle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("titles a Link's own search answers", () => {
+  it("shows a picked row's title without a title request", async () => {
+    api.searchLinks.mockResolvedValue([{ value: "CUST-1", label: "Acme" }]);
+    const input = await mountLink({ doctype: "HD Customer", modelValue: null });
+    input.focus();
+    input.click();
+    await settle();
+    const other = useLinkTitle("HD Customer", "CUST-1", true);
+    expect(other.value).toBe("Acme");
+    expect(api.readLinkTitle).not.toHaveBeenCalled();
+  });
+
+  it("takes nothing from a custom link query, whose labels can be anything", async () => {
+    api.searchLinks.mockResolvedValue([{ value: "CUST-1", label: "Something else" }]);
+    const input = await mountLink({
+      doctype: "HD Customer",
+      modelValue: null,
+      query: "helpdesk.api.customers",
+    });
+    input.focus();
+    input.click();
+    await settle();
+    expect(getLinkTitle("HD Customer", "CUST-1")).toBeUndefined();
+    await settle();
+    expect(getLinkTitle("HD Customer", "CUST-1")).toBe("Title of CUST-1");
   });
 });

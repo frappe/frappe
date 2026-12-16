@@ -2,7 +2,9 @@
 import { computed, ref, shallowRef, toValue } from "vue";
 import type { ComputedRef, MaybeRefOrGetter } from "vue";
 import { searchLinks } from "../components/Link/searchLinks";
+import type { LinkSearchRow } from "../components/Link/searchLinks";
 import { toLinkOption } from "../components/Link/linkOption";
+import { setLinkTitles } from "../components/Link/useLinkTitle";
 
 export interface LinkSearchOption {
   label: string;
@@ -78,6 +80,7 @@ export function useLinkSearches(
         (result): result is PromiseRejectedResult => result.status === "rejected"
       );
       if (failed && settled.every((result) => result.status === "rejected")) throw failed.reason;
+      if (!toValue(query)) shareTitles(target, settled);
       answer.value = {
         key,
         rows: settled.map((result) =>
@@ -98,4 +101,13 @@ export function useLinkSearches(
     error: computed(() => error.value),
     search,
   };
+}
+
+// A doctype's own search labels each row as `get_link_title` would, so a picked value reads nothing.
+function shareTitles(doctype: string, settled: PromiseSettledResult<LinkSearchRow[]>[]) {
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    const rows = result.value ?? [];
+    setLinkTitles(doctype, Object.fromEntries(rows.map((row) => [row.value, row.label ?? ""])));
+  }
 }
