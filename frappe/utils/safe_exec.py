@@ -399,7 +399,129 @@ def make_safe_get_request(url: str, **kwargs):
 		if not addr.is_global:
 			frappe.throw("Requests to internal network addresses are not permitted")
 
+<<<<<<< HEAD
 	return frappe.integrations.utils.make_get_request(url, **kwargs)
+=======
+@cache
+def _get_ssrf_guarded_adapter_class():
+	"""Validate at two layers, because checking the URL string once covers neither
+	redirects (the guard never sees hop 1..n) nor DNS rebinding (the name is resolved
+	again, independently, when the socket is opened)."""
+	from requests.adapters import HTTPAdapter
+	from urllib3.connection import HTTPConnection, HTTPSConnection
+	from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+
+	def guarded_connection(base):
+		class GuardedConnection(base):
+			# TODO: pin the already-resolved IP here, keeping server_hostname for TLS.
+			def _new_conn(self):
+				sock = super()._new_conn()
+				try:
+					validate_request_address(sock.getpeername()[0])
+				except Exception:
+					sock.close()
+					raise
+				return sock
+
+		return GuardedConnection
+
+	class GuardedHTTPConnectionPool(HTTPConnectionPool):
+		ConnectionCls = guarded_connection(HTTPConnection)
+
+	class GuardedHTTPSConnectionPool(HTTPSConnectionPool):
+		ConnectionCls = guarded_connection(HTTPSConnection)
+
+	class SSRFGuardedAdapter(HTTPAdapter):
+		def init_poolmanager(self, *args, **kwargs):
+			super().init_poolmanager(*args, **kwargs)
+			self.poolmanager.pool_classes_by_scheme = {
+				"http": GuardedHTTPConnectionPool,
+				"https": GuardedHTTPSConnectionPool,
+			}
+
+		def send(self, request, **kwargs):
+			# Called once per hop, so redirect targets are validated too.
+			if kwargs.get("proxies"):
+				raise BlockedRequest("Proxied requests are not permitted")
+			validate_request_url(request.url)
+			return super().send(request, **kwargs)
+
+	return SSRFGuardedAdapter
+
+
+def get_safe_request_session():
+	from requests.adapters import Retry
+
+	adapter = _get_ssrf_guarded_adapter_class()(max_retries=Retry(total=5, status_forcelist=[500]))
+	session = frappe.utils.get_request_session(adapter=adapter)
+	# Env-configured proxies would send the request somewhere the guard can't see.
+	session.trust_env = False
+	return session
+
+
+def make_safe_request(method: str, url: str, **kwargs):
+	validate_request_url(url)
+	if kwargs.get("timeout") is None:
+		kwargs["timeout"] = SAFE_REQUEST_TIMEOUT
+	return frappe.integrations.utils.make_request(method, url, session=get_safe_request_session(), **kwargs)
+
+
+class SafeFrappeClient:
+	"""FrappeClient for scripts: requests use the guarded session, which is not reachable from the script."""
+
+	_allowed_methods = frozenset(
+		{
+			"get_list",
+			"get_doc",
+			"get_value",
+			"insert",
+			"insert_many",
+			"update",
+			"bulk_update",
+			"delete",
+			"submit",
+			"cancel",
+			"set_value",
+			"rename_doc",
+			"get_api",
+			"post_api",
+			"get_request",
+			"post_request",
+			"logout",
+		}
+	)
+
+	def __init__(self, url, username=None, password=None, verify=True, api_key=None, api_secret=None):
+		self._client = FrappeClient(url, verify=verify, api_key=api_key, api_secret=api_secret)
+		self._client.session = get_safe_request_session()
+		if username and password:
+			self._client._login(username, password)
+
+	def __getattr__(self, name):
+		if name not in SafeFrappeClient._allowed_methods:
+			raise AttributeError(name)
+		return getattr(self._client, name)
+
+
+def make_safe_get_request(url: str, **kwargs):
+	return make_safe_request("GET", url, **kwargs)
+
+
+def make_safe_post_request(url: str, **kwargs):
+	return make_safe_request("POST", url, **kwargs)
+
+
+def make_safe_put_request(url: str, **kwargs):
+	return make_safe_request("PUT", url, **kwargs)
+
+
+def make_safe_patch_request(url: str, **kwargs):
+	return make_safe_request("PATCH", url, **kwargs)
+
+
+def make_safe_delete_request(url: str, **kwargs):
+	return make_safe_request("DELETE", url, **kwargs)
+>>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 
 
 def render_safe_globals():
@@ -538,9 +660,19 @@ def render_safe_globals():
 
 def exec_safe_globals():
 	"""Safer subset of globals for exec. ops."""
+<<<<<<< HEAD
 	out = render_safe_globals()
 	out.frappe.update(
 		NamespaceDict(
+=======
+
+	render_safe = render_safe_globals()
+	exec_safe = NamespaceDict(
+		run_script=run_script,
+		FrappeClient=SafeFrappeClient,
+		get_visible_columns=get_visible_columns,
+		frappe=NamespaceDict(
+>>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 			call=call_whitelisted_function,
 			get_meta=frappe.get_meta,
 			copy_doc=frappe.copy_doc,
