@@ -413,11 +413,34 @@ def has_user_permission(doc, user=None, debug=False, ptype=None):
 			if allowed_docs and str(d.get(field.fieldname)) not in allowed_docs:
 				# restricted for this link field, and no matching values found
 				# make the right message and exit
-				if d.get("parentfield"):
+				link_value = d.get(field.fieldname)
+				field_label = _(field.label, context=field.parent) if field.label else field.fieldname
+				if not link_value:
+					if d.get("parentfield"):
+						reason = _(
+							"You are not allowed to access this {0} record because field {1} in row {2} is empty."
+						).format(_(d.doctype), field_label, d.idx)
+					else:
+						reason = _(
+							"You are not allowed to access this {0} record because field {1} is empty."
+						).format(_(d.doctype), field_label)
+
+					if field.fetch_from:
+						source_fieldname = field.fetch_from.split(".")[0]
+						source_label = d.meta.get_translated_label(source_fieldname)
+						hint = _(
+							"It is fetched from field {0}. Check that {0} is set and has a {1} that you are allowed to access."
+						).format(source_label, _(field.options))
+					else:
+						hint = _("Set it to a {0} that you are allowed to access.").format(_(field.options))
+
+					msg = f"{reason} {hint}"
+				elif d.get("parentfield"):
 					# "You are not allowed to access this Employee record because it is linked
 					# to Company 'Restricted Company' in row 3, field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
+<<<<<<< HEAD
 					).format(
 						_(meta.name),
 						_(field.options),
@@ -425,16 +448,23 @@ def has_user_permission(doc, user=None, debug=False, ptype=None):
 						d.idx,
 						_(field.label, context=field.parent) if field.label else field.fieldname,
 					)
+=======
+					).format(_(d.doctype), _(field.options), link_value, d.idx, field_label)
+>>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
 				else:
 					# "You are not allowed to access Company 'Restricted Company' in field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
+<<<<<<< HEAD
 					).format(
 						_(meta.name),
 						_(field.options),
 						d.get(field.fieldname) or _("empty"),
 						_(field.label, context=field.parent) if field.label else field.fieldname,
 					)
+=======
+					).format(_(d.doctype), _(field.options), link_value, field_label)
+>>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
 
 				push_perm_check_log(msg, debug=debug)
 
