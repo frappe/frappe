@@ -135,6 +135,27 @@ export function stripEmailColors(html: string): string {
   return div.innerHTML;
 }
 
+// Wider than this can overflow a side panel or a phone; narrower boxes are icons and buttons.
+const MAX_FIXED_WIDTH = 300;
+
+/** Let an email's wide fixed-width boxes shrink to the space they get, up to their own width. */
+export function fitFixedWidths(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>("table, td, th, div").forEach((box) => {
+    const width = getPixels(box.style.width || box.getAttribute("width"));
+    if (width > MAX_FIXED_WIDTH) {
+      // a cell shares its row, so it takes what its table gives it
+      box.style.width = box.matches("td, th") ? "auto" : "100%";
+      box.style.maxWidth ||= `${width}px`;
+    }
+    if (getPixels(box.style.minWidth) > MAX_FIXED_WIDTH)
+      box.style.minWidth = "";
+  });
+}
+
+function getPixels(size: string | null): number {
+  return /^\s*[\d.]+(px)?\s*$/i.test(size || "") ? parseFloat(size!) : 0;
+}
+
 // Reactive mirror of <html data-theme>; lazy singleton MutationObserver, shared.
 // Unlike frappe-ui's useTheme (a controller), this only observes — never writes.
 let dataTheme: Ref<string> | null = null;

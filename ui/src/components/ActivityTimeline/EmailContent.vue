@@ -21,7 +21,7 @@ import { computed, ref, watch } from "vue";
 import { useNearScrollArea } from "./nearScrollArea";
 import { applyCssToIframe } from "./emailCss";
 import { useKeepReadingPosition } from "./readingPosition";
-import { bottomFade, stripEmailColors, useDataTheme } from "./utils";
+import { bottomFade, fitFixedWidths, stripEmailColors, useDataTheme } from "./utils";
 
 const props = defineProps<{
 	content: string;
@@ -55,6 +55,7 @@ const REPLY_QUOTE_SELECTORS = [
 function collapseReplyQuotes(html: string): string {
 	const doc = new DOMParser().parseFromString(html, "text/html");
 	stripActiveContent(doc);
+	fitFixedWidths(doc);
 	for (const { selector, forGmail } of REPLY_QUOTE_SELECTORS) {
 		if (!doc.querySelector(selector)) continue;
 		doc.querySelectorAll(selector).forEach((el) => collapseQuote(doc, el, forGmail));
@@ -191,6 +192,10 @@ const htmlContent = computed(
         margin-bottom: 0;
       }
 
+      /* prose rules lines between table rows; most emails use tables for layout, not data */
+      .email-content table:is([role="presentation"], [cellpadding], :has(table), table table) > * > tr {
+        border-width: 0;
+      }
       .email-content :is(:where(img):not(:where([class~='not-prose'], [class~='not-prose'] *))) {
         border-width: 0;
       }
