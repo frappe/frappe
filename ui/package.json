@@ -37,6 +37,10 @@
       "import": "./src/components/FlowSettings/index.ts",
       "types": "./src/components/FlowSettings/index.ts"
     },
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
+    },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"

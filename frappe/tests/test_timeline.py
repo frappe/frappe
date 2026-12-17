@@ -115,3 +115,26 @@ class TestControllerActivities(IntegrationTestCase):
 			activities = self.activities()
 
 		self.assertEqual([a for a in activities if a["key"] == "creation"], [creation])
+
+
+class TestTagLogActivities(IntegrationTestCase):
+	def test_tag_comments_become_tag_log_rows(self):
+		todo = frappe.get_doc(doctype="ToDo", description="tag timeline test").insert()
+		todo.add_comment("Tag", "_Test Timeline Tag")
+		todo.add_comment("Tag Removed", "_Test Deleted Tag")
+		todo.add_comment("Tag", "_Test R&D")
+
+		rows = get_activity_timeline("ToDo", todo.name, ["tag_log"])["activities"]
+
+		self.assertCountEqual(
+			[(r["data"]["action"], r["data"]["tag"]) for r in rows],
+			[
+				("added", "_Test Timeline Tag"),
+				("removed", "_Test Deleted Tag"),
+				("added", "_Test R&D"),
+			],
+		)
+		self.assertTrue(all(r["key"] == f"tag_log:{r['data']['name']}" for r in rows))
+		self.assertNotIn(
+			"tag_log", {a["type"] for a in get_activity_timeline("ToDo", todo.name, ["log"])["activities"]}
+		)

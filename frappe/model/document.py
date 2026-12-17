@@ -2099,7 +2099,7 @@ class Document(_DocumentBase):
 			{
 				"doctype": "Comment",
 				"comment_type": comment_type,
-				"comment_email": comment_email or frappe.session.user,
+				"comment_email": comment_email,
 				"comment_by": comment_by,
 				"reference_doctype": self.doctype,
 				"reference_name": self.name,
@@ -2310,11 +2310,13 @@ class Document(_DocumentBase):
 
 		return set(assigned_users)
 
-	def add_tag(self, tag):
-		"""Add a Tag to this document"""
+	def add_tag(self, tag, color: str | None = None, app: str | None = None):
+		"""Add a Tag to this document, for `app`, else the app this DocType belongs to"""
 		from frappe.desk.doctype.tag.tag import DocTags
 
-		DocTags(self.doctype).add(self.name, tag)
+		if not app:
+			app = frappe.get_cached_value("Module Def", frappe.get_meta(self.doctype).module, "app_name")
+		DocTags(self.doctype).add(self.name, tag, app=app, color=color)
 
 	def remove_tag(self, tag):
 		"""Remove a Tag to this document"""
@@ -2326,7 +2328,9 @@ class Document(_DocumentBase):
 		"""Return a list of Tags attached to this document"""
 		from frappe.desk.doctype.tag.tag import DocTags
 
-		return DocTags(self.doctype).get_tags(self.name).split(",")[1:]
+		tags = DocTags(self.doctype).get_tags(self.name)
+
+		return [tag for tag in tags.split(",") if tag]
 
 	def deferred_insert(self) -> None:
 		"""Push the document to redis temporarily and insert later.
@@ -2876,9 +2880,15 @@ class Document(_DocumentBase):
 			and frappe.db.db_type == "postgres"
 			and (self.flags.retry_count or 0) < 5
 		):
-			conflict_handler = "on conflict (name) do nothing"
 			if self.meta.autoname == "hash":
+				# A hash name that collides has to be regenerated, so only `name` may be skipped.
+				conflict_handler = "on conflict (name) do nothing"
 				returning = "RETURNING name"
+			else:
+				# Any unique index, not only the primary key: a doctype named after a unique field
+				# breaks both with one row. Letting postgres skip the row keeps the transaction
+				# usable, which catching the error below would not.
+				conflict_handler = "on conflict do nothing"
 		elif ignore_if_duplicate and frappe.db.db_type == "sqlite":
 			conflict_handler = "on conflict (name) do nothing"
 
@@ -2921,20 +2931,21 @@ class Document(_DocumentBase):
 					raise frappe.DuplicateEntryError(self.doctype, self.name, e)
 
 			elif frappe.db.is_unique_key_violation(e):
-				if (
-					not ignore_if_duplicate
-					and frappe.db.db_type == "sqlite"
-					and frappe.db.exists(self.doctype, self.name)
-				):
-					frappe.msgprint(
-						_("{0} {1} already exists").format(_(self.doctype), frappe.bold(self.name)),
-						title=_("Duplicate Name"),
-						indicator="red",
-					)
-					raise frappe.DuplicateEntryError(self.doctype, self.name, e)
+				# A doctype named after a unique field breaks two indexes with one row, and which
+				# one the backend blames is its own choice: MariaDB says PRIMARY and is handled
+				# above, SQLite says the secondary index and arrives here. `ignore_if_duplicate`
+				# has to mean the same thing in both places.
+				if not ignore_if_duplicate:
+					if frappe.db.db_type == "sqlite" and frappe.db.exists(self.doctype, self.name):
+						frappe.msgprint(
+							_("{0} {1} already exists").format(_(self.doctype), frappe.bold(self.name)),
+							title=_("Duplicate Name"),
+							indicator="red",
+						)
+						raise frappe.DuplicateEntryError(self.doctype, self.name, e)
 
-				# unique constraint
-				self.show_unique_validation_message(e)
+					# unique constraint
+					self.show_unique_validation_message(e)
 
 			else:
 				raise

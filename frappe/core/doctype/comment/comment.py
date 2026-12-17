@@ -43,6 +43,8 @@ class Comment(Document):
 			"Bot",
 			"Relinked",
 			"Edit",
+			"Tag",
+			"Tag Removed",
 		]
 		content: DF.HTMLEditor | None
 		ip_address: DF.Data | None
@@ -68,7 +70,8 @@ class Comment(Document):
 
 	def validate(self):
 		if not self.comment_email:
-			self.comment_email = frappe.session.user
+			self.comment_email = frappe.utils.get_user_display_id()
+			self.comment_by = frappe.utils.get_fullname()
 		self.content = frappe.utils.sanitize_html(
 			self.content, always_sanitize=True, disallowed_tags=["form", "input", "button"]
 		)
@@ -99,6 +102,8 @@ class Comment(Document):
 			"Comment": "comments",
 			"Attachment": "attachment_logs",
 			"Attachment Removed": "attachment_logs",
+			"Tag": "tag_logs",
+			"Tag Removed": "tag_logs",
 		}
 		key = key_map.get(self.comment_type)
 		if not key:

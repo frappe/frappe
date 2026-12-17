@@ -180,7 +180,9 @@ def _user_options(doctype, params, search_text):
 	filters = {"enabled": 1}
 	if search_text:
 		filters["name"] = ("like", f"%{search_text}%")
-	return frappe.get_all("User", filters=filters, fields=["name", "full_name"], limit=20)
+	return frappe.get_all(
+		"User", filters=filters, fields=["name", "full_name", "email", "user_image"], limit=20
+	)
 
 
 def _notification_recipient_options(doctype, params, search_text):
