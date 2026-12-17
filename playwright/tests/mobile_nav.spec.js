@@ -234,7 +234,7 @@ test.describe("Phone tab bar", () => {
 	test("Desk waits for Controls before rendering list filters", async ({ page }) => {
 		let release;
 		const held = new Promise((resolve) => (release = resolve));
-		await page.route("**/form/controls/control.js*", async (route) => {
+		await page.route("**/controls.bundle.js*", async (route) => {
 			await held;
 			await route.continue();
 		});
