@@ -325,8 +325,10 @@ def delete_prepared_reports(reports: str | list[dict[str, Any]]):
 def create_json_gz_file(data, dt, dn, report_name):
 	# Storing data in CSV file causes information loss
 	# Reports like P&L Statement were completely unsuable because of this
-	json_filename = "{}_{}.json.gz".format(
-		frappe.scrub(report_name), frappe.utils.data.format_datetime(frappe.utils.now(), "Y-m-d-H-M")
+	# Cap by bytes: filesystems limit names to 255 bytes, not characters
+	prefix = frappe.scrub(report_name).encode()[:80].decode(errors="ignore")
+	json_filename = "{}_{}_{}.json.gz".format(
+		prefix, frappe.utils.now_datetime().strftime("%Y-%m-%d-%H-%M"), dn
 	)
 	encoded_content = frappe.safe_encode(frappe.as_json(data, indent=None, separators=(",", ":")))
 	compressed_content = gzip.compress(encoded_content, compresslevel=5)
