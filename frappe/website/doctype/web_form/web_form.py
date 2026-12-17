@@ -423,7 +423,7 @@ def get_context(context):
 			and not self.allow_multiple
 			and not frappe.form_dict.name
 			and not frappe.form_dict.is_list
-			and not web_form_request
+			and not self.key_required
 		):
 			if name := self.get_user_response():
 				context.in_view_mode = True

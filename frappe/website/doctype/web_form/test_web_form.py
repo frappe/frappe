@@ -641,6 +641,17 @@ class TestWebForm(IntegrationTestCase):
 		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
 			self.assertNotIn(page_marker, render("preview=1"))
 
+	def test_preview_of_a_key_required_form_opens_a_new_response(self):
+		self.set_web_form_settings(key_required=1, login_required=1, allow_multiple=0)
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			frappe.get_doc(
+				{"doctype": "Event", "subject": "_Test Own Response", "starts_on": "2026-05-10"}
+			).insert()
+			frappe.local.form_dict = frappe._dict(preview=1, is_new=1)
+			frappe.local.path = "manage-events/new"
+			frappe.get_doc("Web Form", "manage-events").get_context(frappe._dict())
+
 	def test_webform_html_meta_is_added(self):
 		set_request(method="GET", path="manage-events/new")
 		content = self.normalize_html(get_response_content("manage-events/new"))
