@@ -4246,6 +4246,9 @@ class Document(_DocumentBase):
 			return None
 
 		amended_doc = frappe.get_cached_doc(parent_doc.doctype, parent_doc.amended_from)
+		if not amended_doc.has_permission("amend"):
+			return None
+
 		return next((d for d in amended_doc.get(self.parentfield) if d.name == self._amended_from), None)
 
 	def get_value(self, fieldname):
