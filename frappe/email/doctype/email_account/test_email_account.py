@@ -929,10 +929,15 @@ class TestInboundMail(IntegrationTestCase):
 		for header, expected in {"": False, "Auto-Submitted: auto-replied\n": True}.items():
 			with self.subTest(header=header):
 				cleanup("test_sender@example.com")
-				with patch.object(Communication, "after_insert", autospec=True) as after_insert:
+				seen_in_hook = []
+				with patch.object(
+					Communication,
+					"after_insert",
+					autospec=True,
+					side_effect=lambda doc: seen_in_hook.append(doc.flags.is_auto_submitted),
+				):
 					InboundMail(header + mail_content, email_account).process()
-				communication = after_insert.call_args.args[0]
-				self.assertIs(communication.flags.is_auto_submitted, expected)
+				self.assertEqual(seen_in_hook, [expected])
 
 	def test_self_sent_mail(self):
 		"""Check that we raise SentEmailInInboxError if the inbound mail is self sent mail."""
