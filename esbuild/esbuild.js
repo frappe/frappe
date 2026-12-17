@@ -1,10 +1,14 @@
 const path = require("path");
 const direct_assets = new Set();
+const direct_keys = new Set();
 if (process.env.FRAPPE_DESK_SOURCE_MODULES === "1") {
 	for (const file of require("../frappe/desk/source_modules.json")) {
 		direct_assets.add(path.resolve(__dirname, "../frappe/public/js", file));
+		direct_keys.add(path.basename(file));
 	}
 	for (const key of Object.keys(require("../frappe/desk/source_styles.json"))) {
+		direct_keys.add(key);
+		direct_keys.add(`rtl_${key}`);
 		direct_assets.add(
 			path.resolve(__dirname, "../frappe/public/scss", key.replace(/\.css$/, ".scss"))
 		);
@@ -190,6 +194,17 @@ async function execute() {
 	}
 }
 
+// Switching to source mode leaves old hashes on disk. Keep them available for
+// open tabs, but stop advertising Frappe's obsolete bundles to new pages.
+function without_direct_assets(assets) {
+	if (!direct_keys.size || !APPS.includes("frappe") || FILES_TO_BUILD.length) return assets;
+	const next = { ...assets };
+	for (const key of direct_keys) {
+		if (next[key]?.startsWith("/assets/frappe/dist/")) delete next[key];
+	}
+	return next;
+}
+
 async function update_assets_json_from_built_assets(apps) {
 	await retire_legacy_page_islands(bench_path);
 	const assets = await get_assets_json_path_and_obj(false);
@@ -200,7 +215,7 @@ async function update_assets_json_from_built_assets(apps) {
 	}
 
 	for (const { obj, path } of [assets, assets_rtl]) {
-		const data = JSON.stringify(obj, null, 4);
+		const data = JSON.stringify(without_direct_assets(obj), null, 4);
 		await fs.promises.writeFile(path, data);
 	}
 }
@@ -214,6 +229,10 @@ async function update_assets_obj(app, assets, assets_rtl) {
 
 	// eg: "js/marketplace.bundle.6SCSPSGQ.js"
 	for (const file of files) {
+		const parts = path.basename(file).split(".");
+		const key = [...parts.slice(0, -2), parts.at(-1)].join(".");
+		if (app === "frappe" && direct_keys.has(key)) continue;
+
 		const source_path = path.join(dist_path, file);
 		const dest_path = path.join(sites_path, assets_dist, file);
 
@@ -223,12 +242,6 @@ async function update_assets_obj(app, assets, assets_rtl) {
 			fs.mkdirSync(dest_dir, { recursive: true });
 			fs.copyFileSync(source_path, dest_path);
 		}
-
-		// eg: [ "marketplace", "bundle", "6SCSPSGQ", "js" ]
-		const parts = path.basename(file).split(".");
-
-		// eg: "marketplace.bundle.js"
-		const key = [...parts.slice(0, -2), parts.at(-1)].join(".");
 
 		// eg: "js/marketplace.bundle.6SCSPSGQ.js"
 		const value = path.join(prefix, file);
@@ -572,7 +585,7 @@ async function write_assets_json(metafile) {
 	const { next: new_assets_json } = await update_assets_json(
 		assets_json_path,
 		(assets_json) => ({
-			...assets_json,
+			...without_direct_assets(assets_json),
 			...out,
 		})
 	);
