@@ -252,6 +252,33 @@ test.describe("Phone tab bar", () => {
 		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
 	});
 
+	test("a direct list opens Quick Entry before the full form", async ({ page }) => {
+		const forms = [];
+		page.on("request", (request) => {
+			if (new URL(request.url()).pathname === "/assets/frappe/js/form.bundle.js")
+				forms.push(request.url());
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page
+			.getByRole("button", { name: /^Add( To ?Do)?$/i })
+			.filter({ visible: true })
+			.first()
+			.click();
+		const edit = page
+			.getByText("Edit Full Form", { exact: true })
+			.filter({ visible: true })
+			.first();
+		await expect(edit).toBeVisible();
+		const deferred = await page.evaluate(() =>
+			frappe.boot.deferred_views?.includes("form.bundle.js")
+		);
+		if (deferred) expect(forms).toHaveLength(0);
+		await edit.click();
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
+		if (deferred) expect(forms).toHaveLength(1);
+	});
+
 	test("phone dialogs work before List and Form load", async ({ page }) => {
 		const views = [];
 		page.on("request", (request) => {

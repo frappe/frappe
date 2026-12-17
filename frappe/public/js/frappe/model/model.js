@@ -705,7 +705,7 @@ $.extend(frappe.model, {
 
 	remove_from_locals: function (doctype, name) {
 		this.clear_doc(doctype, name);
-		if (frappe.views.formview[doctype]) {
+		if (frappe.views.formview?.[doctype]) {
 			delete frappe.views.formview[doctype].frm.opendocs[name];
 		}
 	},

@@ -192,5 +192,5 @@ class TestDeskModules(UnitTestCase):
 				second = desk_modules()
 				self.assertNotEqual(imports[JS + "example"], second["map"]["imports"][JS + "example"])
 				self.assertEqual(first["entries"], second["entries"])
-				for page in ("desk", "phone"):
+				for page in ("desk", "phone", "list"):
 					self.assertNotEqual(first["startup"][page]["version"], second["startup"][page]["version"])

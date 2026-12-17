@@ -168,11 +168,11 @@ def desk_modules():
 	from frappe.hooks import app_include_icons, app_include_js
 
 	sources = _startup_sources(imports, files, ["desk.bundle.js", "frappe/form/controls/control.js"])
+	lists = _startup_sources(imports, files, ["list.bundle.js"])
 	views = _startup_sources(
 		imports,
 		files,
 		[
-			"list.bundle.js",
 			"form.bundle.js",
 			"frappe/form/form.js",
 			"frappe/form/toolbar.js",
@@ -190,7 +190,7 @@ def desk_modules():
 			icons[path] = file.read_text()
 
 	payloads = {}
-	for name, scripts in (("phone", sources), ("desk", sources | views)):
+	for name, scripts in (("phone", sources), ("list", sources | lists), ("desk", sources | lists | views)):
 		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons)
 		body = content.encode()
 		payloads[name] = {"version": hashlib.sha256(body).hexdigest()[:16], "body": body}
@@ -255,12 +255,12 @@ def preload_scripts(imports, boot):
 			(
 				"frappe/form/form.js",
 				"frappe/form/toolbar.js",
-				"frappe/list/base_list.js",
 				"frappe/form/sidebar/form_sidebar.js",
 				"frappe/form/footer/form_timeline.js",
-				"frappe/list/list_view.js",
 			)
 		)
+	if "list.bundle.js" not in boot.get("deferred_views", ()):
+		files.extend(("frappe/list/base_list.js", "frappe/list/list_view.js"))
 	if boot.get("preload_doctype"):
 		files.extend(
 			(

@@ -191,7 +191,15 @@ frappe.router = {
 		// The parser looks up registered view factories. Restore them before leaving
 		// a phone page, including redirects and browser history navigation.
 		const deferred = frappe.boot.deferred_views;
-		if (deferred && !["profile", "search", "notifications"].includes(sub_path.split("/")[0])) {
+		const initial_list =
+			deferred &&
+			frappe.boot.preload_doctype &&
+			sub_path === this.slug(frappe.boot.preload_doctype);
+		if (
+			deferred &&
+			!initial_list &&
+			!["profile", "search", "notifications"].includes(sub_path.split("/")[0])
+		) {
 			await Promise.all(
 				deferred.map((name) => import(frappe.boot.desk_source_modules[name]))
 			);
@@ -201,6 +209,12 @@ frappe.router = {
 
 		this.current_sub_path = sub_path;
 		this.current_route = await this.parse();
+		// A bare DocType URL can also resolve to a Single, a tree, or a custom page.
+		if (initial_list && this.current_route?.[0] !== "List") {
+			await import(frappe.boot.desk_source_modules["form.bundle.js"]);
+			delete frappe.boot.deferred_views;
+			if (sub_path !== this.get_sub_path()) return;
+		}
 		this.respell_private_workspace();
 		this.write_shell_into_url();
 		this.current_sub_path = this.get_sub_path(this.path_on_screen());

@@ -96,23 +96,10 @@ def get_context(context):
 				"<", "\\u003c"
 			)
 
-	# Third-party startup scripts may read the view factories synchronously.
-	if (
-		context.get("phone_page")
-		and context.get("desk_modules")
-		and set(app_include_js) == set(modules["entries"])
-	):
-		boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
-		app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
-		context["quick_entry_modules"] = [
-			modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
-			for filename in ("quick_entry.js", "save.js")
-		]
-
 	if context.get("desk_modules"):
 		from frappe.desk.native_modules import preload_scripts
 
-		if not boot.get("deferred_views") and frappe.request.path.rstrip("/") == "/desk/" + route:
+		if not context.get("phone_page") and frappe.request.path.rstrip("/") == "/desk/" + route:
 			# Match the direct DocType route in frappe.router.setup.
 			doctype = next(
 				(name for name in boot.user.can_read if name.lower().replace(" ", "-") == route), None
@@ -120,6 +107,18 @@ def get_context(context):
 			if doctype:
 				boot["preload_doctype"] = doctype
 				context["preload_query"] = urlencode({"doctype": doctype})
+		# Third-party startup scripts may use view factories synchronously.
+		if set(app_include_js) == set(modules["entries"]):
+			if context.get("phone_page"):
+				boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
+			elif boot.get("preload_doctype"):
+				boot["deferred_views"] = ["form.bundle.js"]
+			if boot.get("deferred_views"):
+				app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
+				context["quick_entry_modules"] = [
+					modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
+					for filename in ("quick_entry.js", "save.js", "script_manager.js")
+				]
 		context["desk_preloads"] = preload_scripts(modules["map"]["imports"], boot)
 
 	context.update(

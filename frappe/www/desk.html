@@ -18,7 +18,7 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
 		{% if desk_modules %}
-		{% set startup_page = "phone" if quick_entry_modules else "desk" %}
+		{% set startup_page = "phone" if quick_entry_modules and phone_page else "list" if quick_entry_modules else "desk" %}
 		<script id="desk-assets" fetchpriority="high" src="/api/method/frappe.desk.native_modules.startup?page={{ startup_page }}&amp;v={{ desk_modules.startup[startup_page].version }}"></script>
 		{% if preload_query %}
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
