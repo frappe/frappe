@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import posixpath
 import re
 from functools import cache
@@ -56,13 +57,15 @@ def _module(source):
 	return "data:text/javascript;charset=utf-8," + quote(source, safe="")
 
 
-def _startup_json(imports, sources):
-	# This literal is embedded inside a script element, including JS with HTML templates.
-	return json.dumps([imports, sources], separators=(",", ":")).replace("<", "\\u003c")
+def _startup_json(imports, sources, icons):
+	# Preserve source text, even when a module contains HTML templates.
+	return json.dumps([imports, sources, icons], sort_keys=True, separators=(",", ":")).replace(
+		"<", "\\u003c"
+	)
 
 
 def _startup_sources(imports, files, entries):
-	"""Only inline small side-effect scripts from the fixed startup entries.
+	"""Share small, self-contained scripts imported by the fixed startup entries.
 
 	Import maps preserve module order and identity. A data URL has no directory,
 	so dependencies, dynamic imports and evaluators must keep their real URLs.
@@ -76,7 +79,7 @@ def _startup_sources(imports, files, entries):
 			path = posixpath.normpath(posixpath.join(JS, posixpath.dirname(entry), specifier.decode()))
 			url = imports.get(path, "").partition("?")[0]
 			source = files.get(url)
-			if not source or len(source) > 48000 or re.search(rb"\b(import|export|eval|Function)\b", source):
+			if not source or re.search(rb"\b(import|eval|Function)\b|\bexport\b[\s\S]*\bfrom\b", source):
 				continue
 			sources[url] = source.decode()
 	return sources
@@ -114,6 +117,8 @@ def desk_modules():
 	# These UMD files set browser globals. Fetch them only when their entry is imported.
 	for package, file, export in (
 		*SHARED_LIBRARIES.values(),
+		("@editorjs/editorjs", "@editorjs/editorjs/dist/editorjs.umd.js", "EditorJS"),
+		("editorjs-undo", "editorjs-undo/dist/bundle.js", "Undo"),
 		("driver.js", "driver.js/dist/driver.min.js", "Driver"),
 		("localforage", "localforage/dist/localforage.min.js", "localforage"),
 	):
@@ -142,8 +147,10 @@ def desk_modules():
 	files = {}
 	for path in root.rglob("*.js"):
 		url = JS + path.relative_to(root).as_posix()
-		files[url] = path.read_bytes()
-		versioned = f"{url}?v={hashlib.sha256(files[url]).hexdigest()[:16]}"
+		source = path.read_bytes()
+		if len(source) <= 48_000:
+			files[url] = source
+		versioned = f"{url}?v={hashlib.sha256(source).hexdigest()[:16]}"
 		imports[url] = versioned
 		imports[url.removesuffix(".js")] = versioned
 		if path.name == "index.js":
@@ -158,10 +165,35 @@ def desk_modules():
 		)
 
 	entries = {Path(path).name: imports[JS + path] for path in SOURCE_MODULES}
-	from frappe.hooks import app_include_js
+	from frappe.hooks import app_include_icons, app_include_js
 
 	sources = _startup_sources(imports, files, ["desk.bundle.js", "frappe/form/controls/control.js"])
-	views = _startup_sources(imports, files, ["list.bundle.js", "form.bundle.js", "frappe/form/form.js"])
+	views = _startup_sources(
+		imports,
+		files,
+		[
+			"list.bundle.js",
+			"form.bundle.js",
+			"frappe/form/form.js",
+			"frappe/form/toolbar.js",
+			"frappe/form/sidebar/form_sidebar.js",
+		],
+	)
+
+	# Only include Frappe's own public sprites. Other apps load their icons as usual.
+	icons = {}
+	for path in app_include_icons:
+		if not path.startswith("/assets/frappe/icons/") or not path.endswith(".svg"):
+			continue
+		file = root.parent / path.removeprefix("/assets/frappe/")
+		if file.is_file():
+			icons[path] = file.read_text()
+
+	payloads = {}
+	for name, scripts in (("phone", sources), ("desk", sources | views)):
+		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons)
+		body = content.encode()
+		payloads[name] = {"version": hashlib.sha256(body).hexdigest()[:16], "body": body}
 
 	return {
 		"phone": [
@@ -182,6 +214,64 @@ def desk_modules():
 		"entries": {name: entries[name] for name in app_include_js if name in entries},
 		"assets": entries,
 		"map": {"imports": imports},
-		"startup": _startup_json(imports, sources | views),
-		"phone_startup": _startup_json(imports, sources),
+		"startup": payloads,
+		"icons": tuple(icons),
 	}
+
+
+@frappe.whitelist(methods=["GET"])
+def startup(page: str, v: str):
+	"""Serve only fixed public files. A changed file always gets a new URL."""
+	from werkzeug.wrappers import Response
+
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1":
+		return Response(status=404)
+	payload = desk_modules()["startup"].get(page)
+	if not payload or payload["version"] != v:
+		return Response(status=404)
+	return Response(
+		payload["body"],
+		mimetype="application/javascript",
+		headers={"Cache-Control": "private, max-age=31536000, immutable"},
+	)
+
+
+def preload_scripts(imports, boot):
+	"""Start long dependency chains while the browser downloads the import map."""
+	files = [
+		"frappe/form/controls/control.js",
+		"frappe/form/grid.js",
+		"frappe/form/grid_row.js",
+		"frappe/form/grid_row_form.js",
+		"frappe/ui/components/combobox.js",
+		"frappe/ui/components/menu.js",
+		"frappe/ui/sidebar/sidebar.js",
+		"frappe/views/communication.js",
+		"frappe/router.js",
+		"frappe/utils/utils.js",
+	]
+	if not boot.get("deferred_views"):
+		files.extend(
+			(
+				"frappe/form/form.js",
+				"frappe/form/toolbar.js",
+				"frappe/list/base_list.js",
+				"frappe/form/sidebar/form_sidebar.js",
+				"frappe/form/footer/form_timeline.js",
+				"frappe/list/list_view.js",
+			)
+		)
+	if boot.get("preload_doctype"):
+		files.extend(
+			(
+				"list_filter.bundle.js",
+				"frappe/list/list_filter/list_filter.js",
+				"frappe/list/list_filter/list_filter_api.js",
+				"frappe/list/list_filter/list_filter_menu.js",
+			)
+		)
+	return [
+		imports["socket.io-client"],
+		imports["frappe-charts/dist/frappe-charts.esm"],
+		*(imports[JS + file] for file in files if JS + file in imports),
+	]

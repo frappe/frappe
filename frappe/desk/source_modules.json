@@ -43,5 +43,6 @@
 	"upload_first_review.bundle.js",
 	"user_settings_dialog.bundle.js",
 	"video_player.bundle.js",
-	"web_form_request.bundle.js"
+	"web_form_request.bundle.js",
+	"workspace_editor.bundle.js"
 ]

@@ -87,6 +87,7 @@ frappe.views.BaseList = class BaseList {
 		return frappe
 			.call({
 				method: "frappe.desk.listview.get_list_settings",
+				cache: frappe.boot?.preload_doctype === this.doctype,
 				type: "GET",
 				args: {
 					doctype: this.doctype,

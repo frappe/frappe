@@ -79,6 +79,21 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 
 class TestDeskModules(UnitTestCase):
+	def test_only_current_startup_files_are_cacheable(self):
+		from frappe.desk.native_modules import startup
+
+		payload = {"version": "current", "body": b"document.currentScript.deskAssets=[]"}
+		with patch("frappe.desk.native_modules.desk_modules", return_value={"startup": {"desk": payload}}):
+			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
+				self.assertEqual(startup("unknown", "current").status_code, 404)
+				self.assertEqual(startup("desk", "old").status_code, 404)
+				response = startup("desk", "current")
+				self.assertEqual(response.data, payload["body"])
+				self.assertEqual(response.mimetype, "application/javascript")
+				self.assertIn("immutable", response.headers["Cache-Control"])
+			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
+				self.assertEqual(startup("desk", "current").status_code, 404)
+
 	def test_startup_sources_preserve_relative_imports_and_escape_html(self):
 		from frappe.desk.native_modules import JS, _startup_json, _startup_sources
 
@@ -94,9 +109,9 @@ class TestDeskModules(UnitTestCase):
 		imports[JS + "safe"] = imports[JS + "safe.js"]
 		sources = _startup_sources(imports, files, ["desk.js"])
 		self.assertEqual(sources, {JS + "safe.js": files[JS + "safe.js"].decode()})
-		payload = _startup_json(imports, sources)
+		payload = _startup_json(imports, sources, {})
 		self.assertNotIn("<", payload)
-		self.assertEqual(json.loads(payload), [imports, sources])
+		self.assertEqual(json.loads(payload), [imports, sources, {}])
 
 	def test_source_mode_overrides_shared_scripts_without_changing_cached_assets(self):
 		from frappe.desk.native_modules import SOURCE_MODULES
@@ -177,3 +192,5 @@ class TestDeskModules(UnitTestCase):
 				second = desk_modules()
 				self.assertNotEqual(imports[JS + "example"], second["map"]["imports"][JS + "example"])
 				self.assertEqual(first["entries"], second["entries"])
+				for page in ("desk", "phone"):
+					self.assertNotEqual(first["startup"][page]["version"], second["startup"][page]["version"])

@@ -109,6 +109,19 @@ def get_context(context):
 			for filename in ("quick_entry.js", "save.js")
 		]
 
+	if context.get("desk_modules"):
+		from frappe.desk.native_modules import preload_scripts
+
+		if not boot.get("deferred_views") and frappe.request.path.rstrip("/") == "/desk/" + route:
+			# Match the direct DocType route in frappe.router.setup.
+			doctype = next(
+				(name for name in boot.user.can_read if name.lower().replace(" ", "-") == route), None
+			)
+			if doctype:
+				boot["preload_doctype"] = doctype
+				context["preload_query"] = urlencode({"doctype": doctype})
+		context["desk_preloads"] = preload_scripts(modules["map"]["imports"], boot)
+
 	context.update(
 		{
 			"no_cache": 1,

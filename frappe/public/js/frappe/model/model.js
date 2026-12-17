@@ -247,6 +247,7 @@ $.extend(frappe.model, {
 		} else {
 			return frappe.call({
 				method: "frappe.desk.form.load.getdoctype",
+				cache: frappe.boot?.preload_doctype === doctype,
 				type: "GET",
 				args: {
 					doctype: doctype,

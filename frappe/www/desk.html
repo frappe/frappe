@@ -18,12 +18,24 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
 		{% if desk_modules %}
+		{% set startup_page = "phone" if quick_entry_modules else "desk" %}
+		<script id="desk-assets" fetchpriority="high" src="/api/method/frappe.desk.native_modules.startup?page={{ startup_page }}&amp;v={{ desk_modules.startup[startup_page].version }}"></script>
+		{% if preload_query %}
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
+		{% endif %}
+		{% for src in desk_preloads %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
 		{% for src in desk_modules.scripts %}
 		<script defer src="{{ src }}"></script>
 		{% endfor %}
 		<script>
 			{
-				const [imports, sources] = {{ (desk_modules.phone_startup if quick_entry_modules else desk_modules.startup) | safe }};
+				const assets = document.getElementById("desk-assets");
+				const [imports, sources, icons] = assets.deskAssets;
+				assets.icons = icons;
+				delete assets.deskAssets;
 				const urls = new Map();
 				for (const [key, path] of Object.entries(imports)) {
 					if (!path.startsWith("/assets/frappe/js/")) continue;
@@ -130,7 +142,14 @@
 		</script>
 
 		{%- for path in app_include_icons -%}
+		{% if desk_modules and path in desk_modules.icons %}
+		<script>
+			document.getElementById("all-symbols").insertAdjacentHTML("beforeend",
+				document.getElementById("desk-assets").icons[{{ path | tojson }}]);
+		</script>
+		{% else %}
 		{{ include_icons(path) }}
+		{% endif %}
 		{%- endfor -%}
 
 	{% for include in app_include_js %}
