@@ -481,6 +481,10 @@ frappe.PermissionEngine = class PermissionEngine {
 						me.get_perm(args.role)[args.ptype] = args.value;
 
 						if (args.ptype == "if_owner") {
+							chk.closest("tr")
+								.find("input[type='checkbox']")
+								.attr("data-if_owner", args.value);
+
 							let report_checkbox = chk
 								.closest("div.row")
 								.find("div[data-fieldname='report']");
