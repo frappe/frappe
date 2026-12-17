@@ -4215,8 +4215,8 @@ class Document(_DocumentBase):
 
 		is_new = self.is_new() or bool(self.parent_doc and self.parent_doc.is_new())
 		if is_new:
-			# if new, set default value
-			ref_doc = frappe.new_doc(self.doctype)
+			# if new, take the amended row's value or the default value
+			ref_doc = self.get_amended_from_row() or frappe.new_doc(self.doctype)
 		else:
 			# get values from old doc
 			if self.parent_doc:
@@ -4239,6 +4239,14 @@ class Document(_DocumentBase):
 					self.set(df.fieldname, ref_values[df.fieldname])
 			else:
 				self.set(df.fieldname, ref_doc.get(df.fieldname))
+
+	def get_amended_from_row(self):
+		parent_doc = self.parent_doc
+		if not (parent_doc and parent_doc.get("amended_from") and self.get("_amended_from")):
+			return None
+
+		amended_doc = frappe.get_cached_doc(parent_doc.doctype, parent_doc.amended_from)
+		return next((d for d in amended_doc.get(self.parentfield) if d.name == self._amended_from), None)
 
 	def get_value(self, fieldname):
 		df = self.meta.get_field(fieldname)
