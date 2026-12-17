@@ -237,7 +237,7 @@ frappe.doctype_settings.register("print-format", function (panel, doctype) {
 		// <style> block and injecting raw HTML into the srcdoc.
 		const safe_style = (message.style || "").replace(/<\//g, "<\\/");
 		$iframe[0].srcdoc = `<!DOCTYPE html>
-<html dir="${frappe.utils.is_rtl() ? "rtl" : "ltr"}">
+<html>
 	<head>
 		<link href="${base_url}${print_css}" rel="stylesheet">
 		<style>${safe_style}</style>

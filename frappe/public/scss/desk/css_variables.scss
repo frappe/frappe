@@ -1,2 +1,35 @@
 @import "../common/css_variables.scss";
-@import "../../css/desk_variables";
+
+:root,
+[data-theme="light"] {
+	// breakpoints
+	--xxl-width: 1440px;
+	--xl-width: 1200px;
+	--lg-width: 992px;
+	--md-width: 768px;
+	--sm-width: 567px;
+	--xs-width: 0;
+
+	// page
+	--page-head-height: 48px;
+	--page-bottom-margin: 60px;
+
+	// checkbox
+	--checkbox-right-margin: var(--margin-xs);
+	--checkbox-focus-shadow: var(--focus-default);
+
+	// timeline
+	--timeline-item-icon-size: 30px;
+	--timeline-item-left-margin: var(--margin-lg);
+	--timeline-item-bottom-margin: var(--margin-sm);
+	--timeline-content-max-width: 700px;
+	--timeline-left-padding: calc(var(--padding-xl) + var(--timeline-item-icon-size) / 2);
+
+	// list
+	--list-row-height: 30px;
+	--list-checkbox-padding: calc((var(--list-row-height) - var(--checkbox-size)) / 2);
+
+	@include media-breakpoint-down(md) {
+		--checkbox-size: 18px;
+	}
+}

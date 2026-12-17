@@ -8,27 +8,6 @@ import { test } from "node:test";
 
 import { installToolchain, toolchainResolver } from "./toolchain.js";
 
-test("the island lockfile covers the linked @framework/ui dependencies", () => {
-  const ui = new URL("../../package.json", import.meta.url);
-  const lock = new URL("../../../island-toolchain/yarn.lock", import.meta.url);
-  const { dependencies } = JSON.parse(fs.readFileSync(ui, "utf8"));
-  // Yarn Classic can finish a frozen install with a missing linked dependency.
-  // Its next integrity check then fails and reinstalls the entire toolchain.
-  const selectors = new Set(
-    fs
-      .readFileSync(lock, "utf8")
-      .split("\n")
-      .filter((line) => /^\S.*:$/.test(line))
-      .flatMap((line) => line.slice(0, -1).replaceAll('"', "").split(", "))
-  );
-  for (const [name, range] of Object.entries(dependencies)) {
-    assert.ok(
-      selectors.has(`${name}@${range}`),
-      `Missing ${name}@${range} in island-toolchain/yarn.lock`
-    );
-  }
-});
-
 test("a node_modules from an older lockfile installs again", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "island-toolchain-"));
   fs.writeFileSync(

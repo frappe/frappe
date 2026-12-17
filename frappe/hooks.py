@@ -50,7 +50,6 @@ app_include_js = [
 
 app_include_css = [
 	"desk.bundle.css",
-	"/assets/frappe/css/mobile_nav.css",
 	"report.bundle.css",
 ]
 app_include_icons = [

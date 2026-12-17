@@ -31,8 +31,7 @@
     }
 }
 
-.es-toast,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) {
+.es-toast {
     /* icons inherit the pill's text color unless the type recolors them
        (info has no icon and no color of its own, same as frappe-ui) */
     --es-toast-icon: currentColor;
@@ -57,8 +56,7 @@
    The element stays in the DOM until its timer removes it, hence no
    pointer events while (in)visible. */
 .es-toast--out,
-.es-toast.out,
-:where([data-espresso-aliases]) :is(.es-toast, .toast).out {
+.es-toast.out {
     animation: es-toast-out 200ms ease-in forwards;
     pointer-events: none;
 }
@@ -66,44 +64,35 @@
 @media (prefers-reduced-motion: reduce) {
     .es-toast,
     .es-toast--out,
-    .es-toast.out,
-:where([data-espresso-aliases]) :is(.es-toast, .toast),
-:where([data-espresso-aliases]) :is(.es-toast, .toast).out {
+    .es-toast.out {
         animation: none;
     }
 
     .es-toast--out,
-    .es-toast.out,
-:where([data-espresso-aliases]) :is(.es-toast, .toast).out {
+    .es-toast.out {
         opacity: 0;
     }
 }
 
 /* ---- icon colors per type ---- */
-.es-toast[data-type="info"],
-:where([data-espresso-aliases]) :is(.es-toast, .toast)[data-type="info"] {
+.es-toast[data-type="info"] {
     --es-toast-icon: var(--ink-blue-5);
 }
 
-.es-toast[data-type="success"],
-:where([data-espresso-aliases]) :is(.es-toast, .toast)[data-type="success"] {
+.es-toast[data-type="success"] {
     --es-toast-icon: var(--ink-green-5);
 }
 
-.es-toast[data-type="warning"],
-:where([data-espresso-aliases]) :is(.es-toast, .toast)[data-type="warning"] {
+.es-toast[data-type="warning"] {
     --es-toast-icon: var(--ink-amber-5);
 }
 
-.es-toast[data-type="error"],
-:where([data-espresso-aliases]) :is(.es-toast, .toast)[data-type="error"] {
+.es-toast[data-type="error"] {
     --es-toast-icon: var(--ink-red-5);
 }
 
 .es-toast > svg,
-.es-toast > .es-spinner,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) > svg,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) > :is(.es-spinner, .spinner-border, .spinner-grow) {
+.es-toast > .es-spinner {
     flex-shrink: 0;
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
@@ -117,8 +106,7 @@
     overflow: hidden;
 }
 
-.es-toast__message,
-:where([data-espresso-aliases]) :is(.es-toast__message, .toast-header) {
+.es-toast__message {
     /* text-p-base + medium, per the frappe-ui toast */
     font-size: var(--text-p-base, var(--text-base));
     line-height: 1.5;
@@ -127,8 +115,7 @@
     overflow-wrap: break-word;
 }
 
-.es-toast__description,
-:where([data-espresso-aliases]) :is(.es-toast__description, .toast-body) {
+.es-toast__description {
     /* text-p-base, inheriting the pill's ink — the message's medium weight
        is what sets the two lines apart */
     font-size: var(--text-p-base, var(--text-base));
@@ -142,10 +129,7 @@
     This out-specifies the global styles*/
 .es-toast a,
 .es-toast a:hover,
-.es-toast a:focus,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) a,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) a:hover,
-:where([data-espresso-aliases]) :is(.es-toast, .toast) a:focus {
+.es-toast a:focus {
     color: var(--ink-base);
 }
 

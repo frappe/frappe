@@ -75,14 +75,7 @@
 		<link rel="icon"
 			href="{{ favicon or "/assets/frappe/images/frappe-favicon.svg" }}" type="image/x-icon">
 		{% for include in app_include_css -%}
-		{% if desk_modules and include == "report.bundle.css" and bundled_asset(include) == "/assets/frappe/css/report.css" %}
-		{# Start the table styles alongside Desk instead of waiting for CSS imports. #}
-		{{ include_style("/assets/frappe/node_modules/frappe-datatable/dist/frappe-datatable.css") }}
-		{{ include_style("/assets/frappe/css/tree_grid.css") }}
-		{% if layout_direction == "rtl" %}{{ include_style("/assets/frappe/css/datatable_rtl.css") }}{% endif %}
-		{% else %}
 		{{ include_style(include) }}
-		{% endif %}
 		{%- endfor -%}
 
 		{% if lang == "eo" %}

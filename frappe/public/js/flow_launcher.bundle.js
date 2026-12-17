@@ -26,7 +26,7 @@ class FlowLauncher {
 		this.bind();
 		this.place();
 		if (this.state.open && !embedded_chat()) this.open({ focus: false, slide: false });
-		else if (!SCRIPT.hasAttribute("data-flow-launcher")) prefetch_island();
+		else prefetch_island();
 	}
 
 	make() {
@@ -297,7 +297,8 @@ class FlowLauncher {
 	}
 }
 
-// Only the classic launcher prefetches on idle. Source mode loads chat on first open.
+// the chat's files, fetched once the page has loaded and gone idle, so the panel opens without
+// waiting for them. The launcher is only on pages of users who may use Flow
 function prefetch_island() {
 	const idle = window.requestIdleCallback || ((callback) => setTimeout(callback, 2000));
 	const fetch_files = () => {

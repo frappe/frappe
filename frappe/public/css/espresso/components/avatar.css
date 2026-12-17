@@ -75,9 +75,7 @@
 }
 
 .es-avatar[data-size="lg"],
-.es-avatar-group[data-size="lg"],
-:where([data-espresso-aliases]) .es-avatar:is([data-size="lg"], .btn-lg),
-:where([data-espresso-aliases]) .es-avatar-group:is([data-size="lg"], .btn-lg) {
+.es-avatar-group[data-size="lg"] {
     --es-av-ind: 12px;
     --es-av-dot: 8px;
     --es-av-size: calc(var(--spacing) * 7);
@@ -86,9 +84,7 @@
 }
 
 .es-avatar[data-size="xl"],
-.es-avatar-group[data-size="xl"],
-:where([data-espresso-aliases]) .es-avatar:is([data-size="xl"], .progress),
-:where([data-espresso-aliases]) .es-avatar-group:is([data-size="xl"], .progress) {
+.es-avatar-group[data-size="xl"] {
     --es-av-ind: 12px;
     --es-av-dot: 8px;
     --es-av-size: calc(var(--spacing) * 8);
@@ -115,26 +111,22 @@
 }
 
 /* ---- themes (color the initials fallback) ---- */
-.es-avatar[data-theme="blue"],
-:where([data-espresso-aliases]) .es-avatar:is([data-theme="blue"], .alert-primary, .alert-info, .badge-primary, .badge-info) {
+.es-avatar[data-theme="blue"] {
     --es-av-bg: var(--surface-blue-2);
     --es-av-fg: var(--ink-blue-8);
 }
 
-.es-avatar[data-theme="green"],
-:where([data-espresso-aliases]) .es-avatar:is([data-theme="green"], .alert-success, .badge-success) {
+.es-avatar[data-theme="green"] {
     --es-av-bg: var(--surface-green-2);
     --es-av-fg: var(--ink-green-8);
 }
 
-.es-avatar[data-theme="amber"],
-:where([data-espresso-aliases]) .es-avatar:is([data-theme="amber"], .badge-warning) {
+.es-avatar[data-theme="amber"] {
     --es-av-bg: var(--surface-amber-2);
     --es-av-fg: var(--ink-amber-8);
 }
 
-.es-avatar[data-theme="red"],
-:where([data-espresso-aliases]) .es-avatar:is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger) {
+.es-avatar[data-theme="red"] {
     --es-av-bg: var(--surface-red-2);
     --es-av-fg: var(--ink-red-8);
 }
@@ -154,8 +146,7 @@
     --es-av-fg: var(--ink-pink-8);
 }
 
-.es-avatar[data-theme="yellow"],
-:where([data-espresso-aliases]) .es-avatar:is([data-theme="yellow"], .alert-warning) {
+.es-avatar[data-theme="yellow"] {
     --es-av-bg: var(--surface-yellow-2);
     --es-av-fg: var(--ink-yellow-8);
 }

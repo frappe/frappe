@@ -16,7 +16,6 @@ import frappe
 from frappe.desk.highlight import HIGHLIGHT_IMPORTS
 
 SOURCE_MODULES = json.loads(Path(__file__).with_name("source_modules.json").read_text())
-SOURCE_STYLES = json.loads(Path(__file__).with_name("source_styles.json").read_text())
 JS = "/assets/frappe/js/"
 VENDOR = "/assets/frappe/node_modules/"
 
@@ -70,17 +69,13 @@ def workflow_dependency(name: str):
 
 
 @cache
-def shared_assets(*, source_styles=True):
+def shared_assets():
 	"""Use the same public paths on Desk and website pages."""
 	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
 	assets["file_uploader.bundle.js"] = JS + "frappe/file_uploader/website.js"
 	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
-	if not source_styles:
-		return assets
-	for key, path in SOURCE_STYLES.items():
-		assets[key] = assets["rtl_" + key] = "/assets/frappe/" + path
 	return assets
 
 

@@ -48,7 +48,8 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     /* the space kept clear at the left and right of every part */
     --es-sheet-gutter: calc(var(--spacing) * 4);
     position: absolute;
-    inset-inline: 0;
+    left: 0;
+    right: 0;
     bottom: var(--es-sheet-keyboard, 0px);
     margin-inline: auto;
     width: 100%;
@@ -241,13 +242,7 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     animation: es-sheet-step-back 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Match Desk's RTL stylesheet, which mirrors both the step names and the
-   keyframes. Custom properties keep rtlcss from mirroring the offsets again. */
-[dir="rtl"] .es-bottom-sheet__body {
-    --es-sheet-forward: -24px;
-    --es-sheet-back: 24px;
-}
-
+/* right to left: forward comes in from the left, the way Back points */
 [dir="rtl"] .es-bottom-sheet__body[data-motion="forward"] {
     animation-name: es-sheet-step-back;
 }
@@ -376,7 +371,7 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
 
 .es-bottom-sheet-root[data-presentation="popover"] .es-bottom-sheet {
     /* frappe.ui.BottomSheet sets top and left beside the anchor */
-    inset-inline-end: auto;
+    right: auto;
     bottom: auto;
     margin: 0;
     width: calc(var(--spacing) * 90);
@@ -453,14 +448,14 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
 @keyframes es-sheet-step-forward {
     from {
         opacity: 0;
-        transform: translateX(var(--es-sheet-forward, 24px));
+        transform: translateX(24px);
     }
 }
 
 @keyframes es-sheet-step-back {
     from {
         opacity: 0;
-        transform: translateX(var(--es-sheet-back, -24px));
+        transform: translateX(-24px);
     }
 }
 

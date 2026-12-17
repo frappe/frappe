@@ -163,7 +163,7 @@ class TestDeskModules(UnitTestCase):
 		with (
 			patch("frappe.conf") as conf,
 			patch("frappe.client_cache") as cache,
-			patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1", FRAPPE_DESK_SOURCE_STYLES="0"),
+			patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"),
 		):
 			conf.developer_mode = False
 			cache.get_value.return_value = compiled.copy()
@@ -194,20 +194,6 @@ class TestDeskModules(UnitTestCase):
 		}.items():
 			self.assertIn(name, {os.path.basename(entry) for entry in SOURCE_MODULES})
 			self.assertEqual(assets[name], "/assets/frappe/" + path)
-
-	def test_shared_assets_are_available_without_compiling_styles(self):
-		from pathlib import Path
-
-		from frappe.desk.native_modules import SOURCE_MODULES, SOURCE_STYLES, shared_assets
-
-		public = Path(__file__).resolve().parents[1] / "public"
-		assets = shared_assets()
-		self.assertIn("bottom_sheet.bundle.js", SOURCE_MODULES)
-		self.assertEqual(assets["bottom_sheet.bundle.js"], "/assets/frappe/js/bottom_sheet.bundle.js")
-		for name, path in SOURCE_STYLES.items():
-			self.assertTrue((public / path).is_file())
-			self.assertEqual(assets[name], "/assets/frappe/" + path)
-			self.assertEqual(assets["rtl_" + name], assets[name])
 
 	def test_source_changes_invalidate_the_module_url(self):
 		from pathlib import Path

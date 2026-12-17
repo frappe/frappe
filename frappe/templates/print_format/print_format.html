@@ -1,18 +1,14 @@
 {% import "templates/print_format/macros.html" as macros %}
 {%- set justify_classes = macros.justify_classes -%}
-{%- set direct_styles = bundled_asset("print_format.bundle.css").endswith("/assets/frappe/css/print_format.css") -%}
 
 <!DOCTYPE html>
-<html lang="{{ lang or 'en' }}"{% if layout_direction %} dir="{{ layout_direction }}"{% endif %}{% if direct_styles %} data-espresso-aliases{% endif %}>
+<html lang="{{ lang or 'en' }}"{% if layout_direction %} dir="{{ layout_direction }}"{% endif %}>
 <head>
 	<meta charset="UTF-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>{{ doc.doctype }}: {{ doc.name }}</title>
 	{{ include_style('print_format.bundle.css') }}
-	{% if direct_styles %}
-	{{ include_style('/assets/frappe/css/quill_content_rtl.css' if layout_direction == 'rtl' else '/assets/frappe/css/quill_content_ltr.css') }}
-	{% endif %}
 	<style>{{ css }}</style>
 	{%- if is_default_layout -%}
 	<style>{% include "templates/print_format/standard_layout.css" %}</style>

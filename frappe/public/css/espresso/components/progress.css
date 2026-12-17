@@ -53,31 +53,26 @@
 }
 
 /* ---- the bar ---- */
-.es-progress__track,
-:where([data-espresso-aliases]) :is(.es-progress__track, .progress) {
+.es-progress__track {
     height: 2px;
     border-radius: var(--radius-lg);
     background: var(--surface-gray-2);
     overflow: hidden;
 }
 
-.es-progress__track[data-size="md"],
-:where([data-espresso-aliases]) :is(.es-progress__track, .progress):is([data-size="md"], .btn-md) {
+.es-progress__track[data-size="md"] {
     height: calc(var(--spacing) * 1);
 }
 
-.es-progress__track[data-size="lg"],
-:where([data-espresso-aliases]) :is(.es-progress__track, .progress):is([data-size="lg"], .btn-lg) {
+.es-progress__track[data-size="lg"] {
     height: calc(var(--spacing) * 2);
 }
 
-.es-progress__track[data-size="xl"],
-:where([data-espresso-aliases]) :is(.es-progress__track, .progress):is([data-size="xl"], .progress) {
+.es-progress__track[data-size="xl"] {
     height: calc(var(--spacing) * 3);
 }
 
-.es-progress__fill,
-:where([data-espresso-aliases]) :is(.es-progress__fill, .progress-bar) {
+.es-progress__fill {
     height: 100%;
     background: var(--surface-gray-10);
     /* set_value() calls glide instead of jumping — progress that arrives
@@ -87,8 +82,7 @@
 
 /* ---- interval form: equal segments with gaps; the rounded track clips
    the outer corners of the first and last segment ---- */
-.es-progress__track[data-intervals],
-:where([data-espresso-aliases]) :is(.es-progress__track, .progress)[data-intervals] {
+.es-progress__track[data-intervals] {
     display: flex;
     gap: calc(var(--spacing) * 1);
     background: transparent;
@@ -108,8 +102,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .es-progress__fill,
-    .es-progress__segment,
-:where([data-espresso-aliases]) :is(.es-progress__fill, .progress-bar) {
+    .es-progress__segment {
         transition: none;
     }
 }

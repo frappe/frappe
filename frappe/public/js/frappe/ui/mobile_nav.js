@@ -12,7 +12,7 @@ frappe.provide("frappe.ui");
  * the page title opens a frappe.ui.BottomSheet with the dock across the top and the
  * sidebar under it (see open_navigation).
  *
- * It is always in the DOM once built; mobile_nav.css shows it below the md breakpoint
+ * It is always in the DOM once built; mobile_nav.scss shows it below the md breakpoint
  * only, so rotating or resizing past 768px needs no JS. It is built when
  * bottom_bar.bundle.js loads, which mobile_nav_loader.js does on a phone-sized screen.
  */

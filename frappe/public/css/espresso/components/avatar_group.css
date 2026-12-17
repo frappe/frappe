@@ -83,8 +83,7 @@
     color: var(--ink-gray-8);
 }
 
-.es-avatar-group__add.es-button,
-:where([data-espresso-aliases]) .es-avatar-group__add:is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
+.es-avatar-group__add.es-button {
     --es-bt-h: var(--es-av-size);
     --es-bt-icon: calc(var(--es-av-size) * 0.55);
     border-radius: var(--es-ag-round);

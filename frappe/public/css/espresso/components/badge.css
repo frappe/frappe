@@ -4,8 +4,7 @@
  * apps import this and wrap it in @layer components for Tailwind override.
  * Unlayered here (Frappe/Bootstrap is unlayered; a layer would lose to it). */
 
-.es-badge,
-:where([data-espresso-aliases]) :is(.es-badge, .badge) {
+.es-badge {
   /* default theme = gray (gray is the exception: solid bg is -10, text is
      ink-base / ink-gray-6 instead of the -1 / -8 scale) */
   --c-solid-bg: var(--surface-gray-10);
@@ -40,14 +39,12 @@
 }
 
 /* ---- sizes (override the md default) ---- */
-.es-badge[data-size="sm"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge)[data-size="sm"] {
+.es-badge[data-size="sm"] {
   height: calc(var(--spacing) * 4);
   padding-inline: calc(var(--spacing) * 1.5);
 }
 
-.es-badge[data-size="lg"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-size="lg"], .btn-lg) {
+.es-badge[data-size="lg"] {
   height: calc(var(--spacing) * 6);
   padding-inline: calc(var(--spacing) * 2);
   font-size: 0.8125rem;
@@ -55,8 +52,7 @@
 }
 
 /* ---- themes (override the gray default — the unrolled @each) ---- */
-.es-badge[data-theme="blue"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-theme="blue"], .alert-primary, .alert-info, .badge-primary, .badge-info) {
+.es-badge[data-theme="blue"] {
   --c-solid-bg: var(--surface-blue-7);
   --c-solid-fg: var(--ink-blue-1);
   --c-fill: var(--surface-blue-2);
@@ -64,8 +60,7 @@
   --c-fg: var(--ink-blue-8);
 }
 
-.es-badge[data-theme="green"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-theme="green"], .alert-success, .badge-success) {
+.es-badge[data-theme="green"] {
   --c-solid-bg: var(--surface-green-7);
   --c-solid-fg: var(--ink-green-1);
   --c-fill: var(--surface-green-2);
@@ -73,8 +68,7 @@
   --c-fg: var(--ink-green-8);
 }
 
-.es-badge[data-theme="amber"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-theme="amber"], .badge-warning) {
+.es-badge[data-theme="amber"] {
   --c-solid-bg: var(--surface-amber-7);
   --c-solid-fg: var(--ink-amber-1);
   --c-fill: var(--surface-amber-2);
@@ -82,8 +76,7 @@
   --c-fg: var(--ink-amber-8);
 }
 
-.es-badge[data-theme="red"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger) {
+.es-badge[data-theme="red"] {
   --c-solid-bg: var(--surface-red-7);
   --c-solid-fg: var(--ink-red-1);
   --c-fill: var(--surface-red-2);
@@ -91,8 +84,7 @@
   --c-fg: var(--ink-red-8);
 }
 
-.es-badge[data-theme="violet"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge)[data-theme="violet"] {
+.es-badge[data-theme="violet"] {
   --c-solid-bg: var(--surface-violet-7);
   --c-solid-fg: var(--ink-violet-1);
   --c-fill: var(--surface-violet-2);
@@ -102,21 +94,18 @@
 
 /* ---- variants (override the subtle default) ----
  * outline/ghost must reset the subtle background the base applies. */
-.es-badge[data-variant="solid"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-variant="solid"], .btn-primary, .btn-dark, .btn-success, .btn-info, .btn-warning, .btn-danger) {
+.es-badge[data-variant="solid"] {
   background: var(--c-solid-bg);
   color: var(--c-solid-fg);
 }
 
-.es-badge[data-variant="outline"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) {
+.es-badge[data-variant="outline"] {
   background: transparent;
   color: var(--c-fg);
   border-color: var(--c-line);
 }
 
-.es-badge[data-variant="ghost"],
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))) {
+.es-badge[data-variant="ghost"] {
   background: transparent;
   color: var(--c-fg);
 }
@@ -133,14 +122,12 @@
  * children; Vue wraps prefix/suffix slots in
  * .es-badge__affix (like the frappe-ui badge). Sizing lives here, not per app.
  * Icon size follows the badge size; the md default applies when size is absent. */
-.es-badge>svg,
-:where([data-espresso-aliases]) :is(.es-badge, .badge)>svg {
+.es-badge>svg {
   pointer-events: none;
 }
 
 .es-badge>svg,
-.es-badge__affix,
-:where([data-espresso-aliases]) :is(.es-badge, .badge)>svg {
+.es-badge__affix {
   flex-shrink: 0;
   width: calc(var(--spacing) * 2.5);
   height: calc(var(--spacing) * 2.5);
@@ -159,9 +146,7 @@
 }
 
 .es-badge[data-size="lg"]>svg,
-.es-badge[data-size="lg"] .es-badge__affix,
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-size="lg"], .btn-lg)>svg,
-:where([data-espresso-aliases]) :is(.es-badge, .badge):is([data-size="lg"], .btn-lg) .es-badge__affix {
+.es-badge[data-size="lg"] .es-badge__affix {
   width: calc(var(--spacing) * 3);
   height: calc(var(--spacing) * 3);
 }

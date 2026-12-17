@@ -28,8 +28,7 @@
  * h-7 / px-2 derive from), which comes from the espresso tokens.
  */
 
-.es-button,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
+.es-button {
     /* default theme = gray. Local vars are the "unrolled @each": the theme
          selector remaps them, every variant rule reads only these. */
     --bt-solid-bg: var(--surface-gray-10);
@@ -81,10 +80,7 @@
    attachment preview actions) must not pick up anchor underlines */
 a.es-button,
 a.es-button:hover,
-a.es-button:focus,
-:where([data-espresso-aliases]) a:is(.es-button, .btn, .close:where(:not(.es-toast__close))),
-:where([data-espresso-aliases]) a:is(.es-button, .btn, .close:where(:not(.es-toast__close))):hover,
-:where([data-espresso-aliases]) a:is(.es-button, .btn, .close:where(:not(.es-toast__close))):focus {
+a.es-button:focus {
     text-decoration: none;
 }
 
@@ -93,9 +89,7 @@ a.es-button:focus,
        with a real pointer: touch keeps :hover on the last button tapped. */
 @media (hover: hover) {
     .es-button:not([data-variant]):hover,
-    .es-button[data-variant="subtle"]:hover,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([data-variant]):hover,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[data-variant="subtle"]:hover {
+    .es-button[data-variant="subtle"]:hover {
         background: var(--bt-fill-bg-hover);
     }
 }
@@ -105,17 +99,12 @@ a.es-button:focus,
 .es-button:not([data-variant]):active,
 .es-button:not([data-variant])[aria-haspopup][aria-expanded="true"],
 .es-button[data-variant="subtle"]:active,
-.es-button[data-variant="subtle"][aria-haspopup][aria-expanded="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([data-variant]):active,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([data-variant])[aria-haspopup][aria-expanded="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[data-variant="subtle"]:active,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[data-variant="subtle"][aria-haspopup][aria-expanded="true"] {
+.es-button[data-variant="subtle"][aria-haspopup][aria-expanded="true"] {
     background: var(--bt-fill-bg-active);
 }
 
 /* ---- theme: red (overrides the gray default) ---- */
-.es-button[data-theme="red"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger) {
+.es-button[data-theme="red"] {
     --bt-solid-bg: var(--surface-red-7);
     --bt-solid-bg-hover: var(--surface-red-8);
     --bt-solid-bg-active: var(--surface-red-9);
@@ -134,8 +123,7 @@ a.es-button:focus,
 }
 
 /* ---- sizes (override the sm default) ---- */
-.es-button[data-size="xs"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[data-size="xs"] {
+.es-button[data-size="xs"] {
     --es-bt-h: calc(var(--spacing) * 6);
     --es-bt-icon: calc(var(--spacing) * 3.5);
     padding-inline: calc(var(--spacing) * 1.5);
@@ -143,8 +131,7 @@ a.es-button:focus,
     border-radius: var(--radius-3);
 }
 
-.es-button[data-size="md"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-size="md"], .btn-md) {
+.es-button[data-size="md"] {
     --es-bt-h: calc(var(--spacing) * 8);
     --es-bt-icon: calc(var(--spacing) * 4.5);
     padding-inline: calc(var(--spacing) * 2.5);
@@ -152,8 +139,7 @@ a.es-button:focus,
     letter-spacing: 0.015em;
 }
 
-.es-button[data-size="lg"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-size="lg"], .btn-lg) {
+.es-button[data-size="lg"] {
     --es-bt-h: calc(var(--spacing) * 10);
     --es-bt-icon: calc(var(--spacing) * 5);
     padding-inline: calc(var(--spacing) * 3);
@@ -164,98 +150,81 @@ a.es-button:focus,
 }
 
 /* ---- variants (override the subtle default) ---- */
-.es-button[data-variant="solid"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="solid"], .btn-primary, .btn-dark, .btn-success, .btn-info, .btn-warning, .btn-danger) {
+.es-button[data-variant="solid"] {
     background: var(--bt-solid-bg);
     color: var(--bt-solid-fg);
 }
 
 @media (hover: hover) {
-    .es-button[data-variant="solid"]:hover,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="solid"], .btn-primary, .btn-dark, .btn-success, .btn-info, .btn-warning, .btn-danger):hover {
+    .es-button[data-variant="solid"]:hover {
         background: var(--bt-solid-bg-hover);
     }
 }
 
 .es-button[data-variant="solid"]:active,
-.es-button[data-variant="solid"][aria-haspopup][aria-expanded="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="solid"], .btn-primary, .btn-dark, .btn-success, .btn-info, .btn-warning, .btn-danger):active,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="solid"], .btn-primary, .btn-dark, .btn-success, .btn-info, .btn-warning, .btn-danger)[aria-haspopup][aria-expanded="true"] {
+.es-button[data-variant="solid"][aria-haspopup][aria-expanded="true"] {
     background: var(--bt-solid-bg-active);
 }
 
-.es-button[data-variant="outline"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) {
+.es-button[data-variant="outline"] {
     background: var(--surface-base);
     color: var(--bt-fg);
     border-color: var(--bt-border);
 }
 
 @media (hover: hover) {
-    .es-button[data-variant="outline"]:hover,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):hover {
+    .es-button[data-variant="outline"]:hover {
         border-color: var(--bt-border-hover);
     }
 }
 
 .es-button[data-variant="outline"]:active,
-.es-button[data-variant="outline"][aria-haspopup][aria-expanded="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):active,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark)[aria-haspopup][aria-expanded="true"] {
+.es-button[data-variant="outline"][aria-haspopup][aria-expanded="true"] {
     border-color: var(--bt-border-hover);
     background: var(--bt-outline-bg-active);
 }
 
-.es-button[data-variant="ghost"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))) {
+.es-button[data-variant="ghost"] {
     background: transparent;
     color: var(--bt-fg);
 }
 
 @media (hover: hover) {
-    .es-button[data-variant="ghost"]:hover,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))):hover {
+    .es-button[data-variant="ghost"]:hover {
         background: var(--bt-fill-bg-hover);
     }
 }
 
 .es-button[data-variant="ghost"]:active,
-.es-button[data-variant="ghost"][aria-haspopup][aria-expanded="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))):active,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close)))[aria-haspopup][aria-expanded="true"] {
+.es-button[data-variant="ghost"][aria-haspopup][aria-expanded="true"] {
     background: var(--bt-fill-bg-active);
 }
 
 /* ---- icon button (square, no inline padding) ---- */
-.es-button[data-icon-button="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-icon-button="true"], .icon-btn, .close:where(:not(.es-toast__close))) {
+.es-button[data-icon-button="true"] {
     padding-inline: 0;
     width: var(--es-bt-h);
 }
 
 /* ---- focus ring (neutral --focus-outline-* tokens) ---- */
-.es-button:focus-visible,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):focus-visible {
+.es-button:focus-visible {
     outline: var(--bt-focus);
     outline-offset: 0;
 }
 
 /* ---- aria-invalid: red border + red focus ring ---- */
-.es-button[aria-invalid="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[aria-invalid="true"] {
+.es-button[aria-invalid="true"] {
     border-color: var(--outline-red-3);
 }
 
-.es-button[aria-invalid="true"]:focus-visible,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[aria-invalid="true"]:focus-visible {
+.es-button[aria-invalid="true"]:focus-visible {
     outline: var(--focus-outline-red);
 }
 
 /* ---- disabled (after variants so it wins; pointer-events:none blocks hover).
        Default covers solid + subtle; ghost clear the bg; outline keeps a
        border. ---- */
-.es-button:disabled,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):disabled {
+.es-button:disabled {
     cursor: not-allowed;
     pointer-events: none;
     background: var(--bt-disabled-bg);
@@ -263,49 +232,40 @@ a.es-button:focus,
     border-color: transparent;
 }
 
-.es-button[data-variant="outline"]:disabled,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):disabled {
+.es-button[data-variant="outline"]:disabled {
     border-color: var(--bt-disabled-border);
 }
 
-.es-button[data-variant="ghost"]:disabled,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))):disabled {
+.es-button[data-variant="ghost"]:disabled {
     background: transparent;
 }
 
 /* ---- loading: block interaction without the disabled dimming. Styled off
        aria-busy so the visual and accessibility states cannot drift. ---- */
-.es-button[aria-busy="true"],
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[aria-busy="true"] {
+.es-button[aria-busy="true"] {
     pointer-events: none;
 }
 
 .es-button:not([aria-busy="true"]) > .es-spinner,
-.es-button:not([aria-busy="true"]) > .es-button__loading-label,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([aria-busy="true"]) > :is(.es-spinner, .spinner-border, .spinner-grow),
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([aria-busy="true"]) > .es-button__loading-label {
+.es-button:not([aria-busy="true"]) > .es-button__loading-label {
     display: none;
 }
 
 /* while busy, the spinner replaces the icons — always, with or without a
    loading label (otherwise spinner and icon show side by side) */
-.es-button[aria-busy="true"] > svg,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[aria-busy="true"] > svg {
+.es-button[aria-busy="true"] > svg {
     display: none;
 }
 
 /* and a loading label, when present, replaces the normal label */
-.es-button[aria-busy="true"]:has(> .es-button__loading-label) > .es-button__label,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[aria-busy="true"]:has(> .es-button__loading-label) > .es-button__label {
+.es-button[aria-busy="true"]:has(> .es-button__loading-label) > .es-button__label {
     display: none;
 }
 
 /* ---- icons + spinner (painted by components/spinner.css): size follows
        the button size ---- */
 .es-button > svg,
-.es-button > .es-spinner,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))) > svg,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))) > :is(.es-spinner, .spinner-border, .spinner-grow) {
+.es-button > .es-spinner {
     pointer-events: none;
     flex-shrink: 0;
     width: var(--es-bt-icon);
@@ -317,16 +277,14 @@ a.es-button:focus,
    to guard double submits, erpnext adds .btn-danger for destructive
    primaries. Map both onto the es contract so the behavior survives until
    those call sites migrate. */
-.es-button.disabled,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))).disabled {
+.es-button.disabled {
     pointer-events: none;
     background: var(--bt-disabled-bg);
     color: var(--bt-disabled-fg);
     border-color: var(--bt-disabled-border);
 }
 
-.es-button.btn-danger,
-:where([data-espresso-aliases]) :is(.es-button, .btn, .close:where(:not(.es-toast__close))).btn-danger {
+.es-button.btn-danger {
     --bt-solid-bg: var(--surface-red-7);
     --bt-solid-bg-hover: var(--surface-red-8);
     --bt-solid-bg-active: var(--surface-red-9);

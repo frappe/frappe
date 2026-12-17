@@ -1,7 +1,7 @@
 // The phone tab bar (frappe/ui/mobile_nav.js) lives in bottom_bar.bundle.js. Only this
 // loader is in desk.bundle.js.
 $(document).on("startup", () => {
-	// Nothing is loaded on a wider screen. Same breakpoint as mobile_nav.css; a window
+	// Nothing is loaded on a wider screen. Same breakpoint as mobile_nav.scss; a window
 	// narrowed later loads the bar then. bottom_bar.bundle.js builds it as it runs.
 	// load_asset, not frappe.require, which would freeze the screen while it loads.
 	const phone = window.matchMedia("(max-width: 767.98px)");
