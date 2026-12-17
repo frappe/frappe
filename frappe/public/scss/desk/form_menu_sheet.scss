@@ -184,20 +184,6 @@
 	color: var(--ink-gray-8);
 }
 
-// a tag in its stored colour needs no outline
-.form-menu-sheet__pill[style*="background"] {
-	border-color: transparent;
-
-	.form-menu-sheet__pill-remove {
-		color: inherit;
-	}
-}
-
-// a tag pill has no avatar at its start
-.form-menu-sheet__pill:not(:has(.es-avatar)) {
-	padding-inline-start: calc(var(--spacing) * 3);
-}
-
 .form-menu-sheet__pill:not(:has(.form-menu-sheet__pill-remove)) {
 	padding-inline-end: calc(var(--spacing) * 3);
 }
@@ -242,7 +228,31 @@
 
 	> .icon {
 		flex-shrink: 0;
+		margin: 0;
 		color: var(--ink-gray-5);
+	}
+}
+
+.form-menu-sheet__tag-text {
+	gap: calc(var(--spacing) * 2);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
+	font-size: var(--text-base);
+	color: var(--ink-gray-8);
+}
+
+.form-menu-sheet__tag-more {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-6);
+}
+
+.form-menu-sheet__search {
+	gap: calc(var(--spacing) * 3);
+
+	.es-bottom-sheet__group {
+		gap: calc(var(--spacing) * 1);
 	}
 }
 

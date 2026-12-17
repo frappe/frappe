@@ -46,6 +46,27 @@ test.describe("Form menu sheet", () => {
 		await expect(remove).toHaveCount(1);
 	});
 
+	test("tags show as text, four until more are asked for", async ({ page, api }) => {
+		const tags = ["One", "Two", "Three", "Four", "Five", "Six"].map(
+			(word) => `${word} ${Date.now()}`
+		);
+		for (const tag of tags) {
+			await api.call("frappe.desk.doctype.tag.tag.add_tag", {
+				tag,
+				dt: "ToDo",
+				dn: todo.name,
+			});
+		}
+		await page.goto(`/desk/todo/${todo.name}`);
+		const toggle = await open_section(page, "Tags");
+		await expect(toggle).toContainText("6 tags");
+		const text = page.locator(".form-menu-sheet__tag-text");
+		await expect(text).toContainText(tags.slice(0, 4).join(", "));
+		await expect(text).not.toContainText(tags[4]);
+		await text.getByRole("button", { name: "2 more" }).click();
+		await expect(text).toContainText(tags.join(", "));
+	});
+
 	test("a share with everyone is shown and can be removed", async ({ page, api }) => {
 		await api.call("frappe.share.add", {
 			doctype: "ToDo",
