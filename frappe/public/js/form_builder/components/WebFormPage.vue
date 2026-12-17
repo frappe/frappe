@@ -34,18 +34,22 @@ function set_title(event) {
 	store.set_page_header_value("title", event.target.value);
 }
 
+// web_form.js deletes the File after the next save unless the doc still uses it
+function clear_banner_on_save() {
+	const frm = toRaw(store.frm);
+	if (frm.is_new() || !header.value.banner_image) return;
+	frm.cleared_banners ??= {};
+	(frm.cleared_banners[frm.docname] ??= []).push(header.value.banner_image);
+}
+
 function attach_banner() {
+	clear_banner_on_save();
 	store.frm.fields_dict.banner_image.on_attach_doc_image();
 }
 
-// web_form.js deletes the File after the next save, as Clear on an Attach field does
 function remove_banner() {
 	frappe.confirm(__("Are you sure you want to delete the attachment?"), () => {
-		const frm = toRaw(store.frm);
-		if (!frm.is_new()) {
-			frm.cleared_banners ??= {};
-			(frm.cleared_banners[frm.docname] ??= []).push(header.value.banner_image);
-		}
+		clear_banner_on_save();
 		store.set_page_header_value("banner_image", "");
 	});
 }
