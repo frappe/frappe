@@ -534,7 +534,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	}
 
 	heading() {
-		const { doc, doctype, docname } = this.frm;
+		const { doc } = this.frm;
 		const when = (value) =>
 			cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
 			frappe.defaults.is_enabled("show_absolute_datetime_in_timeline")
@@ -562,14 +562,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				${frappe.utils.icon("chevron-down", "xs", "", "", "form-menu-sheet__chevron")}
 			</button>
 			<div class="form-menu-sheet__panel" id="${panel_id}">
-				<div class="form-menu-sheet__panel-inner"><p></p><p></p></div>
+				<div class="form-menu-sheet__panel-inner"><p></p></div>
 			</div>`;
 		const toggle = section.querySelector("button");
-		const lines = section.querySelectorAll("p");
 		section.querySelector(".es-bottom-sheet__title").textContent = this.title();
 		toggle.querySelector("span").textContent = edited;
-		lines[0].textContent = created;
-		lines[1].textContent = `${__(doctype)} · ${docname}`;
+		section.querySelector("p").textContent = created;
 		this.bind_toggle({
 			section,
 			toggle,
