@@ -107,9 +107,9 @@
 							/>
 						</span>
 						<span
-							v-if="spec.subtitle?.(row)"
+							v-if="spec.subtitle?.(row, page.state.boot)"
 							class="mt-1 block truncate text-sm text-ink-gray-5"
-							>{{ spec.subtitle(row) }}</span
+							>{{ spec.subtitle(row, page.state.boot) }}</span
 						>
 					</button>
 					<div v-if="hasEnabled" class="md:w-16">

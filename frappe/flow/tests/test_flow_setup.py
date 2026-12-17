@@ -91,10 +91,12 @@ class TestFlowSetup(IntegrationTestCase):
 	@patch.object(setup, "_ask_with_key")
 	def test_a_provider_is_removed_with_its_models(self, _ask):
 		setup.connect("anthropic", "sk-ant-good-key-0000000000000")
-		with (
-			patch.object(setup, "_check", return_value=None),
-			patch("frappe.flow.assistant.ensure_builtin_assistant"),
-		):
+		# the site's default model can't be deleted, so another is it
+		frappe.get_doc(
+			{"doctype": "Flow Model", "title": "Kept Model", "model_id": "openai/gpt-4o-mini", "enabled": 1}
+		).insert()
+		frappe.db.set_single_value("Flow Settings", "default_model", "Kept Model")
+		with patch.object(setup, "_check", return_value=None):
 			setup.add_model("anthropic", "claude-haiku-5-5")
 		setup.remove_provider("anthropic")
 		self.assertFalse(frappe.db.exists("Flow Provider", "anthropic"))
@@ -216,7 +218,10 @@ class TestFlowSetup(IntegrationTestCase):
 		def embeds(*args, embedding=False, params=None):
 			return None if embedding else unknown
 
-		with patch.object(setup, "_check", side_effect=embeds):
+		with (
+			patch.object(setup, "_check", side_effect=embeds),
+			patch("frappe.flow.knowledge.embedder.probe_dimension", return_value=3),
+		):
 			added = setup.add_model("azure", "text-embedding-3-small", deployment="embed-prod")
 		self.assertTrue(added["embedding"])
 		saved = frappe.get_doc("Flow Model", added["name"])
@@ -407,13 +412,13 @@ class TestSiteKeyProvider(IntegrationTestCase):
 		with (
 			patch.dict(frappe.conf, conf),
 			patch.object(setup.requests, "get", side_effect=gateway) as get,
-			patch("frappe.flow.assistant.ensure_builtin_assistant") as assistant,
 		):
 			result = setup.use_site_key()
-		return result, get, assistant
+		return result, get
 
 	def test_accepting_adds_grove_with_luna_alone(self):
-		result, _get, assistant = self._accept()
+		frappe.db.set_single_value("Flow Settings", "default_model", None)
+		result, _get = self._accept()
 		self.assertEqual(result, {"ok": True})
 		self.assertTrue(frappe.db.get_value("Flow Provider", "grove", "enabled"))
 		self.assertFalse(
@@ -424,7 +429,7 @@ class TestSiteKeyProvider(IntegrationTestCase):
 			[(model.model_id, model.enabled) for model in models], [("grove/openai/gpt-6-luna", 1)]
 		)
 		# the Assistant chats with it
-		assistant.assert_called_once_with(model=models[0].name)
+		self.assertEqual(frappe.db.get_single_value("Flow Settings", "default_model"), models[0].name)
 
 	def test_opening_flow_offers_the_key_to_an_admin_and_adds_nothing(self):
 		from frappe.flow.api import boot
@@ -439,6 +444,18 @@ class TestSiteKeyProvider(IntegrationTestCase):
 		with patch.dict(frappe.conf, SITE_KEY):
 			self.assertFalse(boot()["site_key"], "accepted already")
 
+	def test_its_model_replaces_a_default_that_is_off(self):
+		off = frappe.get_doc(
+			{"doctype": "Flow Model", "title": "Off", "model_id": "openai/gpt-5", "enabled": 0}
+		).insert()
+		frappe.db.set_single_value("Flow Settings", "default_model", off.name)
+		frappe.db.set_value("Flow Agent", "frappe/Flow", {"enabled": 1, "model": None})
+		self._accept()
+		self.assertEqual(
+			frappe.db.get_single_value("Flow Settings", "default_model"),
+			frappe.db.get_value("Flow Model", {"provider": "grove"}),
+		)
+
 	def test_only_one_who_may_connect_a_provider_accepts(self):
 		frappe.set_user(self.member)
 		with self.assertRaises(frappe.PermissionError):
@@ -446,17 +463,17 @@ class TestSiteKeyProvider(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Flow Provider", "grove"))
 
 	def test_a_key_without_luna_adds_nothing_and_says_so(self):
-		result, _get, _assistant = self._accept(listed=["morph/glm-5.3-flash", "gpt-6-luna"])
+		result, _get = self._accept(listed=["morph/glm-5.3-flash", "gpt-6-luna"])
 		self.assertEqual((result["ok"], result["reason"]), (False, "unreachable"))
 		self.assertFalse(frappe.db.exists("Flow Provider", "grove"))
 
 	def test_a_second_accept_and_a_site_without_a_key_ask_no_gateway(self):
 		self._accept()
-		result, get, _assistant = self._accept()
+		result, get = self._accept()
 		self.assertEqual(result, {"ok": True})
 		get.assert_not_called()
 		frappe.db.rollback()
-		result, get, _assistant = self._accept({"ai_keys": []})
+		result, get = self._accept({"ai_keys": []})
 		self.assertFalse(result["ok"])
 		get.assert_not_called()
 		self.assertFalse(frappe.db.exists("Flow Provider", "grove"))

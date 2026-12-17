@@ -16,7 +16,7 @@ const { call } = vi.hoisted(() => ({
 }));
 vi.mock("frappe-ui", async (original) => ({
   ...(await original<typeof import("frappe-ui")>()),
-  call,
+  frappeRequest: ({ url, params }: { url: string; params: object }) => call(url, params),
 }));
 vi.mock("../ProviderIcon.vue", () => ({ default: { render: () => null } }));
 

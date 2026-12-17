@@ -21,6 +21,8 @@ export interface Field {
 	required?: boolean;
 	options?: Option[];
 	link?: string;
+	/** Narrows what a link field offers. */
+	filters?: Record<string, unknown>;
 	child?: string;
 	language?: string;
 	rows?: number;
@@ -59,9 +61,9 @@ export interface Spec {
 	/** The doctype has an `app` field: an app's list shows its own rows and the site's. */
 	byApp?: boolean;
 	orderBy?: string;
-	subtitle?: (doc: FlowDoc) => unknown;
+	subtitle?: (doc: FlowDoc, boot: FlowBoot) => unknown;
 	notice?: (doc: FlowDoc, boot: FlowBoot) => string;
-	confirmSave?: (doc: FlowDoc, before: FlowDoc) => SaveQuestion | null;
+	confirmSave?: (doc: FlowDoc, before: FlowDoc, boot: FlowBoot) => SaveQuestion | null;
 	/** What stops when its Enabled switch turns a record off; the confirm says it. */
 	offMessage?: string;
 	fields: Field[];
@@ -87,6 +89,23 @@ const saved = (doc: FlowDoc) => !!doc.name;
 // the tools among `names` that can't run while server scripts are off, as boot lists them
 const scriptsOff = (names: string[], boot: FlowBoot) =>
 	names.filter((name) => boot.unavailable_tools?.includes(name));
+const CHAT_MODELS = { enabled: 1, embedding: 0 };
+const EMBEDDING_MODELS = { enabled: 1, embedding: 1 };
+
+/** What turning off the default model stops; the confirm says it. */
+export const defaultOffMessage = () =>
+	__(
+		"This is the default model. Agents without their own model stop answering until you turn it on again or choose another default model.",
+	);
+
+/** Why agents without their own model can't answer, for those who may change the default model; null
+ * while they can. A default model that boot lists is on, so its provider is what is off. */
+export function defaultModelProblem(boot: FlowBoot) {
+	if (!boot.default_model_needed) return null;
+	if (!boot.default_model) return "unset";
+	return boot.models?.some((model) => model.name === boot.default_model) ? "provider_off" : "off";
+}
+
 // Built on each call, inside a computed or a template, so a host that loads its messages later
 // (or changes language) shows them. The `__("...")` literals stay for the string extractor.
 export function getSpecs(): Record<string, Spec> {
@@ -156,6 +175,14 @@ export function getSpecs(): Record<string, Spec> {
 			label: __("Models"),
 			singular: __("model"),
 			offMessage: __("This model stops answering until you turn it on again."),
+			confirmSave(doc, before, boot) {
+				if (doc.enabled || !before.enabled || doc.name !== boot.default_model) return null;
+				return {
+					title: __("Turn off {0}", [doc.name]),
+					message: defaultOffMessage(),
+					label: __("Turn off"),
+				};
+			},
 			titleField: "title",
 			listFields: ["name", "title", "model_id", "context_window"],
 			subtitle: (doc) =>
@@ -250,7 +277,15 @@ export function getSpecs(): Record<string, Spec> {
 			titleField: "title",
 			listFields: ["name", "title", "model"],
 			searchFields: ["title", "description", "model"],
-			subtitle: (doc) => doc.model,
+			subtitle: (doc, boot) => {
+				if (doc.model) return doc.model;
+				if (!boot.default_model) return __("No model");
+				const problem = defaultModelProblem(boot);
+				if (problem === "off") return __("{0} (default, off)", [boot.default_model]);
+				return problem
+					? __("{0} (default, its provider is off)", [boot.default_model])
+					: __("{0} (default)", [boot.default_model]);
+			},
 			fields: [
 				{
 					name: "title",
@@ -274,7 +309,18 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Model"),
 					type: "link",
 					link: "Flow Model",
-					required: true,
+					filters: CHAT_MODELS,
+					note: (doc, boot) => {
+						if (doc.model) return "";
+						if (!boot.default_model)
+							return __("No default model is set. Pick a model here, or choose a default in General.");
+						const problem = defaultModelProblem(boot);
+						if (problem === "off")
+							return __("Uses the default model, {0}, which is off.", [boot.default_model]);
+						return problem
+							? __("Uses the default model, {0}, but its provider is off.", [boot.default_model])
+							: __("Uses the default model, {0}.", [boot.default_model]);
+					},
 				},
 				{
 					name: "max_iterations",
@@ -792,7 +838,10 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Embedding model"),
 					type: "link",
 					link: "Flow Model",
-					description: __("Add one in Models first, such as OpenAI's text-embedding-3-small."),
+					filters: EMBEDDING_MODELS,
+					description: __(
+						"Lists the models with Embedding model on. Add one in Models, such as OpenAI's text-embedding-3-small, or turn it on for one you have.",
+					),
 				},
 				{
 					name: "embedding_dimension",
@@ -817,10 +866,29 @@ export function getSpecs(): Record<string, Spec> {
 			single: true,
 			fields: [
 				{
+					name: "default_model",
+					label: __("Default model"),
+					type: "link",
+					link: "Flow Model",
+					filters: CHAT_MODELS,
+					description: __("Runs every agent without a model of its own."),
+					note: (doc, boot) => {
+						const problem = defaultModelProblem(boot);
+						// another one picked here, not saved yet
+						if (!problem || (doc.default_model || null) !== (boot.default_model || null)) return "";
+						return {
+							unset: __("Not set, so agents without their own model can't answer."),
+							off: __("Off, so agents without their own model can't answer."),
+							provider_off: __("Its provider is off, so agents without their own model can't answer."),
+						}[problem];
+					},
+				},
+				{
 					name: "small_model",
 					label: __("Helper model"),
 					type: "link",
 					link: "Flow Model",
+					filters: CHAT_MODELS,
 					description: __(
 						"Does quick side jobs, like chat titles. A cheaper model saves credits.",
 					),

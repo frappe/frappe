@@ -45,7 +45,7 @@ const unsaved = ref(false);
   navigation, such as closing its settings dialog.
 - A panel shows only what the user may do. With no host, the panel loads Flow's `boot` once, for
   all panels, to learn the user's permissions, user and file types. It loads `boot` again after a
-  save or delete of a Flow Model, Agent, Provider or Tool, as /flow does. The host hides a tab
+  save or delete of a Flow Model, Agent, Provider, Tool or Settings, as /flow does. The host hides a tab
   the user may not read.
 
 ## Host

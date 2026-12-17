@@ -8,7 +8,7 @@ const { call, toastError } = vi.hoisted(() => ({
 }));
 vi.mock("frappe-ui", async (original) => {
   const ui = await original<typeof import("frappe-ui")>();
-  return { ...ui, call, toast: { ...ui.toast, error: toastError } };
+  return { ...ui, frappeRequest: ({ url, params }: { url: string; params: object }) => call(url, params), toast: { ...ui.toast, error: toastError } };
 });
 // the icon set is an optional peer the test build does not resolve
 vi.mock("../ProviderIcon.vue", () => ({ default: { render: () => null } }));

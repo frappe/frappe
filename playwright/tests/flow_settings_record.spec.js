@@ -285,11 +285,14 @@ for (const [viewport, size] of [
 			// the fake key, so the panel is shown one in the loaded record only
 			const OLD = "Record spec old embedding model";
 			// the pick is one of this spec's, since other runs add and remove the site's models;
-			// the search lists enabled ones only
+			// the search lists enabled embedding models only. Saving the first one calls it, so its
+			// address refuses
 			await admin.remove_doc("Flow Model", EMBEDDING, true).catch(() => {});
 			await admin.insert_doc("Flow Model", {
 				title: EMBEDDING,
 				model_id: "openai/text-embedding-3-small",
+				base_url: "http://127.0.0.1:9/v1",
+				embedding: 1,
 				enabled: 1,
 			});
 			await page.route("**/api/method/frappe.client.get", async (route) => {
