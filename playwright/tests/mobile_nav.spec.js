@@ -231,6 +231,27 @@ test.describe("Phone tab bar", () => {
 		expect(field.y + field.height).toBeLessThanOrEqual(bar.y);
 	});
 
+	test("Desk waits for Controls before rendering list filters", async ({ page }) => {
+		let release;
+		const held = new Promise((resolve) => (release = resolve));
+		await page.route("**/form/controls/control.js*", async (route) => {
+			await held;
+			await route.continue();
+		});
+		try {
+			await page.goto("/desk/todo", { waitUntil: "commit" });
+			await page.waitForFunction(() => window.frappe?.start_app !== undefined);
+			if (await page.evaluate(() => Boolean(frappe.boot.desk_source_modules))) {
+				await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+				expect(await page.evaluate(() => Boolean(frappe.app))).toBe(false);
+			}
+		} finally {
+			release();
+		}
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
+	});
+
 	test("phone dialogs work before List and Form load", async ({ page }) => {
 		const views = [];
 		page.on("request", (request) => {

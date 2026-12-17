@@ -12,7 +12,7 @@ frappe.start_app = function () {
 	frappe.app = new frappe.Application();
 };
 
-$(document).ready(function () {
+function start_desk() {
 	if (!frappe.utils.supportsES6) {
 		frappe.msgprint({
 			indicator: "red",
@@ -23,7 +23,15 @@ $(document).ready(function () {
 		});
 	}
 	frappe.start_app();
-});
+}
+
+// In source mode jQuery can report ready while a later module is still downloading.
+// The parser-inserted module scripts, including Controls, finish before DOMContentLoaded.
+if (frappe.boot?.desk_source_modules) {
+	document.addEventListener("DOMContentLoaded", start_desk, { once: true });
+} else {
+	$(document).ready(start_desk);
+}
 
 frappe.Application = class Application {
 	constructor() {
