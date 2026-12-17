@@ -1,5 +1,5 @@
-import { place, SIDES, ALIGNS } from "./position.js";
-import { validated, resolve_content } from "./utils.js";
+import { place, SIDES, ALIGNS } from "#desk/frappe/ui/components/position.js";
+import { validated, resolve_content } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 

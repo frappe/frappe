@@ -1,4 +1,4 @@
-import { InfoCard } from "../info_card";
+import { InfoCard } from "#desk/frappe/form/info_card.js";
 frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control {
 	static horizontal = true;
 	make() {

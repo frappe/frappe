@@ -1,5 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import gzip
 import json
 import os
 import tempfile
@@ -80,19 +81,43 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 class TestDeskModules(UnitTestCase):
 	def test_only_current_startup_files_are_cacheable(self):
+		from werkzeug.wrappers import Request
+
 		from frappe.desk.native_modules import startup
 
-		payload = {"version": "current", "body": b"document.currentScript.deskAssets=[]"}
+		raw = b"document.currentScript.deskAssets=[]"
+		payload = {"version": "current", "body": gzip.compress(raw)}
 		with patch("frappe.desk.native_modules.desk_modules", return_value={"startup": {"desk": payload}}):
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
 				self.assertEqual(startup("unknown", "current").status_code, 404)
 				self.assertEqual(startup("desk", "old").status_code, 404)
-				response = startup("desk", "current")
-				self.assertEqual(response.data, payload["body"])
+				with patch("frappe.request", Request.from_values(headers={"Accept-Encoding": "gzip"})):
+					response = startup("desk", "current")
+					self.assertEqual(response.headers["Content-Encoding"], "gzip")
+					self.assertEqual(gzip.decompress(response.data), raw)
+				with patch("frappe.request", Request.from_values(headers={"Accept-Encoding": "gzip;q=0"})):
+					response = startup("desk", "current")
+					self.assertNotIn("Content-Encoding", response.headers)
+					self.assertEqual(response.data, raw)
 				self.assertEqual(response.mimetype, "application/javascript")
 				self.assertIn("immutable", response.headers["Cache-Control"])
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
 				self.assertEqual(startup("desk", "current").status_code, 404)
+
+	def test_startup_sources_follow_package_imports_once(self):
+		from frappe.desk.native_modules import JS, _startup_sources
+
+		files = {
+			JS + "entry.js": b'import "./a.js";',
+			JS + "a.js": b'import { b } from "#desk/b.js";',
+			JS + "b.js": b'import "#desk/a.js";\nexport const b = 1;',
+			JS + "later.js": b"export const later = true;",
+		}
+		imports = {path: path + "?v=1" for path in files}
+		self.assertEqual(
+			_startup_sources(imports, files, ["entry.js"]),
+			{JS + key: files[JS + key].decode() for key in ("a.js", "b.js")},
+		)
 
 	def test_startup_sources_preserve_relative_imports_and_escape_html(self):
 		from frappe.desk.native_modules import JS, _startup_json, _startup_sources

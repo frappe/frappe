@@ -1,4 +1,4 @@
-import Awesomplete from "../../ui/awesomplete";
+import Awesomplete from "#desk/frappe/ui/awesomplete.js";
 
 frappe.ui.form.ControlAutocomplete = class ControlAutoComplete extends frappe.ui.form.ControlData {
 	static trigger_change_on_input_event = false;

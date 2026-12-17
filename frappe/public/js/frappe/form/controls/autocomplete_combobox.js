@@ -1,6 +1,10 @@
 // Autocomplete field using frappe.ui.Combobox, used when the System Settings toggle is on.
 
-import { mount_combobox, awesomplete_shim, fire_selectcomplete } from "./combobox_control.js";
+import {
+	mount_combobox,
+	awesomplete_shim,
+	fire_selectcomplete,
+} from "#desk/frappe/form/controls/combobox_control.js";
 
 frappe.ui.form.ControlAutocompleteCombobox = class ControlAutocompleteCombobox extends (
 	frappe.ui.form.ControlAutocomplete

@@ -1,6 +1,6 @@
-import { MenuTree } from "./menu.js";
-import { SIDES, ALIGNS } from "./position.js";
-import { validated, is_group } from "./utils.js";
+import { MenuTree } from "#desk/frappe/ui/components/menu.js";
+import { SIDES, ALIGNS } from "#desk/frappe/ui/components/position.js";
+import { validated, is_group } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 

@@ -1,4 +1,4 @@
-import { validated } from "./utils.js";
+import { validated } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 

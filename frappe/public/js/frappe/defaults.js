@@ -1,7 +1,7 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-import "./sys_defaults.js";
+import "#desk/frappe/sys_defaults.js";
 
 Object.assign(frappe.defaults, {
 	get_user_default: function (key) {

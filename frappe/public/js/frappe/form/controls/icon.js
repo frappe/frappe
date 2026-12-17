@@ -1,4 +1,4 @@
-import Picker from "../../icon_picker/icon_picker";
+import Picker from "#desk/frappe/icon_picker/icon_picker.js";
 
 frappe.ui.form.ControlIcon = class ControlIcon extends frappe.ui.form.ControlData {
 	make_input() {

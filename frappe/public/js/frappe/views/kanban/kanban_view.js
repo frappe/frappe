@@ -1,4 +1,4 @@
-import KanbanSettings from "./kanban_settings";
+import KanbanSettings from "#desk/frappe/views/kanban/kanban_settings.js";
 
 frappe.provide("frappe.views");
 

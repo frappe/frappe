@@ -36,21 +36,7 @@
 				const [imports, sources, icons] = assets.deskAssets;
 				assets.icons = icons;
 				delete assets.deskAssets;
-				const urls = new Map();
-				for (const [key, path] of Object.entries(imports)) {
-					if (!path.startsWith("/assets/frappe/js/")) continue;
-					const file = path.split("?")[0];
-					if (!Object.hasOwn(sources, file)) continue;
-					if (!urls.has(file)) {
-						urls.set(file, "data:text/javascript;charset=utf-8," +
-							encodeURIComponent(sources[file] + "\n//# sourceURL=" + file));
-					}
-					imports[key] = urls.get(file);
-				}
-				const map = document.createElement("script");
-				map.type = "importmap";
-				map.textContent = JSON.stringify({ imports });
-				document.head.append(map);
+				{% include "templates/includes/desk_import_map.js" %}
 			}
 		</script>
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}

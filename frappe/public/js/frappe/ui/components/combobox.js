@@ -1,6 +1,11 @@
-import { place, fixed_origin, visible_area } from "./position.js";
-import { is_thenable, is_group, icon_html, touch_screen } from "./utils.js";
-import { normalize_options as normalize_menu_options } from "./menu.js";
+import { place, fixed_origin, visible_area } from "#desk/frappe/ui/components/position.js";
+import {
+	is_thenable,
+	is_group,
+	icon_html,
+	touch_screen,
+} from "#desk/frappe/ui/components/utils.js";
+import { normalize_options as normalize_menu_options } from "#desk/frappe/ui/components/menu.js";
 
 frappe.provide("frappe.ui");
 

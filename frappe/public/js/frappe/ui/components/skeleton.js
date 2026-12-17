@@ -1,4 +1,4 @@
-import { safe_attrs } from "./utils.js";
+import { safe_attrs } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 

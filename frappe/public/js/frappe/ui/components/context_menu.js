@@ -1,4 +1,4 @@
-import { MenuTree } from "./menu.js";
+import { MenuTree } from "#desk/frappe/ui/components/menu.js";
 
 frappe.provide("frappe.ui");
 

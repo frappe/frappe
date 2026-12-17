@@ -1,4 +1,4 @@
-import get_dialog_constructor from "./widget_dialog.js";
+import get_dialog_constructor from "#desk/frappe/widgets/widget_dialog.js";
 
 export default class NewWidget {
 	constructor(opts) {

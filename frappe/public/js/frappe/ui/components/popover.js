@@ -1,5 +1,10 @@
-import { place, SIDES, ALIGNS } from "./position.js";
-import { validated, TABBABLE, resolve_content, field_popup_open } from "./utils.js";
+import { place, SIDES, ALIGNS } from "#desk/frappe/ui/components/position.js";
+import {
+	validated,
+	TABBABLE,
+	resolve_content,
+	field_popup_open,
+} from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 

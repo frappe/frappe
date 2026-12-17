@@ -1,5 +1,12 @@
-import { validated, safe_href, shortcut_keys, is_thenable, is_group, icon_html } from "./utils.js";
-import { place } from "./position.js";
+import {
+	validated,
+	safe_href,
+	shortcut_keys,
+	is_thenable,
+	is_group,
+	icon_html,
+} from "#desk/frappe/ui/components/utils.js";
+import { place } from "#desk/frappe/ui/components/position.js";
 
 /**
  * Internal engine shared by frappe.ui.Dropdown and frappe.ui.ContextMenu:

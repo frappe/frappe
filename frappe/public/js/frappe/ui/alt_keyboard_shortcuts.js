@@ -1,4 +1,4 @@
-import { is_input, key_target } from "./keyboard";
+import { is_input, key_target } from "#desk/frappe/ui/keyboard.js";
 
 frappe.provide("frappe.ui.keys");
 

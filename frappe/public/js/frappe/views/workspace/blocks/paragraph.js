@@ -1,4 +1,4 @@
-import Block from "./block.js";
+import Block from "#desk/frappe/views/workspace/blocks/block.js";
 export default class Paragraph extends Block {
 	static get DEFAULT_PLACEHOLDER() {
 		return "";

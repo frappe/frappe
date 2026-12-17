@@ -1,12 +1,12 @@
-import ChartWidget from "../widgets/chart_widget";
-import BaseWidget from "../widgets/base_widget";
-import ShortcutWidget from "../widgets/shortcut_widget";
-import LinksWidget from "../widgets/links_widget";
-import OnboardingWidget from "../widgets/onboarding_widget";
-import NewWidget from "../widgets/new_widget";
-import NumberCardWidget from "../widgets/number_card_widget";
-import QuickListWidget from "../widgets/quick_list_widget";
-import CustomBlock from "../widgets/custom_block_widget";
+import ChartWidget from "#desk/frappe/widgets/chart_widget.js";
+import BaseWidget from "#desk/frappe/widgets/base_widget.js";
+import ShortcutWidget from "#desk/frappe/widgets/shortcut_widget.js";
+import LinksWidget from "#desk/frappe/widgets/links_widget.js";
+import OnboardingWidget from "#desk/frappe/widgets/onboarding_widget.js";
+import NewWidget from "#desk/frappe/widgets/new_widget.js";
+import NumberCardWidget from "#desk/frappe/widgets/number_card_widget.js";
+import QuickListWidget from "#desk/frappe/widgets/quick_list_widget.js";
+import CustomBlock from "#desk/frappe/widgets/custom_block_widget.js";
 
 frappe.provide("frappe.widget");
 

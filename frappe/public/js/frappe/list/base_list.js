@@ -1,4 +1,4 @@
-import { safe_href } from "../ui/components/utils.js";
+import { safe_href } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.views");
 

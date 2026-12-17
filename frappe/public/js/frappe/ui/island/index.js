@@ -1,1 +1,1 @@
-import "./loader.js";
+import "#desk/frappe/ui/island/loader.js";

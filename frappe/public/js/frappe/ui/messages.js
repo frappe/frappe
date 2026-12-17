@@ -3,8 +3,8 @@
 
 frappe.provide("frappe.messages");
 
-import "./dialog";
-import { has_unsafe_scheme } from "./components/utils.js";
+import "#desk/frappe/ui/dialog.js";
+import { has_unsafe_scheme } from "#desk/frappe/ui/components/utils.js";
 
 frappe.messages.waiting = function (parent, msg) {
 	return $(frappe.messages.get_waiting_message(msg)).appendTo(parent);

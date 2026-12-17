@@ -4,7 +4,7 @@
 // link validation
 // custom queries
 // add_fetches
-import Awesomplete from "../../ui/awesomplete";
+import Awesomplete from "#desk/frappe/ui/awesomplete.js";
 
 frappe.ui.form.recent_link_validations = {};
 

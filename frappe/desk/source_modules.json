@@ -20,6 +20,7 @@
 	"flow_launcher.bundle.js",
 	"form.bundle.js",
 	"frappe/views/kanban/kanban_board.bundle.js",
+	"frappe/views/kanban_v2/kanban.bundle.js",
 	"frappe/views/kanban_v2/kanban_settings.bundle.js",
 	"grid_import.bundle.js",
 	"leaflet.bundle.js",

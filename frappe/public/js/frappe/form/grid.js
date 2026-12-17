@@ -1,8 +1,8 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-import GridRow from "./grid_row";
-import GridPagination from "./grid_pagination";
+import GridRow from "#desk/frappe/form/grid_row.js";
+import GridPagination from "#desk/frappe/form/grid_pagination.js";
 
 // Static pixel column widths; legacy map migrates old 1-12 `columns`/`colsize`.
 export const GRID_MIN_COLUMN_WIDTH = 60;
