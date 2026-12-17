@@ -1,5 +1,5 @@
-import { clone_plain, freshen_field } from "../utils";
-import { column_of, fields } from "../layout";
+import { clone_plain, freshen_field } from "../utils.js";
+import { column_of, fields } from "../layout.js";
 
 export function useLayoutMutations(layout, selection) {
 	const { selected_field, selected_fields, selected_section } = selection;

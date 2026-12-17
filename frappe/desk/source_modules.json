@@ -39,6 +39,7 @@
 	"optional_sections.bundle.js",
 	"photoswipe.bundle.js",
 	"print.bundle.js",
+	"print_format_builder/print_format_builder.bundle.js",
 	"print_pages.bundle.js",
 	"report.bundle.js",
 	"sentry.bundle.js",

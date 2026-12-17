@@ -4,7 +4,7 @@
 """Parity guards between the two print surfaces.
 
 The builder canvas (Vue) and the server render (Jinja) share one stylesheet
-(templates/print_format/print_format_doc.css) and must emit the same markup
+(public/css/print_format_doc.css) and must emit the same markup
 language: same class names, same data attributes, same inline-style inputs.
 These tests fail when one surface learns a word the other doesn't know.
 """
@@ -18,7 +18,7 @@ import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
 APP_PATH = Path(frappe.get_app_path("frappe"))
-SHARED_CSS = APP_PATH / "templates" / "print_format" / "print_format_doc.css"
+SHARED_CSS = APP_PATH / "public" / "css" / "print_format_doc.css"
 
 SERVER_SOURCES = [
 	APP_PATH / "templates" / "print_format" / "print_format.html",
@@ -33,7 +33,7 @@ SERVER_SOURCES = [
 
 BUILDER_DIR = APP_PATH / "public" / "js" / "print_format_builder"
 # composables and helpers hold class names the components render from, so they speak the markup too
-CANVAS_SOURCES = [*sorted(BUILDER_DIR.rglob("*.vue")), *sorted(BUILDER_DIR.rglob("*.js"))]
+CANVAS_SOURCES = sorted(BUILDER_DIR.rglob("*.js"))
 
 # Classes that legitimately exist on only one surface.
 SERVER_ONLY_CLASSES = {
@@ -64,18 +64,18 @@ def _canvas_text():
 
 
 @functools.cache
-def _field_vue_text():
+def _field_render_text():
 	editor = BUILDER_DIR / "components" / "editor"
 	return "\n".join(
-		p.read_text() for p in (editor / "Field.vue", editor / "FieldPreview.vue", editor / "useFieldRoot.js")
+		p.read_text() for p in (editor / "Field.js", editor / "FieldPreview.js", editor / "useFieldRoot.js")
 	)
 
 
 @functools.cache
 def _canvas_logic_text():
-	"""The preview surface that reads df.* — Field.vue dispatches to the
+	"""The preview surface that reads df.* — Field.js dispatches to the
 	FieldPreview* components, which lean on the composables; a df prop handled
-	in any of them is mirrored, so the check spans .vue markup + composables."""
+	in any of them is mirrored, so the check spans .js markup + composables."""
 	return _canvas_text()
 
 
@@ -179,12 +179,14 @@ class TestPrintSurfaceMarkupContract(UnitTestCase):
 		)
 
 		# a single colspan cap cell has no interior edges to carry the dividers
-		for source in (
-			APP_PATH / "templates" / "print_format" / "macros.html",
-			BUILDER_DIR / "components" / "editor" / "FieldPreviewTable.vue",
-		):
-			foot = re.search(r"<tfoot>(.*?)</tfoot>", source.read_text(), flags=re.S).group(1)
-			self.assertNotIn("colspan", foot, f"{source.name}: cap must be one cell per column")
+		server = (APP_PATH / "templates" / "print_format" / "macros.html").read_text()
+		foot = re.search(r"<tfoot>(.*?)</tfoot>", server, flags=re.S).group(1)
+		self.assertNotIn("colspan", foot)
+		canvas = (BUILDER_DIR / "components" / "editor" / "FieldPreviewTable.js").read_text()
+		foot = canvas.split('h("tfoot"', 1)[1].split("pfb-table-note", 1)[0]
+		self.assertNotIn("colspan", foot)
+		self.assertIn("columns.length", foot)
+		self.assertRegex(foot, r'h\(\s*"td"')
 
 	def test_canvas_table_body_holds_only_data_rows(self):
 		"""The shared stylesheet decides where a table's bottom edge lives with
@@ -197,24 +199,25 @@ class TestPrintSurfaceMarkupContract(UnitTestCase):
 		self.assertRegex(SHARED_CSS.read_text(), r"tbody\s+tr:last-child\s+td")
 
 		for source in (
-			BUILDER_DIR / "components" / "editor" / "FieldPreviewTable.vue",
-			BUILDER_DIR / "components" / "editor" / "FieldPreviewRepeater.vue",
+			BUILDER_DIR / "components" / "editor" / "FieldPreviewTable.js",
+			BUILDER_DIR / "components" / "editor" / "FieldPreviewRepeater.js",
 		):
 			text = source.read_text()
-			body = re.search(r"<tbody>(.*?)</tbody>", text, flags=re.S).group(1)
-			rows = re.findall(r"<tr\b[^>]*>", body)
+			body = re.split(r'h\(\s*"tbody"', text, maxsplit=1)[1]
+			body = re.split(r'h\(\s*"tfoot"|\bnote\s*&&', body, maxsplit=1)[0]
+			rows = re.findall(r'h\(\s*"tr"', body)
 			self.assertEqual(len(rows), 1, f"{source.name}: <tbody> must hold only the data row")
-			self.assertIn("v-for", rows[0], f"{source.name}: the <tbody> row must be the data row")
+			self.assertRegex(body, r"rows\.slice\([^)]*\)\.map\(")
 			self.assertNotIn("pfb-table-note", body, f"{source.name}: row notes belong outside the table")
 			self.assertIn("pfb-table-note", text, f"{source.name}: the note itself must survive")
 
 	def test_data_html_field_properties_mirrored_in_canvas(self):
-		"""Every df.* property the regular-field macro reads must be handled by Field.vue."""
+		"""Every df.* property the regular-field macro reads must be handled by Field.js."""
 		self._assert_df_props_mirrored(APP_PATH / "templates" / "print_format" / "macros" / "Data.html")
 
 	def test_table_macro_properties_mirrored_in_canvas(self):
 		"""Every df.* property the child-table macro reads (cell padding, border
-		colour, header background, ...) must be handled by Field.vue — these are
+		colour, header background, ...) must be handled by Field.js — these are
 		inline styles, so the stylesheet can't catch drift here."""
 		self._assert_df_props_mirrored(APP_PATH / "templates" / "print_format" / "macros" / "Table.html")
 		self._assert_df_props_mirrored(APP_PATH / "templates" / "print_format" / "macros.html")
@@ -230,10 +233,10 @@ class TestPrintSurfaceMarkupContract(UnitTestCase):
 
 	def test_rating_star_svg_matches_on_both_surfaces(self):
 		"""The star SVG can't come from a shared helper (the desk sprite star is a
-		different shape and sprites don't exist in the PDF render), so Field.vue
+		different shape and sprites don't exist in the PDF render), so Field.js
 		hand-mirrors macros/Rating.html — this pins the path and colours together."""
 		macro = (APP_PATH / "templates" / "print_format" / "macros" / "Rating.html").read_text()
-		canvas = _field_vue_text()
+		canvas = _field_render_text()
 		path_d = re.search(r'd="(M11\.5[^"]+)"', macro).group(1)
 		self.assertIn(path_d, canvas)
 		for color in ("#f6c35e", "#dce0e3"):
@@ -250,7 +253,7 @@ class TestPrintSurfaceMarkupContract(UnitTestCase):
 		self.assertFalse(
 			missing,
 			f"{macro_path.name} reads df properties {missing} that the canvas preview never handles — "
-			"the preview will silently ignore them. Mirror them in Field.vue or its FieldPreview* components.",
+			"the preview will silently ignore them. Mirror them in Field.js or its FieldPreview* components.",
 		)
 
 

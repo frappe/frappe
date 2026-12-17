@@ -142,7 +142,7 @@ body {
 }
 {%- endif %}
 
-{% include "templates/print_format/print_format_doc.css" %}
+{% include "public/css/print_format_doc.css" %}
 
 {%- if layout.background %}
 body {

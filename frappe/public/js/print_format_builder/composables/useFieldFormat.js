@@ -1,6 +1,11 @@
 import { computed } from "vue";
-import { format_date_value, sanitize_html, thumb_hue } from "../utils";
-import { HTML_CONTENT_FIELDTYPES, is_image, is_merge_html, is_merge_image } from "../fieldtypes";
+import { format_date_value, sanitize_html, thumb_hue } from "../utils.js";
+import {
+	HTML_CONTENT_FIELDTYPES,
+	is_image,
+	is_merge_html,
+	is_merge_image,
+} from "../fieldtypes.js";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg|bmp|ico)(\?.*)?$/i;
 const blank = (v) => v === null || v === undefined || v === "";
