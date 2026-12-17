@@ -24,6 +24,24 @@ test.describe("Flow launcher", () => {
 		await desk.ready();
 	});
 
+	test("source mode waits for the first open before fetching chat", async ({ page }) => {
+		const script = page.locator("script[data-island][data-island-css]");
+		const source = await page.evaluate(() => Boolean(frappe.boot.desk_source_modules));
+		await expect(script).toBeAttached();
+		await page.waitForLoadState("load");
+		await page.evaluate(
+			() => new Promise((resolve) => (window.requestIdleCallback || setTimeout)(resolve))
+		);
+		const assets = await script.evaluate((el) => [el.dataset.island, el.dataset.islandCss]);
+		for (const href of assets) {
+			await expect(page.locator(`link[rel="prefetch"][href="${href}"]`)).toHaveCount(
+				source ? 0 : 1
+			);
+		}
+		await toggle(page).click();
+		await chat(page);
+	});
+
 	test("opens Flow in a panel that Ctrl+I and × put away, its chat kept", async ({ page }) => {
 		await toggle(page).click();
 		await expect(panel(page)).not.toHaveAttribute("inert");
