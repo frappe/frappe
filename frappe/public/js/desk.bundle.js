@@ -42,6 +42,7 @@ import "./frappe/ui/sidebar/sidebar_item.html";
 import "./frappe/ui/sidebar/sidebar.js";
 import "./frappe/ui/sidebar/card.html";
 import "./frappe/ui/sidebar/card.js";
+import "./frappe/ui/cloud_settings.js";
 import "./frappe/ui/link_preview.js";
 
 import "./frappe/request.js";
