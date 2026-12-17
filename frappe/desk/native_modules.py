@@ -51,6 +51,7 @@ def desk_modules():
 	app = root.parents[2]
 	imports = {
 		"vue": VENDOR + "vue/dist/vue.runtime.esm-browser.prod.js",
+		"photoswipe": VENDOR + "photoswipe/dist/photoswipe.esm.min.js",
 		"pinia": VENDOR + "pinia/dist/pinia.esm-browser.js",
 		"vue-demi": _module((app / "node_modules/vue-demi/lib/index.mjs").read_text()),
 		"@vue/devtools-api": VENDOR + "@vue/devtools-api/lib/esm/index.js",
@@ -67,6 +68,14 @@ def desk_modules():
 		name = "@fullcalendar/" + package
 		imports[name] = VENDOR + name + "/index.js"
 	imports["@fullcalendar/core/locales-all"] = VENDOR + "@fullcalendar/core/locales-all.js"
+
+	# These UMD files set browser globals. Fetch them only when their entry is imported.
+	for package, file, export in (
+		("driver.js", "driver.js/dist/driver.min.js", "Driver"),
+		("localforage", "localforage/dist/localforage.min.js", "localforage"),
+	):
+		imports[file] = VENDOR + file
+		imports[package] = _module(f'import "{file}"; export default window.{export};')
 
 	# Quill and its plugin depend on each other's global, so load them only on editor use.
 	imports["quill"] = _module("export default window.Quill")
