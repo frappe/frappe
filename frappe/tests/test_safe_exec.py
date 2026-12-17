@@ -336,12 +336,13 @@ class TestSSRFGuard(IntegrationTestCase):
 
 	def test_frappe_client_in_sandbox(self):
 		url = f"http://127.0.0.1:{self.port}"
-		_, _locals = safe_exec(f"client = FrappeClient('{url}')\nsession = client.session", None, {})
-		self.assertIsNone(_locals["session"])
-		self.assertRaises(SyntaxError, safe_exec, f"FrappeClient('{url}')._client", None, {})
-		self.assertRaises(
-			safe_exec_utils.BlockedRequest, safe_exec, f"FrappeClient('{url}').get_api('ping')", None, {}
-		)
+		with self.enable_safe_exec():
+			_, _locals = safe_exec(f"client = FrappeClient('{url}')\nsession = client.session", None, {})
+			self.assertIsNone(_locals["session"])
+			self.assertRaises(SyntaxError, safe_exec, f"FrappeClient('{url}')._client", None, {})
+			self.assertRaises(
+				safe_exec_utils.BlockedRequest, safe_exec, f"FrappeClient('{url}').get_api('ping')", None, {}
+			)
 
 	def test_request_has_a_timeout(self):
 		captured = {}

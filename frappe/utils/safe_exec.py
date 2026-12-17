@@ -539,8 +539,23 @@ class SafeFrappeClient:
 		}
 	)
 
-	def __init__(self, url, username=None, password=None, verify=True, api_key=None, api_secret=None):
-		self._client = FrappeClient(url, verify=verify, api_key=api_key, api_secret=api_secret)
+	def __init__(
+		self,
+		url,
+		username=None,
+		password=None,
+		verify=True,
+		api_key=None,
+		api_secret=None,
+		frappe_authorization_source=None,
+	):
+		self._client = FrappeClient(
+			url,
+			verify=verify,
+			api_key=api_key,
+			api_secret=api_secret,
+			frappe_authorization_source=frappe_authorization_source,
+		)
 		self._client.session = get_safe_request_session()
 		if username and password:
 			self._client._login(username, password)
