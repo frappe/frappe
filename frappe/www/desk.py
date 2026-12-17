@@ -109,12 +109,12 @@ def get_context(context):
 				context["preload_query"] = urlencode({"doctype": doctype})
 		# Third-party startup scripts may use view factories synchronously.
 		if set(app_include_js) == set(modules["entries"]):
-			if context.get("phone_page"):
+			if context.get("phone_page") or boot.get("preload_doctype"):
 				boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
-			elif boot.get("preload_doctype"):
-				boot["deferred_views"] = ["form.bundle.js"]
-			if boot.get("deferred_views"):
 				app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
+				if boot.get("preload_doctype"):
+					# Only the full list entry imports workspace widgets and alternate views.
+					context["list_core"] = modules["map"]["imports"]["/assets/frappe/js/list_core.js"]
 				context["quick_entry_modules"] = [
 					modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
 					for filename in ("quick_entry.js", "save.js", "script_manager.js")

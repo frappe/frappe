@@ -239,7 +239,8 @@ def desk_modules():
 	sources = _startup_sources(
 		imports, files, ["desk.bundle.js", "controls.bundle.js", "libs.bundle.js", "telemetry.bundle.js"]
 	)
-	lists = _startup_sources(imports, files, ["list.bundle.js", "list_filter.bundle.js"])
+	lists = _startup_sources(imports, files, ["list_core.js", "list_filter.bundle.js"])
+	full_list = _startup_sources(imports, files, ["list.bundle.js"])
 	views = _startup_sources(imports, files, ["form.bundle.js"])
 
 	# Only include Frappe's own public sprites. Other apps load their icons as usual.
@@ -258,7 +259,11 @@ def desk_modules():
 			imports["#desk/" + key] = imports[JS + key]
 
 	payloads = {}
-	for name, scripts in (("phone", sources), ("list", sources | lists), ("desk", sources | lists | views)):
+	for name, scripts in (
+		("phone", sources),
+		("list", sources | lists),
+		("desk", sources | lists | full_list | views),
+	):
 		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons)
 		body = content.encode()
 		payloads[name] = {
@@ -336,7 +341,7 @@ def preload_scripts(imports, boot):
 		"frappe/router.js",
 		"frappe/utils/utils.js",
 	]
-	if "list.bundle.js" not in boot.get("deferred_views", ()):
+	if boot.get("preload_doctype") or "list.bundle.js" not in boot.get("deferred_views", ()):
 		files.append("frappe/list/list_view.js")
 	if boot.get("preload_doctype"):
 		files.extend(("list_filter.bundle.js", "frappe/list/list_filter/list_filter_menu.js"))

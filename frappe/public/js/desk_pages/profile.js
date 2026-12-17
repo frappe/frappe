@@ -1,5 +1,5 @@
-const { computed, h, onUnmounted, reactive, ref, watch } = frappe.Vue;
-import { mount_page, on_phone_visit } from "./phone_page.js";
+import { Vue, mount_page, on_phone_visit } from "./phone_page.js";
+const { computed, h, onUnmounted, reactive, ref, watch } = Vue;
 
 function icon(name, size = 20) {
 	return h(

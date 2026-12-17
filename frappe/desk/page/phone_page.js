@@ -42,10 +42,12 @@ $(wrapper).on("show", async () => {
 	}
 	pending = props;
 	try {
-		// The mobile navigation loader and this page share one request and Vue runtime.
-		const bar = frappe.assets.bundled_asset("bottom_bar.bundle.js");
-		await frappe.assets.load_asset(bar, bar);
-		if (!frappe.Vue?.createApp) throw new Error("Phone navigation did not load");
+		// Only the compiled build gets its Vue runtime from the bottom bar.
+		if (!frappe.boot.desk_source_modules) {
+			const bar = frappe.assets.bundled_asset("bottom_bar.bundle.js");
+			await frappe.assets.load_asset(bar, bar);
+			if (!frappe.Vue?.createApp) throw new Error("Phone navigation did not load");
+		}
 		const { mount } = await import(
 			"/assets/frappe/js/desk_pages/" +
 				name +

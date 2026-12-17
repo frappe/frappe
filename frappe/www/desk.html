@@ -19,7 +19,8 @@
 		<title>{{ app_name }}</title>
 		{% if desk_modules %}
 		{% set startup_page = "phone" if quick_entry_modules and phone_page else "list" if quick_entry_modules else "desk" %}
-		<script id="desk-assets" fetchpriority="high" src="/api/method/frappe.desk.native_modules.startup?page={{ startup_page }}&amp;v={{ desk_modules.startup[startup_page].version }}"></script>
+		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?page=" ~ startup_page ~ "&v=" ~ desk_modules.startup[startup_page].version %}
+		<link rel="preload" as="script" fetchpriority="high" href="{{ startup_url | e }}">
 		{% if preload_query %}
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
@@ -28,8 +29,9 @@
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
 		{% for src in desk_modules.scripts %}
-		<script defer src="{{ src }}"></script>
+		<script src="{{ src }}"></script>
 		{% endfor %}
+		<script id="desk-assets" fetchpriority="high" src="{{ startup_url | e }}"></script>
 		<script>
 			{
 				const assets = document.getElementById("desk-assets");
@@ -46,6 +48,11 @@
 		{% if phone_page %}
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
 		{% if desk_modules %}
+		<script>
+			if (matchMedia("(max-width: 767.98px)").matches) {
+				import("/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}").catch(() => {});
+			}
+		</script>
 		{% for src in desk_modules.phone %}
 		<link rel="modulepreload" media="(max-width: 767.98px)" href="{{ src }}">
 		{% endfor %}
@@ -128,7 +135,13 @@
 		</script>
 
 		{%- for path in app_include_icons -%}
-		{% if desk_modules and path in desk_modules.icons %}
+		{% if desk_modules and path in desk_modules.icons and path == "/assets/frappe/icons/lucide/icons.svg" %}
+		<script>
+			{
+				{% include "templates/includes/desk_symbols.js" %}
+			}
+		</script>
+		{% elif desk_modules and path in desk_modules.icons %}
 		<script>
 			document.getElementById("all-symbols").insertAdjacentHTML("beforeend",
 				document.getElementById("desk-assets").icons[{{ path | tojson }}]);
@@ -151,6 +164,9 @@
 	{% endif %}
 	{% endfor %}
 
+	{% if list_core %}
+	<script type="module" src="{{ list_core }}"></script>
+	{% endif %}
 	{% for src in quick_entry_modules or [] %}
 	<script type="module" src="{{ src }}"></script>
 	{% endfor %}

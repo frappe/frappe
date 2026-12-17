@@ -1,5 +1,5 @@
-const { h, onUnmounted, ref, vModelText, watch, withDirectives } = frappe.Vue;
-import { mount_page, on_phone_visit } from "./phone_page.js";
+import { Vue, mount_page, on_phone_visit } from "./phone_page.js";
+const { h, onUnmounted, ref, vModelText, watch, withDirectives } = Vue;
 
 const ICONS = {
 	New: "plus",

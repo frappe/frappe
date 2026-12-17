@@ -1,5 +1,5 @@
-const { h, onMounted, onUnmounted, ref } = frappe.Vue;
-import { mount_page, on_phone_visit } from "./phone_page.js";
+import { Vue, mount_page, on_phone_visit } from "./phone_page.js";
+const { h, onMounted, onUnmounted, ref } = Vue;
 
 const icons = {
 	Mention: "at-sign",

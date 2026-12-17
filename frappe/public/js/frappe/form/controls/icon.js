@@ -9,6 +9,7 @@ frappe.ui.form.ControlIcon = class ControlIcon extends frappe.ui.form.ControlDat
 	}
 
 	get_all_icons() {
+		document.getElementById("desk-assets")?.completeIcons?.();
 		frappe.symbols = [];
 		$("#all-symbols > svg > symbol[id]").each(function () {
 			this.id.includes("icon-") && frappe.symbols.push(this.id.replace("icon-", ""));

@@ -83,6 +83,11 @@ frappe.router = {
 	// from the whole desk, not from the shell on screen, so that shell is only kept when it lists
 	// what was picked (see `sidebar.shell_for_route`).
 	is_jump: false,
+	async load_deferred_views(names) {
+		await Promise.all(names.map((name) => import(frappe.boot.desk_source_modules[name])));
+		delete frappe.boot.deferred_views;
+	},
+
 	factory_views: ["form", "list", "report", "tree", "print", "dashboard"],
 	list_views: [
 		"list",
@@ -195,24 +200,21 @@ frappe.router = {
 			deferred &&
 			frappe.boot.preload_doctype &&
 			sub_path === this.slug(frappe.boot.preload_doctype);
-		if (
-			deferred &&
-			!initial_list &&
-			!["profile", "search", "notifications"].includes(sub_path.split("/")[0])
-		) {
-			await Promise.all(
-				deferred.map((name) => import(frappe.boot.desk_source_modules[name]))
-			);
-			delete frappe.boot.deferred_views;
+		const phone_page = ["profile", "search", "notifications"].includes(sub_path.split("/")[0]);
+		if (deferred && !initial_list && !phone_page) {
+			await this.load_deferred_views(deferred);
 			if (sub_path !== this.get_sub_path()) return;
 		}
 
 		this.current_sub_path = sub_path;
 		this.current_route = await this.parse();
-		// A bare DocType URL can also resolve to a Single, a tree, or a custom page.
-		if (initial_list && this.current_route?.[0] !== "List") {
-			await import(frappe.boot.desk_source_modules["form.bundle.js"]);
-			delete frappe.boot.deferred_views;
+		// A bare DocType can resolve to a Single, a tree or another saved view.
+		if (
+			initial_list &&
+			(this.current_route?.[0] !== "List" ||
+				(this.current_route[2] && this.current_route[2] !== "List"))
+		) {
+			await this.load_deferred_views(deferred);
 			if (sub_path !== this.get_sub_path()) return;
 		}
 		this.respell_private_workspace();
