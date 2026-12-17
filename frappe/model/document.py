@@ -1705,10 +1705,6 @@ class Document(_DocumentBase):
 		if high_permlevel_fields:
 			self.reset_values_if_no_permlevel_access(has_access_to, high_permlevel_fields)
 
-		# If new record then don't reset the values for child table
-		if self.is_new():
-			return
-
 		# check for child tables
 		for df in self.meta.get_table_fields():
 			high_permlevel_fields = frappe.get_meta(df.options).get_high_permlevel_fields()
@@ -4217,7 +4213,8 @@ class Document(_DocumentBase):
 		if not to_reset:
 			return
 
-		if self.is_new():
+		is_new = self.is_new() or bool(self.parent_doc and self.parent_doc.is_new())
+		if is_new:
 			# if new, set default value
 			ref_doc = frappe.new_doc(self.doctype)
 		else:
@@ -4233,11 +4230,11 @@ class Document(_DocumentBase):
 
 		masked_fieldnames = [df.fieldname for df in to_reset if df.get("mask_readonly")]
 		ref_values = {}
-		if not self.is_new() and masked_fieldnames:
+		if not is_new and masked_fieldnames:
 			ref_values = frappe.db.get_value(self.doctype, self.name, masked_fieldnames, as_dict=True) or {}
 
 		for df in to_reset:
-			if df.get("mask_readonly") and not self.is_new():
+			if df.get("mask_readonly") and not is_new:
 				if df.fieldname in ref_values:
 					self.set(df.fieldname, ref_values[df.fieldname])
 			else:
