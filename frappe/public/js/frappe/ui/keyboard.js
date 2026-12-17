@@ -148,12 +148,19 @@ frappe.ui.keys.show_keyboard_shortcut_dialog = () => {
 frappe.ui.keys.get_key = function (e) {
 	var keycode = e.keyCode || e.which;
 	var key = frappe.ui.keys.key_map[keycode] || String.fromCharCode(keycode);
+	var shift = e.shiftKey;
+
+	// non-US layouts type these on other keys, so name them by the US keystroke
+	const typed = !["/", "<", ">"].includes(key) && frappe.ui.keys.typed_char_map[e.key];
+	if (typed) {
+		[key, shift] = typed;
+	}
 
 	if (e.ctrlKey || e.metaKey) {
 		// add ctrl+ the key
 		key = "ctrl+" + key;
 	}
-	if (e.shiftKey) {
+	if (shift) {
 		// add shift+ the key
 		key = "shift+" + key;
 	}
@@ -300,6 +307,13 @@ frappe.ui.keys.key_map = {
 	191: "/",
 	188: "<",
 	190: ">",
+};
+
+frappe.ui.keys.typed_char_map = {
+	"/": ["/", false],
+	"?": ["/", true],
+	"<": ["<", true],
+	">": [">", true],
 };
 
 "abcdefghijklmnopqrstuvwxyz".split("").forEach((letter, i) => {
