@@ -14,6 +14,7 @@ from frappe.core.doctype.version.version import get_diff
 from frappe.locale import get_date_format
 from frappe.model import default_fields, table_fields
 from frappe.model.document import Document
+from frappe.model.meta import Meta
 from frappe.model.naming import is_autoincremented
 from frappe.permissions import get_role_permissions, requires_owner_constraint
 from frappe.translate import get_user_lang
@@ -52,6 +53,7 @@ def update_task(args: str | dict, field_map: str | dict):
 def save_dates(doctype: str, name: str | int, values: str | dict, date_fields: str | list) -> dict:
 	"""Saves `values` and returns `{"doc", "moves": [{name, title, old, new}], "hidden": count the
 	user can't read, "others": whether documents that can't be put back changed too}`."""
+	frappe.has_permission(doctype, "write", name, throw=True)
 	before = frappe.get_doc(doctype, name)
 	with record_saves() as saves:
 		doc = set_document_value(doctype, name, values)
@@ -105,7 +107,7 @@ def undo_moves(doctype: str, moves: str | list, date_fields: str | list) -> dict
 	return {move["name"]: move["now"] for move in moves}
 
 
-def validate_moves(doctype: str, moves: list):
+def validate_moves(doctype: str, moves: list) -> None:
 	meta = frappe.get_meta(doctype)
 	# comparing a value tells it, so only those that the user can read
 	fields = get_readable_fields(meta)
@@ -146,7 +148,7 @@ def record_saves():
 		frappe.flags.gantt_saves = outer
 
 
-def record_save(doc: Document, method: str | None = None):
+def record_save(doc: Document, method: str | None = None) -> None:
 	is_inserted = method == "after_insert"
 	if doc.is_new() and not is_inserted:
 		return
@@ -283,7 +285,7 @@ def has_values(doc: Document, values: dict) -> bool:
 	)
 
 
-def throw_not_undone(reason: str, labels: list[str]):
+def throw_not_undone(reason: str, labels: list[str]) -> None:
 	rows = "".join(f"<li>{escape_html(label)}</li>" for label in labels)
 	message = f"{reason}<ul>{rows}</ul>" if rows else reason
 	frappe.throw(message, title=_("Nothing was undone"))
@@ -334,7 +336,7 @@ def get_date_fields(doctype: str, fields: str | list) -> list[str]:
 	]
 
 
-def get_readable_fields(meta) -> set[str]:
+def get_readable_fields(meta: Meta) -> set[str]:
 	masked_fields = {df.fieldname for df in meta.get_masked_fields()}
 	return set(meta.get_permitted_fieldnames()) - masked_fields
 
@@ -404,7 +406,9 @@ def get_valid_datetime(value):
 	return value
 
 
-def parse_list(value: str | list | dict | None, of: type | None = None, allow_dict: bool = False):
+def parse_list(
+	value: str | list | dict | None, of: type | None = None, allow_dict: bool = False
+) -> list | dict:
 	"""A list sent as JSON, of `of` when given; anything else is refused with a clear message."""
 	try:
 		value = frappe.parse_json(value) if value else []
