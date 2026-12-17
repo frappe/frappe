@@ -1958,11 +1958,17 @@ frappe.ui.form.Form = class FrappeForm {
 		this.footnote_area = frappe.utils.set_footnote(this.footnote_area, this.body, txt);
 	}
 
-	add_custom_button(label, fn, group, type = "default") {
+	/**
+	 * Add a button to the form's toolbar, or to a dropdown named `group`.
+	 *
+	 * `mobile_icon`, the name of an icon, shows only in the phone menu: on the button's own row
+	 * or, when it has a `group`, on the group's. One button per group is enough to set it.
+	 */
+	add_custom_button(label, fn, group, type = "default", mobile_icon) {
 		// temp! old parameter used to be icon
 		if (group && group.indexOf("fa fa-") !== -1) group = null;
 
-		let btn = this.page.add_inner_button(label, fn, group, type);
+		let btn = this.page.add_inner_button(label, fn, group, type, false, mobile_icon);
 		if (btn) {
 			this.custom_buttons[label] = btn;
 		}
