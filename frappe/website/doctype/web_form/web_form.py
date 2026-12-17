@@ -1098,6 +1098,12 @@ def check_preview(web_form: str, data: str | dict, web_form_request_key: str | N
 	doctype = web_form.doc_type
 	meta = frappe.get_meta(doctype)
 	doc = frappe.get_doc(doctype, data.name) if data.name else frappe.new_doc(doctype)
+	if (
+		data.name
+		and not web_form_request
+		and not web_form.has_web_form_permission(doctype, doc.name, "write")
+	):
+		doc.check_permission("write")
 
 	uploaded_fields = set()
 	for field in web_form.web_form_fields:
