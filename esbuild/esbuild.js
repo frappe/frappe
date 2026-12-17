@@ -23,17 +23,13 @@ const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
 const { build_page_islands, retire_legacy_page_islands } = require("./page_islands");
 const esbuild = require("esbuild");
-const vue = require("esbuild-plugin-vue3");
 const yargs = require("yargs");
 const cliui = require("cliui")();
 const chalk = require("chalk");
-const html_plugin = require("./frappe-html");
-const vue_style_plugin = require("./frappe-vue-style");
 const style_plugin = require("./style-plugin");
 const { derive_rtl_styles } = require("./derive-rtl");
 const ignore_assets = require("./ignore-assets");
 const build_cleanup_plugin = require("./build-cleanup").plugin;
-const sortable_global = require("./sortable-global");
 
 const {
 	app_list,
@@ -295,10 +291,9 @@ function build_assets_for_apps(apps, files) {
 				file_map[output_name] = file;
 			}
 		}
-		let build = build_files({
-			files: file_map,
-			outdir: output_path,
-		});
+		const build = Object.keys(file_map).length
+			? build_files({ files: file_map, outdir: output_path })
+			: null;
 		// RTL stylesheets are derived from the compiled LTR CSS instead of
 		// compiling every .bundle.scss a second time. Watch-mode rebuilds derive
 		// again in watch_plugin's onEnd.
@@ -310,7 +305,7 @@ function build_assets_for_apps(apps, files) {
 			return rtl_result ? [result, rtl_result] : [result];
 		});
 		return Promise.all([build, style_build]).then(([build_result, style_results]) => [
-			build_result,
+			...(build_result ? [build_result] : []),
 			...style_results,
 		]);
 	});
@@ -362,10 +357,10 @@ function build_files({ files, outdir }) {
 	// vue_style before cleanup: it re-hashes bundle filenames after inlining
 	// css, and cleanup must judge staleness against the renamed metafile
 	let build_plugins = [
-		vue(),
-		html_plugin,
-		vue_style_plugin,
-		sortable_global,
+		require("esbuild-plugin-vue3")(),
+		require("./frappe-html"),
+		require("./frappe-vue-style"),
+		require("./sortable-global"),
 		build_cleanup_plugin,
 	];
 	if (WATCH_MODE) build_plugins.push(watch_plugin);

@@ -10,6 +10,8 @@ from functools import cache
 from pathlib import Path
 from urllib.parse import quote
 
+import orjson
+
 import frappe
 from frappe.desk.highlight import HIGHLIGHT_IMPORTS
 
@@ -86,8 +88,8 @@ def _module(source):
 
 def _startup_json(imports, sources, icons):
 	# Preserve source text, even when a module contains HTML templates.
-	return json.dumps([imports, sources, icons], sort_keys=True, separators=(",", ":")).replace(
-		"<", "\\u003c"
+	return (
+		orjson.dumps([imports, sources, icons], option=orjson.OPT_SORT_KEYS).decode().replace("<", "\\u003c")
 	)
 
 
@@ -106,17 +108,18 @@ def _startup_sources(imports, files, entries):
 			continue
 		seen.add(url)
 		source = files[url]
-		for specifier in re.findall(rb'(?:^import |\bfrom )"((?:#desk/|\.)[^"]+)"', source, re.M):
-			path = specifier.decode()
-			if path.startswith("#desk/"):
-				path = JS + path.removeprefix("#desk/")
-			else:
-				path = posixpath.normpath(posixpath.join(posixpath.dirname(url), path))
-			pending.append(imports.get(path, "").partition("?")[0])
+		if b'import "' in source or b'from "' in source:
+			for specifier in re.findall(rb'(?:^import |\bfrom )"((?:#desk/|\.)[^"]+)"', source, re.M):
+				path = specifier.decode()
+				if path.startswith("#desk/"):
+					path = JS + path.removeprefix("#desk/")
+				else:
+					path = posixpath.normpath(posixpath.join(posixpath.dirname(url), path))
+				pending.append(imports.get(path, "").partition("?")[0])
 
 		if ".bundle." in url or url.removeprefix(JS) in entries:
 			continue
-		if re.search(
+		if any(token in source for token in (b"eval", b"Function", b"import", b"from")) and re.search(
 			rb"""(?<![.\w])(?:eval|Function)\s*\(|\bimport\s*[.(]|\b(?:import|from)\s*["']\.""", source
 		):
 			continue
