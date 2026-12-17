@@ -1,19 +1,20 @@
-import AttachControl from "../form_builder/components/controls/AttachControl.vue";
-import ButtonControl from "../form_builder/components/controls/ButtonControl.vue";
-import CheckControl from "../form_builder/components/controls/CheckControl.vue";
-import CodeControl from "../form_builder/components/controls/CodeControl.vue";
-import DataControl from "../form_builder/components/controls/DataControl.vue";
-import GeolocationControl from "../form_builder/components/controls/GeolocationControl.vue";
-import ImageControl from "../form_builder/components/controls/ImageControl.vue";
-import LinkControl from "../form_builder/components/controls/LinkControl.vue";
-import RatingControl from "../form_builder/components/controls/RatingControl.vue";
-import SelectControl from "../form_builder/components/controls/SelectControl.vue";
-import SignatureControl from "../form_builder/components/controls/SignatureControl.vue";
-import TableControl from "../form_builder/components/controls/TableControl.vue";
-import TextControl from "../form_builder/components/controls/TextControl.vue";
-import TextEditorControl from "../form_builder/components/controls/TextEditorControl.vue";
+import AttachControl from "./AttachControl.js";
+import ButtonControl from "./ButtonControl.js";
+import CheckControl from "./CheckControl.js";
+import CodeControl from "./CodeControl.js";
+import DataControl from "./DataControl.js";
+import GeolocationControl from "./GeolocationControl.js";
+import ImageControl from "./ImageControl.js";
+import LinkControl from "./LinkControl.js";
+import RatingControl from "./RatingControl.js";
+import SelectControl from "./SelectControl.js";
+import SignatureControl from "./SignatureControl.js";
+import TableControl from "./TableControl.js";
+import TextControl from "./TextControl.js";
+import TextEditorControl from "./TextEditorControl.js";
 
 export function registerGlobalComponents(app) {
+	frappe.require("/assets/frappe/js/form_builder/components/controls/controls.css");
 	app.component("AttachControl", AttachControl)
 		.component("AttachImageControl", AttachControl)
 		.component("AutocompleteControl", DataControl)
@@ -52,5 +53,6 @@ export function registerGlobalComponents(app) {
 		.component("TableMultiSelectControl", DataControl)
 		.component("TextControl", TextControl)
 		.component("TextEditorControl", TextEditorControl)
-		.component("TimeControl", DataControl);
+		.component("TimeControl", DataControl)
+		.component("VueComponentControl", DataControl);
 }

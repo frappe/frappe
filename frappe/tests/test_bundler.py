@@ -158,7 +158,7 @@ class TestDeskModules(UnitTestCase):
 			"leaflet.bundle.js": "js/leaflet.bundle.js",
 			"print.bundle.js": "js/print_barcode.js",
 		}.items():
-			self.assertIn(name, SOURCE_MODULES)
+			self.assertIn(name, {os.path.basename(entry) for entry in SOURCE_MODULES})
 			self.assertEqual(assets[name], "/assets/frappe/" + path)
 
 	def test_shared_assets_are_available_without_compiling_styles(self):
@@ -210,7 +210,7 @@ class TestDeskModules(UnitTestCase):
 				self.assertIn(r"Use \`code\`", unquote(imports[JS + "test.html"]))
 				self.assertIn("/assets/frappe/html/print_template.html", imports)
 				self.assertIn("bottom_bar.bundle.js", first["assets"])
-				self.assertNotIn("workflow_builder.bundle.js", first["assets"])
+				self.assertIn("workflow_builder.bundle.js", first["assets"])
 				self.assertEqual(len(first["assets"]), len(SOURCE_MODULES))
 				self.assertIn("@fullcalendar/", imports)
 				(root / "example/index.js").write_text("export default 1")
@@ -220,3 +220,17 @@ class TestDeskModules(UnitTestCase):
 				self.assertEqual(first["entries"], second["entries"])
 				for page in ("desk", "phone", "list"):
 					self.assertNotEqual(first["startup"][page]["version"], second["startup"][page]["version"])
+
+	def test_workflow_dependencies_are_limited_to_registered_packages(self):
+		from frappe.desk.native_modules import WORKFLOW_DEPENDENCIES, workflow_dependency
+
+		with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
+			self.assertEqual(workflow_dependency("flow").status_code, 404)
+		with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
+			self.assertEqual(workflow_dependency("../package.json").status_code, 404)
+			with patch("pathlib.Path.read_bytes", return_value=b"export default 1;"):
+				for name in WORKFLOW_DEPENDENCIES:
+					response = workflow_dependency(name)
+					self.assertEqual(response.mimetype, "application/javascript")
+					self.assertTrue(response.data.endswith(b"export default 1;"))
+					self.assertEqual(b"const process" in response.data, name == "flow")

@@ -4,7 +4,7 @@ import {
 	scrub_field_names,
 	load_doctype_model,
 	section_boilerplate,
-} from "./utils";
+} from "./utils.js";
 import { computed, nextTick, ref } from "vue";
 import { useDebouncedRefHistory, onKeyDown, useActiveElement } from "@vueuse/core";
 

@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { get_workflow_elements, validate_transitions } from "./utils";
+import { get_workflow_elements, validate_transitions } from "./utils.js";
 import { useManualRefHistory, onKeyDown } from "@vueuse/core";
 
 export const useStore = defineStore("workflow-builder-store", () => {
