@@ -705,15 +705,16 @@ def is_doc_method_endpoint(method: str) -> bool:
 		return True
 	if is_endpoint_call("run_doc_method"):
 		return frappe.form_dict.get("method") == method
-	return _get_request_param("run_method") == method
+	return _get_resource_run_method() == method
 
 
-def _get_request_param(key: str):
+def _get_resource_run_method() -> str | None:
+	"""`run_method` of a `/api/resource/<doctype>/<name>` request (the router pops it from form_dict)."""
 	request = getattr(frappe.local, "request", None)
-	if not request:
+	if not request or not request.path.startswith(("/api/resource/", "/api/v1/resource/")):
 		return None
 	params = request.get_json(silent=True) if request.is_json else {**request.args, **request.form}
-	return params.get(key) if isinstance(params, dict) else None
+	return params.get("run_method") if isinstance(params, dict) else None
 
 
 def get_site_url(site):

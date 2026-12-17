@@ -417,18 +417,18 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 			self.docs.append(doc)
 
 	@contextmanager
-	def api_request(self, path: str, json: dict | None = None, **form_dict):
+	def api_request(self, path: str, body: dict | None = None, **form_dict):
 		with (
 			patch.object(frappe.local, "request", None, create=True),
 			patch.object(frappe.local, "form_dict", frappe._dict(form_dict)),
 		):
-			frappe.utils.set_request(method="POST", path=path, json=json)
+			frappe.utils.set_request(method="POST", path=path, **(body or {}))
 			yield
 
-	def assert_rename_blocked(self, path: str, merge: bool = False, json: dict | None = None, **form_dict):
+	def assert_rename_blocked(self, path: str, merge: bool = False, body: dict | None = None, **form_dict):
 		doc, other = self.docs
 		new_name = other.name if merge else frappe.generate_hash(length=8)
-		with self.api_request(path, json, **form_dict), self.assertRaises(frappe.ValidationError):
+		with self.api_request(path, body, **form_dict), self.assertRaises(frappe.ValidationError):
 			doc.rename(new_name, merge=merge, force=True)
 		self.assertTrue(frappe.db.exists(self.doctype, doc.name))
 
@@ -442,7 +442,12 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 
 	def test_force_ignored_via_resource_run_method(self):
 		doc = self.docs[0]
-		self.assert_rename_blocked(f"/api/resource/{self.doctype}/{doc.name}", json={"run_method": "rename"})
+		for path in (
+			f"/api/resource/{self.doctype}/{doc.name}",
+			f"/api/v1/resource/{self.doctype}/{doc.name}",
+		):
+			for body in ({"json": {"run_method": "rename"}}, {"data": {"run_method": "rename"}}):
+				self.assert_rename_blocked(path, body=body)
 
 	def test_force_ignored_for_merge_via_api(self):
 		self.assert_rename_blocked(
@@ -458,7 +463,8 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 
 	def test_force_kept_in_other_endpoints(self):
 		doc = self.docs[0]
-		new_name = frappe.generate_hash(length=8)
-		with self.api_request("/api/method/myapp.api.do_something", cmd="myapp.api.do_something"):
-			doc.rename(new_name, force=True)
-		self.assertEqual(doc.name, new_name)
+		for body in (None, {"json": {"run_method": "rename"}}):
+			new_name = frappe.generate_hash(length=8)
+			with self.api_request("/api/method/myapp.api.do_something", body, cmd="myapp.api.do_something"):
+				doc.rename(new_name, force=True)
+			self.assertEqual(doc.name, new_name)
