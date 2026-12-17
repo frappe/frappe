@@ -1,0 +1,13 @@
+/* A line joins the stage icons of the decision path. Icons are 20px, 8px below the cell top. */
+.pi-rail td:first-child {
+	position: relative;
+}
+
+.pi-rail tr:not(:last-child) td:first-child::after {
+	content: "";
+	position: absolute;
+	top: 32px;
+	bottom: -4px;
+	left: 9.5px;
+	border-left: 1px solid var(--outline-gray-2);
+}

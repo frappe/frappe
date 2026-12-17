@@ -131,7 +131,7 @@ class PermissionInspectorView {
 			<h2 class="flex align-center text-lg-semibold mb-3">
 				${right_label(this.frm.doc.permission_type)}<span class="ml-2">${verdict}</span>
 			</h2>
-			<table class="table table-borderless table-sm w-auto mb-0">
+			<table class="pi-rail table table-borderless table-sm w-auto mb-0">
 				<tbody>${stages.map((stage) => this.stage_html(stage)).join("")}</tbody>
 			</table>
 		</section>`;
@@ -151,7 +151,7 @@ class PermissionInspectorView {
 			? `<div class="mt-1">${badge(__("Decided here"), "solid")}</div>`
 			: "";
 		return `<tr class="${skipped ? "text-extra-muted" : ""}">
-			<td class="pl-0">${frappe.utils.icon(icon, "md")}</td>
+			<td class="pl-0">${frappe.utils.icon(icon, "md", "", "", "d-block", true)}</td>
 			<td class="whitespace-nowrap pr-4 ${skipped ? "" : "text-base-semibold"}">
 				${frappe.utils.escape_html(stage.title)}${tag}
 			</td>
