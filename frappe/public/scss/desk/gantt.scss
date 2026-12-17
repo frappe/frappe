@@ -631,7 +631,7 @@ body[data-route$="/Gantt"] .list-paging-area {
 }
 
 .gantt-key-dot {
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 
 	&.state-planned {
 		background: var(--surface-gray-5);

@@ -51,7 +51,8 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 
 		if (view_name === "Gantt" && !gantt_loaded()) {
 			const page_name = me.page_name;
-			frappe.require(["gantt.bundle.js", "gantt.bundle.css"]).then(() => {
+			const css = frappe.utils.is_rtl() ? "rtl_gantt.bundle.css" : "gantt.bundle.css";
+			frappe.require(["gantt.bundle.js", css]).then(() => {
 				// frappe.require resolves on a failed script too; the user may have left meanwhile
 				const still_here =
 					frappe.get_route_str() === page_name && !frappe.pages[page_name];

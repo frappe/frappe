@@ -676,43 +676,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			for (const button of [this.cancel_button, this.save_button])
 				if (button && !this.is_saving()) button.disabled = false;
 		});
-		if (["Date", "Datetime"].includes(fieldtype) && !read_only) {
-			control.$input[0].addEventListener("change", () => this.read_typed(control), true);
-			// the control sets today at once on a "t", also the one in "15 Oct" or "tomorrow"
-			const keep_t = (e) => e.key?.toLowerCase() === "t" && e.stopPropagation();
-			wrapper.addEventListener("keydown", keep_t, true);
-		}
 		this.set_control(control, this.draft[fieldname]);
-	}
-
-	/** Before the control reads a typed date: it takes "15 Jan" for another day, and a day
-	 * without a time for midnight. */
-	read_typed(control) {
-		const { fieldname, fieldtype } = control.df;
-		const text = control.$input.val().trim();
-		const counts_from_today = /^t(oday)?(?=\s*[+-])/i;
-		if (counts_from_today.test(text)) {
-			const { get_today, now_datetime } = frappe.datetime;
-			const today = fieldtype === "Datetime" ? now_datetime() : get_today();
-			control.$input.val(text.replace(counts_from_today, control.format_for_input(today)));
-			return;
-		}
-		// the control itself counts from a date, as in "+2d"
-		if (!text || /[+-]\s*\d*\.?\d+\s*[a-z]\s*$/i.test(text)) return;
-		const date = frappe.views.read_gantt_date(text);
-		if (!date) {
-			control.$input.val(control.format_for_input(this.draft[fieldname]));
-			frappe.views.show_not_a_date(text);
-			// typing enabled its buttons
-			setTimeout(() => this.task && this.update_state());
-			return;
-		}
-		let typed = moment(date.day).format(frappe.datetime.get_user_date_fmt().toUpperCase());
-		if (fieldtype === "Datetime") {
-			const time = date.time || this.draft_date(fieldname)?.slice(11) || "00:00:00";
-			typed += ` ${frappe.datetime.str_to_user(time, true)}`;
-		}
-		if (typed !== text) control.$input.val(typed);
 	}
 
 	/** Progress can be dragged as well as typed. */

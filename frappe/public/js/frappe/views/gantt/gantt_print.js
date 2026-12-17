@@ -22,7 +22,7 @@ const MM_PER_PX = 25.4 / 96;
 // about how wide a character of a bar's name is
 const CHAR_MM = 1.05;
 
-const escape = (text) => frappe.utils.escape_html(String(text ?? ""));
+const escape = frappe.utils.escape_html;
 // not a CSS gradient: the default PDF engine draws none
 const STRIPES =
 	"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M-1 1 1-1M0 9 9 0M8 10 10 8' stroke='%23000' stroke-opacity='.22' stroke-width='2.1'/%3E%3C/svg%3E";
@@ -91,10 +91,7 @@ frappe.views.GanttPrint = class GanttPrint {
 	}
 
 	default_letter_head(names) {
-		const company = frappe.defaults.get_default("company");
-		const name =
-			locals[":Company"]?.[company]?.default_letter_head_report ||
-			frappe.defaults.get_default("letter_head_report");
+		const name = frappe.ui.get_report_letter_head();
 		return names.includes(name) ? name : "";
 	}
 
@@ -268,7 +265,7 @@ frappe.views.GanttPrint = class GanttPrint {
 			]),
 			list(__("Show"), [
 				["today_line", __("Today line"), 1],
-				["legend", __("Colour key"), 1],
+				["legend", __("Color key"), 1],
 				["late_only", __("Only late rows"), 0],
 			]),
 			this.$note

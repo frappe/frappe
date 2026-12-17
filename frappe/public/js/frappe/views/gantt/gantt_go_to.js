@@ -1,6 +1,6 @@
 /** The date someone typed, as {day, time}, or null when it is not one. Without a year it is the
  * nearest one: in December, "2 Feb" is in the next year. */
-frappe.views.read_gantt_date = (text) => {
+const read_date = (text) => {
 	const [, typed, time = ""] = text.trim().match(/^(.*?)(?:\s+(\d{1,2}:\d{2}(?::\d{2})?))?$/);
 	const today = frappe.datetime.get_today();
 	const word = typed.toLocaleLowerCase();
@@ -46,7 +46,7 @@ frappe.views.read_gantt_date = (text) => {
 	};
 };
 
-frappe.views.show_not_a_date = (text) =>
+const show_not_a_date = (text) =>
 	frappe.show_alert({
 		message: __("{0} is not a date. Type it as {1}.", [
 			frappe.utils.escape_html(text).bold(),
@@ -121,9 +121,9 @@ frappe.views.GanttGoTo = class GanttGoTo {
 			e.preventDefault();
 			const text = control.$input.val().trim();
 			if (!text) return;
-			const date = frappe.views.read_gantt_date(text);
+			const date = read_date(text);
 			if (date) go(date.day);
-			else frappe.views.show_not_a_date(text);
+			else show_not_a_date(text);
 		});
 		// a phone's keyboard would cover the months
 		if (!frappe.is_mobile()) setTimeout(() => control.$input.trigger("focus"));

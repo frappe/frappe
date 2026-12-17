@@ -3498,8 +3498,8 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			</span>`;
 		};
 		const $button = frappe.ui.button({
-			label: __("Colour key"),
-			title: __("Colour key"),
+			label: __("Color key"),
+			title: __("Color key"),
 			icon: "palette",
 			variant: "ghost",
 			css_class: "gantt-color-key-btn gantt-icon-label",

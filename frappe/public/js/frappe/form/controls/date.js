@@ -329,7 +329,8 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	const input = $target.getBoundingClientRect();
 	const picker = $datepicker.getBoundingClientRect();
 	const space_below = window.innerHeight - input.bottom;
-	const space_above = input.top;
+	const visible_top = document.querySelector(".page-head")?.getBoundingClientRect().bottom || 0;
+	const space_above = input.top - Math.max(visible_top, 0);
 	const above = space_below < picker.height + offset && space_above > picker.height + offset;
 	const top = above ? input.top - picker.height - offset : input.bottom + offset;
 	const max_left = document.documentElement.clientWidth - picker.width - offset;
