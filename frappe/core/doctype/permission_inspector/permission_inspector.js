@@ -33,11 +33,19 @@ class PermissionInspectorView {
 
 	refresh() {
 		this.make_access_select();
-		this.copy_button = this.frm.add_custom_button(__("Copy log"), () =>
-			frappe.utils.copy_to_clipboard(this.result.log)
-		);
-		this.copy_button.prepend(frappe.utils.icon("copy", "sm"));
+		this.log_button = this.frm.add_custom_button(__("Show Raw Log"), () => this.show_log());
 		this.inspect();
+	}
+
+	show_log() {
+		// a read-only Code field comes with a copy button
+		new frappe.ui.Dialog({
+			title: __("Raw Log"),
+			size: "large",
+			fields: [
+				{ fieldtype: "Code", fieldname: "log", read_only: 1, default: this.result.log },
+			],
+		}).show();
 	}
 
 	args() {
@@ -88,7 +96,7 @@ class PermissionInspectorView {
 
 	render() {
 		this.update_access_select();
-		this.copy_button?.prop("disabled", !this.result);
+		this.log_button?.prop("disabled", !this.result);
 		const $wrapper = this.frm.get_field("result").$wrapper;
 		$wrapper.attr("aria-busy", this.state === "loading" ? "true" : null);
 		$wrapper.html(this.body_html());
@@ -185,10 +193,12 @@ class PermissionInspectorView {
 
 	make_access_select() {
 		const $wrapper = this.frm.get_field("access").$wrapper;
-		$wrapper.html(`<div class="form-group">
+		// the Select control's markup, so its arrow and spacing apply
+		$wrapper.html(`<div class="frappe-control form-group" data-fieldtype="Select">
 			<div class="clearfix"><label class="control-label">${__("Access")}</label></div>
-			<div class="control-input-wrapper"><div class="control-input">
+			<div class="control-input-wrapper"><div class="control-input flex align-center">
 				<button type="button" class="form-control pi-access"></button>
+				<div class="select-icon">${frappe.utils.icon("chevrons-up-down", "sm")}</div>
 			</div></div>
 		</div>`);
 		this.$access = $wrapper.find(".pi-access");
@@ -224,8 +234,7 @@ class PermissionInspectorView {
 			)
 			.html(
 				`${color ? `<span class="indicator ${color}"></span>` : ""}
-				<span class="pi-access-value">${right_label(ptype)}</span>
-				${frappe.utils.icon("chevrons-up-down", "sm")}`
+				<span>${right_label(ptype)}</span>`
 			);
 	}
 

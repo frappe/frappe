@@ -100,11 +100,6 @@
 	text-align: left;
 }
 
-.pi-access .icon {
-	margin-left: auto;
-	color: var(--ink-gray-5);
-}
-
 .es-menu__item.pi-access-option {
 	display: flex;
 }
