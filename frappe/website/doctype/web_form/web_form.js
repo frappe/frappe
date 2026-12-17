@@ -319,6 +319,19 @@ frappe.ui.form.on("Web Form", {
 		frm.trigger("render_dynamic_filters_table");
 	},
 
+	after_save(frm) {
+		// keyed by name, since one frm is reused for every Web Form opened
+		const cleared = frm.cleared_banners?.[frm.docname];
+		if (!cleared) return;
+		delete frm.cleared_banners[frm.docname];
+		const in_use = Object.values(frm.doc);
+		for (const file_url of new Set(cleared)) {
+			if (!in_use.includes(file_url)) {
+				frm.attachments.remove_attachment_by_filename(file_url);
+			}
+		}
+	},
+
 	render_condition_table: function (frm) {
 		let wrapper = $(frm.get_field("condition_json").wrapper).empty();
 		let table = $(`

@@ -38,7 +38,13 @@ function attach_banner() {
 	store.frm.fields_dict.banner_image.on_attach_doc_image();
 }
 
+// web_form.js deletes the File after the next save, as Clear on an Attach field does
 function remove_banner() {
+	const frm = toRaw(store.frm);
+	if (!frm.is_new()) {
+		frm.cleared_banners ??= {};
+		(frm.cleared_banners[frm.docname] ??= []).push(header.value.banner_image);
+	}
 	store.set_page_header_value("banner_image", "");
 }
 
