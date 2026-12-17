@@ -26,7 +26,7 @@ class TestBootData(IntegrationTestCase):
 		)
 		note.insert()
 
-		with patch.object(frappe.local, "request", None, create=True):
+		with patch.object(frappe.local, "request", None, create=True), patch.object(frappe.db, "commit"):
 			set_request(path="/")
 			frappe.local.cookie_manager = CookieManager()
 			LoginManager().login_as("test@example.com")
