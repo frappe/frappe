@@ -17,6 +17,22 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		Object.assign(this, web_form_doc);
 		this.fields = this.with_first_page_heading(web_form_doc.web_form_fields);
 		this.doc = doc;
+		if (this.in_preview) this.keep_files_in_browser(this.fields);
+	}
+
+	// a preview saves nothing, so an uploaded file would be left behind
+	keep_files_in_browser(fields) {
+		for (const df of fields) {
+			if (["Attach", "Attach Image"].includes(df.fieldtype)) {
+				df.options = {
+					as_dataurl: true,
+					allow_web_link: false,
+					disable_file_browser: true,
+					allow_google_drive: false,
+				};
+			}
+			if (df.fields) this.keep_files_in_browser(df.fields);
+		}
 	}
 
 	make() {
@@ -429,7 +445,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 				? "frappe.website.doctype.web_form.web_form.check_preview"
 				: "frappe.website.doctype.web_form.web_form.accept",
 			args: {
-				data: this.doc,
+				data: this.in_preview ? without_file_contents(this.doc) : this.doc,
 				web_form: this.name,
 				web_form_request_key: this.web_form_request_key,
 				for_payment,
@@ -535,4 +551,19 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		}
 		return path.substring(0, path.lastIndexOf("/")) + this.get_request_query();
 	}
+}
+
+// check_preview only needs to know a file was picked, and the contents could pass the request size limit
+function without_file_contents(doc) {
+	const strip = (value) => {
+		if (Array.isArray(value)) return value.map(strip);
+		if (value && typeof value === "object") {
+			return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, strip(v)]));
+		}
+		if (typeof value === "string" && /,data:[^,]*;base64,/.test(value)) {
+			return value.slice(0, value.indexOf(";base64,") + ";base64,".length);
+		}
+		return value;
+	};
+	return strip(doc);
 }

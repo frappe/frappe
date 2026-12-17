@@ -571,6 +571,27 @@ class TestWebForm(IntegrationTestCase):
 			check_preview(web_form=web_form.name, data=json.dumps(edit))
 			self.assertEqual(frappe.db.get_value("Event", event.name, "subject"), "_Test Preview Edit")
 
+	def test_preview_accepts_a_picked_file_sent_without_its_contents(self):
+		web_form = self.make_temp_web_form(
+			doc_type="Contact",
+			web_form_fields=[
+				{"fieldname": "first_name", "fieldtype": "Data", "label": "First Name", "reqd": 1},
+				{"fieldname": "image", "fieldtype": "Attach Image", "label": "Image", "reqd": 1},
+			],
+		)
+		# the preview page sends only this marker for a picked file
+		doc = {
+			"doctype": "Contact",
+			"first_name": "_Test Preview File",
+			"image": "a.png,data:image/png;base64,",
+		}
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			files = frappe.db.count("File")
+			self.assertEqual(check_preview(web_form=web_form.name, data=json.dumps(doc)), {})
+			self.assertFalse(frappe.db.exists("Contact", {"first_name": doc["first_name"]}))
+			self.assertEqual(frappe.db.count("File"), files)
+
 	def test_preview_check_needs_write_access_to_the_web_form(self):
 		web_form = self.make_temp_web_form()
 		doc = {"doctype": "Event", "subject": "_Test Preview Not Allowed"}
