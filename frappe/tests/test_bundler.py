@@ -153,6 +153,25 @@ class TestDeskModules(UnitTestCase):
 		self.assertNotIn("<", payload)
 		self.assertEqual(json.loads(payload), [imports, sources, {}])
 
+	def test_direct_scripts_can_keep_compiled_styles_in_both_directions(self):
+		from frappe.utils import get_assets_json
+
+		compiled = {
+			"print.bundle.css": "/assets/frappe/dist/css/print.bundle.ABC.css",
+			"rtl_print.bundle.css": "/assets/frappe/dist/css-rtl/print.bundle.XYZ.css",
+		}
+		with (
+			patch("frappe.conf") as conf,
+			patch("frappe.client_cache") as cache,
+			patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1", FRAPPE_DESK_SOURCE_STYLES="0"),
+		):
+			conf.developer_mode = False
+			cache.get_value.return_value = compiled.copy()
+			assets = get_assets_json()
+			self.assertEqual(assets["print.bundle.js"], "/assets/frappe/js/print_barcode.js")
+			for name, path in compiled.items():
+				self.assertEqual(assets[name], path)
+
 	def test_source_mode_overrides_shared_scripts_without_changing_cached_assets(self):
 		from frappe.desk.native_modules import SOURCE_MODULES
 		from frappe.utils import get_assets_json

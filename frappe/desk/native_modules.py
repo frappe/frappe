@@ -77,6 +77,8 @@ def shared_assets():
 	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
+	if os.getenv("FRAPPE_DESK_SOURCE_STYLES") == "0":
+		return assets
 	for key, path in SOURCE_STYLES.items():
 		assets[key] = assets["rtl_" + key] = "/assets/frappe/" + path
 	return assets

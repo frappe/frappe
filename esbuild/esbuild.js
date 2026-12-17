@@ -6,6 +6,11 @@ if (process.env.FRAPPE_DESK_SOURCE_MODULES === "1") {
 		direct_assets.add(path.resolve(__dirname, "../frappe/public/js", file));
 		direct_keys.add(path.basename(file));
 	}
+}
+if (
+	process.env.FRAPPE_DESK_SOURCE_MODULES === "1" &&
+	process.env.FRAPPE_DESK_SOURCE_STYLES !== "0"
+) {
 	for (const key of Object.keys(require("../frappe/desk/source_styles.json"))) {
 		direct_keys.add(key);
 		direct_keys.add(`rtl_${key}`);
