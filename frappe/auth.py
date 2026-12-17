@@ -353,6 +353,9 @@ class LoginManager:
 			user, pwd = frappe.form_dict.get("usr"), frappe.form_dict.get("pwd")
 		if not (user and pwd):
 			self.fail(_("Incomplete login details"), user=user)
+		# a JSON body can send lists or numbers; answer them like any failed login
+		if not (isinstance(user, str) and isinstance(pwd, str)):
+			self.fail("Invalid login credentials")
 
 		validate_password_size(pwd)
 
