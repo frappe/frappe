@@ -35,7 +35,8 @@
 
 /* ================= the pill ================= */
 
-.es-pill {
+.es-pill,
+:where([data-espresso-aliases]) .nav-pills .nav-link {
     display: inline-flex;
     box-sizing: border-box;
     flex-shrink: 0;
@@ -57,22 +58,29 @@
         box-shadow 150ms ease-out, border-color 150ms ease-out;
 }
 
-.es-pill[data-size="md"] {
+.es-pill[data-size="md"],
+:where([data-espresso-aliases]) .es-pill:is([data-size="md"], .btn-md),
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-size="md"], .btn-md) {
     padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
     border-radius: 9px;
 }
 
-.es-pill[data-state="active"] {
+.es-pill[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link.active {
     color: var(--ink-gray-8);
 }
 
 .es-pill:disabled,
-.es-pill[data-disabled] {
+.es-pill[data-disabled],
+:where([data-espresso-aliases]) .nav-pills .nav-link:disabled,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-disabled] {
     opacity: 0.6;
     pointer-events: none;
 }
 
-.es-pill:focus-visible {
+.es-pill:focus-visible,
+:where([data-espresso-aliases]) .nav-pills .nav-link:focus-visible {
     outline: var(--focus-outline-default, 2px solid var(--outline-gray-3));
     outline-offset: 0;
 }
@@ -80,7 +88,10 @@
 /* icons: 16px at sm, 18px at md (Pill.vue size-4 / size-[18px]) */
 .es-pill > svg,
 .es-pill > img,
-.es-pill > .icon {
+.es-pill > .icon,
+:where([data-espresso-aliases]) .nav-pills .nav-link > svg,
+:where([data-espresso-aliases]) .nav-pills .nav-link > img,
+:where([data-espresso-aliases]) .nav-pills .nav-link > .icon {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     flex-shrink: 0;
@@ -89,29 +100,41 @@
 
 .es-pill[data-size="md"] > svg,
 .es-pill[data-size="md"] > img,
-.es-pill[data-size="md"] > .icon {
+.es-pill[data-size="md"] > .icon,
+:where([data-espresso-aliases]) .es-pill:is([data-size="md"], .btn-md) > svg,
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-size="md"], .btn-md) > svg,
+:where([data-espresso-aliases]) .es-pill:is([data-size="md"], .btn-md) > img,
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-size="md"], .btn-md) > img,
+:where([data-espresso-aliases]) .es-pill:is([data-size="md"], .btn-md) > .icon,
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-size="md"], .btn-md) > .icon {
     width: 18px;
     height: 18px;
 }
 
 /* icon-only pills are square (Pill.vue: p-[5px]), label goes aria-only */
-.es-pill[data-icon-only] {
+.es-pill[data-icon-only],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-icon-only] {
     gap: calc(var(--spacing) * 1.5);
     padding: 5px;
 }
 
-.es-pill[data-size="md"][data-icon-only] {
+.es-pill[data-size="md"][data-icon-only],
+:where([data-espresso-aliases]) .es-pill:is([data-size="md"], .btn-md)[data-icon-only],
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-size="md"], .btn-md)[data-icon-only] {
     padding: calc(var(--spacing) * 1.5);
 }
 
 /* ---- default look: quiet, raised when pressed ---- */
-.es-pill:not([data-variant]):hover {
+.es-pill:not([data-variant]):hover,
+:where([data-espresso-aliases]) .nav-pills .nav-link:not([data-variant]):hover {
     /* Pill.vue: hover:bg-surface-gray-3/80 — the token at 80% opacity */
     background: color-mix(in srgb, var(--surface-gray-3) 80%, transparent);
     color: var(--ink-gray-7);
 }
 
-.es-pill:not([data-variant])[data-state="active"] {
+.es-pill:not([data-variant])[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link:not([data-variant])[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link:not([data-variant]).active {
     background: var(--surface-elevation-3);
     box-shadow: var(--elevation-base);
     color: var(--ink-gray-8);
@@ -119,29 +142,39 @@
 
 /* on a ghost group there is no rail to rise out of — the pressed pill
    just tints (Pill's activeStyle="subtle") */
-.es-pill[data-active-style="subtle"][data-state="active"] {
+.es-pill[data-active-style="subtle"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-active-style="subtle"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-active-style="subtle"].active {
     background: var(--surface-gray-2);
     box-shadow: none;
 }
 
 /* ---- outline look ---- */
-.es-pill[data-variant="outline"] {
+.es-pill[data-variant="outline"],
+:where([data-espresso-aliases]) .es-pill:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark),
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) {
     border: 1px solid var(--outline-gray-1);
 }
 
-.es-pill[data-variant="outline"]:hover {
+.es-pill[data-variant="outline"]:hover,
+:where([data-espresso-aliases]) .es-pill:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):hover,
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):hover {
     background: var(--surface-gray-2);
     color: var(--ink-gray-7);
 }
 
-.es-pill[data-variant="outline"][data-state="active"] {
+.es-pill[data-variant="outline"][data-state="active"],
+:where([data-espresso-aliases]) .es-pill:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark)[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark)[data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark).active {
     border-color: transparent;
     background: var(--surface-base);
     box-shadow: var(--elevation-sm);
 }
 
 /* ---- underline look: reads like a tab, works like a radio ---- */
-.es-pill[data-variant="underline"] {
+.es-pill[data-variant="underline"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"] {
     position: relative;
     border-radius: 0;
     padding: 6px 0;
@@ -149,22 +182,29 @@
     border-bottom: 1px solid transparent;
 }
 
-.es-pill[data-variant="underline"][data-size="md"] {
+.es-pill[data-variant="underline"][data-size="md"],
+:where([data-espresso-aliases]) .es-pill[data-variant="underline"]:is([data-size="md"], .btn-md),
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"]:is([data-size="md"], .btn-md) {
     padding: 7px 0;
 }
 
-.es-pill[data-variant="underline"]:hover {
+.es-pill[data-variant="underline"]:hover,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"]:hover {
     color: var(--ink-gray-7);
 }
 
-.es-pill[data-variant="underline"][data-state="active"] {
+.es-pill[data-variant="underline"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"].active {
     font-weight: var(--font-weight-medium);
     color: var(--ink-gray-8);
 }
 
 /* the indicator overlays the group's rail segment so it reads as a darker
    stretch of the same line, not a separate bar floating beside the label */
-.es-pill[data-variant="underline"][data-state="active"]::after {
+.es-pill[data-variant="underline"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="underline"].active::after {
     content: "";
     position: absolute;
     left: 0;
@@ -175,18 +215,25 @@
 }
 
 /* vertical underline pills: the rail (and indicator) sit on the end edge */
-[data-orientation="vertical"] .es-pill[data-variant="underline"] {
+[data-orientation="vertical"] .es-pill[data-variant="underline"],
+:where([data-espresso-aliases]) [data-orientation="vertical"] .nav-pills .nav-link[data-variant="underline"] {
     padding: 6px calc(var(--spacing) * 2) 6px 0;
     border-bottom: 0;
     border-inline-end: 1px solid transparent;
 }
 
-[data-orientation="vertical"] .es-pill[data-variant="underline"][data-size="md"] {
+[data-orientation="vertical"] .es-pill[data-variant="underline"][data-size="md"],
+:where([data-espresso-aliases]) [data-orientation="vertical"] .es-pill[data-variant="underline"]:is([data-size="md"], .btn-md),
+:where([data-espresso-aliases]) [data-orientation="vertical"] .nav-pills .nav-link[data-variant="underline"]:is([data-size="md"], .btn-md) {
     padding: 7px calc(var(--spacing) * 2) 7px 0;
 }
 
 [data-orientation="vertical"]
-    .es-pill[data-variant="underline"][data-state="active"]::after {
+    .es-pill[data-variant="underline"][data-state="active"]::after,
+:where([data-espresso-aliases]) [data-orientation="vertical"]
+    .nav-pills .nav-link[data-variant="underline"][data-state="active"]::after,
+:where([data-espresso-aliases]) [data-orientation="vertical"]
+    .nav-pills .nav-link[data-variant="underline"].active::after {
     left: auto;
     right: -2px;
     bottom: calc(var(--spacing) * 1.5);
@@ -196,11 +243,13 @@
 }
 
 /* ---- browser-tab look ---- */
-.es-pill[data-variant="browser-tab"] {
+.es-pill[data-variant="browser-tab"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"] {
     border: 1px solid transparent;
 }
 
-.es-pill[data-variant="browser-tab"]:hover {
+.es-pill[data-variant="browser-tab"]:hover,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"]:hover {
     background: var(--surface-gray-2);
     color: var(--ink-gray-7);
 }
@@ -211,24 +260,31 @@
    reads as a closed corner). Border one step darker than the rail so the
    tab reads as a distinct raised shape; no drop shadow — it would paint
    below the rail and re-close the edge this opens. */
-.es-pill[data-variant="browser-tab"][data-state="active"] {
+.es-pill[data-variant="browser-tab"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"].active {
     position: relative;
     background: var(--surface-base);
     border-color: var(--outline-gray-2);
 }
 
-.es-pill[data-variant="browser-tab"][data-state="active"]::after {
+.es-pill[data-variant="browser-tab"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"].active::after {
     content: "";
     position: absolute;
     background: var(--surface-base);
 }
 
 /* top-attached (horizontal groups) */
-.es-pill[data-variant="browser-tab"][data-tab-base="default"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="default"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"] {
     border-radius: 7px 7px 0 0;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-size="md"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-size="md"],
+:where([data-espresso-aliases]) .es-pill[data-variant="browser-tab"][data-tab-base="default"]:is([data-size="md"], .btn-md),
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"]:is([data-size="md"], .btn-md) {
     border-radius: 9px 9px 0 0;
 }
 
@@ -236,11 +292,15 @@
    (border-bottom: 0) resets the color to currentColor, and on deselect
    the border-color transition would animate that near-black back to
    transparent: a dark line flashing under the tab you just left */
-.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-state="active"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"].active {
     border-bottom-color: transparent;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-state="active"]::after {
+.es-pill[data-variant="browser-tab"][data-tab-base="default"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="default"].active::after {
     left: -1px;
     right: -1px;
     bottom: -3px;
@@ -248,30 +308,40 @@
 }
 
 /* side-attached (vertical groups; base = the edge touching the rail) */
-.es-pill[data-variant="browser-tab"][data-tab-base="left"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="left"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="left"] {
     border-radius: 0 7px 7px 0;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="left"][data-state="active"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="left"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="left"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="left"].active {
     border-left-color: transparent;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="left"][data-state="active"]::after {
+.es-pill[data-variant="browser-tab"][data-tab-base="left"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="left"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="left"].active::after {
     left: -3px;
     top: -1px;
     bottom: -1px;
     width: 3px;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="right"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="right"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="right"] {
     border-radius: 7px 0 0 7px;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="right"][data-state="active"] {
+.es-pill[data-variant="browser-tab"][data-tab-base="right"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="right"][data-state="active"],
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="right"].active {
     border-right-color: transparent;
 }
 
-.es-pill[data-variant="browser-tab"][data-tab-base="right"][data-state="active"]::after {
+.es-pill[data-variant="browser-tab"][data-tab-base="right"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="right"][data-state="active"]::after,
+:where([data-espresso-aliases]) .nav-pills .nav-link[data-variant="browser-tab"][data-tab-base="right"].active::after {
     right: -3px;
     top: -1px;
     bottom: -1px;
@@ -279,14 +349,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .es-pill {
+    .es-pill,
+:where([data-espresso-aliases]) .nav-pills .nav-link {
         transition: none;
     }
 }
 
 /* ================= the group ================= */
 
-.es-tab-buttons {
+.es-tab-buttons,
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills) {
     display: inline-flex;
     align-items: center;
     gap: calc(var(--spacing) * 1);
@@ -297,16 +369,19 @@
     border-radius: 8px;
 }
 
-.es-tab-buttons[data-size="md"] {
+.es-tab-buttons[data-size="md"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills):is([data-size="md"], .btn-md) {
     gap: calc(var(--spacing) * 1.5);
     border-radius: 10px;
 }
 
-.es-tab-buttons[data-type="ghost"] {
+.es-tab-buttons[data-type="ghost"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills):is([data-type="ghost"], .nav-pills) {
     background: transparent;
 }
 
-.es-tab-buttons[data-type="underline"] {
+.es-tab-buttons[data-type="underline"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-type="underline"] {
     padding: 0;
     gap: calc(var(--spacing) * 6);
     background: transparent;
@@ -314,7 +389,8 @@
     border-bottom: 1px solid var(--outline-gray-1);
 }
 
-.es-tab-buttons[data-type="browser-tab"] {
+.es-tab-buttons[data-type="browser-tab"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-type="browser-tab"] {
     padding: 0;
     gap: calc(var(--spacing) * 1);
     background: transparent;
@@ -323,29 +399,35 @@
 }
 
 /* ---- vertical groups ---- */
-.es-tab-buttons[data-orientation="vertical"] {
+.es-tab-buttons[data-orientation="vertical"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"] {
     flex-direction: column;
 }
 
 /* every pill hugs the start edge and spans the column, like vertical tabs */
-.es-tab-buttons[data-orientation="vertical"] .es-pill {
+.es-tab-buttons[data-orientation="vertical"] .es-pill,
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"] .es-pill,
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"] .nav-pills .nav-link {
     width: 100%;
     justify-content: flex-start;
     text-align: start;
 }
 
-.es-tab-buttons[data-orientation="vertical"][data-type="underline"] {
+.es-tab-buttons[data-orientation="vertical"][data-type="underline"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"][data-type="underline"] {
     border-bottom: 0;
     border-inline-end: 1px solid var(--outline-gray-1);
     gap: calc(var(--spacing) * 1.5);
 }
 
-.es-tab-buttons[data-orientation="vertical"][data-type="browser-tab"] {
+.es-tab-buttons[data-orientation="vertical"][data-type="browser-tab"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"][data-type="browser-tab"] {
     border-bottom: 0;
     border-inline-start: 1px solid var(--outline-gray-1);
 }
 
-.es-tab-buttons[data-orientation="vertical"][data-type="browser-tab"][data-direction="right"] {
+.es-tab-buttons[data-orientation="vertical"][data-type="browser-tab"][data-direction="right"],
+:where([data-espresso-aliases]) :is(.es-tab-buttons, .nav-pills)[data-orientation="vertical"][data-type="browser-tab"][data-direction="right"] {
     border-inline-start: 0;
     border-inline-end: 1px solid var(--outline-gray-1);
 }

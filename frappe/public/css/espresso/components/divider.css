@@ -60,7 +60,8 @@
     border-top: 1px solid var(--outline-gray-2);
 }
 
-.es-divider-action > .es-button {
+.es-divider-action > .es-button,
+:where([data-espresso-aliases]) .es-divider-action > :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
     position: relative;
     z-index: 1;
 }

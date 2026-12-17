@@ -27,7 +27,8 @@
     initial-value: 0deg;
 }
 
-.es-spinner {
+.es-spinner,
+:where([data-espresso-aliases]) :is(.es-spinner, .spinner-border, .spinner-grow) {
     display: inline-block;
     flex-shrink: 0;
     /* default box; any width/height from the consumer overrides */
@@ -108,7 +109,8 @@
 }
 
 /* faint full-circle track behind the arc */
-.es-spinner[data-track="true"] {
+.es-spinner[data-track="true"],
+:where([data-espresso-aliases]) :is(.es-spinner, .spinner-border, .spinner-grow)[data-track="true"] {
     --es-spinner-track-color: color-mix(in srgb, currentColor 15%, transparent);
 }
 
@@ -119,7 +121,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .es-spinner {
+    .es-spinner,
+:where([data-espresso-aliases]) :is(.es-spinner, .spinner-border, .spinner-grow) {
         animation-duration: 1.6s;
     }
 }

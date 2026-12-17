@@ -42,7 +42,8 @@
    list = p-1 gap-5, horizontal adds px-5, vertical adds py-3; horizontal
    triggers carry py-2.5, vertical ones px-2.5 and NO vertical padding —
    row rhythm in a vertical bar comes from the list's gap) ---- */
-.es-tabs__list {
+.es-tabs__list,
+:where([data-espresso-aliases]) :is(.es-tabs__list, .nav-tabs) {
     position: relative;
     display: flex;
     gap: calc(var(--spacing) * 5);
@@ -53,7 +54,8 @@
     overflow-y: hidden;
 }
 
-.es-tabs[data-orientation="vertical"]>.es-tabs__list {
+.es-tabs[data-orientation="vertical"]>.es-tabs__list,
+:where([data-espresso-aliases]) .es-tabs[data-orientation="vertical"]>:is(.es-tabs__list, .nav-tabs) {
     flex-direction: column;
     padding: calc(var(--spacing) * 3) calc(var(--spacing) * 1);
     border-bottom: 0;
@@ -62,7 +64,8 @@
 }
 
 /* ---- tabs ---- */
-.es-tabs__tab {
+.es-tabs__tab,
+:where([data-espresso-aliases]) .nav-tabs .nav-link {
     display: flex;
     align-items: center;
     gap: calc(var(--spacing) * 1.5);
@@ -78,7 +81,8 @@
     transition: color 300ms ease-in-out;
 }
 
-.es-tabs[data-orientation="vertical"] .es-tabs__tab {
+.es-tabs[data-orientation="vertical"] .es-tabs__tab,
+:where([data-espresso-aliases]) .es-tabs[data-orientation="vertical"] .nav-tabs .nav-link {
     padding: 0 calc(var(--spacing) * 2.5);
     /* every row hugs the left edge: full width so short labels don't
        shrink-wrap, and explicit start-alignment so no button default can
@@ -88,22 +92,28 @@
     text-align: start;
 }
 
-.es-tabs__tab:hover {
+.es-tabs__tab:hover,
+:where([data-espresso-aliases]) .nav-tabs .nav-link:hover {
     color: var(--ink-gray-9);
 }
 
-.es-tabs__tab[data-state="active"] {
+.es-tabs__tab[data-state="active"],
+:where([data-espresso-aliases]) .nav-tabs .nav-link[data-state="active"],
+:where([data-espresso-aliases]) .nav-tabs .nav-link.active {
     color: var(--ink-gray-9);
 }
 
 .es-tabs__tab:disabled,
-.es-tabs__tab[data-disabled] {
+.es-tabs__tab[data-disabled],
+:where([data-espresso-aliases]) .nav-tabs .nav-link:disabled,
+:where([data-espresso-aliases]) .nav-tabs .nav-link[data-disabled] {
     color: var(--ink-gray-4);
     cursor: not-allowed;
     pointer-events: none;
 }
 
-.es-tabs__tab:focus-visible {
+.es-tabs__tab:focus-visible,
+:where([data-espresso-aliases]) .nav-tabs .nav-link:focus-visible {
     outline: var(--focus-outline-default, 2px solid var(--outline-gray-3));
     outline-offset: -2px;
     border-radius: var(--radius-sm);
@@ -111,7 +121,10 @@
 
 .es-tabs__tab>svg,
 .es-tabs__tab>img,
-.es-tabs__tab>.icon {
+.es-tabs__tab>.icon,
+:where([data-espresso-aliases]) .nav-tabs .nav-link>svg,
+:where([data-espresso-aliases]) .nav-tabs .nav-link>img,
+:where([data-espresso-aliases]) .nav-tabs .nav-link>.icon {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     flex-shrink: 0;
@@ -151,7 +164,8 @@
 @media (prefers-reduced-motion: reduce) {
 
     .es-tabs__tab,
-    .es-tabs__indicator {
+    .es-tabs__indicator,
+:where([data-espresso-aliases]) .nav-tabs .nav-link {
         transition: none;
     }
 }

@@ -42,7 +42,8 @@
  * once (same as radix/reka). Row height comes from padding + line-height
  * only, never a fixed height. */
 
-.es-menu {
+.es-menu,
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu) {
     /* the owner (frappe.ui.Dropdown / a portal) sets top/left inline */
     position: fixed;
     /* above bootstrap modals (1050) so menus inside dialogs work */
@@ -59,18 +60,21 @@
 }
 
 /* ---- groups ---- */
-.es-menu__group {
+.es-menu__group,
+:where([data-espresso-aliases]) :is(.es-menu__group, .dropdown-menu) {
     padding: calc(var(--spacing) * 1.5);
     display: flex;
     flex-direction: column;
     gap: calc(var(--spacing) * 0.5);
 }
 
-.es-menu__group+.es-menu__group {
+.es-menu__group+.es-menu__group,
+:where([data-espresso-aliases]) :is(.es-menu__group, .dropdown-menu)+:is(.es-menu__group, .dropdown-menu) {
     border-top: 1px solid var(--outline-elevation-2);
 }
 
-.es-menu__group-label {
+.es-menu__group-label,
+:where([data-espresso-aliases]) :is(.es-menu__group-label, .dropdown-header) {
     padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 1.5);
     font-size: var(--text-sm);
     line-height: calc(var(--spacing) * 4);
@@ -79,7 +83,8 @@
 }
 
 /* ---- rows ---- */
-.es-menu__item {
+.es-menu__item,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item) {
     display: flex;
     align-items: center;
     gap: calc(var(--spacing) * 2);
@@ -103,48 +108,58 @@
     letter-spacing: inherit;
 }
 
-.es-menu__item:hover {
+.es-menu__item:hover,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):hover {
     /* links: no underline; the highlight background comes from
        data-highlighted below, not :hover (see the note up top) */
     text-decoration: none;
     color: var(--ink-gray-7);
 }
 
-.es-menu__item[data-highlighted] {
+.es-menu__item[data-highlighted],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-highlighted] {
     background: var(--surface-alpha-gray-2);
 }
 
 /* submenu row whose panel is open stays lit */
-.es-menu__item[data-state="open"] {
+.es-menu__item[data-state="open"],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-state="open"] {
     background: var(--surface-gray-2);
 }
 
 /* the app-marked current choice */
-.es-menu__item[data-state="checked"] {
+.es-menu__item[data-state="checked"],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-state="checked"] {
     background: var(--surface-gray-3);
     color: var(--ink-gray-8);
 }
 
-.es-menu__item[data-state="checked"][data-highlighted] {
+.es-menu__item[data-state="checked"][data-highlighted],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-state="checked"][data-highlighted] {
     background: var(--surface-gray-4);
 }
 
 /* ---- red (destructive) rows ---- */
-.es-menu__item[data-theme="red"] {
+.es-menu__item[data-theme="red"],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger) {
     color: var(--ink-red-6);
 }
 
-.es-menu__item[data-theme="red"]:hover {
+.es-menu__item[data-theme="red"]:hover,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger):hover {
     color: var(--ink-red-6);
 }
 
-.es-menu__item[data-theme="red"][data-highlighted] {
+.es-menu__item[data-theme="red"][data-highlighted],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger)[data-highlighted] {
     background: var(--surface-red-3);
 }
 
 /* ---- disabled rows ---- */
 .es-menu__item[data-disabled],
-.es-menu__item:disabled {
+.es-menu__item:disabled,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-disabled],
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):disabled {
     color: var(--ink-gray-4);
     cursor: not-allowed;
     pointer-events: none;
@@ -153,22 +168,27 @@
 
 /* ---- icons ---- */
 .es-menu__item>svg,
-.es-menu__icon-space {
+.es-menu__icon-space,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)>svg {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     flex-shrink: 0;
 }
 
-.es-menu__item>svg {
+.es-menu__item>svg,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)>svg {
     color: var(--ink-gray-6);
 }
 
-.es-menu__item[data-theme="red"]>svg {
+.es-menu__item[data-theme="red"]>svg,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger)>svg {
     color: var(--ink-red-6);
 }
 
 .es-menu__item[data-disabled]>svg,
-.es-menu__item:disabled>svg {
+.es-menu__item:disabled>svg,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-disabled]>svg,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):disabled>svg {
     color: var(--ink-gray-4);
 }
 
@@ -222,7 +242,8 @@
    Each row has one letter of its label wrapped in .es-menu__mnemonic. It's
    only underlined while Alt is held (the panel gets data-alt then), matching
    frappe's Alt+letter menu shortcuts. Alt+that letter activates the row. */
-.es-menu[data-alt] .es-menu__mnemonic {
+.es-menu[data-alt] .es-menu__mnemonic,
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-alt] .es-menu__mnemonic {
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -300,7 +321,8 @@
     color: var(--ink-gray-5);
 }
 
-.es-menu__loading>.es-spinner {
+.es-menu__loading>.es-spinner,
+:where([data-espresso-aliases]) .es-menu__loading>:is(.es-spinner, .spinner-border, .spinner-grow) {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
 }
@@ -308,15 +330,18 @@
 /* ---- motion: scale in from the trigger corner (per the frappe-ui spec:
    enter 180ms / exit 140ms, keyboard opens skip the scale and only get a
    short fade that masks the position-settle frame) ---- */
-.es-menu[data-motion="animated"][data-state="open"] {
+.es-menu[data-motion="animated"][data-state="open"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-motion="animated"][data-state="open"] {
     animation: es-menu-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.es-menu[data-motion="instant"][data-state="open"] {
+.es-menu[data-motion="instant"][data-state="open"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-motion="instant"][data-state="open"] {
     animation: es-menu-fade-in 80ms linear;
 }
 
-.es-menu[data-state="closed"] {
+.es-menu[data-state="closed"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-state="closed"] {
     animation: es-menu-out 140ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
     pointer-events: none;
 }
@@ -342,56 +367,69 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .es-menu {
+    .es-menu,
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu) {
         animation-duration: 0ms !important;
     }
 }
 
 /* scale origin = the edge touching the trigger */
-.es-menu[data-side="bottom"] {
+.es-menu[data-side="bottom"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="bottom"] {
     transform-origin: top center;
 }
 
-.es-menu[data-side="bottom"][data-align="start"] {
+.es-menu[data-side="bottom"][data-align="start"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="bottom"][data-align="start"] {
     transform-origin: top left;
 }
 
-.es-menu[data-side="bottom"][data-align="end"] {
+.es-menu[data-side="bottom"][data-align="end"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="bottom"][data-align="end"] {
     transform-origin: top right;
 }
 
-.es-menu[data-side="top"] {
+.es-menu[data-side="top"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="top"] {
     transform-origin: bottom center;
 }
 
-.es-menu[data-side="top"][data-align="start"] {
+.es-menu[data-side="top"][data-align="start"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="top"][data-align="start"] {
     transform-origin: bottom left;
 }
 
-.es-menu[data-side="top"][data-align="end"] {
+.es-menu[data-side="top"][data-align="end"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="top"][data-align="end"] {
     transform-origin: bottom right;
 }
 
-.es-menu[data-side="right"] {
+.es-menu[data-side="right"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="right"] {
     transform-origin: left center;
 }
 
-.es-menu[data-side="right"][data-align="start"] {
+.es-menu[data-side="right"][data-align="start"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="right"][data-align="start"] {
     transform-origin: left top;
 }
 
-.es-menu[data-side="right"][data-align="end"] {
+.es-menu[data-side="right"][data-align="end"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="right"][data-align="end"] {
     transform-origin: left bottom;
 }
 
-.es-menu[data-side="left"] {
+.es-menu[data-side="left"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="left"] {
     transform-origin: right center;
 }
 
-.es-menu[data-side="left"][data-align="start"] {
+.es-menu[data-side="left"][data-align="start"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="left"][data-align="start"] {
     transform-origin: right top;
 }
 
-.es-menu[data-side="left"][data-align="end"] {
+.es-menu[data-side="left"][data-align="end"],
+:where([data-espresso-aliases]) :is(.es-menu, .dropdown-menu)[data-side="left"][data-align="end"] {
     transform-origin: right bottom;
 }

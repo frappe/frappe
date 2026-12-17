@@ -35,7 +35,8 @@
  * ink scales sit one step below ours (its ink-blue-5 is our ink-blue-6), so
  * the steps here are one above the ones in Alert.vue to get the same colors. */
 
-.es-alert {
+.es-alert,
+:where([data-espresso-aliases]) :is(.es-alert, .alert) {
     --es-al-icon: var(--ink-gray-7);
     --es-al-action: var(--ink-gray-7);
 
@@ -48,7 +49,8 @@
     background: var(--surface-gray-1);
 }
 
-.es-alert[data-layout="banner"] {
+.es-alert[data-layout="banner"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert)[data-layout="banner"] {
     display: block;
     position: relative;
     min-height: 0;
@@ -56,42 +58,49 @@
 }
 
 /* ---- themes ---- */
-.es-alert[data-theme="yellow"] {
+.es-alert[data-theme="yellow"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert):is([data-theme="yellow"], .alert-warning) {
     --es-al-icon: var(--ink-amber-6);
     --es-al-action: var(--ink-amber-7);
 }
 
-.es-alert[data-theme="blue"] {
+.es-alert[data-theme="blue"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert):is([data-theme="blue"], .alert-primary, .alert-info, .badge-primary, .badge-info) {
     --es-al-icon: var(--ink-blue-6);
     --es-al-action: var(--ink-blue-7);
 }
 
-.es-alert[data-theme="red"] {
+.es-alert[data-theme="red"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert):is([data-theme="red"], .btn-danger, .btn-outline-danger, .alert-danger, .badge-danger) {
     --es-al-icon: var(--ink-red-6);
     --es-al-action: var(--ink-red-7);
 }
 
-.es-alert[data-theme="green"] {
+.es-alert[data-theme="green"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert):is([data-theme="green"], .alert-success, .badge-success) {
     --es-al-icon: var(--ink-green-6);
     --es-al-action: var(--ink-green-7);
 }
 
 /* ---- outline variant: border instead of a filled background ---- */
-.es-alert[data-variant="outline"] {
+.es-alert[data-variant="outline"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) {
     background: transparent;
     border: 1px solid var(--outline-gray-3);
 }
 
 /* ---- icon and title ---- */
 .es-alert > svg,
-.es-alert__head > svg {
+.es-alert__head > svg,
+:where([data-espresso-aliases]) :is(.es-alert, .alert) > svg {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     color: var(--es-al-icon);
     flex-shrink: 0;
 }
 
-.es-alert > svg {
+.es-alert > svg,
+:where([data-espresso-aliases]) :is(.es-alert, .alert) > svg {
     margin-inline-end: calc(var(--spacing) * 2);
 }
 
@@ -106,7 +115,8 @@
 }
 
 /* a row that ends with the title gets the same room on both sides */
-.es-alert > .es-alert__title:last-child {
+.es-alert > .es-alert__title:last-child,
+:where([data-espresso-aliases]) :is(.es-alert, .alert) > .es-alert__title:last-child {
     margin-inline-end: calc(var(--spacing) * 2);
 }
 
@@ -117,7 +127,8 @@
 }
 
 /* keep the title clear of the dismiss button in the corner */
-.es-alert:has(> .es-alert__dismiss) > .es-alert__head {
+.es-alert:has(> .es-alert__dismiss) > .es-alert__head,
+:where([data-espresso-aliases]) :is(.es-alert, .alert):has(> .es-alert__dismiss) > .es-alert__head {
     padding-inline-end: calc(var(--spacing) * 8);
 }
 
@@ -150,20 +161,24 @@
     flex-shrink: 0;
 }
 
-.es-alert > .es-alert__actions {
+.es-alert > .es-alert__actions,
+:where([data-espresso-aliases]) :is(.es-alert, .alert) > .es-alert__actions {
     margin-inline-start: calc(var(--spacing) * 1.5);
 }
 
-.es-alert .es-alert__action[data-variant="ghost"] {
+.es-alert .es-alert__action[data-variant="ghost"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert) .es-alert__action:is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))) {
     --bt-fg: var(--es-al-action);
 }
 
-.es-alert[data-layout="banner"] .es-alert__action[data-variant="outline"] {
+.es-alert[data-layout="banner"] .es-alert__action[data-variant="outline"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert)[data-layout="banner"] .es-alert__action:is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) {
     border-color: transparent;
     box-shadow: var(--shadow-sm);
 }
 
-.es-alert[data-layout="banner"] .es-alert__action[data-variant="ghost"] {
+.es-alert[data-layout="banner"] .es-alert__action[data-variant="ghost"],
+:where([data-espresso-aliases]) :is(.es-alert, .alert)[data-layout="banner"] .es-alert__action:is([data-variant="ghost"], .btn-link, .btn-ghost, .close:where(:not(.es-toast__close))) {
     --bt-fg: var(--ink-gray-7);
 }
 
@@ -176,7 +191,8 @@
     margin-inline-start: var(--spacing);
 }
 
-.es-alert[data-layout="banner"] > .es-alert__dismiss {
+.es-alert[data-layout="banner"] > .es-alert__dismiss,
+:where([data-espresso-aliases]) :is(.es-alert, .alert)[data-layout="banner"] > .es-alert__dismiss {
     position: absolute;
     top: calc(var(--spacing) * 1.5);
     inset-inline-end: calc(var(--spacing) * 1.5);

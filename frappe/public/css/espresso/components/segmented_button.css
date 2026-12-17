@@ -5,37 +5,44 @@
  * squared and a hairline seam is left between them.
  */
 
-.es-segmented-button {
+.es-segmented-button,
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) {
     display: inline-flex;
     align-items: stretch;
     gap: 0.5px;
 }
 
 /* framework-neutral hiding — the desk's .hide class is not part of the contract */
-.es-segmented-button > [hidden] {
+.es-segmented-button > [hidden],
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) > [hidden] {
     display: none;
 }
 
-.es-segmented-button > .es-button:has(+ .es-button:not([hidden])) {
+.es-segmented-button > .es-button:has(+ .es-button:not([hidden])),
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) > :is(.es-button, .btn, .close:where(:not(.es-toast__close))):has(+ :is(.es-button, .btn, .close:where(:not(.es-toast__close))):not([hidden])) {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
 }
 
-.es-segmented-button > .es-button + .es-button {
+.es-segmented-button > .es-button + .es-button,
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) > :is(.es-button, .btn, .close:where(:not(.es-toast__close))) + :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
 }
 
 /* outlined halves share one border line instead of leaving a gap between two */
-.es-segmented-button:has(> .es-button[data-variant="outline"]) {
+.es-segmented-button:has(> .es-button[data-variant="outline"]),
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group):has(> :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark)) {
     gap: 0;
 }
 
-.es-segmented-button > .es-button[data-variant="outline"] + .es-button {
+.es-segmented-button > .es-button[data-variant="outline"] + .es-button,
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) > :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark) + :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
     margin-inline-start: -1px;
 }
 
-.es-segmented-button > .es-button[data-variant="outline"]:is(:hover, :focus-visible) {
+.es-segmented-button > .es-button[data-variant="outline"]:is(:hover, :focus-visible),
+:where([data-espresso-aliases]) :is(.es-segmented-button, .btn-group) > :is(.es-button, .btn, .close:where(:not(.es-toast__close))):is([data-variant="outline"], .btn-outline, .btn-outline-primary, .btn-outline-secondary, .btn-outline-success, .btn-outline-info, .btn-outline-warning, .btn-outline-danger, .btn-outline-light, .btn-outline-dark):is(:hover, :focus-visible) {
     position: relative;
     z-index: 1;
 }

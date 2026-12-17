@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="en">
+{% const direct_styles = print_format_css_path.endsWith("/assets/frappe/css/print_format.css"); %}
+<html lang="en"{% if direct_styles %} dir="{{ frappe.utils.is_rtl() ? "rtl" : "ltr" }}" data-espresso-aliases{% endif %}>
 	<head>
 		<meta charset="utf-8">
 		<meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -9,6 +10,9 @@
 		<title>{{ title }}</title>
 		<link rel="stylesheet" type="text/css" href="{{ base_url }}{{ print_css_path }}">
 		<link rel="stylesheet" type="text/css" href="{{ base_url }}{{ print_format_css_path }}">
+		{% if direct_styles %}
+		<link rel="stylesheet" type="text/css" href="{{ base_url }}/assets/frappe/css/quill_content_{{ frappe.utils.is_rtl() ? "rtl" : "ltr" }}.css">
+		{% endif %}
 		<style>
 			{{ print_css }}
 		</style>

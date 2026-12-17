@@ -94,7 +94,8 @@ input.es-combobox__value:disabled {
     cursor: not-allowed;
 }
 
-.es-combobox > .es-spinner {
+.es-combobox > .es-spinner,
+:where([data-espresso-aliases]) .es-combobox > :is(.es-spinner, .spinner-border, .spinner-grow) {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
 }
@@ -104,7 +105,8 @@ input.es-combobox__value:disabled {
     display: none;
 }
 
-.es-combobox__actions .es-button {
+.es-combobox__actions .es-button,
+:where([data-espresso-aliases]) .es-combobox__actions :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
     --es-bt-h: calc(var(--spacing) * 5);
     --es-bt-icon: calc(var(--spacing) * 3.5);
     color: var(--ink-gray-5);
@@ -126,17 +128,20 @@ input.es-combobox__value:disabled {
 /* a finger needs a bigger target than the 20px buttons; the look stays */
 @media (pointer: coarse) {
     .es-combobox__actions .es-button,
-    .es-combobox__pill-remove {
+    .es-combobox__pill-remove,
+:where([data-espresso-aliases]) .es-combobox__actions :is(.es-button, .btn, .close:where(:not(.es-toast__close))) {
         position: relative;
     }
 
     /* the pill would clip its × tap area; its label still cuts off with "…" */
-    .es-badge.es-combobox__pill {
+    .es-badge.es-combobox__pill,
+:where([data-espresso-aliases]) :is(.es-badge, .badge).es-combobox__pill {
         overflow: visible;
     }
 
     .es-combobox__actions .es-button::after,
-    .es-combobox__pill-remove::after {
+    .es-combobox__pill-remove::after,
+:where([data-espresso-aliases]) .es-combobox__actions :is(.es-button, .btn, .close:where(:not(.es-toast__close)))::after {
         content: "";
         position: absolute;
         inset: calc(var(--spacing) * -1.5) calc(var(--spacing) * -0.5);
@@ -147,7 +152,8 @@ input.es-combobox__value:disabled {
         gap: calc(var(--spacing) * 2);
     }
 
-    .es-combobox__actions .es-button::after {
+    .es-combobox__actions .es-button::after,
+:where([data-espresso-aliases]) .es-combobox__actions :is(.es-button, .btn, .close:where(:not(.es-toast__close)))::after {
         inset-inline: calc(var(--spacing) * -1);
     }
 
@@ -162,7 +168,8 @@ input.es-combobox__value:disabled {
         overflow-y: visible;
     }
 
-    .es-combobox__panel .es-menu__item {
+    .es-combobox__panel .es-menu__item,
+:where([data-espresso-aliases]) .es-combobox__panel :is(.es-menu__item, .dropdown-item) {
         padding-block: calc(var(--spacing) * 2.5);
     }
 }
@@ -209,17 +216,20 @@ input.es-combobox__value:disabled {
     background: transparent;
 }
 
-.es-combobox__list > .es-menu__group {
+.es-combobox__list > .es-menu__group,
+:where([data-espresso-aliases]) .es-combobox__list > :is(.es-menu__group, .dropdown-menu) {
     padding: 0;
     gap: calc(var(--spacing) * 0.25);
 }
 
 /* 4px each side of the line between groups, as at the list's edges */
-.es-combobox__list > .es-menu__group:has(+ .es-menu__group) {
+.es-combobox__list > .es-menu__group:has(+ .es-menu__group),
+:where([data-espresso-aliases]) .es-combobox__list > :is(.es-menu__group, .dropdown-menu):has(+ :is(.es-menu__group, .dropdown-menu)) {
     padding-bottom: calc(var(--spacing) * 1);
 }
 
-.es-combobox__list > .es-menu__group + .es-menu__group {
+.es-combobox__list > .es-menu__group + .es-menu__group,
+:where([data-espresso-aliases]) .es-combobox__list > :is(.es-menu__group, .dropdown-menu) + :is(.es-menu__group, .dropdown-menu) {
     padding-top: calc(var(--spacing) * 1);
 }
 
@@ -231,7 +241,8 @@ input.es-combobox__value:disabled {
 
 /* ---- search row ---- */
 /* Clear all lit by the arrow keys */
-.es-combobox__status .es-button[data-highlighted] {
+.es-combobox__status .es-button[data-highlighted],
+:where([data-espresso-aliases]) .es-combobox__status :is(.es-button, .btn, .close:where(:not(.es-toast__close)))[data-highlighted] {
     background: var(--bt-fill-bg-hover);
 }
 
@@ -241,7 +252,8 @@ input.es-combobox__value:disabled {
     border-bottom: 1px solid var(--outline-gray-1);
 }
 
-.es-combobox__search > .es-spinner {
+.es-combobox__search > .es-spinner,
+:where([data-espresso-aliases]) .es-combobox__search > :is(.es-spinner, .spinner-border, .spinner-grow) {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
 }
@@ -287,7 +299,8 @@ input.es-combobox__value:disabled {
     flex-shrink: 0;
 }
 
-.es-combobox__filters-body > .es-badge {
+.es-combobox__filters-body > .es-badge,
+:where([data-espresso-aliases]) .es-combobox__filters-body > :is(.es-badge, .badge) {
     /* darker than the badge default: gray-2 barely reads on the gray-1 band */
     --c-fill: var(--surface-gray-3);
     --c-fg: var(--ink-gray-7);
@@ -307,7 +320,8 @@ input.es-combobox__value:disabled {
 }
 
 .es-combobox__filters[data-expanded] .es-combobox__filters-body > .es-badge,
-.es-combobox__filters[data-expanded] .es-combobox__filters-text {
+.es-combobox__filters[data-expanded] .es-combobox__filters-text,
+:where([data-espresso-aliases]) .es-combobox__filters[data-expanded] .es-combobox__filters-body > :is(.es-badge, .badge) {
     height: auto;
     white-space: normal;
     overflow: visible;
@@ -370,7 +384,8 @@ input.es-combobox__value:disabled {
     width: 0;
 }
 
-.es-badge.es-combobox__pill {
+.es-badge.es-combobox__pill,
+:where([data-espresso-aliases]) :is(.es-badge, .badge).es-combobox__pill {
     min-width: 0;
     max-width: 100%;
     gap: calc(var(--spacing) * 0.5);
@@ -392,7 +407,8 @@ input.es-combobox__value:disabled {
 }
 
 /* no × (a disabled field, a grid row not being edited): as much room after the label as before it */
-.es-badge.es-combobox__pill:not(:has(> .es-combobox__pill-remove)) {
+.es-badge.es-combobox__pill:not(:has(> .es-combobox__pill-remove)),
+:where([data-espresso-aliases]) :is(.es-badge, .badge).es-combobox__pill:not(:has(> .es-combobox__pill-remove)) {
     padding-inline-end: calc(var(--spacing) * 1.5);
 }
 
@@ -400,7 +416,8 @@ input.es-combobox__value:disabled {
     flex-shrink: 1;
 }
 
-.es-badge.es-combobox__more {
+.es-badge.es-combobox__more,
+:where([data-espresso-aliases]) :is(.es-badge, .badge).es-combobox__more {
     border-radius: var(--radius-3);
     --c-line: var(--outline-gray-1);
     background: var(--surface-base);
@@ -435,7 +452,8 @@ input.es-combobox__value:disabled {
 }
 
 /* as heavy as the large badge's 12px slot, which it must beat */
-.es-badge.es-combobox__pill .es-combobox__pill-remove {
+.es-badge.es-combobox__pill .es-combobox__pill-remove,
+:where([data-espresso-aliases]) :is(.es-badge, .badge).es-combobox__pill .es-combobox__pill-remove {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
     padding: calc(var(--spacing) * 0.5);
@@ -452,11 +470,13 @@ input.es-combobox__value:disabled {
 }
 
 /* many rows are picked: the checkbox marks them, and only the lit row is filled */
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"],
+:where([data-espresso-aliases]) .es-combobox__panel[aria-multiselectable="true"] :is(.es-menu__item, .dropdown-item)[data-state="checked"] {
     background: transparent;
 }
 
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted],
+:where([data-espresso-aliases]) .es-combobox__panel[aria-multiselectable="true"] :is(.es-menu__item, .dropdown-item)[data-state="checked"][data-highlighted] {
     background: var(--surface-alpha-gray-2);
 }
 
@@ -475,12 +495,14 @@ input.es-combobox__value:disabled {
 }
 
 /* lined up with the title, not the row's middle; its avatar too */
-.es-menu__item:has(.es-menu__description) > .es-combobox__check {
+.es-menu__item:has(.es-menu__description) > .es-combobox__check,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):has(.es-menu__description) > .es-combobox__check {
     align-self: flex-start;
     margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
 }
 
-.es-menu__item:has(.es-menu__description):has(> .es-combobox__check) > .es-avatar {
+.es-menu__item:has(.es-menu__description):has(> .es-combobox__check) > .es-avatar,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item):has(.es-menu__description):has(> .es-combobox__check) > .es-avatar {
     align-self: flex-start;
     margin-top: calc((var(--spacing) * 4 - var(--spacing) * 5) / 2);
 }
@@ -491,7 +513,8 @@ input.es-combobox__value:disabled {
     stroke-width: 3;
 }
 
-.es-menu__item[data-state="checked"] > .es-combobox__check {
+.es-menu__item[data-state="checked"] > .es-combobox__check,
+:where([data-espresso-aliases]) :is(.es-menu__item, .dropdown-item)[data-state="checked"] > .es-combobox__check {
     border-color: var(--surface-gray-10);
     background: var(--surface-gray-10);
     color: var(--surface-base);
