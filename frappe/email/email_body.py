@@ -473,13 +473,22 @@ def inline_style_in_html(html, add_css=True):
 	"""Convert email.css and html to inline-styled html."""
 	from premailer import Premailer
 
-	from frappe.utils.jinja_globals import bundled_asset
+	from frappe.utils.jinja_globals import bundled_asset, is_rtl
 
 	if add_css:
 		# get email css files from hooks
 		css_files = frappe.get_hooks("email_css")
 		css_files = [bundled_asset(path) for path in css_files]
 		css_files = [path.lstrip("/") for path in css_files]
+		# Premailer skips @import and email clients need physical left/right properties.
+		if "assets/frappe/css/email.css" in css_files:
+			direction = "rtl" if is_rtl() else "ltr"
+			index = css_files.index("assets/frappe/css/email.css") + 1
+			css_files[index:index] = [
+				f"assets/frappe/css/email_{direction}.css",
+				"assets/frappe/css/quill_content.css",
+				f"assets/frappe/css/quill_content_{direction}.css",
+			]
 		css_files = [css_file for css_file in css_files if os.path.exists(os.path.abspath(css_file))]
 	else:
 		css_files = None
