@@ -2,6 +2,10 @@
 # License: MIT. See LICENSE
 import copy
 import functools
+from collections.abc import Iterable
+from uuid import UUID
+
+from pypika.terms import Not
 
 import frappe
 import frappe.share
@@ -9,8 +13,8 @@ from frappe import _, msgprint
 from frappe.app_state import is_module_disabled
 from frappe.core.doctype.custom_docperm.custom_docperm import update_custom_docperm
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
-from frappe.query_builder import DocType
-from frappe.utils import cint, cstr, get_user_display_id
+from frappe.query_builder import Criterion, DocType
+from frappe.utils import cint, create_batch, cstr, get_user_display_id
 
 std_rights = (
 	"select",
@@ -954,6 +958,71 @@ def filter_allowed_docs_for_doctype(user_permissions, doctype, with_default_doc=
 				default_doc = doc.get("doc")
 
 	return (allowed_doc, default_doc) if with_default_doc else allowed_doc
+
+
+def get_child_user_permission_conditions(doctype: str, user: str | None = None) -> list[Criterion]:
+	"""Return the conditions list queries add for User Permissions on child table Link fields."""
+	from frappe.database.query import Engine
+
+	engine = Engine()
+	engine.get_query(doctype, user=user)
+	return engine.get_child_user_permission_conditions(doctype, frappe.qb.DocType(doctype))
+
+
+def get_child_restricted_docs(doctype: str, names: Iterable[str], user: str | None = None) -> set[str]:
+	"""Return the given names of documents hidden by User Permissions on a child table Link field.
+
+	Queries apply this rule in SQL. Report rows are filtered after the query has run, so
+	they need the same rule as a plain set of denied names. As in queries, shared documents
+	are not hidden. Values match as the `name` column stores them, so '00042' matches 42.
+	"""
+	values_by_name = {}
+	for value in {cstr(name) for name in names}:
+		if name := get_stored_name(doctype, value):
+			values_by_name.setdefault(name, []).append(value)
+
+	if not values_by_name:
+		return set()
+
+	table = frappe.qb.DocType(doctype)
+	conditions = get_child_user_permission_conditions(doctype, user)
+	if not conditions:
+		return set()
+
+	restricted = set()
+	for batch in create_batch(list(values_by_name), 5000):
+		query = (
+			frappe.qb.from_(table)
+			.select(table.name)
+			.where(table.name.isin(batch))
+			.where(Not(Criterion.all(conditions)))
+		)
+		restricted.update(cstr(name) for name in query.run(pluck=True))
+
+	if restricted:
+		restricted -= set(
+			frappe.share.get_shared(doctype, user, filters=[["share_name", "in", list(restricted)]])
+		)
+
+	return {value for name in restricted for value in values_by_name.get(name, ())}
+
+
+def get_stored_name(doctype: str, value: str) -> str | None:
+	"""Return `value` as the DocType's typed `name` column stores it, or None if it cannot be stored there."""
+	autoname = frappe.get_meta(doctype).autoname
+	if autoname == "autoincrement":
+		digits = value.lstrip("0") or "0"
+		if value.isascii() and value.isdigit() and len(digits) <= 19 and int(digits) < 2**63:
+			return digits
+		return None
+
+	if autoname == "UUID":
+		try:
+			return str(UUID(value))
+		except ValueError:
+			return None
+
+	return value or None
 
 
 def push_perm_check_log(log, debug=False):
