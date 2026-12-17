@@ -48,7 +48,7 @@ html {
 
 body {
 	line-height: 1.5;
-	text-align: start;
+	text-align: left;
 	font-size: 0.875rem;
 	margin: 0;
 	background-color: #fff;
@@ -201,8 +201,14 @@ caption {
 	padding-top: 0.75rem;
 	padding-bottom: 0.75rem;
 	color: var(--text-muted);
-	text-align: start;
+	text-align: left;
 	caption-side: bottom;
+}
+
+/* Quill can change a list item's direction while inheriting page alignment. */
+:where(html[dir="rtl"]) body,
+:where(html[dir="rtl"]) caption {
+	text-align: right;
 }
 
 th {
