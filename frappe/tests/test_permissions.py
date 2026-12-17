@@ -558,7 +558,7 @@ class TestPermissions(IntegrationTestCase):
 
 		self.assertEqual(
 			get_denial_message(),
-			"You are not allowed to access this Contact record because field Salutation is empty."
+			"Your User Permissions require field Salutation in this Contact record."
 			" Set it to a Salutation that you are allowed to access.",
 		)
 
@@ -566,7 +566,7 @@ class TestPermissions(IntegrationTestCase):
 		self.addCleanup(delete_property_setter, "Contact", "fetch_from", "salutation")
 		self.assertEqual(
 			get_denial_message(),
-			"You are not allowed to access this Contact record because field Salutation is empty."
+			"Your User Permissions require field Salutation in this Contact record."
 			" It is fetched from field Address. Check that Address is set and has a Salutation"
 			" that you are allowed to access.",
 		)
