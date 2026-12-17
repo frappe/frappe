@@ -213,7 +213,7 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 =======
 
 # a pasted image, kept so it can be saved as a File; SVG can carry script
-_SAFE_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|gif|webp)(?:;[\w.=-]+)*;base64,[A-Za-z0-9+/=]+")
+_SAFE_DATA_IMAGE = re.compile(r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+")
 
 
 # the attributes nh3 checks against url_schemes
