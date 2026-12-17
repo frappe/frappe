@@ -1063,10 +1063,11 @@ class TestChunkedUpload(IntegrationTestCase):
 		self.upload_chunk(0, size=10, total_file_size=20)
 		frappe.set_user("test4@example.com")
 		other_temp_path = self.use_temp_path()
-		self.upload_chunk(1, size=10, total_file_size=20)
+		self.upload_chunk(0, size=5, total_file_size=20)
 
 		self.assertNotEqual(self.temp_path, other_temp_path)
-		self.assertEqual(os.path.getsize(self.temp_path), 10)
+		self.assertEqual(self.temp_path.read_bytes(), b"a" * 10)
+		self.assertEqual(other_temp_path.read_bytes(), b"a" * 5)
 
 	def test_buffer_name_does_not_depend_on_filename_length(self):
 		from frappe.handler import get_chunk_temp_path
