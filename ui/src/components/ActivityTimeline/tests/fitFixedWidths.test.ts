@@ -37,6 +37,15 @@ describe("fitFixedWidths", () => {
     ).toBe("480px");
   });
 
+  it("never grows a box past its own width", () => {
+    for (const maxWidth of ["100%", "900px"]) {
+      const box = fit(
+        `<div style="width: 600px; max-width: ${maxWidth}"></div>`
+      );
+      expect(box.style.maxWidth).toBe("600px");
+    }
+  });
+
   it("leaves small, percentage and unset widths alone", () => {
     for (const html of [
       '<table width="32"></table>',
