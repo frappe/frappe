@@ -1291,6 +1291,25 @@ class TestChunkedUpload(IntegrationTestCase):
 		self.assertNotEqual(self.temp_path, other_temp_path)
 		self.assertEqual(os.path.getsize(self.temp_path), 10)
 
+	def test_upload_without_chunks_does_not_use_the_buffer(self):
+		from io import BytesIO
+
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.handler import upload_file
+
+		self.upload_chunk(0, size=10, total_file_size=20)
+
+		frappe.form_dict.clear()
+		data = {"file": (BytesIO(b"whole file"), "chunked_upload.txt")}
+		frappe.local.request = Request(EnvironBuilder(method="POST", data=data).get_environ())
+		file = upload_file()
+		self.addCleanup(frappe.delete_doc, "File", file.name, force=True)
+
+		self.assertEqual(file.get_content(), b"whole file")
+		self.assertEqual(os.path.getsize(self.temp_path), 10)
+
 	def test_buffer_name_does_not_depend_on_filename_length(self):
 		from frappe.handler import get_chunk_temp_path
 
