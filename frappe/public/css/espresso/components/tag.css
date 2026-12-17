@@ -115,7 +115,7 @@
     --tg-solid: var(--surface-blue-7);
     --tg-solid-hover: var(--surface-blue-8);
     --tg-solid-press: var(--surface-blue-9);
-    --tg-solid-fg: var(--white);
+    --tg-solid-fg: var(--ink-blue-1);
 }
 
 .es-tag[data-theme="green"] {
@@ -128,7 +128,7 @@
     --tg-solid: var(--surface-green-7);
     --tg-solid-hover: var(--surface-green-8);
     --tg-solid-press: var(--surface-green-9);
-    --tg-solid-fg: var(--white);
+    --tg-solid-fg: var(--ink-green-1);
 }
 
 .es-tag[data-theme="amber"] {
@@ -141,7 +141,7 @@
     --tg-solid: var(--surface-amber-7);
     --tg-solid-hover: var(--surface-amber-8);
     --tg-solid-press: var(--surface-amber-9);
-    --tg-solid-fg: var(--white);
+    --tg-solid-fg: var(--ink-amber-1);
 }
 
 .es-tag[data-theme="red"] {
@@ -154,7 +154,7 @@
     --tg-solid: var(--surface-red-7);
     --tg-solid-hover: var(--surface-red-8);
     --tg-solid-press: var(--surface-red-9);
-    --tg-solid-fg: var(--white);
+    --tg-solid-fg: var(--ink-red-1);
 }
 
 .es-tag[data-theme="violet"] {
@@ -167,7 +167,7 @@
     --tg-solid: var(--surface-violet-7);
     --tg-solid-hover: var(--surface-violet-8);
     --tg-solid-press: var(--surface-violet-9);
-    --tg-solid-fg: var(--white);
+    --tg-solid-fg: var(--ink-violet-1);
 }
 
 /* ---- variants at rest ---- */
