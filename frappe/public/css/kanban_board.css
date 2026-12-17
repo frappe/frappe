@@ -1,12 +1,16 @@
-// @deprecated Styles for the classic Kanban engine (views/kanban/), superseded
-// by kanban_v2.scss. Used for boards with "Use Kanban v2" off.
+/* Classic Kanban boards with "Use Kanban v2" off. */
 
 :root {
+	--kanban-offset: -50%;
 	--kanban-column-bg: var(--gray-100);
 	--kanban-card-bg: var(--card-bg);
 	--kanban-card-hover-bg: var(--card-bg);
 	--kanban-new-card-bg: var(--gray-200);
 	--kanban-new-card-hover-bg: white;
+}
+
+:root[dir="rtl"] {
+	--kanban-offset: 50%;
 }
 
 [data-theme="dark"] {
@@ -47,7 +51,9 @@
 		);
 
 		.add-card {
-			@include flex(flex, center, center, null);
+			display: flex;
+			justify-content: center;
+			align-items: center;
 			transition: all 0.2s ease-in-out;
 
 			@media (prefers-reduced-motion: reduce) {
@@ -69,7 +75,7 @@
 			.octicon-plus {
 				top: -1px;
 				font-size: 1em;
-				margin-right: var(--margin-xs);
+				margin-inline-end: var(--margin-xs);
 				position: relative;
 			}
 		}
@@ -86,44 +92,48 @@
 		}
 
 		.kanban-column-header {
-			@include flex(flex, space-between, null, null);
+			display: flex;
+			justify-content: space-between;
 			margin-top: 0;
 			margin-bottom: 15px;
 			position: relative;
 			font-weight: 500;
 			font-size: 12px;
-			// align-items: center;
 
-			// This indicator pill is being used as a button
+			/* This indicator pill is being used as a button. */
 			.indicator-pill {
 				padding: 2px 7px;
 				width: 20px;
 				height: 20px;
 
 				&:before {
-					margin-right: 0px;
+					margin-inline-end: 0px;
 				}
 			}
 		}
 
 		.kanban-column-title {
-			@include flex(flex, null, center, null);
+			display: flex;
+			align-items: center;
 
-			@include get_textstyle("lg", "regular");
+			font-size: var(--text-lg);
+			font-weight: var(--font-weight-regular);
+			letter-spacing: 0.02em;
 			color: var(--text-color);
-			padding-right: var(--padding-xs);
+			padding-inline-end: var(--padding-xs);
 			max-width: 100%;
 
-			// margin-left: 10px;
 			.kanban-title {
-				@include get_textstyle("lg", "semibold");
-				margin-left: var(--margin-sm);
+				font-size: var(--text-lg);
+				font-weight: var(--font-weight-semibold);
+				letter-spacing: 0.015em;
+				margin-inline-start: var(--margin-sm);
 				cursor: grab;
 			}
 
 			.kanban-column-count {
 				flex-shrink: 0;
-				margin-left: var(--margin-xs);
+				margin-inline-start: var(--margin-xs);
 				font-variant-numeric: tabular-nums;
 				font-weight: var(--font-weight-medium, 500);
 			}
@@ -163,15 +173,19 @@
 				}
 
 				.kanban-card {
-					@include flex(flex, flex-start, null, column);
+					display: flex;
+					justify-content: flex-start;
+					flex-direction: column;
 					margin-top: var(--margin-sm);
 					overflow: hidden;
-					@include card($padding: 0, $background-color: var(--kanban-card-bg));
+					border-radius: var(--radius-md);
+					padding: 0;
+					background-color: var(--kanban-card-bg);
 					box-shadow: none;
 					border: 1px solid var(--border-color);
 
 					&.has-color {
-						border-left: 3px solid var(--kanban-card-accent);
+						border-inline-start: 3px solid var(--kanban-card-accent);
 					}
 
 					.kanban-card-body {
@@ -182,8 +196,7 @@
 						flex-direction: column;
 						gap: var(--margin-xs);
 
-						// Kept as a wrapper for backward compatibility (customizations
-						// hook onto it); stays layout-neutral.
+						/* Custom scripts depend on this layout-neutral wrapper. */
 						.kanban-title-area {
 							display: flex;
 							flex-direction: column;
@@ -239,7 +252,7 @@
 								.kanban-doc-icon {
 									display: inline-flex;
 									align-items: center;
-									margin-right: var(--margin-xs);
+									margin-inline-end: var(--margin-xs);
 									color: var(--text-muted);
 
 									.icon {
@@ -267,7 +280,7 @@
 							}
 
 							.like-action {
-								order: -1; // like on the left, assignees pushed right
+								order: -1;
 
 								&:not(.liked) .icon use {
 									stroke: var(--text-muted);
@@ -275,7 +288,9 @@
 							}
 
 							.kanban-tags {
-								@include get_textstyle("sm", "regular");
+								font-size: var(--text-sm);
+								font-weight: var(--font-weight-regular);
+								letter-spacing: 0.02em;
 								display: flex;
 								flex-wrap: nowrap;
 								overflow: hidden;
@@ -286,7 +301,7 @@
 									height: 22px;
 									width: auto;
 									padding: 2px 8px;
-									margin-right: var(--margin-xs);
+									margin-inline-end: var(--margin-xs);
 									white-space: nowrap;
 									flex: 0 0 auto;
 								}
@@ -294,7 +309,7 @@
 
 							.kanban-assignments {
 								display: flex;
-								margin-left: auto;
+								margin-inline-start: auto;
 								flex: 0 0 auto;
 
 								.avatar {
@@ -336,7 +351,7 @@
 
 	.kanban-card-edit {
 		position: absolute;
-		right: 10px;
+		inset-inline-end: 10px;
 		opacity: 0;
 		transition: 0.2s ease;
 	}
@@ -375,15 +390,19 @@
 		order: 1;
 
 		&:hover {
-			background-color: none;
+			background-color: transparent;
 		}
 
 		.kanban-column-title.compose-column {
-			@include flex(flex, center, center, null);
+			display: flex;
+			justify-content: center;
+			align-items: center;
 			min-height: 65px;
 			border-radius: var(--radius);
 			border: 1px dashed var(--gray-400);
-			@include get_textstyle("base", "regular");
+			font-size: var(--text-base);
+			font-weight: var(--font-weight-regular);
+			letter-spacing: 0.02em;
 
 			&:hover {
 				background-color: var(--kanban-column-bg);
@@ -404,8 +423,8 @@
 
 			bottom: 70px;
 
-			left: 50%;
-			transform: translateX(-50%);
+			inset-inline-start: 50%;
+			transform: translateX(var(--kanban-offset));
 
 			background: var(--card-bg);
 			border: 1px solid var(--border-color);
@@ -433,7 +452,7 @@
 
 		&:hover .hidden-tags {
 			opacity: 1;
-			transform: translateX(-50%) translateY(-5px);
+			transform: translateX(var(--kanban-offset)) translateY(-5px);
 			pointer-events: auto;
 		}
 	}
@@ -448,14 +467,14 @@
 		}
 
 		&:hover .hidden-tags {
-			transform: translateX(-50%) translateY(5px);
+			transform: translateX(var(--kanban-offset)) translateY(5px);
 		}
 	}
 }
 
 body[data-route*="Kanban"] {
 	.modal .add-assignment:hover {
-		// border-color: @text-color;
+
 		i {
 			color: var(--text-color) !important;
 		}
@@ -469,7 +488,7 @@ body[data-route*="Kanban"] {
 	}
 
 	span:hover {
-		// background-color: @light-yellow;
+
 		cursor: pointer;
 	}
 

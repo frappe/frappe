@@ -1,5 +1,7 @@
 {
 	"bottom_sheet.bundle.css": "css/espresso/components/bottom_sheet.css",
 	"desk_charts.bundle.css": "css/espresso/components/stat_card.css",
+	"kanban.bundle.css": "css/kanban.css",
+	"kanban_board.bundle.css": "css/kanban_board.css",
 	"optional_sections.bundle.css": "css/espresso/components/optional_sections.css"
 }

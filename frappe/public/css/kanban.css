@@ -1,5 +1,17 @@
 /* Layout, spacing and colour come from utility classes; only what they can't express lives here. */
 
+/* rtlcss also processes the compiled entry. Keep directional transforms in variables. */
+:root {
+	--kn-origin: 22% 30%;
+	--kn-offset: -50%;
+	--kn-angle: -90deg;
+}
+:root[dir="rtl"] {
+	--kn-origin: 78% 30%;
+	--kn-offset: 50%;
+	--kn-angle: 90deg;
+}
+
 .container.page-body.kanban-v2-full-width {
 	max-width: 100% !important;
 	width: 100%;
@@ -18,7 +30,7 @@
 .kanban-v2-container {
 	flex: 1 1 auto;
 	min-height: 0;
-	// column bodies scroll, not the page
+	/* Keep scrolling inside the columns. */
 	height: var(--kanban-v2-height, calc(100vh - var(--page-head-height) - var(--margin-md)));
 	overflow: hidden;
 }
@@ -109,8 +121,8 @@
 		cursor: grabbing;
 	}
 	/* .border is !important, so overrides need it too; a tap would leave :hover on */
-	&:not(.kn-selected) {
-		@include hover-only-with-pointer {
+	@media (hover: hover) {
+		&:not(.kn-selected):hover {
 			border-color: var(--outline-gray-3, #cbd0d6) !important;
 			box-shadow: var(--elevation-sm);
 		}
@@ -139,10 +151,10 @@
 .kn-drag-preview {
 	position: fixed;
 	top: 0;
-	left: 0;
+	inset-inline-start: 0;
 	z-index: 2000;
 	pointer-events: none;
-	transform-origin: 22% 30%;
+	transform-origin: var(--kn-origin);
 	will-change: transform;
 }
 .kn-drag-preview-card {
@@ -159,7 +171,7 @@
 	border: 1px solid var(--outline-gray-2, #e2e2e2);
 	border-radius: var(--card-border-radius, 8px);
 	box-shadow: 0 10px 20px rgba(0, 0, 0, 0.12);
-	transform-origin: 22% 30%;
+	transform-origin: var(--kn-origin);
 }
 [data-theme="dark"] .kn-drag-stack {
 	background: var(--surface-gray-2);
@@ -229,14 +241,14 @@
 }
 /* align the ghost button's text with the card edge */
 .kn-assignee-actions .es-button {
-	margin-left: -8px;
+	margin-inline-start: -8px;
 }
 
 .kn-selection-bar {
 	position: fixed;
 	bottom: 24px;
-	left: 50%;
-	transform: translateX(-50%);
+	inset-inline-start: 50%;
+	transform: translateX(var(--kn-offset));
 	z-index: 1000;
 	display: none;
 	border-color: var(--outline-gray-3) !important;
@@ -250,11 +262,11 @@
 @keyframes kn-sel-in {
 	from {
 		opacity: 0;
-		transform: translateX(-50%) translateY(14px);
+		transform: translateX(var(--kn-offset)) translateY(14px);
 	}
 	to {
 		opacity: 1;
-		transform: translateX(-50%) translateY(0);
+		transform: translateX(var(--kn-offset)) translateY(0);
 	}
 }
 
@@ -328,7 +340,7 @@
 	margin-bottom: 0;
 }
 .kn-mi-rich-content :where(ul, ol) {
-	padding-left: 1.25rem;
+	padding-inline-start: 1.25rem;
 }
 .kn-mi-rich-content :where(img, table, hr) {
 	display: none;
@@ -380,7 +392,7 @@
 	transition: transform 0.15s;
 }
 .kn-swimlane.kn-collapsed .kn-swimlane-caret {
-	transform: rotate(-90deg);
+	transform: rotate(var(--kn-angle));
 }
 .kn-swimlane.kn-collapsed .kn-swimlane-body {
 	display: none;
@@ -433,7 +445,7 @@
 	}
 }
 
-@include media-breakpoint-down(sm) {
+@media (max-width: 767.98px) {
 	/* one column at a time, the next one peeking */
 	.kn-board {
 		scroll-snap-type: x mandatory;
@@ -466,8 +478,7 @@
 
 	/* full width */
 	.kn-selection-bar {
-		left: calc(var(--spacing) * 3);
-		right: calc(var(--spacing) * 3);
+		inset-inline: calc(var(--spacing) * 3);
 		bottom: calc(var(--kn-floor) + var(--spacing) * 3);
 		transform: none;
 		animation-name: kn-sel-in-phone;
@@ -486,8 +497,8 @@
 	.kn-drag-hint {
 		position: fixed;
 		bottom: calc(var(--kn-floor) + var(--spacing) * 3);
-		left: 50%;
-		transform: translateX(-50%);
+		inset-inline-start: 50%;
+		transform: translateX(var(--kn-offset));
 		z-index: 2001;
 	}
 }
