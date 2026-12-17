@@ -68,6 +68,7 @@ class TestAuth(FrappeTestCase):
 		from frappe.auth import LoginManager
 
 		self.addCleanup(frappe.form_dict.clear)
+		self.addCleanup(setattr, frappe.local, "response", frappe.local.response)
 		frappe.local.response = frappe._dict()
 		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
 		with self.assertRaises(frappe.AuthenticationError):
