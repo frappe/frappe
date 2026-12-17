@@ -134,6 +134,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	show_skeleton() {
+		// with_doctype resolves immediately for cached metadata. Hiding and
+		// showing the whole layout in that case only forces extra layout work.
+		if (locals.DocType[this.doctype]) return;
+
 		this.$list_skeleton = this.parent.page.container.find(".list-skeleton");
 		if (!this.$list_skeleton.length) {
 			this.$list_skeleton = $(`
@@ -153,8 +157,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	hide_skeleton() {
-		this.$list_skeleton && this.$list_skeleton.hide();
-		this.parent.page.container.find(".layout-main").show();
+		if (this.$list_skeleton) {
+			this.$list_skeleton.hide();
+			this.parent.page.container.find(".layout-main").show();
+			this.$list_skeleton = null;
+		}
 		// the shared scroller still has the last page's place: back to this list's own, or
 		// to the top when a link brought new filters
 		if (frappe.is_mobile()) {

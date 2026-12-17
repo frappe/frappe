@@ -1,14 +1,8 @@
 import "#desk/frappe/form/controls/base_control.js";
 import "#desk/frappe/form/controls/base_input.js";
 import "#desk/frappe/form/controls/data.js";
-import "#desk/frappe/form/controls/int.js";
-import "#desk/frappe/form/controls/float.js";
-import "#desk/frappe/form/controls/percent.js";
-import "#desk/frappe/form/controls/currency.js";
-import "#desk/frappe/form/controls/date.js";
-import "#desk/frappe/form/controls/time.js";
-import "#desk/frappe/form/controls/datetime.js";
-import "#desk/frappe/form/controls/date_range.js";
+import "#desk/frappe/form/controls/numeric.js";
+import "#desk/frappe/form/controls/dates.js";
 import "#desk/frappe/form/controls/select.js";
 import "#desk/frappe/form/controls/link.js";
 import "#desk/frappe/form/controls/dynamic_link.js";

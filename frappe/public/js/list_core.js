@@ -18,13 +18,16 @@ import "./frappe/list/list_view_select.js";
 import "./frappe/list/list_sidebar_stat.html";
 import "./frappe/list/list_view_permission_restrictions.html";
 
-import "./frappe/views/calendar/calendar.js";
 import "./frappe/views/kanban/kanban_view.js";
 import "./frappe/views/file/file_view.js";
-
-import "./frappe/views/treeview.js";
-import "./frappe/views/interaction.js";
 
 import "./frappe/views/kanban/kanban_board.html";
 import "./frappe/views/kanban/kanban_column.html";
 import "./frappe/views/kanban/kanban_card.html";
+
+// Metadata can register calendar, tree and interaction settings on a plain
+// list before the router loads the alternate views.
+frappe.provide("frappe.views.calendar");
+frappe.provide("frappe.views.calendars");
+frappe.provide("frappe.treeview_settings");
+frappe.provide("frappe.interaction_settings");

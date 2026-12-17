@@ -5,6 +5,9 @@ import "./frappe/views/workspace/blocks/index.js";
 import "./frappe/widgets/widget_group.js";
 
 import "./list_core.js";
+import "./frappe/views/calendar/calendar.js";
+import "./frappe/views/treeview.js";
+import "./frappe/views/interaction.js";
 import "./frappe/views/gantt/gantt_view.js";
 import "./frappe/views/dashboard/dashboard_view.js";
 import "./frappe/views/image/image_view.js";
