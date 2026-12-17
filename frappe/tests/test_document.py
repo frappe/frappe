@@ -1417,7 +1417,7 @@ class TestInsertChildRowsInBulk(IntegrationTestCase):
 			doc.insert(set_child_names=False)
 
 		self.assertEqual(doc.child_table[1].name, f"{prefix}00001")
-		self.assertEqual(frappe.db.get_value("Document Naming Rule", rule.name, "counter"), 1)
+		self.assertEqual(self.new_doc(["ruled"]).insert().child_table[0].name, f"{prefix}00002")
 
 	def test_hash_collision_in_a_bulk_insert_keeps_the_transaction_write_count(self):
 		doc = self.new_doc_with_a_hash_collision(["first", "second", "third", "fourth", "fifth"])
