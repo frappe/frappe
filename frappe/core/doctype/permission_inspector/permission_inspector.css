@@ -79,6 +79,11 @@
 	color: var(--ink-gray-7);
 }
 
+.pi-reason-block {
+	order: 1;
+	flex-basis: 100%;
+}
+
 .pi-stage[data-status="skip"] :is(.pi-stage-title, .pi-reason) {
 	font-weight: var(--font-weight-medium);
 	color: var(--ink-gray-4);

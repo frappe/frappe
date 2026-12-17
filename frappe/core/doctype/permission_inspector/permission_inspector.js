@@ -134,22 +134,24 @@ class PermissionInspectorView {
 
 	stage_html(stage) {
 		const icon = { grant: "check", pass: "check", deny: "x", miss: "minus" }[stage.status];
-		const tag = stage.decided ? badge(__("Decided here")) : "";
+		// solid, like the decided node, so it doesn't read as one more role
+		const tag = stage.decided ? badge(__("Decided here"), "solid") : "";
+		// role chips get their own line, so the tag stays beside the title
+		const reason = has_role_chips(stage)
+			? `<span class="pi-reason pi-reason-block">${this.roles_html(stage)}</span>`
+			: `<span class="pi-reason">${this.reason_html(stage)}</span>`;
 		return `<li class="pi-stage" data-status="${stage.status}" ${
 			stage.decided ? "data-decided" : ""
 		}>
 			<span class="pi-node">${icon ? frappe.utils.icon(icon, "xs") : ""}</span>
 			<span class="pi-stage-title">${frappe.utils.escape_html(stage.title)}</span>
-			<span class="pi-reason">${this.reason_html(stage)}</span>
+			${reason}
 			${tag}
 		</li>`;
 	}
 
 	reason_html(stage) {
 		const escape = frappe.utils.escape_html;
-		if (stage.stage === "roles" && stage.status !== "skip" && stage.data.applies !== false) {
-			return this.roles_html(stage);
-		}
 		if (stage.stage === "hooks" && stage.status === "deny") {
 			const method = stage.data.hooks.at(-1).method;
 			const short_name = method.split(".").slice(-2).join(".");
@@ -254,6 +256,10 @@ class PermissionInspectorView {
 
 function right_label(ptype) {
 	return __(frappe.unscrub(ptype || ""));
+}
+
+function has_role_chips(stage) {
+	return stage.stage === "roles" && stage.status !== "skip" && stage.data.applies !== false;
 }
 
 function badge(label, variant = "subtle") {
