@@ -359,6 +359,7 @@ def get_context(context):
 			allow_used=bool(frappe.form_dict.name)
 			or bool(self.allow_multiple)
 			or bool(frappe.form_dict.is_list),
+			in_preview=self.in_preview(),
 		)
 
 		# check permissions
@@ -676,14 +677,16 @@ def get_context(context):
 		docname: str | int | None = None,
 		for_update=False,
 		allow_used=False,
+		in_preview=False,
 	) -> "WebFormRequest | None":
+		"""`in_preview` lets an editor open a new response without a key."""
 		if key and not getattr(self, "key_required", False):
 			return None
 		web_form_request = get_web_form_request(
 			self.name,
 			key,
 			for_update=for_update,
-			required=getattr(self, "key_required", False),
+			required=getattr(self, "key_required", False) and not (in_preview and not key and not docname),
 			allow_used=allow_used,
 		)
 		if web_form_request and docname and not web_form_request.has_reference(docname):
@@ -1089,6 +1092,7 @@ def check_preview(web_form: str, data: str | dict, web_form_request_key: str | N
 		web_form_request_key,
 		docname=data.name,
 		allow_used=bool(data.name) or bool(web_form.allow_multiple),
+		in_preview=True,
 	)
 	frappe.flags.in_web_form = True
 	doctype = web_form.doc_type
@@ -1879,11 +1883,10 @@ def get_link_options(
 	if web_form.login_required and frappe.session.user == "Guest":
 		frappe.throw(_("You must be logged in to use this form."), frappe.PermissionError)
 	if getattr(web_form, "key_required", False):
-		get_web_form_request(
-			web_form.name,
+		web_form.get_web_form_request(
 			web_form_request_key,
-			required=True,
 			allow_used=True,
+			in_preview=web_form.in_preview(),
 		)
 
 	ensure_guest_key_link_doctype_allowed(web_form, doctype)

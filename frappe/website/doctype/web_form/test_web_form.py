@@ -620,6 +620,27 @@ class TestWebForm(IntegrationTestCase):
 		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
 			self.assertIn('"in_preview": false', render())
 
+	def test_preview_of_a_key_required_form_needs_no_key(self):
+		self.set_web_form_settings(key_required=1, login_required=0)
+		doc = {"doctype": "Event", "subject": "_Test Preview No Key", "starts_on": "2026-05-10"}
+		page_marker = 'data-doctype="Web Form"'
+
+		def render(query_string):
+			frappe.local.form_dict = frappe._dict(parse_qsl(query_string))
+			set_request(method="GET", path="manage-events/new", query_string=query_string)
+			return get_response_content("manage-events/new")
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			frappe.local.form_dict = frappe._dict(preview=1)
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+			self.assertEqual(check_preview(web_form="manage-events", data=json.dumps(doc)), {})
+			self.assertIn(page_marker, render("preview=1"))
+			self.assertNotIn(page_marker, render(""))
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			self.assertNotIn(page_marker, render("preview=1"))
+
 	def test_webform_html_meta_is_added(self):
 		set_request(method="GET", path="manage-events/new")
 		content = self.normalize_html(get_response_content("manage-events/new"))
