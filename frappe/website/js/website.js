@@ -29,7 +29,24 @@ $.extend(frappe, {
 		return path;
 	},
 	add_asset_to_head(link) {
-		if (link === "/assets/frappe/js/bottom_sheet.bundle.js") return import(link);
+		if (
+			link === "/assets/frappe/js/bottom_sheet.bundle.js" ||
+			link === "/assets/frappe/js/leaflet.bundle.js"
+		)
+			return import(link);
+		// The browser distributions expose globals instead of the Frappe aliases.
+		if (link.startsWith("/assets/frappe/node_modules/")) {
+			const assets = frappe.boot?.assets_json;
+			if (
+				link === assets?.["barcode.bundle.js"] ||
+				link === assets?.["video_player.bundle.js"]
+			) {
+				const name = link === assets["barcode.bundle.js"] ? "JsBarcode" : "Plyr";
+				return import(link).then(() => {
+					frappe[name] = window[name];
+				});
+			}
+		}
 		return new Promise((resolve) => {
 			if (frappe._assets_loaded.includes(link)) return resolve();
 			let el;

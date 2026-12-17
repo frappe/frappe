@@ -30,10 +30,20 @@ GLOBALS = {
 }
 
 
+# Desk imports the original entry points. The website loads these same browser
+# distributions directly because it has no import map.
+SHARED_LIBRARIES = {
+	"barcode.bundle.js": ("jsbarcode", "jsbarcode/dist/JsBarcode.all.min.js", "JsBarcode"),
+	"video_player.bundle.js": ("plyr/dist/plyr.polyfilled", "plyr/dist/plyr.polyfilled.min.js", "Plyr"),
+}
+
+
 @cache
 def shared_assets():
 	"""Use the same public paths on Desk and website pages."""
-	assets = {"bottom_sheet.bundle.js": JS + "bottom_sheet.bundle.js"}
+	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
+	for name, (_, file, _) in SHARED_LIBRARIES.items():
+		assets[name] = VENDOR + file
 	for key, path in SOURCE_STYLES.items():
 		assets[key] = assets["rtl_" + key] = "/assets/frappe/" + path
 	return assets
@@ -59,7 +69,10 @@ def desk_modules():
 		"preact": VENDOR + "preact/dist/preact.module.js",
 		"preact/compat": VENDOR + "preact/compat/dist/compat.module.js",
 		"preact/hooks": VENDOR + "preact/hooks/dist/hooks.module.js",
-		"@popperjs/core": VENDOR + "@popperjs/core/lib/index.js",
+		"@popperjs/core": _module(
+			'import "@popperjs/core/browser"; export const { createPopper } = window.Popper;'
+		),
+		"@popperjs/core/browser": VENDOR + "@popperjs/core/dist/umd/popper.min.js",
 		"socket.io-client": VENDOR + "socket.io-client/dist/socket.io.esm.min.js",
 		"frappe-charts/dist/frappe-charts.esm": VENDOR + "frappe-charts/dist/frappe-charts.esm.js",
 		"@framework/ui/island/host": _module((app / "ui/island/host.js").read_text()),
@@ -71,6 +84,7 @@ def desk_modules():
 
 	# These UMD files set browser globals. Fetch them only when their entry is imported.
 	for package, file, export in (
+		*SHARED_LIBRARIES.values(),
 		("driver.js", "driver.js/dist/driver.min.js", "Driver"),
 		("localforage", "localforage/dist/localforage.min.js", "localforage"),
 	):

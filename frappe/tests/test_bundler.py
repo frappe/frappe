@@ -79,6 +79,27 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 
 class TestDeskModules(UnitTestCase):
+	def test_source_mode_overrides_shared_scripts_without_changing_cached_assets(self):
+		from frappe.desk.native_modules import SOURCE_MODULES
+		from frappe.utils import get_assets_json
+
+		compiled = {"barcode.bundle.js": "/assets/frappe/dist/js/barcode.bundle.ABC.js"}
+		with patch("frappe.conf") as conf, patch("frappe.client_cache") as cache:
+			conf.developer_mode = False
+			cache.get_value.return_value = compiled.copy()
+			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
+				assets = get_assets_json()
+			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
+				self.assertEqual(get_assets_json(), compiled)
+
+		for name, path in {
+			"barcode.bundle.js": "node_modules/jsbarcode/dist/JsBarcode.all.min.js",
+			"video_player.bundle.js": "node_modules/plyr/dist/plyr.polyfilled.min.js",
+			"leaflet.bundle.js": "js/leaflet.bundle.js",
+		}.items():
+			self.assertIn(name, SOURCE_MODULES)
+			self.assertEqual(assets[name], "/assets/frappe/" + path)
+
 	def test_shared_assets_are_available_without_compiling_styles(self):
 		from pathlib import Path
 

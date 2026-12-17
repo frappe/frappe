@@ -1,6 +1,7 @@
 [
 	"arrangement_editor.bundle.js",
 	"attachment_queue_review.bundle.js",
+	"barcode.bundle.js",
 	"billing.bundle.js",
 	"bottom_bar.bundle.js",
 	"bottom_sheet.bundle.js",
@@ -18,6 +19,7 @@
 	"frappe/views/kanban/kanban_board.bundle.js",
 	"frappe/views/kanban_v2/kanban_settings.bundle.js",
 	"grid_import.bundle.js",
+	"leaflet.bundle.js",
 	"libs.bundle.js",
 	"list.bundle.js",
 	"list_filter.bundle.js",
@@ -36,5 +38,6 @@
 	"text_editor.bundle.js",
 	"upload_first.bundle.js",
 	"upload_first_review.bundle.js",
-	"user_settings_dialog.bundle.js"
+	"user_settings_dialog.bundle.js",
+	"video_player.bundle.js"
 ]
