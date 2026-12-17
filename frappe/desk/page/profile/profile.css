@@ -215,6 +215,10 @@
 		border-radius: var(--radius);
 	}
 
+	input:focus {
+		outline: 2px solid var(--ink-gray-6);
+	}
+
 	.profile-fields button {
 		color: var(--surface-base);
 		background: var(--ink-gray-9);
