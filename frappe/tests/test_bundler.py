@@ -154,6 +154,7 @@ class TestDeskModules(UnitTestCase):
 		for name, path in {
 			"barcode.bundle.js": "node_modules/jsbarcode/dist/JsBarcode.all.min.js",
 			"video_player.bundle.js": "node_modules/plyr/dist/plyr.polyfilled.min.js",
+			"file_uploader.bundle.js": "js/frappe/file_uploader/website.js",
 			"leaflet.bundle.js": "js/leaflet.bundle.js",
 			"print.bundle.js": "js/print_barcode.js",
 		}.items():

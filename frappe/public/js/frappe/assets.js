@@ -9,6 +9,9 @@ frappe.require = function (items, callback) {
 	if (typeof items === "string") {
 		items = [items];
 	}
+	if (items.includes("layout_builder.bundle.js")) {
+		items = [...items, "/assets/frappe/js/layout_builder/layout_builder.css"];
+	}
 	items = items.map((item) => frappe.assets.bundled_asset(item));
 
 	return new Promise((resolve) => {

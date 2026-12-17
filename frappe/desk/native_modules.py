@@ -47,6 +47,7 @@ SHARED_LIBRARIES = {
 def shared_assets():
 	"""Use the same public paths on Desk and website pages."""
 	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
+	assets["file_uploader.bundle.js"] = JS + "frappe/file_uploader/website.js"
 	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
@@ -108,6 +109,7 @@ def desk_modules():
 	imports = {
 		**HIGHLIGHT_IMPORTS,
 		"vue": VENDOR + "vue/dist/vue.runtime.esm-browser.prod.js",
+		"cropperjs": VENDOR + "cropperjs/dist/cropper.esm.js",
 		"photoswipe": VENDOR + "photoswipe/dist/photoswipe.esm.min.js",
 		"pinia": VENDOR + "pinia/dist/pinia.esm-browser.js",
 		"vue-demi": _module((app / "node_modules/vue-demi/lib/index.mjs").read_text()),

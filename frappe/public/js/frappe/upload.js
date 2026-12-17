@@ -101,10 +101,11 @@ frappe.ui.FileUploader = class FileUploader {
 		};
 		const initial_files = Array.from(files || []);
 		const mount = () => {
-			frappe.ui.mount_file_uploader(this, props);
+			const styles = frappe.ui.mount_file_uploader(this, props);
 			if (initial_files.length) {
 				this.uploader.add_files(initial_files);
 			}
+			return styles;
 		};
 		this.ready = frappe.ui.mount_file_uploader
 			? Promise.resolve(mount())
