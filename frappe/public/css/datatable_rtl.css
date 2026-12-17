@@ -1,0 +1,74 @@
+/* The package uses physical directions. Mirror them when loaded without RTLCSS. */
+:where(html[dir="rtl"]) {
+	.dt-scrollable__no-data .no-data-message {
+		left: auto;
+		right: 50px;
+	}
+
+	.dt-cell,
+	.dt-cell:last-child {
+		border-left: 1px solid var(--dt-border-color);
+		border-right: none;
+	}
+
+	.dt-cell:first-child {
+		border-right: 1px solid var(--dt-border-color);
+	}
+
+	.dt-cell__resize-handle {
+		right: auto;
+		left: -3px;
+	}
+
+	.datatable[dir="rtl"] .dt-cell__resize-handle {
+		left: auto;
+		right: -3px;
+	}
+
+	.dt-cell--header .dt-cell__content {
+		padding-right: var(--dt-spacer-2);
+		padding-left: var(--dt-spacer-3);
+	}
+
+	.dt-cell--header.dt-cell--checkbox .dt-cell__content {
+		padding-left: var(--dt-spacer-2);
+	}
+
+	.dt-cell--sticky {
+		left: auto;
+		right: 0;
+	}
+
+	.dt-cell--sticky-last::after {
+		right: auto;
+		left: -1px;
+		box-shadow: -4px 0 6px -4px rgb(15 23 42 / 20%);
+	}
+
+	.dt-dropdown {
+		right: auto;
+		left: 10px;
+		text-align: right;
+	}
+
+	.dt-tree-node__toggle {
+		margin-right: 0;
+		margin-left: 0.2rem;
+	}
+
+	.dt-toast {
+		left: auto;
+		right: 50%;
+		transform: translateX(50%);
+	}
+
+	.dt-row-filter .dt-filter {
+		padding-left: revert;
+		padding-right: var(--dt-spacer-2);
+	}
+
+	.dt-paste-target {
+		left: auto;
+		right: -999em;
+	}
+}

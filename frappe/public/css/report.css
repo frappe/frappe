@@ -1,0 +1,3 @@
+@import "../node_modules/frappe-datatable/dist/frappe-datatable.css";
+@import "./tree_grid.css";
+@import "./datatable_rtl.css";

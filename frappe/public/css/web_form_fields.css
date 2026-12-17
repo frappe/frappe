@@ -12,7 +12,7 @@
 }
 
 .checkbox .label-area {
-	padding-left: 3px;
+	padding-inline-start: 3px;
 }
 
 .page-header-actions-block .btn-delete {
@@ -53,8 +53,8 @@
 }
 .slide-progress .fa-fw {
 	vertical-align: middle;
-	margin-right: 9px;
-	padding-left: 2px;
+	margin-inline-end: 9px;
+	padding-inline-start: 2px;
 	cursor: pointer;
 }
 .slide-progress .icon-circle-blank {
