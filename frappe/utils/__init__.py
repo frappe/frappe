@@ -690,6 +690,22 @@ def get_request_site_address(full_address=False):
 	return get_url(full_address=full_address)
 
 
+def is_endpoint_call(method: str) -> bool:
+	"""True when `method` is the API endpoint being served, not a Python call from other code."""
+	request = getattr(frappe.local, "request", None)
+	return bool(request) and method in {
+		request.path.removesuffix("/").rpartition("/")[2],
+		frappe.form_dict.cmd,
+	}
+
+
+def is_doc_method_endpoint(method: str) -> bool:
+	"""True when document method `method` is called through the API (directly or via run_doc_method)."""
+	return is_endpoint_call(method) or (
+		is_endpoint_call("run_doc_method") and frappe.form_dict.get("method") == method
+	)
+
+
 def get_site_url(site):
 	conf = frappe.get_conf(site)
 	if conf.host_name:
