@@ -425,7 +425,7 @@ def has_user_permission(doc, user=None, debug=False, ptype=None):
 							"You are not allowed to access this {0} record because field {1} is empty."
 						).format(_(d.doctype), field_label)
 
-					if field.fetch_from:
+					if field.fetch_from and not field.fetch_if_empty:
 						source_fieldname = field.fetch_from.split(".")[0]
 						source_label = d.meta.get_translated_label(source_fieldname)
 						hint = _(
