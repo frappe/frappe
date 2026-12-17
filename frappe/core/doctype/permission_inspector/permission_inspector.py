@@ -2,9 +2,9 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe import _, permission_trace
 from frappe.model.document import Document
-from frappe.permissions import _pop_debug_log, get_rights, has_permission
-from frappe.utils import get_user_display_id, strip_html
+from frappe.permissions import _pop_debug_log, get_applicable_rights, has_permission
 
 
 class PermissionInspector(Document):
@@ -19,59 +19,10 @@ class PermissionInspector(Document):
 		from frappe.types import DF
 
 		docname: DF.DynamicLink | None
-		output: DF.Code | None
-		permission_type: DF.Literal[
-			"read",
-			"write",
-			"create",
-			"delete",
-			"submit",
-			"cancel",
-			"select",
-			"amend",
-			"print",
-			"email",
-			"report",
-			"import",
-			"export",
-			"share",
-		]
+		permission_type: DF.Data | None
 		ref_doctype: DF.Link
 		user: DF.Link
 	# end: auto-generated types
-
-	def onload(self):
-		from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
-
-		self.set_onload("doctype_ptype_map", get_doctype_ptype_map())
-
-	def debug(self) -> dict:
-		allowed = self.has_access(self.permission_type, debug=True)
-		log = _pop_debug_log()
-
-		self.output = "\n==============================\n".join(
-			step.message + (f": {frappe.as_json(step.data, indent=8)}" if step.data else "") for step in log
-		)
-		self.output += "\n\n" + f"Output of has_permission: {allowed}"
-
-		return {
-			"allowed": allowed,
-			"user": get_user_display_id(self.user),
-			"steps": [{"message": strip_html(step.message), "data": step.data} for step in log],
-			"roles": frappe.get_roles(self.user),
-			"access": {ptype: self.has_access(ptype) for ptype in get_rights(self.ref_doctype)},
-			"output": self.output,
-		}
-
-	def has_access(self, ptype: str, debug: bool = False) -> bool:
-		return has_permission(
-			self.ref_doctype,
-			ptype=ptype,
-			doc=self.docname,
-			user=self.user,
-			print_logs=False,
-			debug=debug,
-		)
 
 	# None of these apply, overriden for sanity.
 	def load_from_db(self):
@@ -94,15 +45,32 @@ class PermissionInspector(Document):
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def inspect(ref_doctype: str, user: str, permission_type: str = "read", docname: str | None = None) -> dict:
+def get_permission_trace(
+	ref_doctype: str, user: str, permission_type: str = "read", docname: str | None = None
+) -> dict:
+	"""Explain whether `user` has `permission_type` on a DocType, or on one of its records.
+
+	Returns `{allowed, stages, access, log}`: the stages `has_permission` went through, whether the user
+	has each right that applies to the DocType, and the same trace as plain text. Returns `{not_found}`
+	when the record doesn't exist."""
 	frappe.has_permission("Permission Inspector", "read", throw=True)
-	inspector = frappe.get_doc(
-		{
-			"doctype": "Permission Inspector",
-			"ref_doctype": ref_doctype,
-			"docname": docname,
-			"user": user,
-			"permission_type": permission_type,
-		}
+
+	try:
+		# load the record once; every check below reuses it
+		doc = frappe.get_lazy_doc(ref_doctype, docname) if docname else None
+	except frappe.DoesNotExistError:
+		frappe.clear_last_message()
+		return {"not_found": _("{0} {1} not found").format(_(ref_doctype), docname)}
+	allowed = has_permission(
+		ref_doctype, ptype=permission_type, doc=doc, user=user, print_logs=False, debug=True
 	)
-	return inspector.debug()
+	trace = permission_trace.pop()
+	_pop_debug_log()  # the same lines as trace.as_text()
+
+	access = {
+		ptype: allowed
+		if ptype == permission_type
+		else has_permission(ref_doctype, ptype=ptype, doc=doc, user=user, print_logs=False)
+		for ptype in get_applicable_rights(ref_doctype)
+	}
+	return {**trace.as_dict(), "access": access, "log": trace.as_text()}

@@ -13,10 +13,9 @@
   "user",
   "column_break_nvaa",
   "permission_type",
+  "access",
   "result_section",
-  "result",
-  "section_break_hkjp",
-  "output"
+  "result"
  ],
  "fields": [
   {
@@ -32,7 +31,8 @@
    "fieldtype": "Dynamic Link",
    "in_list_view": 1,
    "label": "Document",
-   "options": "ref_doctype"
+   "options": "ref_doctype",
+   "placeholder": "Any"
   },
   {
    "fieldname": "column_break_mcqo",
@@ -50,26 +50,15 @@
    "reqd": 1
   },
   {
-   "collapsible": 1,
-   "fieldname": "section_break_hkjp",
-   "fieldtype": "Section Break",
-   "label": "Raw Log"
-  },
-  {
-   "fieldname": "output",
-   "fieldtype": "Code",
-   "label": "Output",
-   "read_only": 1
-  },
-  {
    "fieldname": "column_break_nvaa",
    "fieldtype": "Column Break"
   },
   {
+   "default": "read",
    "fieldname": "permission_type",
-   "fieldtype": "Select",
-   "label": "Permission Type",
-   "options": "read\nwrite\ncreate\ndelete\nsubmit\ncancel\nselect\namend\nprint\nemail\nreport\nimport\nexport\nshare"
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Access"
   },
   {
    "fieldname": "result_section",
@@ -79,13 +68,19 @@
    "fieldname": "result",
    "fieldtype": "HTML",
    "label": "Result"
+  },
+  {
+   "fieldname": "access",
+   "fieldtype": "HTML",
+   "label": "Access"
   }
  ],
+ "hide_toolbar": 1,
  "index_web_pages_for_search": 1,
  "is_virtual": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 19:29:16.724037",
+ "modified": "2026-12-17 13:30:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Permission Inspector",
