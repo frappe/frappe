@@ -362,6 +362,17 @@ class TestPermissions(IntegrationTestCase):
 		self.assertRaises(frappe.CannotChangeConstantError, doc.save)
 		blog_post.get_field("title").set_only_once = 0
 
+	def test_set_only_once_keeps_stored_html(self):
+		"""A value stored by an older sanitizer must not block every later save."""
+		blog_post = frappe.get_meta("Test Blog Post")
+		doc = frappe.get_doc("Test Blog Post", "_Test Blog Post 1")
+		stored = '<a href="https://example.com">link</a>'
+		doc.db_set("blog_intro", stored)
+		blog_post.get_field("blog_intro").set_only_once = 1
+		doc.save()
+		self.assertEqual(doc.blog_intro, stored)
+		blog_post.get_field("blog_intro").set_only_once = 0
+
 	def test_set_only_once_child_table_rows(self):
 		doctype_meta = frappe.get_meta("DocType")
 		doctype_meta.get_field("fields").set_only_once = 1
