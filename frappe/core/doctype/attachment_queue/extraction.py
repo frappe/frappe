@@ -15,6 +15,7 @@ from frappe.core.doctype.attachment_queue.attachment_queue import queued_file
 from frappe.flow import Agent, ToolContext, tool
 from frappe.flow.api.setup import service_message
 from frappe.flow.lib.agent import with_app_prefix
+from frappe.flow.lib.session import sync_with_retry
 from frappe.model import float_like_fields, table_fields
 from frappe.utils import cint, cstr, flt, get_datetime, get_time, get_user_date_format, getdate
 from frappe.utils.background_jobs import is_job_enqueued
@@ -111,9 +112,14 @@ def is_being_read(doc) -> bool:
 	"""Whether the entry's file is waiting for a worker or Flow is still reading it."""
 	if is_job_enqueued(extraction_job_id(doc.name)):
 		return True
-	return bool(doc.extraction_run) and (
-		frappe.db.get_value("Flow Run", doc.extraction_run, "status") in READING_RUN_STATUSES
+	session = doc.extraction_run and frappe.db.get_value(
+		"Flow Run", {"name": doc.extraction_run, "status": ("in", READING_RUN_STATUSES)}, "session"
 	)
+	if not session:
+		return False
+	# a run the flow server dropped stays Running until its session is synced
+	sync_with_retry(frappe.get_doc("Flow Session", session))
+	return frappe.db.get_value("Flow Run", doc.extraction_run, "status") in READING_RUN_STATUSES
 
 
 @frappe.whitelist()
@@ -128,6 +134,9 @@ def read_now(entry: str) -> str:
 		return "Completed"
 	if is_being_read(doc):
 		return "Started"
+	# Flow finished reading and the file stated nothing, so reading it again costs the same
+	if doc.extraction_run and frappe.db.get_value("Flow Run", doc.extraction_run, "status") == "Completed":
+		return "Completed"
 
 	# the last read's outcome goes too, so the review never mixes it with this read's
 	doc.db_set({"extraction_error": None, "extraction_run": None}, update_modified=False)
@@ -327,7 +336,9 @@ def parse_number(fieldtype: str, value: Any) -> float | int | None:
 
 def read_date(value: Any):
 	"""A date written the way the user writes one: 04-03-2026 is 4 March where days come first."""
-	return getdate(value, parse_day_first=get_user_date_format().startswith("dd"))
+	text = cstr(value).strip()
+	day_first = get_user_date_format().startswith("dd") and not re.match(r"\d{4}", text)
+	return getdate(text, parse_day_first=day_first)
 
 
 MOMENT_PARSERS = {"Date": read_date, "Datetime": get_datetime, "Time": get_time}
@@ -353,6 +364,9 @@ def extraction_complete(run) -> None:
 		return
 
 	doc = frappe.get_doc(QUEUE_DOCTYPE, run.reference_name)
+	# a run read_now has since replaced
+	if doc.extraction_run and doc.extraction_run != run.name:
+		return
 	if run.status == "Completed" and doc.extracted_values:
 		doc.notify_update()
 	else:

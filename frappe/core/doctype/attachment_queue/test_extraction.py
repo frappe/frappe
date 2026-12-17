@@ -135,6 +135,15 @@ class TestCoerceValues(IntegrationTestCase):
 			):
 				self.assertEqual(self.coerce({"date": "04-03-2026"})["date"], expected)
 
+	def test_reads_a_date_that_starts_with_its_year_year_first(self):
+		with patch(
+			"frappe.core.doctype.attachment_queue.extraction.get_user_date_format",
+			return_value="dd-mm-yyyy",
+		):
+			for value in ("2026/03/04", "2026-03-04T00:00:00"):
+				with self.subTest(value=value):
+					self.assertEqual(self.coerce({"date": value})["date"], "2026-03-04")
+
 	def test_leaves_out_a_field_the_file_left_blank(self):
 		self.assertEqual(self.coerce({"description": "   ", "priority": None}), {})
 

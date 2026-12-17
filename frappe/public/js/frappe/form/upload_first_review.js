@@ -122,7 +122,7 @@ function read_file(frm, error) {
 			if (status === "Started") return wait_for_file(frm);
 			if (status === "Completed") fill_from_file(frm);
 		})
-		.catch(() => error && report_failure(frm, error));
+		.catch(() => is_current(frm, review) && error && report_failure(frm, error));
 }
 
 /**
