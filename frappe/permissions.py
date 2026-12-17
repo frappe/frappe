@@ -465,12 +465,12 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 				if not link_value:
 					if d.get("parentfield"):
 						reason = _(
-							"You are not allowed to access this {0} record because field {1} in row {2} is empty."
-						).format(_(d.doctype), field_label, d.idx)
+							"Your User Permissions require field {0} in row {1} of this {2} record."
+						).format(field_label, d.idx, _(d.doctype))
 					else:
-						reason = _(
-							"You are not allowed to access this {0} record because field {1} is empty."
-						).format(_(d.doctype), field_label)
+						reason = _("Your User Permissions require field {0} in this {1} record.").format(
+							field_label, _(d.doctype)
+						)
 
 					if field.fetch_from and not field.fetch_if_empty:
 						source_fieldname = field.fetch_from.split(".")[0]
