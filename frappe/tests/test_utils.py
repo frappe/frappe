@@ -623,12 +623,16 @@ class TestHTMLUtils(FrappeTestCase):
 
 		png = '<img src="data:image/png;base64,iVBORw0KGgo=">'
 		self.assertEqual(sanitize_html(png), png)
+		named = '<img src="data:image/png;filename=a.png;base64,iVBORw0KGgo=">'
+		self.assertEqual(sanitize_html(named), named)
 		payload = json.dumps({"description": f"<p>{png}</p>"})
 		self.assertEqual(sanitize_html_payload(payload), payload)
 
 		for unsafe in (
 			'<img src="data:image/svg+xml;base64,PHN2Zz4=">',
 			'<img src="data:text/html;base64,PHNjcmlwdD4=">',
+			'<img src="data:image/png;filename=a.exe;base64,iVBORw0KGgo=">',
+			'<img src="data:image/png;charset=x;base64,iVBORw0KGgo=">',
 			'<img src="data:image/png,<svg onload=alert(1)>">',
 			'<img src="&#100;ata:text/html,x">',
 			'<img srcset="data:image/png;base64,iVBORw0KGgo= 1x">',
