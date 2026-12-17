@@ -1051,7 +1051,11 @@ class TestChunkedUpload(IntegrationTestCase):
 		data = {"file": (BytesIO(b"a" * size), "chunked_upload.txt")}
 		frappe.local.request = Request(EnvironBuilder(method="POST", data=data).get_environ())
 		frappe.form_dict.update(
-			chunk_index=index, total_chunk_count=1000, chunk_byte_offset=0, total_file_size=total_file_size
+			chunk_index=index,
+			total_chunk_count=1000,
+			chunk_byte_offset=0,
+			total_file_size=total_file_size,
+			is_private=1,
 		)
 		return upload_file()
 
