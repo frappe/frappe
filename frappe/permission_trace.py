@@ -27,7 +27,6 @@ class PermissionTrace:
 		self.docname = doc if isinstance(doc, str | int) else getattr(doc, "name", None)
 		self.user = user
 		self.allowed = None
-		self.nested = False
 		self.pre_check = None
 		# select is implied by read, so a select check can end with a read check
 		names = (*STAGES, "read") if ptype == "select" else STAGES
@@ -94,7 +93,6 @@ def tracing(doctype, ptype, doc, user):
 	they can't overwrite this one."""
 	trace = PermissionTrace(doctype, ptype, doc, user)
 	stack = _stack()
-	trace.nested = bool(stack)
 	stack.append(trace)
 	try:
 		yield trace

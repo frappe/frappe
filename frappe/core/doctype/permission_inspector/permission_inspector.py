@@ -4,7 +4,7 @@
 import frappe
 from frappe import _, permission_trace
 from frappe.model.document import Document
-from frappe.permissions import _pop_debug_log, get_applicable_rights, has_permission
+from frappe.permissions import get_applicable_rights, has_permission
 
 
 class PermissionInspector(Document):
@@ -65,7 +65,6 @@ def get_permission_trace(
 		ref_doctype, ptype=permission_type, doc=doc, user=user, print_logs=False, debug=True
 	)
 	trace = permission_trace.pop()
-	_pop_debug_log()  # the same lines as trace.as_text()
 
 	access = {
 		ptype: allowed

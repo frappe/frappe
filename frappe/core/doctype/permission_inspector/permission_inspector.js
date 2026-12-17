@@ -122,42 +122,47 @@ class PermissionInspectorView {
 
 	result_html() {
 		const { allowed, stages } = this.result;
-		const badge = frappe.ui.badge.html({
+		const verdict = frappe.ui.badge.html({
 			label: allowed ? __("Allowed") : __("Not allowed"),
 			theme: allowed ? "green" : "red",
 		});
-		return `<section class="pi-result" aria-live="polite">
-			<h2 class="pi-verdict">${right_label(this.frm.doc.permission_type)} ${badge}</h2>
-			<ol class="pi-rail">${stages.map((stage) => this.stage_html(stage)).join("")}</ol>
+		// a table keeps the reasons in one column without any CSS
+		return `<section class="pb-2" aria-live="polite">
+			<h2 class="flex align-center text-lg-semibold mb-3">
+				${right_label(this.frm.doc.permission_type)}<span class="ml-2">${verdict}</span>
+			</h2>
+			<table class="table table-borderless table-sm w-auto mb-0">
+				<tbody>${stages.map((stage) => this.stage_html(stage)).join("")}</tbody>
+			</table>
 		</section>`;
 	}
 
 	stage_html(stage) {
-		const icon = { grant: "check", pass: "check", deny: "x", miss: "minus" }[stage.status];
-		// solid, like the decided node, so it doesn't read as one more role
-		const tag = stage.decided ? badge(__("Decided here"), "solid") : "";
-		// role chips get their own line, so the tag stays beside the title
-		const reason = has_role_chips(stage)
-			? `<span class="pi-reason pi-reason-block">${this.roles_html(stage)}</span>`
-			: `<span class="pi-reason">${this.reason_html(stage)}</span>`;
-		return `<li class="pi-stage" data-status="${stage.status}" ${
-			stage.decided ? "data-decided" : ""
-		}>
-			<span class="pi-node">${icon ? frappe.utils.icon(icon, "xs") : ""}</span>
-			<span class="pi-stage-title">${frappe.utils.escape_html(stage.title)}</span>
-			${reason}
-			${tag}
-		</li>`;
+		const skipped = stage.status === "skip";
+		const icon = {
+			grant: "circle-check",
+			pass: "circle-check",
+			deny: "circle-x",
+			miss: "circle-minus",
+			skip: "circle-dashed",
+		}[stage.status];
+		// solid, so it doesn't read as one more role
+		const tag = stage.decided
+			? `<div class="mt-1">${badge(__("Decided here"), "solid")}</div>`
+			: "";
+		return `<tr class="${skipped ? "text-extra-muted" : ""}">
+			<td class="pl-0">${frappe.utils.icon(icon, "md")}</td>
+			<td class="whitespace-nowrap pr-4 ${skipped ? "" : "text-base-semibold"}">
+				${frappe.utils.escape_html(stage.title)}${tag}
+			</td>
+			<td>${this.reason_html(stage)}</td>
+		</tr>`;
 	}
 
 	reason_html(stage) {
 		const escape = frappe.utils.escape_html;
-		if (stage.stage === "hooks" && stage.status === "deny") {
-			const method = stage.data.hooks.at(-1).method;
-			const short_name = method.split(".").slice(-2).join(".");
-			return `<code title="${escape(method)}">${escape(short_name)}</code> ${__(
-				"returned False"
-			)}`;
+		if (stage.stage === "roles" && stage.status !== "skip" && stage.data.applies !== false) {
+			return this.roles_html(stage);
 		}
 		if (stage.stage === "user_permissions" && stage.status === "deny") {
 			const filters = new URLSearchParams({
@@ -174,22 +179,21 @@ class PermissionInspectorView {
 	// the roles that decided come first; the rest fold away, since users often have 60 or more
 	roles_html(stage) {
 		const { roles, granted_by, creator_only } = stage.data;
-		let lead = granted_by.map((role) => badge(__(role)));
-		if (!lead.length) {
-			lead = creator_only.length
-				? creator_only.map((role) => badge(__("{0}, creator only", [__(role)])))
-				: [frappe.utils.escape_html(stage.reason)];
-		}
+		const lead_roles = granted_by.length ? granted_by : creator_only;
+		const label = (role) =>
+			granted_by.length ? __(role) : __("{0}, creator only", [__(role)]);
+		const lead = lead_roles.length
+			? lead_roles.map((role) => badge(label(role)))
+			: [frappe.utils.escape_html(stage.reason)];
 
-		const others = roles.filter((r) => !granted_by.includes(r) && !creator_only.includes(r));
+		const others = roles.filter((role) => !lead_roles.includes(role));
 		const toggle = { attrs: { "data-action": "toggle-roles" } };
 		if (others.length <= 4 || this.all_roles) {
 			const less = others.length > 4 ? link_button(__("Less"), toggle) : "";
 			return [...lead, ...others.map((role) => badge(__(role), "outline")), less].join("");
 		}
 		const n = others.length;
-		const has_lead = granted_by.length || creator_only.length;
-		const more = has_lead ? __("+{0} more", [n]) : __("+{0} roles", [n]);
+		const more = lead_roles.length ? __("+{0} more", [n]) : __("+{0} roles", [n]);
 		return lead.join("") + link_button(more, toggle);
 	}
 
@@ -199,11 +203,11 @@ class PermissionInspectorView {
 		$wrapper.html(`<div class="frappe-control form-group" data-fieldtype="Select">
 			<div class="clearfix"><label class="control-label">${__("Access")}</label></div>
 			<div class="control-input-wrapper"><div class="control-input flex align-center">
-				<button type="button" class="form-control pi-access"></button>
+				<button type="button" class="form-control flex align-center text-left"></button>
 				<div class="select-icon">${frappe.utils.icon("chevrons-up-down", "sm")}</div>
 			</div></div>
 		</div>`);
-		this.$access = $wrapper.find(".pi-access");
+		this.$access = $wrapper.find("button.form-control");
 		new frappe.ui.Dropdown({
 			trigger: this.$access,
 			align: "end",
@@ -211,7 +215,7 @@ class PermissionInspectorView {
 				this.access_options().map((ptype) => ({
 					label: right_label(ptype),
 					selected: ptype === this.frm.doc.permission_type,
-					css_class: `pi-access-option indicator ${this.access_color(ptype)}`,
+					css_class: `indicator ${this.access_color(ptype)}`,
 					onclick: () => this.frm.set_value("permission_type", ptype),
 				})),
 		});
@@ -258,12 +262,8 @@ function right_label(ptype) {
 	return __(frappe.unscrub(ptype || ""));
 }
 
-function has_role_chips(stage) {
-	return stage.stage === "roles" && stage.status !== "skip" && stage.data.applies !== false;
-}
-
 function badge(label, variant = "subtle") {
-	return frappe.ui.badge.html({ label, variant, size: "sm" });
+	return frappe.ui.badge.html({ label, variant, size: "sm", css_class: "mr-1 mb-1" });
 }
 
 function link_button(label, opts) {
@@ -272,7 +272,7 @@ function link_button(label, opts) {
 
 function loading_html() {
 	const bar = (width) => frappe.ui.skeleton.html({ width, height: "12px", css_class: "mb-4" });
-	return `<section class="pi-result">${bar("120px")}${bar("60%")}${bar("45%")}${bar(
+	return `<section class="pb-2">${bar("120px")}${bar("60%")}${bar("45%")}${bar(
 		"70%"
 	)}</section>`;
 }

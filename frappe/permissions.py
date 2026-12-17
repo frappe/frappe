@@ -78,19 +78,6 @@ def print_has_permission_check_logs(func):
 	return inner
 
 
-def _debug_log(log: str):
-	if not hasattr(frappe.local, "permission_debug_log"):
-		frappe.local.permission_debug_log = []
-	frappe.local.permission_debug_log.append(log)
-
-
-def _pop_debug_log() -> list[str]:
-	if log := getattr(frappe.local, "permission_debug_log", None):
-		del frappe.local.permission_debug_log
-		return log
-	return []
-
-
 @print_has_permission_check_logs
 def has_permission(
 	doctype,
@@ -114,8 +101,7 @@ def has_permission(
 	                which explains why the permission check failed.
 	:param parent_doctype:
 	        Required when checking permission for a child DocType (unless doc is specified)
-	:param debug: Record each check. `frappe.permission_trace.pop()` returns the stages, and
-	        the text log gets one line per stage.
+	:param debug: Record each check. `frappe.permission_trace.pop()` returns them.
 	"""
 
 	if not user:
@@ -150,9 +136,6 @@ def has_permission(
 			ignore_share_permissions=ignore_share_permissions,
 		)
 
-	if not trace.nested:
-		for line in trace.as_text().splitlines():
-			_debug_log(line)
 	return trace.allowed
 
 
