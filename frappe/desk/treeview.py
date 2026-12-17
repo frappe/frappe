@@ -2,12 +2,8 @@
 # License: MIT. See LICENSE
 
 import frappe
-<<<<<<< HEAD
 from frappe import _
-=======
-from frappe.handler import is_valid_http_method, resolve_method
-from frappe.query_builder import functions
->>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
+from frappe.handler import is_valid_http_method
 
 
 @frappe.whitelist()

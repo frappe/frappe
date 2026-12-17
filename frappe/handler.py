@@ -111,13 +111,8 @@ def is_valid_http_method(method):
 	if not request:
 		return
 
-<<<<<<< HEAD
-	if http_method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
-		throw_permission_error()
-=======
 	if request.method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
-		frappe.throw_permission_error()
->>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
+		throw_permission_error()
 
 
 def throw_permission_error():

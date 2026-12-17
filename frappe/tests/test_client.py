@@ -1,10 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 
-<<<<<<< HEAD
-=======
-import warnings
 from contextlib import suppress
->>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
 from unittest.mock import patch
 
 import frappe
@@ -18,17 +14,13 @@ def _get_only_marker():
 	return "executed"
 
 
-<<<<<<< HEAD
-class TestClient(FrappeTestCase):
-=======
 @whitelist_for_tests(methods=["POST"])
 def _post_only_marker(*args, **kwargs):
 	frappe.flags.post_only_marker_ran = True
 	return []
 
 
-class TestClient(IntegrationTestCase):
->>>>>>> cd21260 (fix: check the HTTP method of methods called through search, tree and mapper)
+class TestClient(FrappeTestCase):
 	def test_get_doc_permissions_does_not_reveal_unreadable_documents(self):
 		email = "doc-perm-probe@example.com"
 		user = frappe.get_doc(
