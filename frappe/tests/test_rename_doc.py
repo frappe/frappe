@@ -406,6 +406,7 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
+		drop_new_doctypes_on_cleanup(cls)
 		cls.doctype = new_doctype(allow_rename=0, autoname="Prompt").insert().name
 
 	def setUp(self):
@@ -416,18 +417,18 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 			self.docs.append(doc)
 
 	@contextmanager
-	def api_request(self, path: str, **form_dict):
+	def api_request(self, path: str, json: dict | None = None, **form_dict):
 		with (
 			patch.object(frappe.local, "request", None, create=True),
 			patch.object(frappe.local, "form_dict", frappe._dict(form_dict)),
 		):
-			frappe.utils.set_request(method="POST", path=path)
+			frappe.utils.set_request(method="POST", path=path, json=json)
 			yield
 
-	def assert_rename_blocked(self, path: str, merge: bool = False, **form_dict):
+	def assert_rename_blocked(self, path: str, merge: bool = False, json: dict | None = None, **form_dict):
 		doc, other = self.docs
 		new_name = other.name if merge else frappe.generate_hash(length=8)
-		with self.api_request(path, **form_dict), self.assertRaises(frappe.ValidationError):
+		with self.api_request(path, json, **form_dict), self.assertRaises(frappe.ValidationError):
 			doc.rename(new_name, merge=merge, force=True)
 		self.assertTrue(frappe.db.exists(self.doctype, doc.name))
 
@@ -438,6 +439,10 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 	def test_force_ignored_via_v2_document_method(self):
 		doc = self.docs[0]
 		self.assert_rename_blocked(f"/api/v2/document/{self.doctype}/{doc.name}/method/rename")
+
+	def test_force_ignored_via_resource_run_method(self):
+		doc = self.docs[0]
+		self.assert_rename_blocked(f"/api/resource/{self.doctype}/{doc.name}", json={"run_method": "rename"})
 
 	def test_force_ignored_for_merge_via_api(self):
 		self.assert_rename_blocked(

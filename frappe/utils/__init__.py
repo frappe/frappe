@@ -700,10 +700,20 @@ def is_endpoint_call(method: str) -> bool:
 
 
 def is_doc_method_endpoint(method: str) -> bool:
-	"""True when document method `method` is called through the API (directly or via run_doc_method)."""
-	return is_endpoint_call(method) or (
-		is_endpoint_call("run_doc_method") and frappe.form_dict.get("method") == method
-	)
+	"""True when document method `method` is called through the API (directly, via run_doc_method or run_method)."""
+	if is_endpoint_call(method):
+		return True
+	if is_endpoint_call("run_doc_method"):
+		return frappe.form_dict.get("method") == method
+	return _get_request_param("run_method") == method
+
+
+def _get_request_param(key: str):
+	request = getattr(frappe.local, "request", None)
+	if not request:
+		return None
+	params = request.get_json(silent=True) if request.is_json else {**request.args, **request.form}
+	return params.get(key) if isinstance(params, dict) else None
 
 
 def get_site_url(site):
