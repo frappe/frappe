@@ -300,7 +300,9 @@ const outputPaths = computed(() => {
 	return keys.map((name) => `context.steps.${key}.${name}`);
 });
 
-const showAdvancedParams = computed(() => step.value.action_type === "SetFieldValue");
+const showAdvancedParams = computed(() =>
+	["SetFieldValue", "CreateDocument"].includes(step.value.action_type)
+);
 
 function setParam(name, value) {
 	step.value.params = JSON.stringify({ ...params.value, [name]: value }, null, 2);

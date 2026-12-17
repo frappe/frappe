@@ -20,9 +20,9 @@ export function formatJsonFieldValue(value) {
  * engine applies both. The editor works in rows, so both shapes read in as rows and every
  * row writes back into `values` - one shape to reason about, whatever the flow was saved as.
  */
-export function paramsToRows(params) {
+export function paramsToRows(params, legacyPair = true) {
   const rows = [];
-  if (params.field)
+  if (legacyPair && params.field)
     rows.push({ field: params.field, value: params.value ?? "" });
 
   const values =
@@ -34,13 +34,13 @@ export function paramsToRows(params) {
   return rows.length ? rows : [{ field: "", value: "" }];
 }
 
-export function rowsToParams(rows) {
+export function rowsToParams(rows, legacyPair = true) {
   const values = {};
   for (const row of rows) {
     if (row.field) values[row.field] = row.value;
   }
 
-  return { field: null, value: null, values };
+  return legacyPair ? { field: null, value: null, values } : { values };
 }
 
 /**
@@ -48,12 +48,16 @@ export function rowsToParams(rows) {
  * has nothing to store, so a list derived from params could never show one and "Add field"
  * would appear to do nothing. Params stay the source of truth for everything already filled.
  */
-export function useFieldRows(getParams, write) {
-  const rows = ref(paramsToRows(getParams()));
+export function useFieldRows(getParams, write, options = {}) {
+  const legacyPair = () =>
+    typeof options.legacyPair === "function"
+      ? options.legacyPair()
+      : options.legacyPair !== false;
+  const rows = ref(paramsToRows(getParams(), legacyPair()));
   let mirrored = JSON.stringify(getParams());
 
   function reload() {
-    rows.value = paramsToRows(getParams());
+    rows.value = paramsToRows(getParams(), legacyPair());
     mirrored = JSON.stringify(getParams());
   }
 
@@ -61,7 +65,9 @@ export function useFieldRows(getParams, write) {
     const incoming = JSON.stringify(getParams());
     if (incoming === mirrored) return;
     const unfinished = rows.value.filter((row) => !row.field);
-    const saved = paramsToRows(getParams()).filter((row) => row.field);
+    const saved = paramsToRows(getParams(), legacyPair()).filter(
+      (row) => row.field
+    );
     rows.value = [...saved, ...unfinished];
     if (!rows.value.length) rows.value = [{ field: "", value: "" }];
     mirrored = incoming;
@@ -69,7 +75,11 @@ export function useFieldRows(getParams, write) {
 
   function commit(next) {
     rows.value = next;
-    const params = { ...getParams(), ...rowsToParams(next) };
+    const params = { ...getParams(), ...rowsToParams(next, legacyPair()) };
+    if (!legacyPair()) {
+      delete params.field;
+      delete params.value;
+    }
     mirrored = JSON.stringify(params);
     write(params);
   }

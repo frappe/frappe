@@ -1,7 +1,18 @@
 <template>
 	<div class="space-y-4">
-		<template v-if="isSetFieldValue && !advanced">
-			<div class="space-y-3">
+		<template v-if="isFieldRows && !advanced">
+			<Link
+				v-if="isCreateDocument && doctypeField"
+				:model-value="params.doctype"
+				:doctype="doctypeField.options"
+				:filters="linkSearches.doctype.filters"
+				:query="linkSearches.doctype.query"
+				:label="doctypeField.label"
+				:required="Boolean(doctypeField.reqd)"
+				variant="outline"
+				@update:model-value="setCreateDoctype"
+			/>
+			<div v-if="!isCreateDocument || params.doctype" class="space-y-3">
 				<div
 					v-for="(row, index) in rows"
 					:key="index"
@@ -62,7 +73,7 @@
 				/>
 			</div>
 		</template>
-		<template v-else-if="isSetFieldValue && advanced">
+		<template v-else-if="isFieldRows && advanced">
 			<div>
 				<div class="mb-1.5 flex items-center gap-1.5">
 					<label class="block text-sm text-ink-gray-5">
@@ -157,7 +168,7 @@ import { translate as __ } from "../../utils/translate";
 import { Link } from "../Link";
 import FieldToken from "./AutomationFieldToken.vue";
 import WorkflowUserPicker from "./AutomationUserPicker.vue";
-import { doctypeSearch } from "./capabilities";
+import { capabilitiesFor, doctypeSearch, loadCapabilities } from "./capabilities";
 import { formatJsonFieldValue, parseJsonFieldInput, useFieldRows } from "./params";
 import HelpIcon from "~icons/lucide/circle-help";
 import { Button, Combobox, FormControl, Tooltip } from "frappe-ui";
@@ -192,6 +203,8 @@ function linkSearch(field) {
 }
 
 const isSetFieldValue = computed(() => action.value.action_type === "SetFieldValue");
+const isCreateDocument = computed(() => action.value.action_type === "CreateDocument");
+const isFieldRows = computed(() => isSetFieldValue.value || isCreateDocument.value);
 const isIncrement = computed(() => action.value.action_type === "IncrementFieldValue");
 const NUMERIC_FIELDTYPES = ["Int", "Float", "Currency", "Percent"];
 /**
@@ -234,8 +247,12 @@ function isFilled(fieldname) {
 	const value = params.value[fieldname];
 	return value !== undefined && value !== null && value !== "";
 }
-const fieldValuesHelp = __(
-	"Set more fields at once as JSON. These are applied together with the Field and Value above, in the same save."
+const fieldValuesHelp = computed(() =>
+	isCreateDocument.value
+		? __("Set fields on the new document as JSON, instead of the rows above.")
+		: __(
+				"Set more fields at once as JSON. These are applied together with the Field and Value above, in the same save."
+		  )
 );
 const fieldValuesPlaceholder = '{\n  "status": "Junk"\n}';
 const valuesField = { fieldname: "values", fieldtype: "JSON" };
@@ -247,6 +264,23 @@ const params = computed(() => {
 		return {};
 	}
 });
+
+const doctypeField = computed(() =>
+	schemaFields.value.find((field) => field.fieldname === "doctype")
+);
+
+/** Rows set fields on the created document; inserted tokens still read the trigger record. */
+const rowFields = computed(() =>
+	isCreateDocument.value
+		? capabilitiesFor(params.value.doctype)?.fields || []
+		: props.fields
+);
+
+watch(
+	() => (isCreateDocument.value ? params.value.doctype : ""),
+	(doctype) => loadCapabilities(doctype),
+	{ immediate: true }
+);
 
 function optionsFor(field) {
 	if (field.options_source === "doc_fields") {
@@ -263,7 +297,7 @@ function optionsFor(field) {
 }
 
 const docFieldOptions = computed(() => {
-	return props.fields.map((field) => ({
+	return rowFields.value.map((field) => ({
 		label: field.label || field.fieldname,
 		value: field.fieldname,
 		fieldtype: field.fieldtype,
@@ -279,8 +313,19 @@ const { rows, reload, sync, setRow, addRow, removeRow } = useFieldRows(
 	() => params.value,
 	(next) => {
 		action.value.params = JSON.stringify(next, null, 2);
-	}
+	},
+	{ legacyPair: () => isSetFieldValue.value }
 );
+
+function setCreateDoctype(doctype) {
+	if (doctype === params.value.doctype) return;
+	action.value.params = JSON.stringify(
+		{ ...params.value, doctype, values: {} },
+		null,
+		2
+	);
+	reload();
+}
 
 // The inspector reuses this editor across steps, so a new step reloads the rows.
 watch(() => props.action, reload, { flush: "sync" });
@@ -289,7 +334,7 @@ watch(() => action.value.params, sync, { flush: "sync" });
 const CHOICE_FIELDTYPES = ["Select", "Check"];
 
 function fieldFor(row) {
-	return props.fields.find((field) => field.fieldname === row.field);
+	return rowFields.value.find((field) => field.fieldname === row.field);
 }
 
 function choicesFor(row) {
