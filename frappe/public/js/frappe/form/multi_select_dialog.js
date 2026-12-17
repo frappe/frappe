@@ -149,17 +149,20 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 		this.$results.append(this.make_list_row());
 	}
 
-	show_child_results() {
+	async show_child_results() {
 		this.child_search_filters = [];
-		this.child_search_id = (this.child_search_id || 0) + 1;
-		this.get_child_result().then((rows) => {
-			this.child_results = rows;
-			this.render_child_datatable();
+		const search_id = (this.child_search_id = (this.child_search_id || 0) + 1);
+		const [rows] = await Promise.all([
+			this.get_child_result(),
+			frappe.DataTable || frappe.require_datatable(),
+		]);
+		if (search_id !== this.child_search_id || !this.is_child_selection_enabled()) return;
 
-			this.$wrapper.addClass("hidden");
-			this.$child_wrapper.removeClass("hidden");
-			this.dialog.fields_dict.more_btn.$wrapper.hide();
-		});
+		this.child_results = rows;
+		this.render_child_datatable();
+		this.$wrapper.addClass("hidden");
+		this.$child_wrapper.removeClass("hidden");
+		this.dialog.fields_dict.more_btn.$wrapper.hide();
 	}
 
 	is_child_selection_enabled() {
@@ -173,7 +176,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			this.child_results = [];
 			this.get_results();
 			this.$wrapper.removeClass("hidden");
-			this.$child_wrapper.addClass("hidden");
+			this.$child_wrapper?.addClass("hidden");
 		}
 	}
 

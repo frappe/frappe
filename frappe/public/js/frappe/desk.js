@@ -175,8 +175,8 @@ frappe.Application = class Application {
 			setTimeout(() => {
 				// One prompt per boot, in order: whichever has something to say takes the
 				// turn, and the rest of the notices follow whenever it closes.
-				const rest = () => {
-					this.show_change_log();
+				const rest = async () => {
+					await this.show_change_log();
 					this.show_update_available();
 				};
 				const prompts = [
@@ -516,7 +516,7 @@ frappe.Application = class Application {
 		}, 100);
 	}
 
-	show_change_log() {
+	async show_change_log() {
 		var me = this;
 		let change_log = frappe.boot.change_log;
 
@@ -539,6 +539,7 @@ frappe.Application = class Application {
 			return;
 		}
 
+		await frappe.require_markdown?.();
 		// Iterate over changelog
 		var change_log_dialog = frappe.msgprint({
 			message: frappe.render_template("change_log", { change_log: change_log }),

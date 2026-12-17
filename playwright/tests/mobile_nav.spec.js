@@ -393,6 +393,43 @@ test.describe("Phone tab bar", () => {
 		expect(islands).toEqual([]);
 	});
 
+	test("a direct list loads Markdown and report scripts only on first use", async ({ page }) => {
+		const requested = [];
+		page.on("request", (request) => {
+			const match = request.url().match(/\/node_modules\/(showdown|frappe-datatable)\//);
+			if (match) requested.push(match[1]);
+		});
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const lazy = await page.evaluate(() => !!frappe.boot.lazy_desk_scripts);
+		if (lazy) expect(requested).toEqual([]);
+		await page.evaluate(() => {
+			const dialog = new frappe.ui.Dialog({
+				title: "Test preview",
+				fields: [
+					{
+						fieldname: "body",
+						fieldtype: "Markdown Editor",
+						default: "**Preview text**",
+					},
+				],
+			});
+			dialog.show();
+		});
+		await page.locator(".modal.show .markdown-toggle").click();
+		await expect(page.locator(".modal.show .markdown-preview strong")).toHaveText(
+			"Preview text"
+		);
+		if (lazy) expect(requested).toEqual(["showdown"]);
+		await page.evaluate(() => window.cur_dialog.hide());
+		await page.evaluate(() => frappe.set_route("List", "ToDo", "Report"));
+		await page.waitForFunction(
+			() => window.cur_list?.view_name === "Report" && !!frappe.DataTable
+		);
+		if (lazy) expect(requested).toEqual(["showdown", "frappe-datatable"]);
+	});
+
 	test("the phone pages send a wide screen to their desktop home", async ({ page, desk }) => {
 		await page.goto("/desk/notifications");
 		await desk.ready();

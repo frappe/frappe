@@ -417,7 +417,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			board.is_standard === "Yes" ? __(board.kanban_board_name) : board.kanban_board_name;
 		this.set_title(title);
 
-		await frappe.model.with_doctype(this.doctype);
+		await Promise.all([frappe.model.with_doctype(this.doctype), frappe.require_markdown?.()]);
 		if (this.current_board !== board_name) return;
 		this.setup_meta();
 		this.setup_toolbar();

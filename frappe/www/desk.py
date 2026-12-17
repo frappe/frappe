@@ -97,7 +97,7 @@ def get_context(context):
 			)
 
 	if context.get("desk_modules"):
-		from frappe.desk.native_modules import preload_scripts
+		from frappe.desk.native_modules import LAZY_GLOBALS, preload_scripts
 
 		if not context.get("phone_page") and frappe.request.path.rstrip("/") == "/desk/" + route:
 			# Match the direct DocType route in frappe.router.setup.
@@ -110,6 +110,12 @@ def get_context(context):
 		# Third-party startup scripts may use view factories synchronously.
 		if set(app_include_js) == set(modules["entries"]):
 			if context.get("phone_page") or boot.get("preload_doctype"):
+				# App code and Client Scripts can call frappe.markdown or construct
+				# a DataTable synchronously on any later route in the same tab.
+				if set(frappe.get_installed_apps()) == {"frappe"} and not frappe.db.exists(
+					"Client Script", {"enabled": 1}
+				):
+					boot["lazy_desk_scripts"] = LAZY_GLOBALS
 				boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
 				app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
 				if boot.get("preload_doctype"):
@@ -119,6 +125,10 @@ def get_context(context):
 					modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
 					for filename in ("quick_entry.js", "save.js", "script_manager.js")
 				]
+		# Preserve synchronous globals for apps with their own startup scripts.
+		context["desk_scripts"] = [
+			src for src in modules["scripts"] if src not in boot.get("lazy_desk_scripts", {}).values()
+		]
 		context["desk_preloads"] = preload_scripts(modules["map"]["imports"], boot)
 
 	context.update(

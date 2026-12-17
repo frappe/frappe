@@ -32,8 +32,8 @@
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
-		{% for src in desk_modules.scripts %}
-		<script src="{{ src }}"></script>
+		{% for src in desk_scripts %}
+		<link rel="preload" as="script" href="{{ src }}">
 		{% endfor %}
 		<script id="desk-assets" fetchpriority="high" src="{{ startup_url | e }}"></script>
 		<script>
@@ -50,7 +50,7 @@
 						parts.push("(() => {\n", sources[file], "\n})();\n");
 						sources[file] = null;
 					}
-					const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+					const url = URL.createObjectURL(new Blob([parts.join("")], { type: "text/javascript" }));
 					for (const file of group) imports[file] = url;
 				}
 				{% include "templates/includes/desk_import_map.js" %}
@@ -58,6 +58,9 @@
 		</script>
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="modulepreload" href="{{ src }}">
+		{% endfor %}
+		{% for src in desk_scripts %}
+		<script src="{{ src }}"></script>
 		{% endfor %}
 		{% endif %}
 		{% if phone_page %}

@@ -37,6 +37,10 @@ GLOBALS = {
 }
 
 
+# These classic scripts are only needed by particular Desk features.
+LAZY_GLOBALS = {name: VENDOR + GLOBALS[name][0] for name in ("showdown", "frappe-datatable")}
+
+
 # Desk imports the original entry points. The website loads these same browser
 # distributions directly because it has no import map.
 SHARED_LIBRARIES = {
@@ -258,6 +262,13 @@ def desk_modules():
 		imports[url.removesuffix(".js")] = versioned
 		if path.name == "index.js":
 			imports.setdefault(url.removesuffix("/index.js"), versioned)
+
+	# In the compiled build this module registers the bundled constructor.
+	# Direct Desk already has the classic script or loads it on first use.
+	imports[JS + "frappe/ui/datatable.js"] = _module(
+		"if (window.DataTable) frappe.DataTable = window.DataTable;"
+	)
+	imports["frappe-datatable"] = _module("export default await frappe.require_datatable();")
 
 	# The package adapter depends on CommonJS and Node globals.
 	kanban = JS + "frappe/views/kanban_v2/core/"

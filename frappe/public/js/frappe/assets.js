@@ -190,3 +190,23 @@ function is_reload() {
 }
 
 frappe.assets = new AssetManager();
+
+// The classic script loader handles concurrent requests and retries after failure.
+async function load_desk_library(name, global) {
+	const src = frappe.boot?.lazy_desk_scripts?.[name];
+	if (src && !window[global]) {
+		await frappe.assets.load_asset(
+			src,
+			src + "?v=" + encodeURIComponent(window._version_number)
+		);
+		if (!window[global]) throw new Error("Failed to load " + name);
+	}
+	return window[global];
+}
+
+frappe.require_datatable = async function () {
+	frappe.DataTable ||= await load_desk_library("frappe-datatable", "DataTable");
+	return frappe.DataTable;
+};
+
+frappe.require_markdown = () => load_desk_library("showdown", "showdown");
