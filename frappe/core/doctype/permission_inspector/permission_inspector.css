@@ -1,11 +1,5 @@
 /* Permission Inspector: neutral greys; color only on the verdict and the Access dots */
 
-.pi-blank {
-	padding: 56px 24px;
-	text-align: center;
-	color: var(--ink-gray-5);
-}
-
 .pi-result {
 	padding: 4px 0 8px;
 }
@@ -17,10 +11,9 @@
 	margin: 0 0 16px;
 	font-size: var(--text-lg);
 	font-weight: var(--font-weight-semibold);
-	color: var(--ink-gray-9);
 }
 
-/* decision path */
+/* decision path: a node per stage on a vertical line */
 .pi-rail {
 	list-style: none;
 	margin: 0;
@@ -38,11 +31,7 @@
 	padding-left: 36px;
 }
 
-.pi-stage:last-child {
-	margin-bottom: 0;
-}
-
-.pi-stage::before {
+.pi-stage:not(:last-child)::before {
 	content: "";
 	position: absolute;
 	left: 11.5px;
@@ -50,10 +39,6 @@
 	width: 1px;
 	height: calc(100% - 14px);
 	background: var(--outline-gray-2);
-}
-
-.pi-stage:last-child::before {
-	display: none;
 }
 
 .pi-node {
@@ -67,23 +52,11 @@
 	border: 1px solid var(--outline-gray-2);
 	border-radius: var(--radius-full);
 	background: var(--surface-base);
-	color: var(--ink-gray-5);
-}
-
-.pi-stage:is([data-status="grant"], [data-status="pass"], [data-status="deny"]) .pi-node {
 	color: var(--ink-gray-8);
 }
 
 .pi-stage[data-status="skip"] .pi-node {
 	border-style: dashed;
-}
-
-.pi-stage[data-status="skip"] .pi-node::after {
-	content: "";
-	width: 4px;
-	height: 4px;
-	border-radius: var(--radius-full);
-	background: var(--outline-gray-3);
 }
 
 .pi-stage[data-decided] .pi-node {
@@ -116,85 +89,33 @@
 	border-radius: var(--radius-sm);
 	background: var(--surface-gray-2);
 	color: var(--ink-gray-9);
-	font: var(--text-xs) / 20px var(--font-family-monospace, monospace);
-}
-
-.pi-tag {
-	padding: 0 7px;
-	border-radius: var(--radius-full);
-	background: var(--surface-gray-2);
-	color: var(--ink-gray-7);
-	font-size: 11px;
-	font-weight: var(--font-weight-medium);
-	line-height: 18px;
-}
-
-.pi-chip {
-	padding: 0 8px;
-	border-radius: var(--radius-full);
-	background: var(--surface-gray-2);
-	color: var(--ink-gray-8);
 	font-size: var(--text-xs);
-	line-height: 20px;
 }
 
-.pi-chip[data-strong] {
-	background: var(--surface-gray-3);
-	color: var(--ink-gray-9);
-	font-weight: var(--font-weight-medium);
-}
-
-.pi-chip[data-muted] {
-	background: transparent;
-	box-shadow: inset 0 0 0 1px var(--outline-gray-2);
-	color: var(--ink-gray-5);
-}
-
-.pi-chip small {
-	color: var(--ink-gray-5);
-	font-size: 11px;
-}
-
-.pi-more,
-.pi-link {
-	padding: 0 4px;
-	border: 0;
-	background: none;
-	color: var(--ink-gray-7);
-	font-size: var(--text-xs);
-	line-height: 20px;
-	text-decoration: underline;
-	text-decoration-color: var(--outline-gray-3);
-	text-underline-offset: 3px;
-	cursor: pointer;
-}
-
-.pi-more:hover,
-.pi-link:hover {
-	color: var(--ink-gray-9);
-	text-decoration-color: currentColor;
-}
-
-/* Access: a select whose options carry an indicator dot */
+/* Access: a select whose trigger and options carry an indicator dot */
 .pi-access {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	width: 100%;
 	text-align: left;
-	cursor: pointer;
 }
 
-.pi-access:disabled {
-	cursor: default;
+.pi-access .icon {
+	margin-left: auto;
+	color: var(--ink-gray-5);
 }
 
-.pi-access .indicator::before {
+.es-menu__item.pi-access-option {
+	display: flex;
+}
+
+.pi-access .indicator::before,
+.es-menu__item.pi-access-option::before {
 	margin: 0;
 }
 
-/* The desk's dark theme paints dots with the pill background, which vanishes
-   on a plain surface. A right that doesn't apply gets a lighter grey. */
+/* The dark theme paints indicator dots with the pill background, which vanishes on a plain
+   surface. A right that doesn't apply gets a lighter grey. */
 .pi-access .indicator.green::before,
 .pi-access-option.green::before {
 	background: var(--ink-green-6);
@@ -208,46 +129,4 @@
 .pi-access .indicator.gray::before,
 .pi-access-option.gray::before {
 	background: var(--ink-gray-4);
-}
-
-.pi-access-value {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.pi-access .icon {
-	margin-left: auto;
-	color: var(--ink-gray-5);
-}
-
-.es-menu__item.pi-access-option {
-	display: flex;
-}
-
-.es-menu__item.pi-access-option::before {
-	width: 6px;
-	height: 6px;
-	margin: 0 4px 0 2px;
-}
-
-.pi-field-error .help-box {
-	color: var(--ink-red-6);
-}
-
-/* loading */
-.pi-skeleton-verdict {
-	margin: 4px 0 24px;
-}
-
-.pi-skeleton-stage {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 18px;
-}
-
-.pi-skeleton-stage .es-skeleton:first-child {
-	flex: none;
-	border-radius: var(--radius-full);
 }

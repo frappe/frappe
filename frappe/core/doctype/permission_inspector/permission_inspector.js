@@ -84,8 +84,6 @@ class PermissionInspectorView {
 		field.df.invalid = Boolean(message);
 		field.set_invalid();
 		field.set_description(message ? frappe.utils.escape_html(message) : "");
-		field.$wrapper.toggleClass("pi-field-error", Boolean(message));
-		field.$wrapper.find(".help-box").toggleClass("text-extra-muted", !message);
 	}
 
 	render() {
@@ -99,13 +97,14 @@ class PermissionInspectorView {
 	body_html() {
 		switch (this.state) {
 			case "empty":
-				return `<div class="pi-blank">${__("Pick a DocType and a user")}</div>`;
+				return frappe.ui.empty_state.html({ title: __("Pick a DocType and a user") });
 			case "loading":
 				return loading_html();
 			case "failed":
-				return `<div class="pi-blank">${__(
-					"Could not inspect permissions. Check the inputs and try again."
-				)}</div>`;
+				return frappe.ui.empty_state.html({
+					title: __("Could not inspect permissions"),
+					description: __("Check the inputs and try again."),
+				});
 			case "ready":
 				return this.result_html();
 			default:
@@ -127,7 +126,7 @@ class PermissionInspectorView {
 
 	stage_html(stage) {
 		const icon = { grant: "check", pass: "check", deny: "x", miss: "minus" }[stage.status];
-		const tag = stage.decided ? `<span class="pi-tag">${__("Decided here")}</span>` : "";
+		const tag = stage.decided ? badge(__("Decided here")) : "";
 		return `<li class="pi-stage" data-status="${stage.status}" ${
 			stage.decided ? "data-decided" : ""
 		}>
@@ -151,55 +150,37 @@ class PermissionInspectorView {
 			)}`;
 		}
 		if (stage.stage === "user_permissions" && stage.status === "deny") {
-			return `${escape(stage.reason)} <a class="pi-link" data-action="user-permissions">${__(
-				"View"
-			)}</a>`;
+			const filters = new URLSearchParams({
+				user: this.frm.doc.user,
+				allow: stage.data.doctype,
+			});
+			return `${escape(stage.reason)} ${link_button(__("View"), {
+				href: `/app/user-permission?${filters}`,
+			})}`;
 		}
 		return escape(stage.reason);
 	}
 
 	// the roles that decided come first; the rest fold away, since users often have 60 or more
 	roles_html(stage) {
-		const escape = frappe.utils.escape_html;
 		const { roles, granted_by, creator_only } = stage.data;
-		let lead;
-		if (granted_by.length) {
-			lead = granted_by.map(
-				(role) => `<span class="pi-chip" data-strong>${escape(__(role))}</span>`
-			);
-		} else if (creator_only.length) {
-			lead = creator_only.map(
-				(role) =>
-					`<span class="pi-chip">${escape(__(role))} <small>${__(
-						"creator only"
-					)}</small></span>`
-			);
-		} else {
-			lead = [`<span>${escape(stage.reason)}</span>`];
+		let lead = granted_by.map((role) => badge(__(role)));
+		if (!lead.length) {
+			lead = creator_only.length
+				? creator_only.map((role) => badge(__("{0}, creator only", [__(role)])))
+				: [frappe.utils.escape_html(stage.reason)];
 		}
 
-		const others = roles.filter(
-			(role) => !granted_by.includes(role) && !creator_only.includes(role)
-		);
+		const others = roles.filter((r) => !granted_by.includes(r) && !creator_only.includes(r));
+		const toggle = { attrs: { "data-action": "toggle-roles" } };
 		if (others.length <= 4 || this.all_roles) {
-			const chips = others.map(
-				(role) => `<span class="pi-chip" data-muted>${escape(__(role))}</span>`
-			);
-			const less =
-				others.length > 4
-					? `<button type="button" class="pi-more" data-action="toggle-roles">${__(
-							"Less"
-					  )}</button>`
-					: "";
-			return [...lead, ...chips, less].join("");
+			const less = others.length > 4 ? link_button(__("Less"), toggle) : "";
+			return [...lead, ...others.map((role) => badge(__(role), "outline")), less].join("");
 		}
-		const more =
-			granted_by.length || creator_only.length
-				? __("+{0} more", [others.length])
-				: __("+{0} roles", [others.length]);
-		return `${lead.join(
-			""
-		)}<button type="button" class="pi-more" data-action="toggle-roles">${more}</button>`;
+		const n = others.length;
+		const has_lead = granted_by.length || creator_only.length;
+		const more = has_lead ? __("+{0} more", [n]) : __("+{0} roles", [n]);
+		return lead.join("") + link_button(more, toggle);
 	}
 
 	make_access_select() {
@@ -224,13 +205,9 @@ class PermissionInspectorView {
 		});
 
 		const $result = this.frm.get_field("result").$wrapper;
-		$result.off("click.pi").on("click.pi", "[data-action]", (e) => {
-			if (e.currentTarget.dataset.action === "toggle-roles") {
-				this.all_roles = !this.all_roles;
-				this.render();
-			} else {
-				this.open_user_permissions();
-			}
+		$result.off("click.pi").on("click.pi", "[data-action=toggle-roles]", () => {
+			this.all_roles = !this.all_roles;
+			this.render();
 		});
 	}
 
@@ -264,27 +241,23 @@ class PermissionInspectorView {
 		if (!(ptype in access)) return "gray";
 		return access[ptype] ? "green" : "red";
 	}
-
-	open_user_permissions() {
-		const stage = this.result.stages.find((s) => s.stage === "user_permissions");
-		frappe.set_route("List", "User Permission", {
-			user: this.frm.doc.user,
-			allow: stage.data.doctype,
-		});
-	}
 }
 
 function right_label(ptype) {
 	return __(frappe.unscrub(ptype || ""));
 }
 
+function badge(label, variant = "subtle") {
+	return frappe.ui.badge.html({ label, variant, size: "sm" });
+}
+
+function link_button(label, opts) {
+	return frappe.ui.button.html({ label, variant: "ghost", size: "xs", ...opts });
+}
+
 function loading_html() {
-	const row = (width) => `<div class="pi-skeleton-stage">
-		${frappe.ui.skeleton.html({ width: "24px", height: "24px" })}
-		${frappe.ui.skeleton.html({ width, height: "10px" })}
-	</div>`;
-	return `<section class="pi-result">
-		${frappe.ui.skeleton.html({ width: "120px", height: "14px", css_class: "pi-skeleton-verdict" })}
-		${row("60%")}${row("45%")}${row("70%")}
-	</section>`;
+	const bar = (width) => frappe.ui.skeleton.html({ width, height: "12px", css_class: "mb-4" });
+	return `<section class="pi-result">${bar("120px")}${bar("60%")}${bar("45%")}${bar(
+		"70%"
+	)}</section>`;
 }
