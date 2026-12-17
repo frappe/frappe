@@ -252,6 +252,21 @@ test.describe("Phone tab bar", () => {
 		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
 	});
 
+	test("the icon picker can read the full sprite before idle", async ({ page }) => {
+		await page.addInitScript(() => {
+			window.requestIdleCallback = () => 1;
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const icons = await page.evaluate(() => {
+			frappe.ui.form.ControlIcon.prototype.get_all_icons();
+			return frappe.symbols;
+		});
+		expect(icons).toContain("a-arrow-down");
+		expect(icons).toContain("zoom-out");
+	});
+
 	test("a direct list opens Quick Entry before the full form", async ({ page }) => {
 		const forms = [];
 		page.on("request", (request) => {
