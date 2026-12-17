@@ -535,6 +535,43 @@ def make_safe_request(method: str, url: str, **kwargs):
 	return frappe.integrations.utils.make_request(method, url, session=get_safe_request_session(), **kwargs)
 
 
+class SafeFrappeClient:
+	"""FrappeClient for scripts: requests use the guarded session, which is not reachable from the script."""
+
+	_allowed_methods = frozenset(
+		{
+			"get_list",
+			"get_doc",
+			"get_value",
+			"insert",
+			"insert_many",
+			"update",
+			"bulk_update",
+			"delete",
+			"submit",
+			"cancel",
+			"set_value",
+			"rename_doc",
+			"get_api",
+			"post_api",
+			"get_request",
+			"post_request",
+			"logout",
+		}
+	)
+
+	def __init__(self, url, username=None, password=None, verify=True, api_key=None, api_secret=None):
+		self._client = FrappeClient(url, verify=verify, api_key=api_key, api_secret=api_secret)
+		self._client.session = get_safe_request_session()
+		if username and password:
+			self._client._login(username, password)
+
+	def __getattr__(self, name):
+		if name not in SafeFrappeClient._allowed_methods:
+			raise AttributeError(name)
+		return getattr(self._client, name)
+
+
 def make_safe_get_request(url: str, **kwargs):
 	return make_safe_request("GET", url, **kwargs)
 
@@ -716,7 +753,7 @@ def exec_safe_globals():
 	render_safe = render_safe_globals()
 	exec_safe = NamespaceDict(
 		run_script=run_script,
-		FrappeClient=FrappeClient,
+		FrappeClient=SafeFrappeClient,
 		get_visible_columns=get_visible_columns,
 		frappe=NamespaceDict(
 			call=call_whitelisted_function,
