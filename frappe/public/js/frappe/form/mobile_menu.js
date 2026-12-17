@@ -2,6 +2,7 @@
 // MIT License. See license.txt
 
 const PEOPLE_SHOWN = 6;
+const TAGS_SHOWN = 4;
 const TILES_PER_ROW = 4;
 // stands in for a user in the Shared With list
 const EVERYONE = Symbol("everyone");
@@ -118,10 +119,10 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return frappe.ui.button({
 			icon: row.icon,
 			variant: "ghost",
-			title: row.label,
+			title: __("Copy Name"),
 			css_class: "form-menu-sheet__copy",
-			onclick: (e) => {
-				row.onclick(e);
+			onclick: () => {
+				frappe.utils.copy_to_clipboard(this.frm.docname);
 				this.sheet.close("option");
 			},
 		});
@@ -319,7 +320,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				this.disclosure({
 					label: __("Tags"),
 					icon: "tag",
-					summary: tags.join(", "),
+					summary: this.count_summary(tags, __("1 tag"), __("{0} tags", [tags.length])),
 					body: this.tags(tags),
 					add: () => this.pick_tags(),
 					add_label: __("Add Tag"),
@@ -354,8 +355,12 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	}
 
 	files_summary(files) {
-		if (!files.length) return "";
-		return files.length === 1 ? __("1 file") : __("{0} files", [files.length]);
+		return this.count_summary(files, __("1 file"), __("{0} files", [files.length]));
+	}
+
+	count_summary(items, one, many) {
+		if (!items.length) return "";
+		return items.length === 1 ? one : many;
 	}
 
 	people(users, remove, empty_text) {
@@ -460,30 +465,30 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 	tags(tags) {
 		const wrap = document.createElement("div");
-		wrap.className = "form-menu-sheet__pills flex flex-wrap";
-		for (const tag of tags) {
-			const pill = document.createElement("span");
-			pill.className = "form-menu-sheet__pill flex items-center";
-			pill.title = tag;
-			pill.append(document.createTextNode(tag));
-			const paint = () => (pill.style.cssText = frappe.tags.color_style(tag));
-			paint();
-			frappe.tags.load_colors().then(paint);
-			const x = document.createElement("button");
-			x.type = "button";
-			x.className = "form-menu-sheet__pill-remove";
-			x.setAttribute("aria-label", __("Remove {0}", [tag]));
-			x.innerHTML = frappe.utils.icon("x", "xs");
-			x.addEventListener("click", () => this.remove_tag(tag));
-			pill.append(x);
-			wrap.append(pill);
-		}
+		wrap.className = "form-menu-sheet__tag-text flex flex-wrap items-baseline";
 		if (!tags.length) {
 			const empty = document.createElement("p");
 			empty.className = "form-menu-sheet__empty";
 			empty.textContent = __("No tags yet.");
 			wrap.append(empty);
+			return wrap;
 		}
+		const draw = (all) => {
+			const list = document.createElement("span");
+			list.textContent = (all ? tags : tags.slice(0, TAGS_SHOWN)).join(", ");
+			wrap.replaceChildren(list);
+			const hidden = tags.length - TAGS_SHOWN;
+			if (hidden > 0) {
+				const more = document.createElement("button");
+				more.type = "button";
+				more.className = "form-menu-sheet__tag-more";
+				more.setAttribute("aria-expanded", String(all));
+				more.textContent = all ? __("Show less") : __("{0} more", [hidden]);
+				more.addEventListener("click", () => draw(!all));
+				wrap.append(more);
+			}
+		};
+		draw(false);
 		return wrap;
 	}
 
@@ -650,7 +655,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	search_step({ title, placeholder, fetch, options, on_enter }) {
 		const sheet = this.sheet;
 		const body = document.createElement("div");
-		body.className = "flex flex-col";
+		body.className = "form-menu-sheet__search flex flex-col";
 		const list = document.createElement("div");
 		list.className = "flex flex-col";
 		const search = frappe.ui.form.make_control({
@@ -763,10 +768,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				value: 0,
 			})
 			.then(() => this.reload_docinfo());
-	}
-
-	remove_tag(tag) {
-		return this.set_tags(tag, "remove_tag");
 	}
 
 	// the same calls and bookkeeping as TagEditor, which keeps the sidebar's pills in step
