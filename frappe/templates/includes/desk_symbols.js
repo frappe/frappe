@@ -39,16 +39,16 @@ observer.observe(document.body, { childList: true, attributes: true, subtree: tr
 document.querySelectorAll("use").forEach(resolve);
 
 // The icon picker enumerates the whole sprite in source order. Restore it
-// synchronously on demand or once Desk has painted, then stop observing.
+// on demand or when leaving the initial page, then stop observing.
 function complete() {
 	if (!assets.completeIcons) return;
 	observer.disconnect();
+	$(document).off("page-change", complete);
 	sprite.outerHTML = html;
 	symbols.clear();
 	delete assets.completeIcons;
 }
 assets.completeIcons = complete;
-window.addEventListener("load", () => {
-	if (window.requestIdleCallback) requestIdleCallback(complete, { timeout: 2000 });
-	else setTimeout(complete, 0);
-}, {once:true});
+$(document).one("page-change", () => {
+	if (assets.completeIcons) $(document).one("page-change", complete);
+});

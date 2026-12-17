@@ -104,6 +104,22 @@ class TestDeskModules(UnitTestCase):
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
 				self.assertEqual(startup("desk", "current").status_code, 404)
 
+	def test_startup_groups_preserve_import_order_and_exclude_shared_modules(self):
+		from frappe.desk.native_modules import JS, _startup_groups
+
+		files = {
+			JS
+			+ "desk.bundle.js": b'import "./a.js";\nimport "./b.js";\nimport "./c.js";\nimport "./d.js";\nimport "./e.js";',
+			JS + "dialog.bundle.js": b'import "./c";',
+			JS + "a.js": b"window.a = 1;",
+			JS + "b.js": b"window.b = window.a;",
+			JS + "c.js": b"window.c = 3;",
+			JS + "d.js": b"export const value = 4;",
+			JS + "e.js": b"window.e = 5;",
+		}
+		imports = {JS + "c": JS + "c.js?v=1"}
+		self.assertEqual(_startup_groups(files, imports), [[JS + "a.js", JS + "b.js"]])
+
 	def test_startup_sources_follow_package_imports_once(self):
 		from frappe.desk.native_modules import JS, _startup_sources
 
@@ -149,9 +165,9 @@ class TestDeskModules(UnitTestCase):
 		imports[JS + "safe"] = imports[JS + "safe.js"]
 		sources = _startup_sources(imports, files, ["desk.js"])
 		self.assertEqual(sources, {JS + "safe.js": files[JS + "safe.js"].decode()})
-		payload = _startup_json(imports, sources, {})
+		payload = _startup_json(imports, sources, {}, [])
 		self.assertNotIn("<", payload)
-		self.assertEqual(json.loads(payload), [imports, sources, {}])
+		self.assertEqual(json.loads(payload), [imports, sources, {}, []])
 
 	def test_direct_scripts_can_keep_compiled_styles_in_both_directions(self):
 		from frappe.utils import get_assets_json

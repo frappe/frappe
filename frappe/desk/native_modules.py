@@ -6,6 +6,7 @@ import json
 import os
 import posixpath
 import re
+from collections import Counter
 from functools import cache
 from pathlib import Path
 from urllib.parse import quote
@@ -83,10 +84,12 @@ def _module(source):
 	return "data:text/javascript;charset=utf-8," + quote(source, safe="")
 
 
-def _startup_json(imports, sources, icons):
+def _startup_json(imports, sources, icons, groups):
 	# Preserve source text, even when a module contains HTML templates.
 	return (
-		orjson.dumps([imports, sources, icons], option=orjson.OPT_SORT_KEYS).decode().replace("<", "\\u003c")
+		orjson.dumps([imports, sources, icons, groups], option=orjson.OPT_SORT_KEYS)
+		.decode()
+		.replace("<", "\\u003c")
 	)
 
 
@@ -128,6 +131,42 @@ def _startup_sources(imports, files, entries):
 			continue
 		sources[url] = source.decode()
 	return sources
+
+
+def _startup_groups(files, imports):
+	"""Keep consecutive side-effect registrations in their declared order.
+
+	Only inspect the fixed startup entry lists. A dependency, named import,
+	or unrecognized line ends the group. Other modules retain their own URLs.
+	"""
+	# A second importer could run a whole group before its dependencies.
+	uses = Counter()
+	for parent, source in files.items():
+		if b"import" not in source and b"from" not in source:
+			continue
+		for raw in re.findall(rb"""\b(?:import|from)\s*[(]?\s*["']([.#][^"'\n]+)["']""", source):
+			path = raw.decode()
+			if path.startswith("."):
+				path = posixpath.normpath(posixpath.join(posixpath.dirname(parent), path))
+			uses[imports.get(path, path).partition("?")[0]] += 1
+
+	groups = []
+	for entry in ("desk.bundle.js", "frappe/form/controls/control.js", "list_core.js"):
+		group = []
+		for line in [*files.get(JS + entry, b"").decode().splitlines(), ""]:
+			match = re.fullmatch(r'import "(?:#desk/|\./)([^"]+\.js)";', line)
+			path = JS + match[1] if match else None
+			if (
+				path in files
+				and uses[path] == 1
+				and not re.search(rb"\b(?:import|export)\b|^await\s", files[path], re.M)
+			):
+				group.append(path)
+				continue
+			if len(group) > 1:
+				groups.append(group)
+			group = []
+	return groups
 
 
 @cache
@@ -258,13 +297,15 @@ def desk_modules():
 		if JS + key in imports:
 			imports["#desk/" + key] = imports[JS + key]
 
+	groups = _startup_groups(files, imports)
 	payloads = {}
 	for name, scripts in (
 		("phone", sources),
 		("list", sources | lists),
 		("desk", sources | lists | full_list | views),
 	):
-		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons)
+		active = [group for group in groups if all(path in scripts for path in group)]
+		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons, active)
 		body = content.encode()
 		payloads[name] = {
 			"version": hashlib.sha256(body).hexdigest()[:16],
@@ -330,6 +371,7 @@ def startup_response(payload):
 def preload_scripts(imports, boot):
 	"""Start long dependency chains while the browser downloads the import map."""
 	files = [
+		"frappe/utils/dashboard_utils.js",
 		"frappe/assets.js",
 		"frappe/dom.js",
 		"frappe/model/model.js",
@@ -342,7 +384,7 @@ def preload_scripts(imports, boot):
 		"frappe/utils/utils.js",
 	]
 	if boot.get("preload_doctype") or "list.bundle.js" not in boot.get("deferred_views", ()):
-		files.append("frappe/list/list_view.js")
+		files.extend(("frappe/list/list_view.js", "frappe/views/treeview.js"))
 	if boot.get("preload_doctype"):
 		files.extend(("list_filter.bundle.js", "frappe/list/list_filter/list_filter_menu.js"))
 	return [

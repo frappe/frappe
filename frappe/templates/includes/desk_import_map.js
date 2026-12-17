@@ -1,4 +1,5 @@
 for (const [file, source] of Object.entries(sources)) {
+	if (source === null) continue;
 	const blob = new Blob([source, "\n//# sourceURL=" + file], { type: "text/javascript" });
 	imports[file] = URL.createObjectURL(blob);
 }

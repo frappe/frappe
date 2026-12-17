@@ -252,10 +252,7 @@ test.describe("Phone tab bar", () => {
 		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
 	});
 
-	test("the icon picker can read the full sprite before idle", async ({ page }) => {
-		await page.addInitScript(() => {
-			window.requestIdleCallback = () => 1;
-		});
+	test("the icon picker can read the full sprite on the first page", async ({ page }) => {
 		await page.setViewportSize(PHONE);
 		await page.goto("/desk/todo");
 		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
@@ -292,6 +289,30 @@ test.describe("Phone tab bar", () => {
 		await edit.click();
 		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
 		if (deferred) expect(forms).toHaveLength(1);
+	});
+
+	test("Profile reuses its first request but reloads settings on return", async ({ page }) => {
+		const requests = [];
+		page.on("request", (request) => {
+			const url = new URL(request.url());
+			if (
+				url.pathname === "/api/v2/document/User" &&
+				url.searchParams.get("fields")?.includes("thread_notify")
+			) {
+				requests.push(url);
+			}
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		const personal = page.getByText("Personal Info", { exact: true }).last();
+		await expect(personal).toBeVisible();
+		expect(requests).toHaveLength(1);
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await expect(personal).toBeHidden();
+		await page.evaluate(() => frappe.set_route("profile"));
+		await expect(personal).toBeVisible();
+		expect(requests).toHaveLength(2);
 	});
 
 	test("phone dialogs work before List and Form load", async ({ page }) => {

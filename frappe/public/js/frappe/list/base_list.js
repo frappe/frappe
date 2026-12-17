@@ -84,16 +84,15 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	get_list_view_settings() {
-		return frappe
-			.call({
-				method: "frappe.desk.listview.get_list_settings",
-				cache: frappe.boot?.preload_doctype === this.doctype,
-				type: "GET",
-				args: {
-					doctype: this.doctype,
-				},
-			})
-			.then((doc) => (this.list_view_settings = doc.message || {}));
+		const request = frappe.call({
+			method: "frappe.desk.listview.get_list_settings",
+			cache: frappe.boot?.preload_doctype === this.doctype,
+			type: "GET",
+			args: { doctype: this.doctype },
+		});
+		const settings =
+			request.state?.() === "resolved" ? Promise.resolve(request.responseJSON) : request;
+		return settings.then((doc) => (this.list_view_settings = doc.message || {}));
 	}
 
 	async setup_fields() {

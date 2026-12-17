@@ -87,10 +87,12 @@ const component = {
 		// edit made before the saved values arrived would be overwritten by them.
 		async function load() {
 			const id = load_id;
-			// Not in the desk bundle, so it is loaded the first time the page shows.
+			// Direct visits preload settings. In-app navigation loads them on demand.
 			if (!frappe.ui.user_settings) await import("../frappe/ui/user_settings_dialog.js");
 			const user_settings = frappe.ui.user_settings;
-			const values = await user_settings.load();
+			const initial = frappe.app.profile_settings;
+			delete frappe.app.profile_settings;
+			const values = (await initial) || (await user_settings.load());
 			// only the display name; the code stands in if the lookup fails
 			const language_name = await Promise.resolve(
 				user_settings.language_name(values.language)

@@ -385,7 +385,10 @@ frappe.router = {
 	set_doctype_route(route) {
 		let doctype_route = this.routes[route[0]];
 
-		return frappe.model.with_doctype(doctype_route.doctype).then(() => {
+		const ready = frappe.model.with_doctype(doctype_route.doctype);
+		// A prefetched response has already synced the metadata. Avoid another jQuery timer.
+		const meta_ready = ready.state?.() === "resolved" ? Promise.resolve() : ready;
+		return meta_ready.then(() => {
 			// doctype route
 			let meta = frappe.get_meta(doctype_route.doctype);
 			this.meta = meta;

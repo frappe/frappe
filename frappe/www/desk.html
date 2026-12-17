@@ -21,11 +21,15 @@
 		{% set startup_page = "phone" if quick_entry_modules and phone_page else "list" if quick_entry_modules else "desk" %}
 		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?page=" ~ startup_page ~ "&v=" ~ desk_modules.startup[startup_page].version %}
 		<link rel="preload" as="script" fetchpriority="high" href="{{ startup_url | e }}">
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/frappe/css/fonts/inter/InterVariable.woff2">
 		{% if preload_query %}
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
 		{% endif %}
 		{% for src in desk_preloads %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
+		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
 		{% for src in desk_modules.scripts %}
@@ -35,9 +39,20 @@
 		<script>
 			{
 				const assets = document.getElementById("desk-assets");
-				const [imports, sources, icons] = assets.deskAssets;
+				const [imports, sources, icons, groups] = assets.deskAssets;
 				assets.icons = icons;
 				delete assets.deskAssets;
+				// Each registration keeps its own function scope. Resolve all aliases to
+				// the same module so the browser runs each group exactly once.
+				for (const group of groups) {
+					const parts = [];
+					for (const file of group) {
+						parts.push("(() => {\n", sources[file], "\n})();\n");
+						sources[file] = null;
+					}
+					const url = URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+					for (const file of group) imports[file] = url;
+				}
 				{% include "templates/includes/desk_import_map.js" %}
 			}
 		</script>
@@ -118,6 +133,32 @@
 			frappe._messages = {};
 			frappe.csrf_token = "{{ csrf_token }}";
 
+			{% if list_core %}
+			// A preload fetches the bytes. Start reading both responses now so
+			// List doesn't have to wait for two more browser tasks during rendering.
+			if (!window.dev_server && !localStorage.getItem("session_last_route")) {
+				const doctype = frappe.boot.preload_doctype;
+				const headers = {
+					"X-Frappe-CSRF-Token": frappe.csrf_token,
+					"X-Frappe-Doctype": encodeURIComponent(doctype),
+					Accept: "application/json",
+				};
+				const pending = new Map();
+				for (const [method, data] of [
+					["frappe.desk.form.load.getdoctype", { doctype, with_parent: 1 }],
+					["frappe.desk.listview.get_list_settings", { doctype }],
+				]) {
+					const url = "/api/method/" + method;
+					pending.set(url + "?" + $.param(data), $.ajax({ url, data, headers, dataType: "json", cache: true }));
+				}
+				frappe.initial_list_requests = pending;
+				$(document).one("page-change", () => {
+					if (frappe.get_route()[0] !== "List" || frappe.get_route()[1] !== doctype) delete frappe.initial_list_requests;
+					else $(document).one("page-change", () => delete frappe.initial_list_requests);
+				});
+			}
+			{% endif %}
+
 			frappe._translations_loaded = fetch(
 				`/api/method/frappe.translate.get_boot_translations?v=${frappe.boot.translations_version}&lang=${frappe.boot.lang}`,
 				{
@@ -164,6 +205,9 @@
 	{% endif %}
 	{% endfor %}
 
+	{% if desk_modules and phone_page == "profile" %}
+	<script type="module" src="{{ desk_modules.map.imports[settings] }}"></script>
+	{% endif %}
 	{% if list_core %}
 	<script type="module" src="{{ list_core }}"></script>
 	{% endif %}
