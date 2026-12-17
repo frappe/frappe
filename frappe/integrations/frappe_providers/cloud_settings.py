@@ -128,9 +128,25 @@ def is_v2_site() -> bool:
 	return bool(frappe.conf.get("pilot_endpoint") and frappe.conf.get("pilot_auth_token"))
 
 
+def mock_billing_enabled() -> bool:
+	"""True when a developer asked for a fake Frappe Cloud V2 trial.
+
+	Put both of these in site_config.json to see the trial banner on a local site
+	that has no pilot:
+
+	    "developer_mode": 1,
+	    "mock_cloud_billing": 1
+
+	Optionally set "mock_cloud_trial_days" (default 7) to change the days left, and
+	"cloud_settings_embed_url" to a server that serves pilot's embed to also get the
+	Cloud Settings button. Only the billing summary is mocked; other calls still need pilot.
+	"""
+	return bool(frappe.conf.developer_mode and frappe.conf.get("mock_cloud_billing"))
+
+
 def is_cloud_settings_enabled() -> bool:
 	"""Self-hosted sites aren't V2 sites, so the modal stays hidden."""
-	if not is_v2_site():
+	if not (is_v2_site() or mock_billing_enabled()):
 		return False
 	if frappe.session.user == "Guest":
 		return False
@@ -366,6 +382,8 @@ def get_billing() -> dict:
 	_assert_access()
 	from frappe.integrations.frappe_providers import cloud_billing
 
+	if mock_billing_enabled():
+		return cloud_billing.mock_summary()
 	return cloud_billing.summary(PilotClient())
 
 
