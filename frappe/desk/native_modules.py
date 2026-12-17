@@ -70,14 +70,14 @@ def workflow_dependency(name: str):
 
 
 @cache
-def shared_assets():
+def shared_assets(*, source_styles=True):
 	"""Use the same public paths on Desk and website pages."""
 	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
 	assets["file_uploader.bundle.js"] = JS + "frappe/file_uploader/website.js"
 	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
-	if os.getenv("FRAPPE_DESK_SOURCE_STYLES") == "0":
+	if not source_styles:
 		return assets
 	for key, path in SOURCE_STYLES.items():
 		assets[key] = assets["rtl_" + key] = "/assets/frappe/" + path
