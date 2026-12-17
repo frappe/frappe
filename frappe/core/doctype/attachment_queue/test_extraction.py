@@ -9,8 +9,10 @@ import frappe
 from frappe.core.doctype.attachment_queue.attachment_queue import queued_file
 from frappe.core.doctype.attachment_queue.extraction import (
 	QUEUE_DOCTYPE,
+	build_prompt,
 	coerce,
 	coerce_values,
+	extracted_values,
 	extraction_complete,
 	field_schema,
 	read_now,
@@ -240,18 +242,52 @@ class TestReadableError(IntegrationTestCase):
 
 		self.assertEqual(readable_error(raw), "Your credit balance is too low to access the Anthropic API.")
 
-	def test_keeps_a_json_escape_readable(self):
-		self.assertEqual(readable_error(r'{"message":"Model \"x\" is unknown."}'), 'Model "x" is unknown.')
-
-	def test_falls_back_to_the_first_line(self):
-		self.assertEqual(
-			readable_error("The flow server stopped.\nTraceback (most recent call last):"),
-			"The flow server stopped.",
-		)
-
 	def test_says_so_when_there_is_no_reason(self):
 		for empty in (None, "", "   "):
 			self.assertEqual(readable_error(empty), "Flow did not say why.")
+
+
+def complete_todo(values):
+	return {"doctype": TARGET_DOCTYPE, "description": values["text"], "status": "Open"}
+
+
+class TestExtractionHook(IntegrationTestCase):
+	"""An app that owns a DocType can say what to read off a file for it, and complete it."""
+
+	SKILL = "frappe/print-formats"
+
+	def hook(self):
+		# the shape frappe.get_hooks gives a dict hook: each value listed, one entry per app
+		return self.patch_hooks(
+			{
+				"flow_extraction": {
+					TARGET_DOCTYPE: {
+						"skill": [self.SKILL],
+						"complete": [f"{__name__}.complete_todo"],
+					}
+				}
+			}
+		)
+
+	def test_the_app_completes_the_document(self):
+		with self.hook():
+			self.assertEqual(
+				extracted_values(TARGET_DOCTYPE, {"text": "Invoice 42"}),
+				{"doctype": TARGET_DOCTYPE, "description": "Invoice 42", "status": "Open"},
+			)
+
+	def test_the_skill_replaces_the_field_list(self):
+		with self.hook():
+			prompt = build_prompt(frappe._dict(document_type=TARGET_DOCTYPE))
+
+		self.assertIn(frappe.db.get_value("Flow Skill", self.SKILL, "instructions"), prompt)
+		self.assertNotIn("Fields you may report", prompt)
+
+	def test_a_doctype_no_app_hooks_keeps_what_its_fields_hold(self):
+		self.assertEqual(
+			extracted_values(TARGET_DOCTYPE, {"description": "Invoice 42", "no_such_field": "x"}),
+			{"description": "Invoice 42"},
+		)
 
 
 class TestQueueOnUpload(IntegrationTestCase):

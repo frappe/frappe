@@ -1,13 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
-"""Read a queued file with Flow, so the document written from it starts filled in.
-
-Flow's harness has no structured output, so the values come back through the
-`propose_extraction` tool rather than as a parsed reply. The tool is the contract
-boundary: the model names fields and values, and this module decides which of them
-the target DocType can actually hold.
-"""
+"""a general extraction feature using flow agent"""
 
 from __future__ import annotations
 
@@ -19,8 +13,9 @@ import frappe
 from frappe import _
 from frappe.core.doctype.attachment_queue.attachment_queue import queued_file
 from frappe.flow import Agent, ToolContext, tool
+from frappe.flow.api.setup import service_message
 from frappe.flow.lib.agent import with_app_prefix
-from frappe.model import table_fields
+from frappe.model import float_like_fields, table_fields
 from frappe.utils import cint, cstr, flt, get_datetime, get_time, get_user_date_format, getdate
 from frappe.utils.background_jobs import is_job_enqueued
 
@@ -35,8 +30,8 @@ READING_RUN_STATUSES = ("Running", "Paused")
 AGENT_INSTRUCTIONS = (
 	"You read a business document — an invoice, a bill, a receipt, a purchase order — and "
 	"report the field values it states, so a person can check them instead of typing them.\n\n"
-	"The message names the DocType being filled in and lists every field you may report, with "
-	"its fieldtype and options. Report a field only when the document states it. A field you "
+	"The message names the DocType being filled in and says what to report for it. Report a "
+	"value only when the document states it. A value you "
 	"are unsure about is left out: a blank field costs the user one entry, a wrong one costs "
 	"them a correction they may not notice.\n\n"
 	"Never compute a value the document does not state, and never carry a value over from "
@@ -44,8 +39,6 @@ AGENT_INSTRUCTIONS = (
 	"Call propose_extraction exactly once, then stop. Do not reply with the values as text."
 )
 
-# Fieldtypes a document can state a value for. Layout fields and child tables hold no
-# scalar value; attachments, dynamic links and colors are not something a page states.
 EXTRACTABLE_FIELDTYPES = frozenset(
 	{
 		"Data",
@@ -65,25 +58,19 @@ EXTRACTABLE_FIELDTYPES = frozenset(
 		"Check",
 	}
 )
-# The innermost "message" of a provider's own error payload, wrapped in whatever the
-# layers above it added. Matched as a JSON string so escapes survive.
-SERVICE_MESSAGE = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
-MAX_ERROR = 500
 
 TABLE_FIELDTYPES = frozenset(table_fields)
-NUMERIC_FIELDTYPES = frozenset({"Currency", "Float", "Percent", "Int"})
+NUMERIC_FIELDTYPES = frozenset(float_like_fields | {"Int"})
 NUMBER = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)")
 CHECK_WORDS = {"1": 1, "true": 1, "yes": 1, "y": 1, "0": 0, "false": 0, "no": 0, "n": 0}
 
 
 def start(entry: str) -> None:
-	"""Start reading the entry's file with Flow, and record the run so the on_complete callback can find it."""
 	doc = frappe.get_doc(QUEUE_DOCTYPE, entry)
 
-	# Flow only sends files the session owner uploaded, and a coworker may have queued this read.
+	# Flow sessions can only be started by the user who queued the file.
 	frappe.set_user(doc.owner)  # nosemgrep: frappe-setuser
 	try:
-		# the agent carries its own approval mode, so the session takes it from there
 		session = ensure_agent().new_session(title=_("Extraction for {0}").format(doc.name))
 		run = session.chat(
 			build_prompt(doc),
@@ -105,8 +92,7 @@ def start(entry: str) -> None:
 
 
 def enqueue_extraction(entry: str) -> None:
-	"""Read the entry's file in the background, once the request that queued it has committed.
-	A read already queued or running for the entry is not queued again."""
+	"""It queues the uploaded document for extraction using flow agent."""
 	frappe.enqueue(
 		"frappe.core.doctype.attachment_queue.extraction.start",
 		queue="long",
@@ -122,7 +108,7 @@ def extraction_job_id(entry: str) -> str:
 
 
 def is_being_read(doc) -> bool:
-	"""Whether the entry's file is waiting for a worker, or Flow is still reading it."""
+	"""Whether the entry's file is waiting for a worker or Flow is still reading it."""
 	if is_job_enqueued(extraction_job_id(doc.name)):
 		return True
 	return bool(doc.extraction_run) and (
@@ -132,16 +118,7 @@ def is_being_read(doc) -> bool:
 
 @frappe.whitelist()
 def read_now(entry: str) -> str:
-	"""Read the entry's file now, and return the status to wait on: "Started" or "Completed".
-
-	Two entries arrive here. One was never offered to Flow, because it was uploaded before
-	its DocType asked for extraction. The other was read and failed, usually for a reason
-	outside the file: no credit on the provider, an unreachable flow server, a model that
-	has since been corrected. An entry already read, or being read, is left alone.
-
-	Returns an empty string when the DocType does not ask for extraction, so the review
-	knows there is nothing to wait for.
-	"""
+	"""can retry the extraction if it failed, or start it if it has not yet been started."""
 	doc = frappe.get_doc(QUEUE_DOCTYPE, entry)
 	frappe.has_permission(doc.document_type, "create", throw=True)
 
@@ -158,8 +135,28 @@ def read_now(entry: str) -> str:
 	return "Started"
 
 
+def extraction_handler(doctype: str) -> dict[str, str]:
+	"""Checks whether an extraction configuration is registered for a doctype and returns the configuration if it exists."""
+	hook = frappe.get_hooks("flow_extraction", {}).get(doctype) or {}
+	return {key: paths[-1] for key, paths in hook.items() if paths}
+
+
 def build_prompt(doc) -> str:
-	"""The one message the agent gets: what is being filled in, and the fields it may fill."""
+	"""Builds a generalized prompt for the extraction agent."""
+	intro = _("Read the attached file and report the values it states for a new {0}.").format(
+		_(doc.document_type)
+	)
+	skill = extraction_handler(doc.document_type).get("skill")
+	if skill:
+		instructions = frappe.db.get_value("Flow Skill", {"name": skill, "enabled": 1}, "instructions")
+		if not instructions:
+			frappe.throw(
+				_("Flow Skill {0} is missing or disabled.").format(frappe.bold(skill)),
+				title=_("Missing Skill"),
+			)
+		# inline, so the agent spends no turn loading it
+		return "\n\n".join([intro, instructions])
+
 	fields = field_schema(doc.document_type)
 	if not fields:
 		frappe.throw(
@@ -169,9 +166,7 @@ def build_prompt(doc) -> str:
 
 	return "\n\n".join(
 		[
-			_("Read the attached file and report the values it states for a new {0}.").format(
-				_(doc.document_type)
-			),
+			intro,
 			_("Fields you may report:") + "\n" + json.dumps(fields, indent=1, default=str),
 			_(
 				"Write a date as YYYY-MM-DD, a time as HH:MM:SS, and an amount as a plain number "
@@ -185,8 +180,7 @@ def build_prompt(doc) -> str:
 
 
 def extractable_fields(doctype: str) -> list[Any]:
-	"""The DocFields of `doctype` a file can state a value for. Child tables are read one level
-	deep, since a form edits the rows of a table but not tables inside them."""
+	"""Returns the field of the doctype that flow is allowed to extract."""
 	meta = frappe.get_meta(doctype)
 	fieldtypes = EXTRACTABLE_FIELDTYPES if meta.istable else EXTRACTABLE_FIELDTYPES | TABLE_FIELDTYPES
 	return [
@@ -223,24 +217,30 @@ def field_schema(doctype: str) -> list[dict[str, Any]]:
 
 @tool
 def propose_extraction(values: dict[str, Any], *, ctx: ToolContext) -> dict[str, Any]:
-	"""Report the field values the attached file states, keyed by fieldname. A Table field
-	takes a list of rows, each keyed by the fieldnames of its rows.
-
-	Values the target DocType cannot hold — an unknown fieldname, a Select option that does
-	not exist, a Link to a missing record, an unparseable date — are left out. Returns the
-	fieldnames that were kept.
+	"""This is a tool which receives the value extracted by flow validates them against the target doctype's
+	field and finally saves the valid value extracted by AI.
 	"""
 	doc = frappe.get_doc(QUEUE_DOCTYPE, entry_of_session(ctx.session_id))
 	frappe.has_permission(doc.document_type, "create", throw=True)
 
-	kept = coerce_values(doc.document_type, values)
+	kept = extracted_values(doc.document_type, values)
 	doc.db_set("extracted_values", json.dumps(kept, default=str), update_modified=False)
-	return {"kept": sorted(kept)}
+	return {"kept": len(kept)}
+
+
+def extracted_values(doctype: str, values: dict[str, Any]) -> dict[str, Any]:
+	"""Checks whether the doctype has a custom complete or an extraction function if yes then this function uses
+	that function to validate the extracted values otherwise it uses the default coerce_values function to
+	    validate the extracted values.
+	"""
+	complete = extraction_handler(doctype).get("complete")
+	if complete:
+		return frappe.get_attr(complete)(values or {})
+	return coerce_values(doctype, values)
 
 
 def entry_of_session(session: str) -> str:
-	"""The entry the session was started for. Read from the run rather than from an argument,
-	so the model cannot report values against another entry."""
+	"""Finds the Attachment Queue entry associated with the Flow session"""
 	entry = frappe.db.get_value(
 		"Flow Run",
 		{"session": session, "reference_doctype": QUEUE_DOCTYPE},
@@ -253,8 +253,8 @@ def entry_of_session(session: str) -> str:
 
 
 def coerce_values(doctype: str, values: dict[str, Any]) -> dict[str, Any]:
-	"""The `values` `doctype` can hold, coerced to its field types. A blank value, or one the
-	field cannot hold, is left out."""
+	"""It validates the extracted values against the target doctype's field and returns only the valid values.
+	Only values belonging to allowed fields and matching their expected field types are saved."""
 	extractable = {df.fieldname: df for df in extractable_fields(doctype)}
 
 	kept: dict[str, Any] = {}
@@ -269,8 +269,7 @@ def coerce_values(doctype: str, values: dict[str, Any]) -> dict[str, Any]:
 
 
 def coerce_rows(df, value: Any) -> list[dict[str, Any]] | None:
-	"""The rows of table `df`, each with the values its child DocType can hold. A row holding
-	none of them is left out, and so is a table with no rows left."""
+	"""It validates each child-table row and keeps only rows containing valid field values."""
 	if not isinstance(value, list):
 		return None
 	rows = [coerce_values(df.options, row) for row in value if isinstance(row, dict)]
@@ -278,11 +277,7 @@ def coerce_rows(df, value: Any) -> list[dict[str, Any]] | None:
 
 
 def coerce(df, value: Any) -> Any:
-	"""`value` as `df` can hold it, or None when it cannot hold it at all.
-
-	The model is an untrusted client here: anything it sends that the field would reject is
-	turned away, so the form is never filled with a value that blocks saving it.
-	"""
+	"""It checks each value according to its field type and rejects values that cannot be safely converted."""
 	if df.fieldtype in TABLE_FIELDTYPES:
 		return coerce_rows(df, value)
 	if df.fieldtype in NUMERIC_FIELDTYPES:
@@ -299,8 +294,9 @@ def coerce(df, value: Any) -> Any:
 
 
 def link_name(doctype: str, value: str) -> str | None:
-	"""The record `value` names, by its name or else by its title. A file states what a record
-	is called rather than its ID, so a title held by exactly one record is matched to it."""
+	"""Validates the linked document name by checking if it exists in the database.
+	If it does, returns the value; otherwise, checks if the value matches the title
+	field of the linked doctype and returns the corresponding document name if found."""
 	if frappe.db.exists(doctype, value):
 		return value
 
@@ -308,17 +304,17 @@ def link_name(doctype: str, value: str) -> str | None:
 	if not title_field or title_field == "name":
 		return None
 
-	# get_list instaed of get_all because get_list performs permission check whereas get_all does not
-	names = frappe.get_list(doctype, filters={title_field: value}, pluck="name", limit=2)
+	return only_match(doctype, {title_field: value})
+
+
+def only_match(doctype: str, filters: dict[str, Any]) -> str | None:
+	"""The one record matching `filters` that the user can read, or None for none or several."""
+	names = frappe.get_list(doctype, filters=filters, pluck="name", limit=2)
 	return names[0] if len(names) == 1 else None
 
 
 def parse_number(fieldtype: str, value: Any) -> float | int | None:
-	"""`value` as a number the field can hold, or None when it is not one.
-
-	A non-numeric string is turned away rather than read as zero: a zero the file never
-	stated reads as a real amount on the form.
-	"""
+	"""Converts the value into a valid number. Returns None if the value is not a valid number."""
 	if isinstance(value, bool):
 		return None
 	if not isinstance(value, int | float):
@@ -338,9 +334,9 @@ MOMENT_PARSERS = {"Date": read_date, "Datetime": get_datetime, "Time": get_time}
 
 
 def parse_moment(fieldtype: str, value: Any) -> str | None:
-	"""A date, datetime or time the field can hold, or None when the value is not one.
-
-	The parsers throw on an unparseable string, and the string came from the model.
+	"""This function parses a date, datetime, or time value based on the specified field type.
+	It uses the appropriate parser from the MOMENT_PARSERS dictionary to convert the input
+	value into a standardized string representation. If parsing fails, it returns None.
 	"""
 	try:
 		parsed = MOMENT_PARSERS[fieldtype](value)
@@ -350,7 +346,9 @@ def parse_moment(fieldtype: str, value: Any) -> str | None:
 
 
 def extraction_complete(run) -> None:
-	"""Flow Run on_complete: the entry is done being read, one way or the other."""
+	"""This function is called when the extraction process is completed.
+	It checks the status of the extraction run and updates the corresponding
+	Attachment Queue document accordingly. If there was an error or no values were reported, it records the failure reason."""
 	if run.reference_doctype != QUEUE_DOCTYPE or not run.reference_name:
 		return
 
@@ -362,8 +360,8 @@ def extraction_complete(run) -> None:
 
 
 def fail(doc, error: str) -> None:
-	"""Record why the file could not be read. Values a failed run reported before failing are
-	dropped, so the form is never filled from a read that did not finish."""
+	"""It records why extraction failed and removes any partially extracted values to
+	prevent incomplete data from filling the form."""
 	doc.db_set(
 		{"extraction_error": readable_error(error), "extracted_values": None},
 		update_modified=False,
@@ -376,14 +374,7 @@ def readable_error(error: str | None) -> str:
 	text = (error or "").strip()
 	if not text:
 		return _("Flow did not say why.")
-
-	match = SERVICE_MESSAGE.search(text)
-	if match:
-		try:
-			return json.loads(f'"{match.group(1)}"')[:MAX_ERROR]
-		except ValueError:
-			pass
-	return text.split("\n", 1)[0][:MAX_ERROR]
+	return service_message(Exception(text))
 
 
 def ensure_agent() -> Agent:
@@ -403,8 +394,7 @@ def ensure_agent() -> Agent:
 
 
 def flow_agents() -> list[Agent]:
-	"""flow_agents hook: the extraction agent, once the site has a model to run it on. Its model
-	is set once; switching it afterwards is the site's choice, the same as for the Assistant."""
+	"""The extraction agent, written to the site if it is not there yet, or if its model is gone."""
 	model = frappe.db.get_value("Flow Model", {"enabled": 1}, "name")
 	return [extraction_agent(model)] if model else []
 

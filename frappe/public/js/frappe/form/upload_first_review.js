@@ -203,13 +203,35 @@ function apply_values(frm, values) {
 	// filled once, so a later render cannot put a value back over an edit
 	frm.upload_first_review.filled = true;
 
-	frm.set_value(filled).then(() => {
+	set_values(frm, filled, !!values.doctype).then(() => {
 		frappe.show_alert({
 			message: __("{0} fields filled in from the file. Check them before saving.", [
 				fieldnames.length,
 			]),
 			indicator: "blue",
 		});
+	});
+}
+
+/**
+ * Put `values` into the form. A whole document built on the server goes in as it is: its fields
+ * already agree with each other, and their change handlers would fetch some of them again.
+ */
+function set_values(frm, values, is_document) {
+	if (!is_document) return frm.set_value(values);
+
+	const tables = {};
+	for (const [fieldname, value] of Object.entries(values)) {
+		if (frappe.model.table_fields.includes(frm.get_field(fieldname).df.fieldtype)) {
+			tables[fieldname] = value;
+		} else {
+			frm.doc[fieldname] = value;
+		}
+	}
+	// set_value takes a table's rows as they are, without change handlers
+	return frm.set_value(tables).then(() => {
+		frm.refresh_fields();
+		frm.dirty();
 	});
 }
 
