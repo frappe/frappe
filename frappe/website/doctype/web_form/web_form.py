@@ -286,11 +286,12 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 					HiddenAndMandatoryWithoutDefaultError,
 				)
 
-	def raise_if_unpublished(self):
+	def raise_if_unpublished(self, allow_editors: bool = False):
 		"""Unpublishing takes a web form offline for direct API calls too.
-		Its editors keep access, so they can test it from the preview."""
-		if not self.published and not self.has_permission("write"):
-			frappe.throw(_("Not permitted"), frappe.PermissionError)
+		`allow_editors` keeps reads open to its editors, for the preview."""
+		if self.published or (allow_editors and self.has_permission("write")):
+			return
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def reset_field_parent(self):
 		"""Convert link fields to select with names as options."""
@@ -1397,7 +1398,7 @@ def check_webform_perm(doctype, name):
 @frappe.read_only()
 def get_web_form_filters(web_form_name: str):
 	web_form = frappe.get_doc("Web Form", web_form_name)
-	web_form.raise_if_unpublished()
+	web_form.raise_if_unpublished(allow_editors=True)
 	return [field for field in web_form.web_form_fields if field.show_in_filter]
 
 
@@ -1417,7 +1418,7 @@ def get_web_form_list(
 	``references`` child table — no more, no less.
 	"""
 	web_form_doc: WebForm = frappe.get_lazy_doc("Web Form", web_form)
-	web_form_doc.raise_if_unpublished()
+	web_form_doc.raise_if_unpublished(allow_editors=True)
 	if web_form_doc.login_required and frappe.session.user == "Guest":
 		frappe.throw(_("You must login to use this form"), frappe.PermissionError)
 
@@ -1674,7 +1675,7 @@ def get_form_data(
 	web_form_request_key: str | None = None,
 ):
 	web_form = frappe.get_doc("Web Form", web_form_name)
-	web_form.raise_if_unpublished()
+	web_form.raise_if_unpublished(allow_editors=True)
 
 	if doctype != web_form.doc_type:
 		frappe.throw(_("Not Permitted"), frappe.PermissionError)
@@ -1887,7 +1888,7 @@ def get_link_options(
 
 	ensure_guest_key_link_doctype_allowed(web_form, doctype)
 
-	web_form.raise_if_unpublished()
+	web_form.raise_if_unpublished(allow_editors=True)
 	if not has_link_option(web_form.web_form_fields, doctype):
 		frappe.throw(
 			_("You don't have permission to access the {0} DocType.").format(doctype),
@@ -1982,7 +1983,7 @@ def get_published_web_forms() -> list[dict]:
 def get_previewable_web_forms() -> list[dict]:
 	"""Unpublished web forms the user can edit, served only to the desk preview.
 	Not cached, since the result depends on the user."""
-	if not frappe.form_dict.get("preview") or not frappe.has_permission("Web Form", "write"):
+	if not cint(frappe.form_dict.get("preview")) or not frappe.has_permission("Web Form", "write"):
 		return []
 
 	return [

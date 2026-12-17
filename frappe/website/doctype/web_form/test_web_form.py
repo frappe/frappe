@@ -5,6 +5,7 @@ import os
 import shutil
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qsl
 
 import frappe
 from frappe.core.doctype.doctype.doctype import clear_permissions_cache
@@ -475,13 +476,16 @@ class TestWebForm(IntegrationTestCase):
 		page_marker = 'data-doctype="Web Form"'
 
 		def render(query_string=""):
-			frappe.local.form_dict = frappe._dict(preview=1) if query_string else frappe._dict()
+			frappe.local.form_dict = frappe._dict(parse_qsl(query_string))
 			set_request(method="GET", path="manage-events/new", query_string=query_string)
 			return get_response_content("manage-events/new")
 
 		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
 			self.assertIn(page_marker, render("preview=1"))
 			self.assertNotIn(page_marker, render())
+			# the page must not load where in_preview() is off and Submit would save
+			self.assertNotIn(page_marker, render("preview=0"))
+			self.assertNotIn(page_marker, render("preview=true"))
 
 		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
 			self.assertNotIn(page_marker, render("preview=1"))
@@ -489,19 +493,32 @@ class TestWebForm(IntegrationTestCase):
 		with self.set_user("Guest"):
 			self.assertNotIn(page_marker, render("preview=1"))
 
-	def test_only_editors_can_submit_an_unpublished_web_form(self):
+	def test_unpublished_web_form_saves_nothing_and_reads_only_for_editors(self):
 		frappe.db.set_value("Web Form", "manage-events", "published", 0)
 		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
 		frappe.clear_document_cache("Web Form", "manage-events")
 		doc = {"doctype": "Event", "subject": "_Test Unpublished Submit", "starts_on": "2014-09-09"}
+		event = frappe.get_doc({"doctype": "Event", "subject": "_Test Unpublished Delete"}).insert()
+
+		def read_form():
+			return get_form_data(doctype="Event", web_form_name="manage-events")
 
 		with test_user(roles=["Blogger"]) as user, self.set_user(user.name):
+			self.assertRaises(frappe.PermissionError, read_form)
 			with self.assertRaises(frappe.PermissionError):
 				accept(web_form="manage-events", data=json.dumps(doc))
 
 		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
-			accept(web_form="manage-events", data=json.dumps(doc))
-			self.assertTrue(frappe.db.exists("Event", {"subject": doc["subject"]}))
+			self.assertTrue(read_form())
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+			with self.assertRaises(frappe.PermissionError):
+				delete("manage-events", event.name)
+			with self.assertRaises(frappe.PermissionError):
+				delete_multiple("manage-events", json.dumps([event.name]))
+
+		self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
+		self.assertTrue(frappe.db.exists("Event", event.name))
 
 	def test_preview_submit_runs_checks_but_saves_nothing(self):
 		web_form = self.make_temp_web_form(
