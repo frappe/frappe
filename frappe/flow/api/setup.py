@@ -349,10 +349,10 @@ def _refusal_in(e: Exception, provider: str, model: str) -> dict[str, Any] | Non
 		return None  # it answered, only longer than the check allows
 	if any(sign in text for sign in NO_MODEL):
 		return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
-	return _refused("failed", _reason(e))
+	return _refused("failed", service_message(e))
 
 
-def _reason(e: Exception) -> str:
+def service_message(e: Exception) -> str:
 	"""A service's own message, not LiteLLM's wrapping of it: the `message` of its JSON or dict,
 	else the text without its exception names."""
 	text = str(e)
