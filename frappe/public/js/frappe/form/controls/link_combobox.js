@@ -3,7 +3,6 @@
 // Extra hook: field.map_options(rows, { query, start }) or df.map_options
 // to change, remove or group ([{ group, options }]) rows before they show.
 
-import { describe_link_filters } from "./link_filter_description.js";
 import {
 	mount_combobox,
 	awesomplete_shim,
@@ -610,7 +609,9 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		const empty =
 			!filters || (Array.isArray(filters) ? !filters.length : !Object.keys(filters).length);
 		if (empty) return [];
-		const descriptions = await describe_link_filters(this.get_link_doctype(), filters);
+		const doctype = this.get_link_doctype();
+		const { describe_link_filters } = await import("./link_filter_description.js");
+		const descriptions = await describe_link_filters(doctype, filters);
 		// formatter may return HTML; chips show plain text
 		return descriptions.map((text) => frappe.utils.html2text(text));
 	}

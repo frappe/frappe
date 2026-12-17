@@ -96,6 +96,19 @@ def get_context(context):
 				"<", "\\u003c"
 			)
 
+	# Third-party startup scripts may read the view factories synchronously.
+	if (
+		context.get("phone_page")
+		and context.get("desk_modules")
+		and set(app_include_js) == set(modules["entries"])
+	):
+		boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
+		app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
+		context["quick_entry_modules"] = [
+			modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
+			for filename in ("quick_entry.js", "save.js")
+		]
+
 	context.update(
 		{
 			"no_cache": 1,

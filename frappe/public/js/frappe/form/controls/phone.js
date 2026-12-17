@@ -1,11 +1,15 @@
-import PhonePicker from "../../phone_picker/phone_picker";
 import { get_country_flag_url } from "../../utils/country_flag_url.js";
 
 frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlData {
 	async make_input() {
-		await this.setup_country_codes();
+		const [{ default: PhonePicker }] = await Promise.all([
+			import("../../phone_picker/phone_picker.js"),
+			this.setup_country_codes(),
+		]);
+		// The field may have refreshed again while the picker was loading.
+		if (this.has_input) return;
 		super.make_input();
-		this.setup_country_code_picker();
+		this.setup_country_code_picker(PhonePicker);
 		this.input_events();
 		this.set_formatted_input(this.value);
 		this.set_default_country();
@@ -45,7 +49,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 	set_default_country() {
 		if (!this.get_value()) {
 			const default_country = frappe.sys_defaults?.country || "India";
-			if (this.country_codes && this.country_codes[default_country]) {
+			if (this.country_code_picker && this.country_codes?.[default_country]) {
 				this.country_code_picker.on_change(default_country, false);
 			}
 		}
@@ -98,7 +102,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 		this.$wrapper.find(".selected-phone").on("click", (e) => e.stopPropagation());
 	}
 
-	setup_country_code_picker() {
+	setup_country_code_picker(PhonePicker) {
 		let picker_wrapper = $("<div>");
 		this.country_code_picker = new PhonePicker({
 			parent: picker_wrapper,

@@ -22,7 +22,7 @@
 		{% for src in desk_modules.scripts %}
 		<script defer src="{{ src }}"></script>
 		{% endfor %}
-		{% for src in desk_modules.entries.values() %}
+		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="modulepreload" href="{{ src }}">
 		{% endfor %}
 		{% endif %}
@@ -121,6 +121,9 @@
 	{% endif %}
 	{% endfor %}
 
+	{% for src in quick_entry_modules or [] %}
+	<script type="module" src="{{ src }}"></script>
+	{% endfor %}
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
 
 		{% for sound in (sounds or []) %}

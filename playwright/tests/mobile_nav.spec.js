@@ -231,6 +231,41 @@ test.describe("Phone tab bar", () => {
 		expect(field.y + field.height).toBeLessThanOrEqual(bar.y);
 	});
 
+	test("phone dialogs work before List and Form load", async ({ page }) => {
+		const views = [];
+		page.on("request", (request) => {
+			const path = new URL(request.url()).pathname;
+			if (/^\/assets\/frappe\/js\/(list|form)\.bundle\.js$/.test(path)) views.push(path);
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		await expect(page.getByText("Personal Info", { exact: true }).last()).toBeVisible();
+		const deferred = await page.evaluate(() => Boolean(frappe.boot.deferred_views));
+		await page.evaluate(() => {
+			new frappe.ui.Dialog({
+				title: "Test controls",
+				fields: [
+					{ fieldtype: "Data", fieldname: "name", label: "Test name" },
+					{ fieldtype: "Phone", fieldname: "phone", label: "Test phone" },
+				],
+			}).show();
+		});
+		const dialog = page.locator(".modal.show").last();
+		await dialog.locator('input[data-fieldname="name"]').fill("Test");
+		await expect(dialog.locator(".selected-phone")).toBeVisible();
+		expect(views).toEqual([]);
+		await page.waitForFunction(() => window.cur_dialog?.title === "Test controls");
+		await page.evaluate(() => cur_dialog.hide());
+		await expect(dialog).toBeHidden();
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		if (deferred)
+			expect(views.sort()).toEqual([
+				"/assets/frappe/js/form.bundle.js",
+				"/assets/frappe/js/list.bundle.js",
+			]);
+	});
+
 	test("notifications shows a skeleton until its module has mounted", async ({ page }) => {
 		let release;
 		const held = new Promise((resolve) => (release = resolve));
