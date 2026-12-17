@@ -60,7 +60,9 @@
 					:center-composer="!inPanel && !readOnly && !needsSetup"
 				>
 					<template #empty="{ mark }">
-						<SetupState v-if="needsSetup" />
+						<SetupPanel v-if="needsSetup" @open="openSettings">
+							<template #mark><BrandMark line :size="28" /></template>
+						</SetupPanel>
 						<!-- the mark over a quiet heading, the mark a step smaller in a narrow frame -->
 						<template v-else>
 							<BrandMark
@@ -101,6 +103,15 @@
 						<p v-if="starting && !inPanel" class="mt-2 px-3 text-center text-sm text-ink-gray-5">
 							{{ __("Flow is in beta and can make mistakes") }}
 						</p>
+					</template>
+					<template #model-warning>
+						<div v-if="defaultWarning" class="px-1 text-base text-ink-gray-5">
+							{{ defaultWarning.before
+							}}<button v-if="defaultWarning.link" type="button" class="underline" @click="openSettings('general')">{{
+								defaultWarning.link
+							}}</button
+							>{{ defaultWarning.after }}
+						</div>
 					</template>
 					<!-- a new chat's agent and skills, as buttons beside the + -->
 					<template #tools="{ starting, tall, insert }">
@@ -167,6 +178,7 @@ import { layout, measureLayoutBy } from "@flow/ui-core/layout.js";
 import { createFlowStore } from "@flow/ui-core/store.js";
 import { conversationTitle, hasUsage } from "@flow/ui-core/transcript.js";
 import { __ } from "@flow/ui-core/translate.js";
+import { SetupPanel } from "@framework/ui/FlowSettings";
 
 import { FrappeClient } from "../api/client.js";
 import * as transport from "../api/frappe.js";
@@ -176,11 +188,10 @@ import { useHostMode } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
-import { FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
+import { defaultModelProblem, FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
-import SetupState from "./SetupState.vue";
 import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
@@ -297,10 +308,19 @@ watch(
 		() => page.state.boot.agents.find((agent) => agent.name === page.state.agent)?.model,
 	],
 	([draft, , model]) => {
-		const picked = store.state.prefs.lastModel;
-		const kept = onLoad && page.state.boot.models.some((m) => m.name === picked);
+		const last = store.state.prefs.lastModel;
+		const picked = last !== (page.followedModel() ?? model);
+		const kept = onLoad && picked && page.state.boot.models.some((m) => m.name === last);
 		onLoad = false;
-		if (draft && model && !kept) store.selectModel(model);
+		if (!draft || kept) return;
+		// no model any more, as when the admin clears the default: only the user's own pick stays
+		if (!model) {
+			if (picked) return;
+			page.followModel("");
+			return store.selectModel(null);
+		}
+		page.followModel(model);
+		store.selectModel(model);
 	},
 	{ immediate: true }
 );
@@ -364,6 +384,25 @@ const readOnlyNote = computed(() => {
 const needsSetup = computed(
 	() => !page.state.boot.models?.length || !page.state.boot.agents?.length
 );
+// a new chat waiting for the default model, for an admin: why, and a link to choose another. A
+// started chat keeps its model whatever the default, so the composer's own line serves it
+const defaultWarning = computed(() => {
+	const problem = defaultModelProblem(page.state.boot);
+	const name = page.state.boot.default_model || null;
+	const model = store.state.conversation.model ?? store.state.prefs.lastModel;
+	const started = store.state.sessionId || route.params.session; // named before it opens
+	if (!problem || started || (model || null) !== name) return null;
+	const text = {
+		unset: __("No default model is set. Pick a model or <a>choose a default</a>."),
+		off: __("{0} is off. Pick another model or <a>change the default</a>.", [name]),
+		provider_off: __(
+			"{0} can't answer: its provider is off. Turn it on, pick another model or <a>change the default</a>.",
+			[name]
+		),
+	}[problem];
+	const [before, link, after] = text.split(/<\/?a>/);
+	return { before, link, after };
+});
 // an error's link: settings on its tab
 function openSettings(tab) {
 	page.state.settingsTab = tab;

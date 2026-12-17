@@ -45,5 +45,3 @@ def setup_terminal_logging() -> None:
 	root.handlers[:] = [handler]
 	root.setLevel(logging.WARNING)
 	logging.getLogger("uvicorn.access").setLevel(logging.INFO)
-	# litellm's own logger chats at info; warnings only
-	logging.getLogger("LiteLLM").setLevel(logging.WARNING)

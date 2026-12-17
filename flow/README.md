@@ -64,13 +64,14 @@ from frappe.flow import Agent
 
 agent = Agent(
 	name="Todo Assistant",
-	model="Claude Sonnet 4.6",  # a Flow Model
 	instructions="You help with Frappe tasks.",
 	tools=[get_open_todos],
 )
 
 run = agent.run("List open ToDo items assigned to me")
 ```
+
+It runs on the site's default model, which the first model an admin adds becomes. `model="Claude Sonnet 5.5"` names a Flow Model of its own.
 
 ```python
 # myapp/ai.py

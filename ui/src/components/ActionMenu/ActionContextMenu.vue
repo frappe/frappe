@@ -1,10 +1,11 @@
-<!-- Right-click inside the default slot opens the groups' items at the cursor, on a computer. A phone, an empty menu, Shift, an editable field, text selected before the click or a link (unless `ownsLinks`) keep the browser's own menu. Nested menus: the innermost one decides, and no ancestor opens. The slot gets `close`, for an item that keeps the menu open. -->
+<!-- Right-click inside the default slot opens the groups' items at the cursor, on a computer. A phone, an empty menu, Shift, an editable field, text selected before the click or a link (unless `ownsLinks`) keep the browser's own menu. Nested menus: the innermost one decides, and no ancestor opens. The slot gets `close`, for an item that keeps the menu open. Groups that follow the target under the pointer take it with `useMenuAim`. -->
 <template>
-	<!-- the trigger grows like the row it wraps, so a card keeps the full width -->
+	<!-- the trigger grows like the row it wraps, so a card keeps the full width;
+	     min-h-0 keeps a tab body's own scroller in a column -->
 	<slot v-if="isPhone" :close="() => {}" />
 	<ContextMenu v-else v-slot="{ close }" v-model:open="open" :options="options">
 		<!-- the right-click ends here, so no ancestor menu or listener acts on it -->
-		<div class="flex min-w-0 grow" @contextmenu.stop>
+		<div class="flex min-h-0 min-w-0 grow" @contextmenu.stop>
 			<!-- stops the right-click before the menu's trigger when the browser's menu fits better -->
 			<div
 				ref="area"

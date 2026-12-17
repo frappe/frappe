@@ -68,6 +68,38 @@ class TestWebForm(IntegrationTestCase):
 		self.addCleanup(frappe.delete_doc, "Web Form", web_form.name, force=True, ignore_permissions=True)
 		return web_form
 
+	def test_empty_introduction_text_is_saved_as_empty(self):
+		cases = {
+			'<div class="ql-editor read-mode"><p><br></p></div>': "",
+			"<p>&nbsp;&nbsp;</p>": "",
+			"<h2><br></h2><ul><li><strong><em><u></u></em></strong></li></ul>": "",
+			"<p>Fill this in</p>": "<p>Fill this in</p>",
+			'<p><img src="/files/banner.png"></p>': '<p><img src="/files/banner.png"></p>',
+			'<iframe class="ql-video" src="https://example.com/v"></iframe>': '<iframe class="ql-video" src="https://example.com/v"></iframe>',
+		}
+		web_form = self.make_temp_web_form()
+		for text, expected in cases.items():
+			web_form.introduction_text = text
+			web_form.save(ignore_permissions=True)
+			self.assertEqual(web_form.introduction_text, expected)
+
+	def test_patch_clears_empty_introduction_text(self):
+		from frappe.patches.v17_0.clear_empty_web_form_introduction_text import execute
+
+		empty = self.make_temp_web_form(route="test-empty-intro")
+		filled = self.make_temp_web_form(title="_Test Filled Intro Web Form", route="test-filled-intro")
+		frappe.db.set_value("Web Form", empty.name, "introduction_text", "<h2>&nbsp;</h2>")
+		video = self.make_temp_web_form(title="_Test Video Intro Web Form", route="test-video-intro")
+		video_html = '<iframe class="ql-video" src="https://example.com/v"></iframe>'
+		frappe.db.set_value("Web Form", filled.name, "introduction_text", "<p>Hi</p>")
+		frappe.db.set_value("Web Form", video.name, "introduction_text", video_html)
+
+		execute()
+
+		self.assertEqual(frappe.db.get_value("Web Form", empty.name, "introduction_text"), "")
+		self.assertEqual(frappe.db.get_value("Web Form", filled.name, "introduction_text"), "<p>Hi</p>")
+		self.assertEqual(frappe.db.get_value("Web Form", video.name, "introduction_text"), video_html)
+
 	def test_web_form_mandatory_is_enforced_on_server(self):
 		"""A field mandatory only on the Web Form must not pass just because the
 		browser was skipped."""

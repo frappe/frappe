@@ -18,8 +18,14 @@
 			{{ text }}
 			<DataOpenLink :address="address" class="inline-grid align-middle" />
 		</template>
-		<template v-else-if="field.fieldtype === 'Color'" #default>
+		<template v-else-if="field.fieldtype === 'Color' && !field.masked" #default>
 			<ColorSwatch :field="field" :value="modelValue" class="me-2.5" />{{ text }}
+		</template>
+		<template v-else-if="field.fieldtype === 'Icon' && modelValue && !field.masked" #default>
+			<SpriteIcon
+				:name="modelValue"
+				class="me-2 inline-block align-text-bottom text-ink-gray-7"
+			/>{{ text }}
 		</template>
 		<template v-if="phone && !row" #suffix>
 			<FieldActionButtons :field="field" :value="modelValue" :record="record" />
@@ -31,6 +37,7 @@
 import { computed, inject } from "vue";
 import ReadValue from "./ReadValue.vue";
 import ColorSwatch from "./ColorSwatch.vue";
+import SpriteIcon from "../IconPicker/SpriteIcon.vue";
 import DataOpenLink from "./DataOpenLink.vue";
 import FieldActionButtons from "./FieldActionButtons.vue";
 import { dataHref } from "./dataOptions";
@@ -49,7 +56,8 @@ const display = useFieldDisplay();
 const text = computed(() => {
 	const { field, modelValue } = props;
 	const unset = modelValue == null || modelValue === "";
-	const value = unset && NUMBER_FIELDTYPES.includes(field.fieldtype) ? 0 : modelValue;
+	const zero = unset && !field.masked && NUMBER_FIELDTYPES.includes(field.fieldtype);
+	const value = zero ? 0 : modelValue;
 	return display(
 		field,
 		value,
@@ -63,5 +71,5 @@ const text = computed(() => {
 });
 
 const address = computed(() => dataHref(props.field, props.modelValue));
-const phone = computed(() => isPhoneField(props.field));
+const phone = computed(() => !props.field.masked && isPhoneField(props.field));
 </script>

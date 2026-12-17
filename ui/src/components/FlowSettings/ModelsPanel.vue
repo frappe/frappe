@@ -15,7 +15,7 @@
 		v-else-if="view === 'provider'"
 		:spec="specs.providers"
 		:name="editing"
-		:title="editing ? __('Edit provider') : __('Custom provider')"
+		:title="__('Edit provider')"
 		:back="__('Back to models')"
 		@saved="(doc) => (editing = doc.name)"
 		@deleted="leave"
@@ -48,7 +48,6 @@
 			list
 			@picked="(service) => (connecting = service)"
 			@connected="connected"
-			@manual="openProvider(null)"
 			@cancel="leave"
 		/>
 	</SettingsPage>
@@ -170,9 +169,20 @@
 					{{ __("Checking {0}…", [adding[service.name]]) }}
 				</p>
 				<ErrorMessage
-					v-else-if="addErrors[service.name]"
+					v-else-if="modelErrors[service.name]"
 					class="break-words pt-2"
-					:message="addErrors[service.name]"
+					:message="modelErrors[service.name]"
+				/>
+				<!-- it stays while its name is checked, so a wrong one can be corrected -->
+				<DeploymentName
+					v-if="modelNeedingDeployment[service.name]"
+					class="max-w-[400px] pt-2"
+					:model="modelNeedingDeployment[service.name].slice(service.name.length + 1)"
+					:disabled="Boolean(adding[service.name])"
+					@add="
+						(deployment) =>
+							add(service, modelNeedingDeployment[service.name], deployment)
+					"
 				/>
 				<p v-if="!service.models.length" class="py-3 text-sm text-ink-gray-5">
 					{{ __("No models yet.") }}
@@ -185,7 +195,7 @@
 						:model="model"
 						:paused="!service.enabled"
 						:can-write="canWriteModel"
-						@toggle="(on) => toggle(model, on)"
+						@toggle="(on) => toggle(model, on, service.name)"
 						@open="openModel(model.name)"
 					/>
 				</ul>
@@ -208,6 +218,7 @@
 						@open="openModel(model.name)"
 					/>
 				</ul>
+				<ErrorMessage class="break-words pt-2" :message="modelErrors['']" />
 			</section>
 		</div>
 		<ErrorMessage :message="error" class="mt-3" />
@@ -228,6 +239,7 @@ import {
 } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import BackHeader from "../Settings/BackHeader.vue";
+import DeploymentName from "./DeploymentName.vue";
 import DocForm from "./DocForm.vue";
 import { call, useFlowSettingsHost } from "./host";
 import ModelRow from "./ModelRow.vue";
@@ -235,13 +247,14 @@ import { confirmTurnOff } from "./records";
 import ProviderIcon from "./ProviderIcon.vue";
 import {
 	addableModels,
+	lacksDeployment,
 	serviceFor,
 	type Model,
 	type ProviderGroup,
 	type Service,
 } from "./services";
 import SettingsPage from "./SettingsPage.vue";
-import { getSpecs } from "./specs";
+import { defaultOffMessage, getSpecs } from "./specs";
 
 // the provider setup is only needed once Connect is pressed
 const ConnectSetup = defineAsyncComponent(() => import("./ConnectSetup.vue"));
@@ -263,7 +276,8 @@ const error = ref("");
 const listing = ref<string | null>(null);
 const known = ref<Record<string, string[]>>({}); // provider → its model ids, asked once
 const adding = reactive<Record<string, string>>({}); // provider → the model being checked before it's added
-const addErrors = reactive<Record<string, string>>({}); // provider → why the model last picked wasn't added
+const modelErrors = reactive<Record<string, string>>({}); // provider → why the model last picked wasn't added, or can't be used by Knowledge ("" for models with a key of their own)
+const modelNeedingDeployment = reactive<Record<string, string>>({}); // provider → the model id Azure has under another name, if any
 const setup = ref<{ back: () => void } | null>(null);
 const connecting = ref<Pick<Service, "id" | "name"> | null>(null); // the provider the key is for, named in the page's heading
 const connectTitle = computed(() => {
@@ -320,7 +334,7 @@ function openModel(name: string) {
 	view.value = "model";
 }
 
-function openProvider(name: string | null) {
+function openProvider(name: string) {
 	editing.value = name;
 	view.value = "provider";
 }
@@ -335,19 +349,28 @@ function connected({ service }: { service: Pick<Service, "name"> }) {
 const saving = new Set<string>();
 // the switch moves once the save may go; a failed save puts it back; a click while the
 // row still saves is ignored, so two saves never race
-async function toggle(model: Model, on: boolean) {
+async function toggle(model: Model, on: boolean, provider = "") {
 	if (saving.has(model.name)) return;
-	if (!on && !(await confirmTurnOff(model.title, specs.value.models.offMessage))) return;
+	const offMessage =
+		model.name === page.state.boot.default_model
+			? defaultOffMessage()
+			: specs.value.models.offMessage;
+	if (!on && !(await confirmTurnOff(model.title, offMessage))) return;
 	const was = model.enabled;
 	model.enabled = on ? 1 : 0;
 	saving.add(model.name);
+	modelErrors[provider] = "";
 	try {
-		await call("frappe.client.set_value", {
-			doctype: "Flow Model",
-			name: model.name,
-			fieldname: "enabled",
-			value: on ? 1 : 0,
-		});
+		await call(
+			"frappe.client.set_value",
+			{
+				doctype: "Flow Model",
+				name: model.name,
+				fieldname: "enabled",
+				value: on ? 1 : 0,
+			},
+			(text) => (modelErrors[provider] = text)
+		);
 		page.changed("Flow Model");
 	} catch (failure) {
 		model.enabled = was;
@@ -359,7 +382,8 @@ async function toggle(model: Model, on: boolean) {
 
 // Add model opening: the last one's failure goes, and the provider's list is asked for
 function opened(provider: string) {
-	addErrors[provider] = "";
+	modelErrors[provider] = "";
+	modelNeedingDeployment[provider] = "";
 	list(provider);
 }
 
@@ -382,22 +406,30 @@ function addable(service: ProviderGroup) {
 	);
 }
 // the server asks it one message and saves it only if it answers; its row comes then
-async function add(service: ProviderGroup, id: string) {
+async function add(service: ProviderGroup, id: string, deployment?: string) {
 	adding[service.name] = id.slice(service.name.length + 1);
-	addErrors[service.name] = "";
+	modelErrors[service.name] = "";
 	try {
-		const model = await call<Model & { check: { ok: boolean; message?: string } }>(
+		const model = await call<
+			Model & { check: { ok: boolean; reason?: string; message?: string } }
+		>(
 			"frappe.flow.api.setup.add_model",
 			{
 				provider: service.name,
 				model_id: id,
-			}
+				...(deployment && { deployment }),
+			},
+			(text) => (modelErrors[service.name] = text)
 		);
-		if (!model.check.ok) return (addErrors[service.name] = model.check.message ?? "");
+		// a name that was asked stays to be corrected, whatever refused it
+		const needsName =
+			!model.check.ok && (deployment || lacksDeployment(service.name, model.check));
+		modelNeedingDeployment[service.name] = needsName ? id : "";
+		if (!model.check.ok) return (modelErrors[service.name] = model.check.message ?? "");
 		service.models.push(model);
 		page.changed("Flow Model");
 	} catch (failure) {
-		addErrors[service.name] = (failure as Error).message;
+		modelErrors[service.name] = (failure as Error).message;
 	} finally {
 		adding[service.name] = "";
 	}
@@ -457,7 +489,15 @@ function removeProvider(service: ProviderGroup) {
 	});
 }
 async function setEnabled(service: ProviderGroup, on: boolean) {
-	if (!on && !(await confirmTurnOff(service.label, specs.value.providers.offMessage))) return;
+	const hasDefault = service.models.some(
+		(model) => model.name === page.state.boot.default_model && model.enabled
+	);
+	const offMessage = hasDefault
+		? __(
+				"Its models stop answering until you turn it on again. One of them is the default model, so agents without their own model stop answering too."
+		  )
+		: specs.value.providers.offMessage;
+	if (!on && !(await confirmTurnOff(service.label, offMessage))) return;
 	try {
 		await call("frappe.client.set_value", {
 			doctype: "Flow Provider",

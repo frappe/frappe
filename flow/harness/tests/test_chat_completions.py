@@ -2,9 +2,9 @@
 
 import asyncio
 import json
+import re
 import ssl
-import subprocess
-import sys
+import traceback
 
 import httpx
 import pytest
@@ -21,7 +21,7 @@ from flow_harness.events import (
 )
 from flow_harness.model import ModelRequest, ProviderError
 from flow_harness.model.catalog import ModelFacts, model_facts
-from flow_harness.model.chat_completions import ChatCompletionsModel, _openai_messages
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel, _openai_messages
 
 FACTS = ModelFacts(
 	context_window=272_000,
@@ -70,7 +70,7 @@ def _model(handler, **kwargs) -> ChatCompletionsModel:
 	return ChatCompletionsModel(
 		"grove/acme/gpt",
 		provider="grove",
-		model_id="acme/gpt",
+		unprefixed_model_id="acme/gpt",
 		api_base="https://ai.example.com/openai/v1/",
 		api_key="key",
 		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
@@ -110,33 +110,6 @@ class _Body(httpx.AsyncByteStream):
 		self.closed.set()
 
 
-def test_a_grove_chat_never_loads_litellm():
-	script = """
-import asyncio, json, sys, httpx
-from flow_harness.events import UserMessage
-from flow_harness.model import ModelRequest, get_model
-from flow_harness.model.reasoning import reasoning_params
-
-name = "grove/deepseek/deepseek-v4-pro"
-sent = []
-
-def handler(request):
-	sent.append(json.loads(request.content))
-	return httpx.Response(200, text=sys.argv[1])
-
-model = get_model(name, api_key="k", api_base="https://ai.example.com", params=reasoning_params(name, "medium"))
-model._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-
-async def run():
-	return [event async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")]))]
-
-assert asyncio.run(run())[-2].text == "ok"
-assert sent[0]["reasoning_effort"] == "high"  # the nearest level the model has
-assert "litellm" not in sys.modules
-"""
-	subprocess.run([sys.executable, "-c", script, _answer()], check=True)
-
-
 # --- the request -----------------------------------------------------------
 
 
@@ -149,7 +122,10 @@ async def test_sends_one_streamed_request_in_the_providers_words():
 
 	tools = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
 	params = {"temperature": 0, "reasoning_effort": "high", "timeout": 300, "stream": False}
-	model = _model(handler, headers={"X-Team": "a"}, params=params)
+	thinks = ModelFacts(
+		context_window=1, max_output_tokens=None, supports_images=False, prices={}, thinking=[]
+	)
+	model = _model(handler, headers={"X-Team": "a"}, params=params, facts=thinks)
 	await _collect(
 		model,
 		system_prompt="be brief",
@@ -189,6 +165,114 @@ async def test_sends_one_streamed_request_in_the_providers_words():
 	assert sent[2].extensions["timeout"]["read"] == 120
 
 
+async def test_a_models_headers_go_as_headers_and_its_other_params_as_body_fields():
+	sent = []
+
+	def handler(request):
+		sent.append(request)
+		return httpx.Response(200, text=_answer())
+
+	params = {"temperature": 0, "headers": {"X-Team": "b", "X-Trace": "1"}, "timeout": 300, "seed": 1}
+	await _collect(_model(handler, headers={"X-Team": "a"}, params=params))
+	body = json.loads(sent[0].content)
+	assert set(body) == {"model", "messages", "temperature", "seed", "stream", "stream_options"}
+	assert (sent[0].headers["x-team"], sent[0].headers["x-trace"]) == ("b", "1")
+	assert sent[0].extensions["timeout"]["read"] == 300
+	assert "headers" in params  # the caller's dict is left as it was
+
+
+def test_a_base_that_is_the_whole_address_is_not_given_the_path_twice():
+	for base in ("https://gw.test/v1", "https://gw.test/v1/", "https://gw.test/v1/chat/completions"):
+		model = ChatCompletionsModel(
+			"custom/gpt", provider="custom", unprefixed_model_id="gpt", api_base=base
+		)
+		assert model._url == "https://gw.test/v1/chat/completions", base
+
+
+async def test_the_cap_on_the_answer_goes_out_under_the_name_the_provider_reads():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	def model(provider, base):
+		built = _model(handler)
+		built.provider, built._url = provider, f"{base}/chat/completions"
+		return built
+
+	# OpenAI's name on Grove, Azure and at OpenAI's own address; the common one elsewhere
+	for provider, base in (
+		("grove", "https://gw.test"),
+		("azure", "https://acme.openai.azure.com/openai/v1"),
+		("acme", "https://api.openai.com/v1"),
+		("deepseek", "https://api.deepseek.com"),
+	):
+		await _collect(model(provider, base), max_output_tokens=64)
+	assert [(body.get("max_completion_tokens"), body.get("max_tokens")) for body in sent] == [
+		(64, None),
+		(64, None),
+		(64, None),
+		(None, 64),
+	]
+
+
+async def test_openrouter_gets_cache_marks_for_the_models_that_read_them():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	def model(name):
+		openrouter = _model(handler)
+		openrouter.provider, openrouter._unprefixed_model_id = name.split("/", 1)
+		return openrouter
+
+	mark = {"type": "ephemeral"}
+	tools = [
+		{"type": "function", "function": {"name": "read", "parameters": {}}},
+		{"type": "function", "function": {"name": "bash", "parameters": {}}},
+	]
+	call = AssistantMessage(content=[ToolCall(id="c1", name="bash", arguments={})], stop_reason="tool_use")
+	result = ToolResult(tool_call_id="c1", name="bash", content="ok")
+	picture = UserMessage(content=[TextContent(text="look"), IMAGE])
+	request = {"system_prompt": "system", "tools": tools, "resolve_attachment": lambda _id: b"png"}
+
+	for name in (
+		"openrouter/anthropic/claude-x",
+		"openrouter/google/gemini-x",
+		"openrouter/minimax/minimax-x",
+	):
+		# the system prompt, the last thing the user side said and the last tool
+		await _collect(model(name), [UserMessage(content="hi"), call, result], **request)
+		body = sent.pop()
+		assert [message["content"] for message in body["messages"]] == [
+			[{"type": "text", "text": "system", "cache_control": mark}],
+			"hi",
+			None,
+			[{"type": "text", "text": "ok", "cache_control": mark}],
+		], name
+		assert [tool.get("cache_control") for tool in body["tools"]] == [None, mark], name
+	assert all("cache_control" not in tool for tool in tools)
+
+	# a message of parts is marked on its last part; a turn with no words is not marked
+	await _collect(model("openrouter/anthropic/claude-x"), [picture], **request)
+	assert sent.pop()["messages"][1]["content"] == [
+		{"type": "text", "text": "look"},
+		{**PICTURE, "cache_control": mark},
+	]
+	await _collect(model("openrouter/anthropic/claude-x"), [UserMessage(content="")], system_prompt="")
+	assert [message["content"] for message in sent.pop()["messages"]] == ["", ""]
+
+	# no other model, and no other provider, is sent a mark
+	for name in ("openrouter/openai/gpt-x", "grove/anthropic/claude-x", "custom/anthropic/claude-x"):
+		await _collect(model(name), [UserMessage(content="hi"), call, result], **request)
+		body = sent.pop()
+		assert [message["content"] for message in body["messages"]] == ["system", "hi", None, "ok"], name
+		assert body["tools"] == tools, name
+
+
 async def test_a_thinking_level_goes_out_at_one_the_model_has():
 	sent = []
 
@@ -197,16 +281,20 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 		return httpx.Response(200, text=_answer())
 
 	def facts(*options):
+		thinking = None if options == (None,) else options
 		return ModelFacts(
-			context_window=1, max_output_tokens=None, supports_images=False, prices={}, thinking=options
+			context_window=1, max_output_tokens=None, supports_images=False, prices={}, thinking=thinking
 		)
 
-	async def thinking(effort, facts, model_id="acme/gpt", **kwargs):
+	async def thinking(effort, facts, unprefixed_model_id="acme/gpt", provider="grove", url=None, **kwargs):
 		"""The thinking fields sent for a session at `effort`."""
 		model = _model(handler, facts=facts, **kwargs)
-		model._model_id = model_id
+		model._unprefixed_model_id, model.provider = unprefixed_model_id, provider
+		model._url = url or model._url
 		await _collect(model, params={"reasoning_effort": effort})
-		return {key: sent[-1][key] for key in ("reasoning_effort", "thinking") if key in sent[-1]}
+		return {
+			key: sent[-1][key] for key in ("reasoning_effort", "thinking", "reasoning") if key in sent[-1]
+		}
 
 	# a level the model lacks becomes the next one up, else the next one down
 	deepseek = model_facts("deepseek/deepseek-v4-pro")
@@ -221,32 +309,102 @@ async def test_a_thinking_level_goes_out_at_one_the_model_has():
 		assert await thinking(effort, deepseek) == {"reasoning_effort": level}, effort
 	low_only = facts({"type": "effort", "values": ["low"]})
 	assert await thinking("max", low_only) == {"reasoning_effort": "low"}
-	# a model that does not think, or that has no levels, is sent none
-	for known in (facts(), facts({"type": "toggle"})):
-		assert await thinking("high", known) == {}
-	# one the list does not know is sent the level as asked
-	assert await thinking("minimal", None) == {"reasoning_effort": "minimal"}
+	# a model that does not think is sent none
+	assert await thinking("high", facts(None)) == {}
+	# one that thinks without listing its levels is sent a level every server knows
+	for unknown in (facts(), facts({"type": "toggle"}), facts({"type": "budget_tokens", "min": 1024})):
+		for effort, level in (("minimal", "low"), ("medium", "medium"), ("xhigh", "high"), ("max", "high")):
+			assert await thinking(effort, unknown) == {"reasoning_effort": level}
+	# one the list does not know thinks only as its own params say, as in pi
+	assert await thinking("high", None) == {}
+	assert await thinking("xhigh", None, params={"reasoning_effort": "max"}) == {"reasoning_effort": "high"}
+	assert await thinking("off", None, params={"reasoning_effort": "high"}) == {}
 
 	# "off" in the provider's own words, and only for a model the list says can stop thinking
 	assert await thinking("off", model_facts("openai/gpt-6-luna")) == {"reasoning_effort": "none"}
 	assert await thinking("off", deepseek, "deepseek/deepseek-v4-pro") == {"thinking": {"type": "disabled"}}
-	for known, model_id in (
-		(model_facts("openai/gpt-6.2-sol"), "openai/gpt-6.2-sol"),
-		(low_only, "acme/gpt"),
-		(facts({"type": "toggle"}), "acme/gpt"),  # the switch is DeepSeek's: no other model is sent it
-		(facts(), "deepseek/plain"),
-		(None, "deepseek/unlisted"),
+	# a level alone does not turn DeepSeek's thinking on, also at its address under another name
+	for unprefixed_model_id, provider, url in (
+		("deepseek/deepseek-v4-pro", "grove", None),
+		("deepseek-v4-pro", "acme", "https://api.deepseek.com/chat/completions"),
 	):
-		assert await thinking("off", known, model_id) == {}, model_id
+		assert await thinking("medium", deepseek, unprefixed_model_id, provider, url) == {
+			"thinking": {"type": "enabled"},
+			"reasoning_effort": "high",
+		}
+	# another host of its models has no switch: a level only (pi, opencode)
+	go_deepseek = model_facts("opencode-go/deepseek-v4-pro")
+	assert await thinking("off", go_deepseek, "deepseek-v4-pro", "opencode-go") == {
+		"reasoning_effort": "high"
+	}
+	assert await thinking("medium", go_deepseek, "deepseek-v4-pro", "opencode-go") == {
+		"reasoning_effort": "high"
+	}
+	assert await thinking("off", None, "deepseek-v4-flash", "ollama") == {"reasoning_effort": "none"}
+	assert await thinking("off", None, "deepseek-v4-unlisted") == {}
+	assert await thinking("low", None, "deepseek-v4-unlisted", params={"reasoning_effort": "low"}) == {
+		"reasoning_effort": "low"
+	}
+	# behind Grove the vendor decides: DeepSeek's own models have the switch, Mistral's copy has not
+	flash = model_facts("deepseek/deepseek-flash")
+	assert await thinking("off", flash, "deepseek/deepseek-flash") == {"thinking": {"type": "disabled"}}
+	assert await thinking("high", flash, "deepseek/deepseek-flash") == {
+		"thinking": {"type": "enabled"},
+		"reasoning_effort": "high",
+	}
+	assert await thinking("high", flash, "mistral/deepseek-v4-1-flash-1017") == {"reasoning_effort": "high"}
+	# Mistral and OpenRouter take a level for it, and refuse or ignore the switch
+	mistral_deepseek = model_facts("mistral/deepseek-v4-1-flash-1017")
+	for provider in ("mistral", "openrouter"):
+		assert await thinking("medium", deepseek, "deepseek/deepseek-v4-pro", provider) == {
+			"reasoning_effort": "high"
+		}
+	assert await thinking("off", mistral_deepseek, "deepseek-v4-1-flash-1017", "mistral") == {
+		"reasoning_effort": "none"
+	}
+	# OpenRouter has its own switch, for a DeepSeek model too
+	toggle = facts({"type": "toggle"})
+	for unprefixed_model_id in ("acme/gpt", "deepseek/deepseek-v4-pro"):
+		assert await thinking("off", toggle, unprefixed_model_id, "openrouter") == {
+			"reasoning": {"enabled": False}
+		}
+	# also under another name at its address
+	openrouter_url = "https://openrouter.ai/api/v1/chat/completions"
+	assert await thinking("off", toggle, "acme/gpt", "acme", openrouter_url) == {
+		"reasoning": {"enabled": False}
+	}
+	# a model that cannot stop thinking gets its lowest level
+	assert await thinking("off", low_only, provider="openrouter") == {"reasoning_effort": "low"}
+	# Ollama lists no model: "none" stops any of them, and an older server knows three levels
+	for provider in ("ollama", "ollama_chat"):
+		assert await thinking("off", None, "qwen3", provider) == {"reasoning_effort": "none"}
+		assert await thinking("high", None, "qwen3", provider) == {}
+		for effort, level in (("minimal", "low"), ("medium", "medium"), ("xhigh", "high"), ("max", "high")):
+			own = {"reasoning_effort": effort}
+			assert await thinking(effort, None, "qwen3", provider, params=own) == {"reasoning_effort": level}
+	assert await thinking("off", model_facts("openai/gpt-6.2-sol"), "openai/gpt-6.2-sol") == {
+		"reasoning_effort": "low"
+	}
+	assert await thinking("off", facts({"type": "effort", "values": ["high", "max"]})) == {
+		"reasoning_effort": "high"
+	}
+	for known, unprefixed_model_id in (
+		(facts({"type": "toggle"}), "acme/gpt"),  # the switch is DeepSeek's: no other model is sent it
+		(facts(None), "deepseek/plain"),  # a model that does not think gets no switch
+	):
+		assert await thinking("off", known, unprefixed_model_id) == {}, unprefixed_model_id
+	# DeepSeek's own models have it whether listed or not
+	for known in (facts(), None):
+		assert await thinking("off", known, "deepseek/unlisted") == {"thinking": {"type": "disabled"}}
 
 	# a value that is no level of Flow's goes as written
 	assert await thinking("none", low_only) == {"reasoning_effort": "none"}
 	# the session's level stands over the one in the model's params, the params' own fields over both
-	assert await thinking("off", deepseek, "deepseek/x", params={"reasoning_effort": "max"}) == {
+	assert await thinking("off", deepseek, "deepseek/deepseek-v4-x", params={"reasoning_effort": "max"}) == {
 		"thinking": {"type": "disabled"}
 	}
 	own = {"thinking": {"type": "enabled"}}
-	assert await thinking("off", deepseek, "deepseek/x", params=own) == own
+	assert await thinking("off", deepseek, "deepseek/deepseek-v4-x", params=own) == own
 	await _collect(_model(handler, facts=deepseek, params={"reasoning_effort": "medium"}))
 	assert sent[-1]["reasoning_effort"] == "high"
 
@@ -284,7 +442,7 @@ async def test_closes_the_client_it_made_and_leaves_a_given_one_open(monkeypatch
 
 	monkeypatch.setattr(httpx, "AsyncClient", client)
 	own = ChatCompletionsModel(
-		"grove/acme/gpt", provider="grove", model_id="acme/gpt", api_base="https://ai.example.com"
+		"grove/acme/gpt", provider="grove", unprefixed_model_id="acme/gpt", api_base="https://ai.example.com"
 	)
 	for _turn in range(2):
 		assert (await _collect(own))[-2].text == "ok"
@@ -369,6 +527,39 @@ def test_replays_thinking_only_to_the_same_model():
 	assert wire(model="grove/acme/other") == {"role": "assistant", "content": "plananswer"}
 
 
+def test_groq_and_mistral_are_not_sent_thinking_back_and_deepseek_always_gets_the_field():
+	def wire(provider, content, unprefixed_model_id="acme/gpt", turn_model="acme/gpt"):
+		turn = AssistantMessage(content=content, provider=provider, model=f"{provider}/{turn_model}")
+		target = _model("")
+		target.provider, target.model, target._unprefixed_model_id = (
+			provider,
+			f"{provider}/acme/gpt",
+			unprefixed_model_id,
+		)
+		return _openai_messages(ModelRequest(messages=[turn]), target)[1]
+
+	thought = [ThinkingContent(thinking="plan"), TextContent(text="answer")]
+	plain = {"role": "assistant", "content": "answer"}
+	assert wire("groq", thought) == plain
+	assert wire("mistral", thought) == plain
+	assert wire("xai", thought) == {**plain, "reasoning_content": "plan"}
+	# DeepSeek refuses a turn without the field while it thinks: a turn with no thinking of its own has it blank
+	blank = {**plain, "reasoning_content": ""}
+	for provider, unprefixed_model_id in (
+		("deepseek", "deepseek-v4-pro"),
+		("openrouter", "DeepSeek/deepseek-v4-pro"),
+	):
+		assert wire(provider, thought, unprefixed_model_id) == {**plain, "reasoning_content": "plan"}
+		assert wire(provider, [TextContent(text="answer")], unprefixed_model_id) == blank
+		assert wire(provider, thought, unprefixed_model_id, turn_model="other")["reasoning_content"] == ""
+	assert "reasoning_content" not in wire("grove", [TextContent(text="answer")])
+	# behind Grove the vendor decides
+	assert wire("grove", [TextContent(text="answer")], "deepseek/deepseek-flash") == blank
+	assert wire("grove", thought, "mistral/deepseek-v4-1-flash-1017") == plain
+	# where the field is refused, a DeepSeek model gets none either
+	assert wire("groq", [TextContent(text="answer")], "deepseek-r1-distill") == plain
+
+
 def test_drops_failed_turns_and_the_results_answering_them():
 	failed = AssistantMessage(content="partial", stop_reason="error")
 	aborted = AssistantMessage(
@@ -379,6 +570,27 @@ def test_drops_failed_turns_and_the_results_answering_them():
 
 	# a call and its answer must both be dropped
 	assert _openai_messages(request, _model("")) == [{"role": "system", "content": "s"}]
+
+
+def test_a_good_turn_keeps_its_result_when_a_failed_turn_used_its_call_id():
+	def turn(stop_reason):
+		return AssistantMessage(
+			content=[ToolCall(id="c0", name="read", arguments={})], stop_reason=stop_reason
+		)
+
+	messages = [
+		UserMessage(content="hi"),
+		turn("aborted"),
+		ToolResult(tool_call_id="c0", name="read", content="interrupted", is_error=True),
+		UserMessage(content="again"),
+		turn("tool_use"),
+		ToolResult(tool_call_id="c0", name="read", content="A"),
+	]
+
+	wire = _openai_messages(ModelRequest(messages=messages), _model(""))
+
+	assert [message["role"] for message in wire] == ["system", "user", "user", "assistant", "tool"]
+	assert wire[-1]["content"] == "A"
 
 
 # --- the answer ------------------------------------------------------------
@@ -490,6 +702,42 @@ async def test_usage_is_the_last_count_and_the_message_names_the_model_that_answ
 	assert (usage.input_tokens, usage.cache_read_tokens) == (1, 0)
 
 
+async def test_usage_reads_deepseeks_cache_count_and_takes_a_stated_cost_over_the_lists():
+	answer = _chunk({"content": "ok"}, "stop")
+
+	async def usage(**counts):
+		raw = {"prompt_tokens": 1_000_000, "completion_tokens": 0, **counts}
+		return (await _collect(_model(_sse(answer, {"choices": [], "usage": raw}), facts=FACTS)))[-1]
+
+	deepseek = await usage(prompt_cache_hit_tokens=400_000)
+	assert (deepseek.input_tokens, deepseek.cache_read_tokens) == (1_000_000, 400_000)
+	assert deepseek.cost == pytest.approx(0.6 * 2 + 0.4 * 0.2)  # the list's prices
+
+	# xAI counts the thinking beside the answer; OpenAI counts it in
+	details = {"completion_tokens_details": {"reasoning_tokens": 300}}
+	beside = await usage(completion_tokens=14, total_tokens=1_000_314, **details)
+	within = await usage(completion_tokens=314, total_tokens=1_000_314, **details)
+	assert (beside.output_tokens, within.output_tokens) == (314, 314)
+	assert (await usage(completion_tokens=14, **details)).output_tokens == 14  # no total to tell by
+
+	assert (await usage(cost=0.25)).cost == 0.25  # OpenRouter's own figure
+	assert (await usage(cost=0)).cost == 0  # a free model
+	assert (await usage(cost=None)).cost == 2
+	assert (await usage(cost=True)).cost == 2
+
+
+async def test_usage_kimi_puts_inside_the_choice_is_read():
+	choice = {
+		"delta": {},
+		"finish_reason": "stop",
+		"usage": {"prompt_tokens": 9, "completion_tokens": 2, "cached_tokens": 4},
+	}
+	events = await _collect(_model(_sse(_chunk({"content": "hi"}), {"id": "r", "choices": [choice]})))
+
+	usage = events[-1]
+	assert (usage.input_tokens, usage.output_tokens, usage.cache_read_tokens) == (9, 2, 4)
+
+
 async def test_reads_past_the_nulls_a_provider_puts_in_fields_it_does_not_use():
 	sse = _sse(
 		{
@@ -561,6 +809,127 @@ async def test_a_tool_call_keeps_its_place_and_starts_once_it_has_a_name_and_an_
 	]
 
 
+async def test_tool_calls_a_server_does_not_number_are_told_apart_by_their_ids():
+	def fragment(call_id=None, **function):
+		call = {"function": function}
+		if call_id:
+			call["id"] = call_id
+		return _chunk({"tool_calls": [call]})
+
+	sse = _sse(
+		fragment("c1", name="bash", arguments='{"command":'),
+		fragment(arguments='"ls"}'),
+		fragment("c1"),  # the same id again is the same call
+		_chunk({"tool_calls": [{"id": "c2", "function": {"name": "read", "arguments": "{}"}}]}),
+		_chunk({}, "tool_calls"),
+		USAGE,
+	)
+	assert (await _collect(_model(sse)))[-2].content == [
+		ToolCall(id="c1", name="bash", arguments={"command": "ls"}),
+		ToolCall(id="c2", name="read", arguments={}),
+	]
+
+
+async def test_reads_mistrals_content_parts_and_arguments_sent_as_an_object():
+	thought = {
+		"type": "thinking",
+		"thinking": [{"type": "text", "text": "pl"}, {"type": "text", "text": "an"}],
+	}
+	sse = _sse(
+		_chunk({"content": [thought, {"type": "text", "text": "ans"}]}),
+		_chunk(
+			{
+				"content": [
+					{"type": "text", "text": "wer"},
+					{"type": "image_url"},
+					"stray",
+					{"type": "thinking"},
+				]
+			}
+		),
+		_chunk(
+			{"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "bash", "arguments": {"a": 1}}}]}
+		),
+		_chunk({}, "tool_calls"),
+		USAGE,
+	)
+	events = await _collect(_model(sse), stream=True)
+
+	assert [event.thinking for event in events if event.type == "thinking_delta"] == ["plan"]
+	assert [event.text for event in events if event.type == "text_delta"] == ["ans", "wer"]
+	assert events[-2].content == [
+		ThinkingContent(thinking="plan"),
+		TextContent(text="answer"),
+		ToolCall(id="c1", name="bash", arguments={"a": 1}),
+	]
+
+
+@pytest.mark.parametrize("numbered", [True, False])
+async def test_a_tool_call_mistral_names_null_gets_an_id_of_its_own(numbered):
+	def call(index, **function):
+		fragment = {"id": "null", "function": function}
+		if numbered:
+			fragment["index"] = index
+		return _chunk({"tool_calls": [fragment]})
+
+	sse = _sse(
+		call(0, name="bash", arguments="{"),
+		call(0, arguments="}"),
+		call(1, name="read", arguments="{}"),
+		_chunk({}, "tool_calls"),
+		USAGE,
+	)
+	events = await _collect(_model(sse), stream=True)
+
+	first, second = events[-2].content
+	assert (first.name, first.arguments, second.name, second.arguments) == ("bash", {}, "read", {})
+	assert re.fullmatch("[a-f0-9]{9}", first.id) and re.fullmatch("[a-f0-9]{9}", second.id)
+	assert first.id != second.id
+	assert [event.id for event in events if event.type == "tool_call_started"] == [first.id, second.id]
+
+
+async def test_mistral_gets_no_field_it_refuses_and_tool_call_ids_in_its_shape():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_answer())
+
+	messages = [
+		UserMessage(content="hi"),
+		AssistantMessage(
+			content=[
+				ToolCall(id="toolu_01AbCdEf", name="read", arguments={}),
+				ToolCall(id="Ab3dE6gH9", name="read", arguments={}),
+			],
+			stop_reason="tool_use",
+		),
+		ToolResult(tool_call_id="toolu_01AbCdEf", name="read", content="a"),
+		ToolResult(tool_call_id="Ab3dE6gH9", name="read", content="b"),
+	]
+	# Mistral, a provider of one's own at Mistral's address, and another
+	for provider, url in (
+		("mistral", None),
+		("acme", "https://api.mistral.ai/v1/chat/completions"),
+		("grove", None),
+	):
+		model = _model(handler)
+		model.provider = provider
+		model._url = url or model._url
+		await _collect(model, messages)
+	*mistrals, other = sent
+
+	for mistral in mistrals:
+		assert "stream_options" not in mistral and mistral["stream"] is True
+		calls = [call["id"] for call in mistral["messages"][2]["tool_calls"]]
+		# another model's id becomes nine letters and digits, the same for the call and its result
+		assert re.fullmatch("[a-zA-Z0-9]{9}", calls[0]) and calls[0] != "toolu_01A"
+		assert calls[1] == "Ab3dE6gH9"
+		assert [message["tool_call_id"] for message in mistral["messages"][3:]] == calls
+	assert other["stream_options"] == {"include_usage": True}
+	assert [call["id"] for call in other["messages"][2]["tool_calls"]] == ["toolu_01AbCdEf", "Ab3dE6gH9"]
+
+
 async def test_the_providers_finish_reason_decides_how_the_turn_stopped():
 	text = _chunk({"content": "hi"})
 	call = _call(0, "c1", name="bash", arguments='{"command":')
@@ -576,6 +945,7 @@ async def test_the_providers_finish_reason_decides_how_the_turn_stopped():
 		(call, "max_tokens", "length"),
 		(call, "MAX_TOKENS", "length"),
 		(call, "incomplete", "length"),
+		(call, "model_length", "length"),
 		(text, "error", "error"),
 		(text, "network_error", "error"),
 		(text, "insufficient_system_resource", "error"),
@@ -735,14 +1105,21 @@ async def test_a_stream_that_fails_says_what_happened(monkeypatch):
 	def refuse(request):
 		raise httpx.ConnectError("no route to the gateway")
 
+	def dropped(request):
+		end = httpx.RemoteProtocolError("peer closed the connection")
+		return httpx.Response(200, stream=_Body(end=end))
+
 	rejected = {"error": {"message": "bad tool schema", "type": "invalid_request_error"}}
 	partial = _sse(_chunk({"content": "par"}), done=False)
 	cases = [
 		(_sse(rejected, done=False), "unknown", "invalid_request_error: bad tool schema"),
 		(_sse({"error": True}, done=False), "unknown", "The provider ended the stream with an error"),
+		# a code in words is not an HTTP status
+		(_sse({"error": {"code": "429", "message": "slow down"}}, done=False), "unknown", "429: slow down"),
 		# these two are tried again first
 		(partial, "transport", "The stream ended before the answer was finished"),
 		(refuse, "transport", "no route to the gateway"),
+		(dropped, "transport", "peer closed the connection"),
 	]
 	for provider, kind, detail in cases:
 		with pytest.raises(ProviderError) as raised:
@@ -755,6 +1132,71 @@ async def test_a_stream_that_fails_says_what_happened(monkeypatch):
 			None,
 			detail,
 		)
+
+	# OpenRouter numbers an error in the stream with its HTTP status, and puts the provider's words apart
+	sent = []
+	numbered = {"code": 502, "message": "Provider returned error", "metadata": {"raw": "upstream is down"}}
+
+	def handler(request):
+		sent.append(request)
+		return httpx.Response(200, text=_sse({"error": numbered}, done=False))
+
+	with pytest.raises(ProviderError) as raised:
+		await _collect(_model(handler))
+	failure = raised.value
+	assert (failure.kind, failure.status_code, len(sent)) == ("overloaded", 502, 3)  # tried again twice
+	assert failure.detail == "Provider returned error: upstream is down"
+
+
+async def test_a_key_is_sent_trimmed_and_an_error_never_shows_it():
+	sent = []
+
+	def handler(request):
+		sent.append(request)
+		if len(sent) == 1:
+			return httpx.Response(200, text=_answer())
+		raise httpx.LocalProtocolError("Illegal header value b'Bearer sk-secret'")
+
+	model = ChatCompletionsModel(
+		"deepseek/m",
+		provider="deepseek",
+		unprefixed_model_id="m",
+		api_base="https://api.example.com",
+		api_key=" sk-secret\n",
+		client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+	)
+	await _collect(model)
+	assert sent[0].headers["authorization"] == "Bearer sk-secret"
+
+	with pytest.raises(ProviderError) as raised:
+		await _collect(model)
+	failure = raised.value
+	assert (failure.kind, failure.retryable, len(sent)) == ("invalid_request", False, 2)
+	assert "sk-secret" not in "".join(traceback.format_exception(failure))
+
+	# a key a header cannot carry at all fails the same way
+	model._api_key = "sk-sécret"
+	with pytest.raises(ProviderError) as raised:
+		await _collect(model)
+	assert (raised.value.kind, raised.value.retryable) == ("invalid_request", False)
+	assert "sk-s" not in "".join(traceback.format_exception(raised.value))
+
+
+async def test_half_an_emoji_is_sent_escaped():
+	sent = []
+
+	def handler(request):
+		sent.append(request)
+		return httpx.Response(200, text=_answer())
+
+	await _collect(_model(handler), messages=[UserMessage(content="cut \ud83d off")])
+	assert b"cut \\ud83d off" in sent[0].content
+	assert sent[0].headers["content-type"] == "application/json"
+
+	# a content type of the model's own is sent alone
+	own = _model(handler, headers={"Content-Type": "application/json; charset=utf-8"})
+	await _collect(own)
+	assert sent[1].headers.get_list("content-type") == ["application/json; charset=utf-8"]
 
 
 async def test_permanent_failures_are_typed_and_not_retried():

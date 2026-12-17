@@ -17,7 +17,7 @@ import frappe
 from frappe.installer import update_site_config
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import whitelist_for_tests
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes, whitelist_for_tests
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import cint, get_test_client, get_url, get_user_by_email
 
@@ -189,12 +189,8 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		# End any request transaction before deleting fixtures it may have touched.
-		frappe.db.commit()  # nosemgrep
-		for name in cls.GENERATED_DOCUMENTS:
-			frappe.delete_doc_if_exists(cls.DOCTYPE, name)
-		frappe.delete_doc_if_exists("User", cls.user)
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs(cls.DOCTYPE, *cls.GENERATED_DOCUMENTS)
+		delete_committed_docs("User", cls.user)
 
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_unauthorized_call_v1(self):
@@ -306,6 +302,7 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_delete_document_v1(self):
 		doc_to_delete = choice(self.GENERATED_DOCUMENTS)
+		self.addCleanup(delete_committed_docs, self.DOCTYPE, doc_to_delete)
 		response = self.delete(self.resource(self.DOCTYPE, doc_to_delete))
 		self.assertEqual(response.status_code, 202)
 		self.assertDictEqual(response.json, {"data": "ok"})
@@ -454,15 +451,13 @@ class TestWriteResponsesFieldLevelRead(FrappeAPITestCase):
 		try:
 			frappe.set_user("Administrator")
 			frappe.db.rollback()
-			for webhook in self.webhooks:
-				for log in frappe.get_all("Webhook Request Log", {"webhook": webhook.name}, pluck="name"):
-					frappe.delete_doc("Webhook Request Log", log, force=True)
-				frappe.delete_doc("Webhook", webhook.name, force=True)
+			webhooks = [webhook.name for webhook in self.webhooks]
+			logs = frappe.get_all("Webhook Request Log", {"webhook": ("in", webhooks)}, pluck="name")
+			delete_committed_docs("Webhook Request Log", *logs)
+			delete_committed_docs("Webhook", *webhooks)
 			frappe.client_cache.delete_value("webhooks")
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc("DocType", self.child, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			drop_test_doctypes(self.doctype, self.child)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 
@@ -660,6 +655,116 @@ class TestMethodAPI(FrappeAPITestCase):
 		self.assertEqual(response.json["message"], test_data)
 
 
+class TestWebsiteUserAccess(IntegrationTestCase):
+	def test_website_user_needs_opt_in(self):
+		with self.set_user(get_test_user("Website User")):
+			self.assertRaises(frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, desk_only_method)
+			frappe.is_whitelisted(website_user_method)
+			frappe.is_whitelisted(test_array)
+
+	def test_website_user_link_query_is_checked(self):
+		from frappe.desk.search import search_widget
+
+		with self.set_user(get_test_user("Website User")):
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError,
+				search_widget,
+				"ToDo",
+				"",
+				query=f"{__name__}.desk_only_mapped_method",
+			)
+			search_widget("ToDo", "", query=f"{__name__}.website_user_mapped_method")
+
+	def test_website_user_run_doc_method_checks_the_method_before_permissions(self):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.api.v2 import run_doc_method as run_doc_method_v2
+		from frappe.handler import run_doc_method
+
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "Website user method check"}).insert()
+		frappe.local.request = Request(EnvironBuilder(path="/", method="POST").get_environ())
+		self.addCleanup(delattr, frappe.local, "request")
+
+		with self.set_user(get_test_user("Website User")):
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError, run_doc_method, "add_comment", dt="ToDo", dn=todo.name
+			)
+			self.assertRaises(frappe.PermissionError, run_doc_method, "submit", dt="ToDo", dn=todo.name)
+			self.assertRaises(
+				frappe.WebsiteUserNotAllowedError, run_doc_method_v2, "add_comment", todo.as_dict()
+			)
+			self.assertRaises(frappe.PermissionError, run_doc_method_v2, "submit", todo.as_dict())
+
+	def test_website_user_upload_handler_checks_the_override(self):
+		from werkzeug.test import EnvironBuilder
+		from werkzeug.wrappers import Request
+
+		from frappe.handler import upload_file
+
+		website_user_path = f"{__name__}.website_user_mapped_method"
+		desk_only_path = f"{__name__}.desk_only_mapped_method"
+
+		def upload(method):
+			frappe.local.form_dict = frappe._dict(method=method)
+			return upload_file()
+
+		self.addCleanup(setattr, frappe.local, "form_dict", frappe.local.form_dict)
+		frappe.local.request = Request(EnvironBuilder(path="/", base_url="http://localhost").get_environ())
+		self.addCleanup(delattr, frappe.local, "request")
+
+		with self.set_user(get_test_user("Website User")):
+			with self.patch_hooks({"override_whitelisted_methods": {website_user_path: [desk_only_path]}}):
+				self.assertRaises(frappe.WebsiteUserNotAllowedError, upload, website_user_path)
+
+			with self.patch_hooks({"override_whitelisted_methods": {desk_only_path: [website_user_path]}}):
+				self.assertEqual(upload(desk_only_path), [])
+
+	def test_website_user_check_follows_the_app_of_the_method(self):
+		from frappe.apps import get_installed_apps
+
+		get_hooks = frappe.get_hooks
+
+		def whitelisted_in(module):
+			def method():
+				pass
+
+			method.__module__ = module
+			frappe.whitelisted.add(method)
+			self.addCleanup(frappe.whitelisted.discard, method)
+			return method
+
+		unchecked_app_method = whitelisted_in("unchecked_app.api")
+		outside_any_app_method = whitelisted_in("json")
+		installed_apps = patch(
+			"frappe.apps.get_installed_apps", return_value=[*get_installed_apps(), "unchecked_app"]
+		)
+
+		for value in ([], [False]):
+
+			def hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
+				if hook == "enforce_website_user_check" and app_name == "unchecked_app":
+					return value
+				return get_hooks(hook, default, app_name)
+
+			with (
+				self.subTest(hook=value),
+				installed_apps,
+				patch.object(frappe, "get_hooks", hooks),
+				self.set_user(get_test_user("Website User")),
+			):
+				frappe.is_whitelisted(unchecked_app_method)
+				self.assertRaises(frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, desk_only_method)
+				self.assertRaises(
+					frappe.WebsiteUserNotAllowedError, frappe.is_whitelisted, outside_any_app_method
+				)
+
+	def test_other_user_types_unaffected(self):
+		for user_type in ("System User", "_Test Custom User Type"):
+			with self.subTest(user_type=user_type), self.set_user(get_test_user(user_type)):
+				frappe.is_whitelisted(desk_only_method)
+
+
 class TestQueryMethod(FrappeAPITestCase):
 	"""QUERY (RFC 10008) is a safe method with a request body: parsed like POST,
 	but DB transactions are rolled back like GET."""
@@ -675,10 +780,7 @@ class TestQueryMethod(FrappeAPITestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("ToDo", cls.todo.name)
-		# The fixture was published for another connection, so persist cleanup.
-		frappe.db.commit()  # nosemgrep
+		delete_committed_docs("ToDo", cls.todo.name)
 		super().tearDownClass()
 
 	def test_document_list_v1(self):
@@ -908,6 +1010,7 @@ class TestAPIResponse(FrappeAPITestCase):
 			}
 		)
 		file.insert()
+		self.addCleanup(delete_committed_docs, "File", file.name)
 
 		self.assertEqual(self.get(file.unique_url, {"sid": self.sid}).text, test_content)
 		self.assertEqual(self.get(file.file_url, {"sid": self.sid}).text, test_content)
@@ -965,3 +1068,38 @@ def test_array(data: typing.Any):
 @whitelist_for_tests()
 def create_todo_for_testing(description: str):
 	return frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+
+
+@whitelist_for_tests()
+def desk_only_method():
+	pass
+
+
+@whitelist_for_tests(allow_website_user=True)
+def website_user_method():
+	pass
+
+
+@whitelist_for_tests()
+def desk_only_mapped_method(*args, **kwargs):
+	return []
+
+
+@whitelist_for_tests(allow_website_user=True)
+def website_user_mapped_method(*args, **kwargs):
+	return []
+
+
+def get_test_user(user_type: str) -> str:
+	email = f"api-{frappe.scrub(user_type)}@example.com"
+	user = frappe.db.exists("User", {"email": email})
+	if not user:
+		user = (
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": user_type, "send_welcome_email": 0}
+			)
+			.insert()
+			.name
+		)
+	frappe.db.set_value("User", user, "user_type", user_type)
+	return user

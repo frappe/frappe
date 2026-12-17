@@ -9,6 +9,10 @@ import { ReminderManager } from "./reminders";
 frappe.ui.form.Toolbar = class Toolbar {
 	constructor(opts) {
 		$.extend(this, opts);
+		this.page.mobile_menu_sheet = async (rows) => {
+			await frappe.require("mobile_menu.bundle.js");
+			return new frappe.ui.form.MobileMenu(this.frm).sheet_opts(rows);
+		};
 		this.template_manager = new frappe.ui.form.TemplateManager({
 			frm: this.frm,
 			page: this.page,
@@ -27,7 +31,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.frm.meta.hide_toolbar) {
 			this.page.hide_menu();
 		} else {
-			if (this.frm.doc.__islocal) {
+			if (this.frm.doc.__islocal && !frappe.is_mobile()) {
 				this.page.hide_menu();
 			} else {
 				const is_children_visible =
@@ -534,13 +538,16 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.page.hide_sidebar || !frappe.boot.desk_settings.form_sidebar) {
 			return;
 		}
-		this.page.add_menu_item(
-			__("Toggle Sidebar"),
-			() => {
-				this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
-			},
-			true
-		);
+		this.page
+			.add_menu_item(
+				__("Toggle Sidebar"),
+				() => {
+					this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
+				},
+				true
+			)
+			.parent()
+			.addClass("hidden-xs");
 	}
 
 	add_reload() {

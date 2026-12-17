@@ -1,40 +1,36 @@
 """OpenCode Go (https://opencode.ai/go) - an API-key subscription gateway.
 
-One key fronts two wire protocols: most models are served over OpenAI
-`/chat/completions`, while the MiniMax and Qwen families are served over Anthropic
-`/v1/messages`. `opencode_go_model` picks the route from the model id so callers only
-ever say `opencode-go/<model-id>`; both routes then run through `LiteLLMModel`.
+One key, four APIs. The bundled list says which API each model is on.
 """
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from flow_harness.model.base import Model
-from flow_harness.model.litellm import LiteLLMModel
+from flow_harness.model.catalog import model_facts
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
+from flow_harness.model.provider_apis.gemini import GeminiModel
+from flow_harness.model.provider_apis.provider_api import ProviderApiModel
+from flow_harness.model.provider_apis.responses import ResponsesModel
 
 PREFIX = "opencode-go"
+# required by the gateway; groups a chat's requests
+SESSION_HEADER = "x-opencode-session"
+# lists the models
 BASE_URL = "https://opencode.ai/zen/go/v1"
+# answers; each API has its own path under this
+INFERENCE_URL = "https://opencode.ai/inference/go"
 
-# Model families the gateway serves on its Anthropic-compatible endpoint.
-ANTHROPIC_FAMILIES = ("minimax", "qwen")
-# Input modalities from OpenCode Go's catalog. Unknown additions stay text-only
-# until the serving surface advertises them, avoiding invalid image requests.
-_IMAGE_MODELS = {
-	"gpt-5.6-luna",
-	"grok-4.5",
-	"kimi-k2.5",
-	"kimi-k2.6",
-	"kimi-k2.7-code",
-	"kimi-k3",
-	"mimo-v2-omni",
-	"mimo-v2.5",
-	"minimax-m3",
-	"qwen3.5-plus",
-	"qwen3.6-plus",
-	"qwen3.7-plus",
-	"qwen3.8-max",
+_API_PATHS: dict[type[ProviderApiModel], str] = {
+	ChatCompletionsModel: "/openai/v1",
+	ResponsesModel: "/openai/v1",
+	AnthropicMessagesModel: "/anthropic",
+	GeminiModel: "/google/v1beta",
 }
+_APIS = {build.api: build for build in _API_PATHS}
 
 
 def opencode_go_model(
@@ -44,44 +40,26 @@ def opencode_go_model(
 	api_base: str | None = None,
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
+	session_id: str | None = None,
 ) -> Model:
-	model_id = name.split("/", 1)[1] if "/" in name else ""
-	if not model_id:
+	unprefixed_model_id = name.split("/", 1)[1] if "/" in name else ""
+	if not unprefixed_model_id:
 		raise ValueError("OpenCode Go models are named `opencode-go/<model-id>`")
-	base = (api_base or BASE_URL).rstrip("/")
-	if _is_anthropic(model_id):
-		return LiteLLMModel(
-			f"anthropic/{model_id}",
-			api_key=api_key,
-			api_base=_anthropic_base(base),
-			headers=headers,
-			params=params,
-			provider=PREFIX,
-			model=name,
-			supports_images=opencode_go_supports_images(model_id),
-		)
-	return LiteLLMModel(
-		f"openai/{model_id}",
+	facts = model_facts(name)
+	# unlisted models use chat completions
+	build = _APIS.get(facts.api if facts else None, ChatCompletionsModel)
+	given = [*(headers or {}), *((params or {}).get("headers") or {})]
+	if SESSION_HEADER not in {key.lower() for key in given}:
+		# the chat's id, else a new one (as opencode does)
+		headers = {**(headers or {}), SESSION_HEADER: session_id or uuid.uuid4().hex}
+	return build(
+		name,
+		provider=PREFIX,
+		unprefixed_model_id=unprefixed_model_id,
+		# a given base is the versioned root
+		api_base=api_base or f"{INFERENCE_URL}{_API_PATHS[build]}",
 		api_key=api_key,
-		api_base=base,
 		headers=headers,
 		params=params,
-		provider=PREFIX,
-		model=name,
-		supports_images=opencode_go_supports_images(model_id),
+		facts=facts,
 	)
-
-
-def opencode_go_supports_images(model_id: str) -> bool:
-	return model_id in _IMAGE_MODELS
-
-
-def _is_anthropic(model_id: str) -> bool:
-	family = model_id.split("-", 1)[0].rstrip("0123456789.")
-	return family in ANTHROPIC_FAMILIES
-
-
-def _anthropic_base(base: str) -> str:
-	"""litellm appends `/v1/messages` unless the base already ends with it, so only
-	pre-join when the base is the gateway's versioned root."""
-	return f"{base}/messages" if base.endswith("/v1") else base

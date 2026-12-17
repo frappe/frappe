@@ -75,6 +75,28 @@ class FlowKnowledgeSettings(Document):
 		self.embedding_dimension = probe_dimension(self.embedding_model)
 
 
+def fill_embedding_model(model: str) -> None:
+	"""Make `model` Knowledge's embedding model unless it has one. One that can't embed is left out,
+	and the user is told why."""
+	# saving it calls the model, which a migrate must not wait for
+	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+		return
+	settings = frappe.get_doc("Flow Knowledge Settings")
+	if settings.embedding_model and frappe.db.exists("Flow Model", settings.embedding_model):
+		return
+	settings.embedding_model = model
+	frappe.db.savepoint("fill_embedding_model")
+	messages = list(frappe.local.message_log)
+	try:
+		settings.save(ignore_permissions=True)
+	except Exception as e:
+		frappe.db.rollback(save_point="fill_embedding_model")
+		frappe.local.message_log = messages
+		frappe.msgprint(
+			_("Saved, but Knowledge can't use this model yet: {0}").format(str(e)), indicator="orange"
+		)
+
+
 def embeddings_configured() -> bool:
 	return bool(
 		frappe.get_cached_value("Flow Knowledge Settings", "Flow Knowledge Settings", "embedding_model")

@@ -17,6 +17,11 @@ from frappe.tests.test_db_query import (
 )
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import (
+	delete_audit_records_on_cleanup,
+	drop_new_doctypes_on_cleanup,
+	drop_test_doctypes,
+)
 from frappe.utils import get_user_by_email
 from frappe.utils.nestedset import get_ancestors_of, get_descendants_of
 
@@ -71,6 +76,11 @@ class TestQuery(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		setup_for_tests()
+
+	def setUp(self):
+		# creating a DocType commits, so the rollback after a test does not remove it or its audit rows
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 
 	def ensure_system_manager(self, user_doc, should_have: bool):
 		"""Ensure user has/doesn't have System Manager role, with cleanup to restore original state."""
@@ -128,7 +138,11 @@ class TestQuery(IntegrationTestCase):
 		self.assertEqual(matching("not like", "%100\\% \\_Ltd%"), {"100x yLtd"})
 
 		todo = frappe.qb.DocType("ToDo")
-		query = frappe.qb.from_(todo).select(todo.name).where(todo.description.like("100\\% \\_Ltd"))
+		query = (
+			frappe.qb.from_(todo)
+			.select(todo.name)
+			.where(todo.description.like("100\\% \\_Ltd") & todo.name.isin(list(names.values())))
+		)
 		self.assertEqual(query.run(pluck=True), [names["100% _Ltd"]])
 
 	def test_string_fields(self):
@@ -805,8 +819,7 @@ class TestQuery(IntegrationTestCase):
 	# 	)
 
 	def test_nestedset(self):
-		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
-		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
+		drop_test_doctypes("Test Tree DocType")
 		create_tree_docs()
 		descendants_result = frappe.qb.get_query(
 			"Test Tree DocType",
@@ -870,9 +883,6 @@ class TestQuery(IntegrationTestCase):
 				filters={"name": ("not ancestors of", "Child 2")},
 			),
 		)
-
-		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
-		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
 
 	def test_nestedset_on_child_table_field(self):
 		"""Nested-set operator on a child-table link field should resolve the field
@@ -946,9 +956,7 @@ class TestQuery(IntegrationTestCase):
 			self.assertIn(p1.name, names)
 			self.assertNotIn(p2.name, names)
 		finally:
-			for dt in filter(None, [parent_dt, child_dt, tree_dt]):
-				frappe.db.sql("delete from `tabDocType` where `name` = %s", dt.name)
-				frappe.db.sql_ddl(f"drop table if exists `tab{dt.name}`")
+			drop_test_doctypes(*(dt.name for dt in (parent_dt, child_dt, tree_dt) if dt))
 
 	def test_child_field_syntax(self):
 		note1 = frappe.get_doc(doctype="Note", title="Note 1", seen_by=[{"user": "Administrator"}]).insert()
@@ -2859,6 +2867,15 @@ class TestQuery(IntegrationTestCase):
 						**{clause: "published"},
 					)
 
+	def test_extract_date_part_must_be_known_unit(self):
+		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
+		self.assertIn("EXTRACT(YEAR FROM", query.get_sql())
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.qb.get_query(
+				"User", fields=[{"EXTRACT": ["'YEAR FROM creation), 1 AS x -- '", "creation"]}]
+			)
+
 	def test_nested_function_alias_in_clauses(self):
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			with self.assertRaises(frappe.PermissionError):
@@ -3610,6 +3627,8 @@ class TestJSONFieldQueries(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		cls.doctype = "Test JSON Field Query"
+		if not frappe.db.exists("DocType", cls.doctype):
+			cls.addClassCleanup(drop_test_doctypes, cls.doctype)
 		new_doctype(
 			cls.doctype,
 			fields=[

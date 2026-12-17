@@ -36,6 +36,7 @@ const real = new Set([
 	"ModelButton.vue",
 	"DocPanel.vue",
 	"ModelRow.vue",
+	"DeploymentName.vue",
 	"FieldControl.vue",
 	"CodeField.vue",
 	"SettingsPage.vue",
@@ -85,6 +86,12 @@ const button = moduleURL(`
 const transportURL = moduleURL(`
 	export const calls = []
 	export const answers = {}
+	export const messages = {} // method → what the server says beside its answer
+	export async function frappeRequest({ url, params, onServerMessages }) {
+		const answer = await call(url, params)
+		if (messages[url]) onServerMessages(messages[url])
+		return answer
+	}
 	export async function call(method, args = {}) {
 		calls.push([method, args])
 		if (!(method in answers)) throw new Error("unexpected call: " + method)
@@ -103,7 +110,7 @@ const fakes = {
 		export const ToastProvider = stub("ToastProvider")
 		export const Badge = stub("Badge")
 		export const Alert = { props: ["title"], render() { return h("div", { role: "status" }, this.$slots.title?.() ?? this.title) } }
-		export { call } from ${JSON.stringify(transportURL)}
+		export { call, frappeRequest } from ${JSON.stringify(transportURL)}
 		export const FormLabel = stub("FormLabel")
 		export const FileUploader = stub("FileUploader")
 		export const Switch = { props: ["modelValue"], emits: ["update:modelValue"], render() { return h("button", { "data-stub": "Switch", "aria-label": this.$attrs["aria-label"], onClick: () => this.$emit("update:modelValue", !this.modelValue) }) } }
@@ -198,7 +205,6 @@ const fakes = {
 			props: ["as", "disabled"],
 			render() { return h(this.as ?? "div", {}, [this.$slots.prefix?.(), this.$slots.default?.(), this.$slots.suffix?.()]) },
 		}
-		export function frappeRequest() {}
 		export const config = {}
 		export function setConfig(key, value) { config[key] = value }
 		export const Dialog = {
@@ -224,7 +230,7 @@ const fakes = {
 				])
 			}
 		}
-		export const toast = { shown: [], errors: [], success(message) { this.shown.push(message) }, error(message) { this.errors.push(message) } }
+		export const toast = { shown: [], errors: [], warnings: [], warning(message) { this.warnings.push(message) }, success(message) { this.shown.push(message) }, error(message) { this.errors.push(message) } }
 		export const dialog = {
 			asked: [],
 			danger(options) { this.asked.push(options) },

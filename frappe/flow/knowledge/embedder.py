@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
-"""Embedding calls for the knowledge store, via litellm.
+"""Embedding calls for the knowledge store, through the flow server's own client.
 
 Credentials resolve the same way as chat models: the Flow Model row first,
 falling back to the central Flow Provider store.
@@ -48,43 +48,33 @@ def _embedding_config() -> dict[str, Any]:
 
 
 def _model_config(model: str) -> dict[str, Any]:
-	from frappe.flow.lib.model import litellm_route, resolve_provider_credentials
+	from frappe.flow.lib.model import custom_provider_api, resolve_provider_credentials
 
 	doc = frappe.get_doc("Flow Model", model)
 	if not doc.enabled:
 		frappe.throw(_("Flow Model {0} is disabled.").format(model), title=_("Model Disabled"))
 
 	provider_creds = resolve_provider_credentials(doc.model_id, doc.provider)
-	model_id, base_url = litellm_route(
-		doc.model_id, doc.base_url or provider_creds.get("base_url"), embedding=True
-	)
-	config: dict[str, Any] = {
-		**doc.model_params(),
-		"model": model_id,
-		"api_key": doc.get_password("api_key", raise_exception=False) or provider_creds.get("api_key") or "",
+	return {
+		"name": doc.model_id,
+		"api": custom_provider_api(doc.provider or doc.model_id.partition("/")[0]),
+		"api_key": doc.get_password("api_key", raise_exception=False) or provider_creds.get("api_key"),
+		"api_base": doc.base_url or provider_creds.get("base_url"),
+		"params": doc.model_params(),
 	}
-	if base_url:
-		config["api_base"] = base_url
-	return config
 
 
 def _embed_batch(texts: list[str], config: dict[str, Any], *, timeout: int) -> list[list[float]]:
-	import litellm
+	from flow_harness.model import ProviderError
+	from flow_harness.model.embeddings import embed
 
 	try:
-		response = litellm.embedding(input=texts, timeout=timeout, **config)
-	except Exception as e:
+		vectors = embed(texts=texts, timeout=timeout, **config)
+	except (ProviderError, ValueError) as e:
 		frappe.throw(str(e)[:500] or type(e).__name__, title=_("Embedding Failed"))
-
-	entries = sorted(response.data, key=lambda entry: _get(entry, "index") or 0)
-	vectors = [[float(value) for value in _get(entry, "embedding")] for entry in entries]
 	if len(vectors) != len(texts):
 		frappe.throw(
 			_("Embedding provider returned {0} vectors for {1} inputs.").format(len(vectors), len(texts)),
 			title=_("Embedding Failed"),
 		)
 	return vectors
-
-
-def _get(entry: Any, key: str) -> Any:
-	return entry.get(key) if isinstance(entry, dict) else getattr(entry, key, None)

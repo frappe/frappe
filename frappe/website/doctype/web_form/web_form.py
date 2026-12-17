@@ -3,6 +3,8 @@
 
 import json
 import os
+import re
+from html import unescape
 from typing import TYPE_CHECKING
 
 import frappe
@@ -96,6 +98,8 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 	website = frappe._dict(no_cache=1)
 
 	def validate(self):
+		self.clear_empty_introduction_text()
+
 		if not self.doc_type and not frappe.has_permission("DocType", "create"):
 			frappe.throw(
 				_("Select an existing DocType, or ask a System Manager to create this Web Form."),
@@ -197,6 +201,10 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 			self.show_list = 1
 		else:
 			self.allow_delete = 0
+
+	def clear_empty_introduction_text(self):
+		if is_empty_html(self.introduction_text):
+			self.introduction_text = ""
 
 	def validate_guest_key_link_fields(self):
 		if not is_guest_key_web_form(self):
@@ -1233,7 +1241,7 @@ def delete(web_form_name: str, docname: str | int, web_form_request_key: str | N
 		frappe.throw(_("Not Allowed"), frappe.PermissionError)
 
 
-@frappe.whitelist(methods=["POST", "DELETE"])
+@frappe.whitelist(methods=["POST", "DELETE"], allow_website_user=True)
 @rate_limit(key="web_form_name", limit=999, seconds=60)
 def delete_multiple(web_form_name: str, docnames: str | list):
 	web_form = frappe.get_lazy_doc("Web Form", web_form_name)
@@ -1339,7 +1347,7 @@ def get_web_form_list(
 	)
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_list_data(
 	doctype: str,
 	txt: str | None = None,
@@ -1824,6 +1832,18 @@ def get_permitted_link_values(web_form, link_doctype):
 	return get_allowed_docs_for_doctype(
 		get_user_permissions(frappe.session.user).get(link_doctype, []), web_form.doc_type
 	)
+
+
+BLANK_EDITOR_TAGS = set(
+	"p br div span a blockquote pre code sub sup h1 h2 h3 h4 h5 h6 ul ol li strong b em i u s".split()
+)
+
+
+def is_empty_html(text: str | None) -> bool:
+	"""True when the HTML has no text and only text-formatting tags."""
+	text = text or ""
+	tags = {tag.lower() for tag in re.findall(r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9]*)", text)}
+	return not unescape(strip_html(text)).strip() and tags <= BLANK_EDITOR_TAGS
 
 
 @redis_cache(ttl=60 * 60)

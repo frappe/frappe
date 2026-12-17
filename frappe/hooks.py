@@ -501,6 +501,10 @@ global_search_doctypes = {
 	]
 }
 
+# Temporary: deny Website Users on this app's methods without `allow_website_user`.
+# Every app sets it until the check is always on.
+enforce_website_user_check = True
+
 override_whitelisted_methods = {
 	# Legacy File APIs
 	"frappe.utils.file_manager.download_file": "download_file",

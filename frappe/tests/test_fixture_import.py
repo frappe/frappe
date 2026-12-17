@@ -3,8 +3,8 @@ import os
 import frappe
 from frappe.core.doctype.data_import.data_import import export_json, import_doc
 from frappe.desk.form.save import savedocs
-from frappe.model.delete_doc import delete_doc
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestFixtureImport(IntegrationTestCase):
@@ -30,12 +30,13 @@ class TestFixtureImport(IntegrationTestCase):
 
 	def test_fixtures_import(self):
 		self.assertFalse(frappe.db.exists("DocType", "temp_doctype"))
+		self.addCleanup(drop_test_doctypes, "temp_doctype")
 
 		self.create_new_doctype("temp_doctype")
-		frappe.db.commit()
 
 		dummy_name_list = ["jhon", "jane"]
 		path_to_exported_fixtures = self.insert_dummy_data_and_export("temp_doctype", dummy_name_list)
+		self.addCleanup(os.remove, path_to_exported_fixtures)
 		frappe.db.truncate("temp_doctype")
 
 		import_doc(path_to_exported_fixtures)
@@ -51,17 +52,15 @@ class TestFixtureImport(IntegrationTestCase):
 
 		self.assertEqual(set(dummy_name_list), imported_data)
 
-		delete_doc("DocType", "temp_doctype", delete_permanently=True)
-		frappe.db.commit()
-		os.remove(path_to_exported_fixtures)
-
 	def test_singles_fixtures_import(self):
 		self.assertFalse(frappe.db.exists("DocType", "temp_singles"))
+		self.addCleanup(drop_test_doctypes, "temp_singles")
 
 		self.create_new_doctype("temp_singles")
 
 		dummy_name_list = ["Phoebe"]
 		path_to_exported_fixtures = self.insert_dummy_data_and_export("temp_singles", dummy_name_list)
+		self.addCleanup(os.remove, path_to_exported_fixtures)
 
 		singles_doctype = frappe.qb.DocType("Singles")
 		truncate_query = (
@@ -75,8 +74,3 @@ class TestFixtureImport(IntegrationTestCase):
 		truncate_query.run()
 
 		self.assertEqual(data, dummy_name_list[0])
-
-		delete_doc("DocType", "temp_singles", delete_permanently=True)
-		os.remove(path_to_exported_fixtures)
-
-		frappe.db.commit()

@@ -26,7 +26,7 @@ export function useRecordList(
 	}: {
 		query: Ref<string>;
 		filters?: () => Record<string, unknown>;
-		app?: () => string | undefined;
+		app?: () => string | string[] | undefined;
 	},
 ) {
 	const page = useFlowSettingsHost();
@@ -43,7 +43,7 @@ export function useRecordList(
 	// app's list after its save
 	const allFilters = () => {
 		const own = spec.byApp && app();
-		return own ? { ...filters(), app: ["in", [own, ""]] } : filters();
+		return own ? { ...filters(), app: ["in", [...[own].flat(), ""]] } : filters();
 	};
 
 	// by value: a getter may hand back an equal object anew
@@ -167,8 +167,13 @@ export function useRecord(
 
 	const isNew = computed(() => !props.spec.single && !doc.value?.name);
 	const canWrite = computed(() => page.can(props.spec.doctype, isNew.value ? "create" : "write"));
+	// an app's own record is deleted only with the app
 	const canDelete = computed(
-		() => !isNew.value && !props.spec.single && page.can(props.spec.doctype, "delete"),
+		() =>
+			!isNew.value &&
+			!props.spec.single &&
+			!doc.value?.is_system_generated &&
+			page.can(props.spec.doctype, "delete"),
 	);
 	// a record not loaded, or that failed to load, has no edits
 	const dirty = computed(() => !!doc.value && JSON.stringify(doc.value) !== original.value);
@@ -249,6 +254,7 @@ export function useRecord(
 		return value;
 	}
 
+	const warn = (text: string) => (error.value = text);
 	async function save() {
 		if (saving.value || !dirty.value) return;
 		saving.value = true;
@@ -258,7 +264,9 @@ export function useRecord(
 			const from = doc.value!.name!;
 			const to = renameTo();
 			const method = isNew.value ? "frappe.client.insert" : "frappe.client.save";
-			const saved = to ? await rename(to) : await call<FlowDoc>(method, { doc: payload() });
+			const saved = to
+				? await rename(to)
+				: await call<FlowDoc>(method, { doc: payload() }, warn);
 			adopt(saved);
 			if (to) page.renamed(props.spec.doctype, from, to);
 			page.changed(props.spec.doctype);
@@ -275,7 +283,11 @@ export function useRecord(
 
 	// a spec may ask before a save with side effects
 	async function confirmed() {
-		const ask = await props.spec.confirmSave?.(doc.value!, JSON.parse(original.value));
+		const ask = await props.spec.confirmSave?.(
+			doc.value!,
+			JSON.parse(original.value),
+			page.state.boot,
+		);
 		if (!ask) return true;
 		return new Promise<boolean>((resolve) => {
 			dialog.confirm({
@@ -309,9 +321,7 @@ export function useRecord(
 		const field = renameField.value!;
 		const rest = { ...doc.value, [field]: JSON.parse(original.value)[field] };
 		if (JSON.stringify(rest) !== original.value) {
-			const saved = await call<FlowDoc>("frappe.client.save", {
-				doc: payload(rest),
-			});
+			const saved = await call<FlowDoc>("frappe.client.save", { doc: payload(rest) }, warn);
 			adopt(saved);
 			// these edits stand even if the rename fails
 			page.changed(props.spec.doctype);

@@ -71,7 +71,8 @@ class Agent:
 	Constructing one touches nothing. `sync()` writes the definition to the site as a
 	system-generated Flow Agent doc, plus an Imported Flow Tool for each `@tool` function;
 	Flow does that for the agents listed under the `flow_agents` hook. The desk can enable or
-	disable them and switch the agent's model, nothing else. Tools must be module-level
+	disable them and switch the agent's model, nothing else. Without a `model`, or with one the
+	site lacks, the agent runs on the site's default model. Tools must be module-level
 	functions in an installed app, since the flow server calls them back by import path.
 	The model calls them `<app>__<tool name>`, like `crm__read_records`.
 	`sub_agents` are Agents this one may hand a task to; they are synced before it.
@@ -87,7 +88,7 @@ class Agent:
 		self,
 		*,
 		name: str,
-		model: str,
+		model: str | None = None,
 		instructions: str,
 		description: str = "",
 		tools: list[Tool] | None = None,
@@ -118,7 +119,8 @@ class Agent:
 
 	def sync(self) -> None:
 		"""Write this definition to the site. The model is set only when the doc is created,
-		or when its model is gone: switching it otherwise is the site's choice."""
+		or when its model is gone: switching or clearing it otherwise is the site's choice."""
+		model = self.model if self.model and frappe.db.exists("Flow Model", self.model) else None
 		for child in self.sub_agents:
 			child.sync()
 		if frappe.db.exists("Flow Agent", self.name):
@@ -128,10 +130,10 @@ class Agent:
 					_("Flow Agent {0} already exists and is not owned by code.").format(self.name),
 					title=_("Agent Conflict"),
 				)
-			if not frappe.db.exists("Flow Model", doc.model):
-				doc.model = self.model
+			if doc.model and not frappe.db.exists("Flow Model", doc.model):
+				doc.model = model
 		else:
-			doc = frappe.get_doc({"doctype": "Flow Agent", "title": self.name, "model": self.model})
+			doc = frappe.get_doc({"doctype": "Flow Agent", "title": self.name, "model": model})
 		doc.app = self.app
 		doc.description = self.description
 		doc.instructions = self.instructions

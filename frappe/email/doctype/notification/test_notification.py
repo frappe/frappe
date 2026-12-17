@@ -11,9 +11,15 @@ import frappe.utils.scheduler
 from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_test_doctypes
 from frappe.utils import get_user_by_email
 
-from .notification import get_comments_for_context, get_context, trigger_notifications
+from .notification import (
+	clear_notification_cache,
+	get_comments_for_context,
+	get_context,
+	trigger_notifications,
+)
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User", "Notification"]
 
@@ -71,8 +77,19 @@ def create_test_file(file_name="test_attachment.txt", content="Test file content
 
 
 class TestNotification(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# creating these commits on MariaDB, and the tests cannot drop them: with transaction
+		# control off, dropping a table would commit what the test wrote
+		for doctype in ("Test From Field Doctype", "Test All Attachments Doctype"):
+			if not frappe.db.exists("DocType", doctype):
+				cls.addClassCleanup(drop_test_doctypes, doctype)
+
 	def setUp(self):
 		self.enterContext(patch.object(frappe.db, "_disable_transaction_control", 1))
+		# the notifications these tests save are rolled back, but the cached list of them is not
+		frappe.db.after_rollback.add(clear_notification_cache)
 		frappe.set_user("test@example.com")
 
 		if not frappe.db.exists("Notification", {"name": "ToDo Status Update"}, "name"):
@@ -453,6 +470,17 @@ class TestNotification(IntegrationTestCase):
 			"Email Queue", {"reference_doctype": "User", "reference_name": "test_jinja@example.com"}
 		)
 		frappe.db.delete("Email Queue Recipient", {"recipient": "test_jinja@example.com"})
+		frappe.get_doc(
+			{
+				"doctype": "Notification",
+				"name": "_Test New User Notification",
+				"subject": "_Test New User Notification",
+				"document_type": "User",
+				"event": "New",
+				"message": "New user {{ doc.name }} created",
+				"recipients": [{"receiver_by_document_field": "owner", "cc": "{{ doc.email }}"}],
+			}
+		).insert()
 
 		test_user = frappe.new_doc("User")
 		test_user.name = "test_jinja"
@@ -798,10 +826,7 @@ class TestNotification(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
-		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
-		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
-		frappe.db.commit()  # nosemgrep
+		delete_docs_if_committed("Notification", "ToDo Status Update", "Contact Status Update")
 		super().tearDownClass()
 
 	def test_notification_with_jinja_template(self):

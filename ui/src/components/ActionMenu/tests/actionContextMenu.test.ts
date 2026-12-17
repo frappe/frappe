@@ -1,6 +1,6 @@
 // A right-click on a computer opens the items at the cursor; the browser keeps its own menu where that fits better.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, h, nextTick, ref, type App, type VNode } from "vue";
+import { computed, createApp, h, nextTick, ref, type App, type VNode } from "vue";
 
 const phone = ref(false);
 vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
@@ -8,6 +8,7 @@ vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
 import ActionContextMenu from "../ActionContextMenu.vue";
 import { menuOptions } from "../menuOptions";
 import type { ActionMenuGroup } from "../types";
+import { useMenuAim } from "../useMenuAim";
 
 let app: App | undefined;
 
@@ -58,8 +59,17 @@ function renderNested(inner: ActionMenuGroup[], innerProps: { ownsLinks?: boolea
   );
 }
 
-async function rightClick(element: Element, { shiftKey = false } = {}) {
-  element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2 }));
+// `keyboard`: the menu key or Shift+F10, with no pointerdown; `control`: a Mac's Control-click
+async function rightClick(
+  element: Element,
+  { shiftKey = false, keyboard = false, control = false } = {}
+) {
+  if (!keyboard) {
+    const pointer = { bubbles: true, button: control ? 0 : 2, ctrlKey: control };
+    element.dispatchEvent(new PointerEvent("pointerdown", pointer));
+    // a browser fires contextmenu in a later task, after Vue's flush
+    await settle();
+  }
   const event = new MouseEvent("contextmenu", {
     bubbles: true,
     cancelable: true,
@@ -96,6 +106,7 @@ describe("ActionContextMenu", () => {
     const trigger = host.querySelector("[data-row]")!.parentElement!.parentElement!;
     expect(trigger.classList).toContain("grow");
   });
+
 
   it("keeps the browser's menu on a link", async () => {
     const host = await render(groups);
@@ -202,6 +213,87 @@ describe("ActionContextMenu inside another", () => {
     const event = await rightClick(host.querySelector("[data-text]")!);
     expect(event.defaultPrevented).toBe(false);
     expect(menuItem("Outer")).toBeUndefined();
+  });
+});
+
+describe("ActionContextMenu with groups that follow the target", () => {
+  // "Space" has no items; each field has its own
+  function renderAimed() {
+    const aim = useMenuAim(
+      (target) => (target as Element | null)?.closest("[data-aim]")?.getAttribute("data-aim") ?? null
+    );
+    const aimedGroups = computed(() =>
+      aim.aimed.value && aim.aimed.value !== "Space"
+        ? [{ items: [{ label: `Copy ${aim.aimed.value}`, onClick }] }]
+        : []
+    );
+    return mount(() =>
+      h(ActionContextMenu, { groups: aimedGroups.value }, () =>
+        h(
+          "div",
+          { onPointerdownCapture: aim.onPointerdown, onContextmenuCapture: aim.onContextmenu },
+          ["Space", "Email", "Phone"].map((aim) => h("p", { "data-aim": aim }, aim))
+        )
+      )
+    );
+  }
+
+  const target = (host: Element, name: string) => host.querySelector(`[data-aim='${name}']`)!;
+
+  it("shows the target's items on the first right-click", async () => {
+    const host = await renderAimed();
+    const event = await rightClick(target(host, "Email"));
+    expect(event.defaultPrevented).toBe(true);
+    expect(menuItem("Copy Email")).toBeDefined();
+  });
+
+  it("opens on a target with items right after one with none", async () => {
+    const host = await renderAimed();
+    const onSpace = await rightClick(target(host, "Space"));
+    expect(onSpace.defaultPrevented).toBe(false);
+    const onPhone = await rightClick(target(host, "Phone"));
+    expect(onPhone.defaultPrevented).toBe(true);
+    expect(menuItem("Copy Phone")).toBeDefined();
+  });
+
+  it("aims on a Mac's Control-click", async () => {
+    const host = await renderAimed();
+    const event = await rightClick(target(host, "Phone"), { control: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(menuItem("Copy Phone")).toBeDefined();
+  });
+
+  it("aims on the keyboard's menu key, with no pointerdown", async () => {
+    const host = await renderAimed();
+    await rightClick(target(host, "Email"));
+    await rightClick(target(host, "Phone"), { keyboard: true });
+    expect(menuItem("Copy Phone")).toBeDefined();
+    expect(menuItem("Copy Email")).toBeUndefined();
+  });
+});
+
+describe("useMenuAim", () => {
+  const getAim = (target: EventTarget | null) => (target as { id: string }).id;
+  const event = (props: object) => ({ target: { id: "row" }, button: 0, ...props }) as any;
+
+  it("aims on the right button's pointerdown", () => {
+    const aim = useMenuAim(getAim);
+    aim.onPointerdown(event({ button: 2 }));
+    expect(aim.aimed.value).toBe("row");
+  });
+
+  it("aims on a Control-click, not on a left click", () => {
+    const aim = useMenuAim(getAim);
+    aim.onPointerdown(event({}));
+    expect(aim.aimed.value).toBeNull();
+    aim.onPointerdown(event({ ctrlKey: true }));
+    expect(aim.aimed.value).toBe("row");
+  });
+
+  it("aims on contextmenu, for the keyboard's menu key", () => {
+    const aim = useMenuAim(getAim);
+    aim.onContextmenu(event({}));
+    expect(aim.aimed.value).toBe("row");
   });
 });
 

@@ -94,18 +94,18 @@ function toggle() {
 	position: absolute;
 	inset-inline: 0;
 	top: 100%;
-	height: 8px;
+	height: 6px;
 	pointer-events: none;
 	opacity: 0;
 	transition: opacity 0.15s ease;
-	background: linear-gradient(to bottom, rgb(0 0 0 / 0.06), transparent);
+	background: linear-gradient(to bottom, rgb(0 0 0 / 0.04), transparent);
 }
 [data-slot="header"][data-stuck]::after {
 	opacity: 1;
 }
-/* Black at 6% does not show on a dark surface. */
+/* Black at 4% does not show on a dark surface. */
 [data-theme="dark"] [data-slot="header"]::after {
-	background: linear-gradient(to bottom, rgb(0 0 0 / 0.4), transparent);
+	background: linear-gradient(to bottom, rgb(0 0 0 / 0.3), transparent);
 }
 
 /* Plain CSS, as FormLayoutSection's, so it ships whatever the host's Tailwind scans. */

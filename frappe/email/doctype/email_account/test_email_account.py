@@ -4,7 +4,9 @@
 import email
 import imaplib
 import os
+import poplib
 import re
+import socket
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
@@ -16,6 +18,7 @@ from frappe.desk.form.load import get_attachments
 from frappe.email.doctype.email_account.email_account import EmailAccount, notify_unreplied
 from frappe.email.email_body import get_message_id
 from frappe.email.receive import Email, InboundMail, SentEmailInInboxError
+from frappe.email.utils import get_connection_error_message
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
@@ -555,9 +558,9 @@ class TestEmailAccount(IntegrationTestCase):
 		email_account.flags.validate_imap_pop_connection = True
 
 		server = MagicMock()
-		server.connect.side_effect = OSError("timed out")
+		server.connect.side_effect = ConnectionRefusedError(111, "Connection refused")
 
-		with self.assertRaises(OSError):
+		with self.assertRaisesRegex(frappe.ValidationError, "refused the connection"):
 			email_account.check_email_server_connection(server, in_receive=True)
 
 	def test_background_receive_auth_error_disables_account(self):
@@ -575,6 +578,47 @@ class TestEmailAccount(IntegrationTestCase):
 			email_account.check_email_server_connection(server, in_receive=True)
 
 		mocked_handler.assert_called_once()
+
+	def test_only_login_errors_count_towards_disabling(self):
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		email_account.set_failed_attempts_count(0)
+		server = MagicMock()
+
+		for error in (
+			imaplib.IMAP4.error("[UNAVAILABLE] Temporary authentication failure"),
+			poplib.error_proto(b"-ERR [SYS/TEMP] Temporary system problem. Please try again later."),
+			poplib.error_proto(b"-ERR temporary error"),
+			imaplib.IMAP4.error("AUTHENTICATE failed."),
+			TimeoutError("timed out"),
+			ConnectionRefusedError(111, "Connection refused"),
+			imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials"),
+		):
+			server.connect.side_effect = error
+			with self.set_user("test@example.com"), self.assertRaises(type(error)):
+				email_account.check_email_server_connection(server, in_receive=True)
+
+		self.assertEqual(email_account.get_failed_attempts_count(), 1)
+
+	def test_connection_error_messages(self):
+		for error, message in (
+			(socket.gaierror(-2, "Name or service not known"), "address could not be found"),
+			(TimeoutError("timed out"), "did not respond in time"),
+			(
+				imaplib.IMAP4.error("[UNAVAILABLE] Temporary authentication failure"),
+				"temporarily unavailable",
+			),
+			(poplib.error_proto(b"-ERR [SYS/TEMP] Try again later"), "temporarily unavailable"),
+			(imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials"), "did not accept the login"),
+			(imaplib.IMAP4.error("AUTHENTICATE failed."), "did not accept the login"),
+			(
+				imaplib.IMAP4.error("LOGIN failed."),
+				"did not accept the login details. Details: LOGIN failed.",
+			),
+			(poplib.error_proto(b"-ERR [AUTH] Bad login"), "did not accept the login"),
+			(poplib.error_proto(b"-ERR [AUTH] Mot de passe incorrect \xe9"), "did not accept the login"),
+			(imaplib.IMAP4.error("Mailbox is locked"), "returned an error. Details: Mailbox is locked"),
+		):
+			self.assertIn(message, get_connection_error_message(error))
 
 	def test_background_receive_raises_connection_error(self):
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
@@ -1131,10 +1175,11 @@ def cleanup(sender=None):
 	if sender:
 		filters.update({"sender": sender})
 
-	names = frappe.get_list("Communication", filters=filters, fields=["name"])
-	for name in names:
-		frappe.delete_doc_if_exists("Communication", name.name)
-		frappe.delete_doc_if_exists("Communication Link", {"parent": name.name})
+	names = frappe.get_all("Communication", filters=filters, pluck="name")
+	if not names:
+		return
+	frappe.db.delete("Communication Link", {"parent": ("in", names)})
+	frappe.db.delete("Communication", {"name": ("in", names)})
 
 
 class IMAPMailbox:

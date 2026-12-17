@@ -28,6 +28,7 @@ from frappe.frappeclient import AuthError, FrappeClient
 from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_datetime, get_site_url, get_url, get_user_by_email, now
 from frappe.utils.data import add_to_date, sha256_hash
@@ -76,16 +77,25 @@ class TestAuth(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
 		if user := get_user_by_email(cls.test_user_email):
-			frappe.delete_doc("User", user, force=True)
+			emails = frappe.get_all(
+				"Email Queue Recipient", {"recipient": cls.test_user_email}, pluck="parent"
+			)
+			delete_committed_docs("Email Queue", *emails)
+			delete_committed_docs("User", user)
 		frappe.local.request_ip = None
 		frappe.form_dict.email = None
 		frappe.local.response["http_status_code"] = None
-		frappe.db.commit()
 
 	def set_system_settings(self, k, v):
 		frappe.db.set_single_value("System Settings", k, v)
+		frappe.clear_cache()
+		frappe.db.commit()
+
+	def restore_system_settings(self, previous):
+		for field, (value, default) in previous.items():
+			frappe.db.set_single_value("System Settings", field, value)
+			frappe.db.set_default(field, default)
 		frappe.clear_cache()
 		frappe.db.commit()
 
@@ -308,11 +318,16 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		system_settings = frappe.get_doc("System Settings")
+		# saving also copies the fields to the site defaults, which the cleanup restores too
+		previous = {
+			field: (system_settings.get(field), frappe.db.get_default(field))
+			for field in ("enable_two_factor_auth", "two_factor_method")
+		}
+		self.addCleanup(self.restore_system_settings, previous)
 		system_settings.enable_two_factor_auth = 1
 		system_settings.two_factor_method = "OTP App"
 		system_settings.flags.ignore_mandatory = True
 		system_settings.save(ignore_permissions=True)
-		self.addCleanup(self.set_system_settings, "enable_two_factor_auth", 0)
 
 		self.set_system_settings("force_user_to_reset_password", 1)
 		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)
@@ -572,23 +587,17 @@ class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 	`Authorization` header takes neither path, so `validate_auth` has to enforce it.
 	"""
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_ip_restriction@test.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_ip_restriction@test.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API IP Restricted")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API IP Restricted")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-		frappe.db.commit()
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)
@@ -654,21 +663,17 @@ class TestAPIKeyAuthFailureLog(IntegrationTestCase):
 
 	SUBJECT = "API key authentication failed%"
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_auth_failure@example.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_auth_failure@example.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API Auth Failure")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API Auth Failure")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)
@@ -1069,6 +1074,20 @@ class TestCSRFForEverySession(FrappeAPITestCase):
 		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
 		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
 		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
+		# Werkzeug's request.host is empty for a host name with an underscore
+		underscore = {"Host": "test_site_2:8000", "Origin": "http://test_site_2:8000"}
+		self.assertEqual(self.post(path, credentials, headers=underscore).status_code, 200)
+		underscore_other = {"Host": "test_site_2:8000", "Origin": "http://evil.example"}
+		self.assertEqual(self.post(path, credentials, headers=underscore_other).status_code, 403)
+		# a proxy may pass the default port, which Origin leaves out
+		for host, origin in (
+			("erp.example.com:80", "http://erp.example.com"),
+			("erp.example.com:443", "https://erp.example.com"),
+		):
+			default_port = {"Host": host, "Origin": origin}
+			self.assertEqual(self.post(path, credentials, headers=default_port).status_code, 200)
+		wrong_port = {"Host": "erp.example.com:443", "Origin": "http://erp.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=wrong_port).status_code, 403)
 		self.assertEqual(
 			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
 		)

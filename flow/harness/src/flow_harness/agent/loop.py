@@ -899,6 +899,8 @@ async def _review_model(inputs: LoopInputs) -> Model:
 			**(reasoning_params(name, "off") or {}),
 		},
 		refresh_auth=auth.refresh,
+		api=(small.api if small else inputs.config.api) or auth.api,
+		session_id=inputs.session_id,
 	)
 
 
@@ -921,6 +923,8 @@ async def _authenticated_model(inputs: LoopInputs) -> Model:
 		headers=auth.headers,
 		params=inputs.config.model_params,
 		refresh_auth=auth.refresh,
+		api=inputs.config.api or auth.api,
+		session_id=inputs.session_id,
 	)
 
 

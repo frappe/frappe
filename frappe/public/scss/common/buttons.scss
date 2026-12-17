@@ -231,15 +231,6 @@ input[type="button"] {
 	padding: var(--padding-xs) var(--padding-sm);
 }
 
-// hover only with a real pointer: touch keeps :hover on the last button tapped
-@mixin hover-only-with-pointer {
-	@media (hover: hover) {
-		&:hover {
-			@content;
-		}
-	}
-}
-
 .btn.btn-secondary {
 	background-color: var(--control-bg);
 	color: var(--text-color);
