@@ -10,6 +10,9 @@
 	<meta name="generator" content="frappe">
 	<meta name="frappe-print-filename" content="{{ print_filename | default('') | e }}">
 	{{ include_style('print.bundle.css') }}
+	{% if bundled_asset('print.bundle.js') == '/assets/frappe/js/print_barcode.js' %}
+		{{ include_script('barcode.bundle.js') }}
+	{% endif %}
 	{{ include_script('print.bundle.js') }}
 	{% if print_style %}
 		<style>

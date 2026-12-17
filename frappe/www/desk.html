@@ -18,24 +18,46 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
 		{% if desk_modules %}
-		<script type="importmap">{{ desk_modules.map | tojson }}</script>
 		{% for src in desk_modules.scripts %}
 		<script defer src="{{ src }}"></script>
 		{% endfor %}
+		<script>
+			{
+				const [imports, sources] = {{ (desk_modules.phone_startup if quick_entry_modules else desk_modules.startup) | safe }};
+				const urls = new Map();
+				for (const [key, path] of Object.entries(imports)) {
+					if (!path.startsWith("/assets/frappe/js/")) continue;
+					const file = path.split("?")[0];
+					if (!Object.hasOwn(sources, file)) continue;
+					if (!urls.has(file)) {
+						urls.set(file, "data:text/javascript;charset=utf-8," +
+							encodeURIComponent(sources[file] + "\n//# sourceURL=" + file));
+					}
+					imports[key] = urls.get(file);
+				}
+				const map = document.createElement("script");
+				map.type = "importmap";
+				map.textContent = JSON.stringify({ imports });
+				document.head.append(map);
+			}
+		</script>
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="modulepreload" href="{{ src }}">
 		{% endfor %}
 		{% endif %}
 		{% if phone_page %}
 		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
-		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
 		{% if desk_modules %}
-		<link rel="modulepreload" media="(max-width: 767.98px)" href="{{ desk_modules.map.imports.vue }}">
+		{% for src in desk_modules.phone %}
+		<link rel="modulepreload" media="(max-width: 767.98px)" href="{{ src }}">
+		{% endfor %}
 		{% else %}
+		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
 		<link rel="preload" as="script" media="(max-width: 767.98px)" href="{{ bundled_asset('bottom_bar.bundle.js') }}">
 		{% endif %}
 		{% if phone_page == "profile" %}
-		<link rel="modulepreload" href="/assets/frappe/js/frappe/ui/user_settings_dialog.js">
+		{% set settings = "/assets/frappe/js/frappe/ui/user_settings_dialog.js" %}
+		<link rel="modulepreload" href="{{ desk_modules.map.imports[settings] if desk_modules else settings }}">
 		{% endif %}
 		{% endif %}
 		{% if desk_theme.lower() == "automatic" %}

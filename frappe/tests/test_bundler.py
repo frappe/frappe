@@ -79,6 +79,25 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 
 class TestDeskModules(UnitTestCase):
+	def test_startup_sources_preserve_relative_imports_and_escape_html(self):
+		from frappe.desk.native_modules import JS, _startup_json, _startup_sources
+
+		files = {
+			JS
+			+ "desk.js": b'import "./safe";\nimport "./dynamic.js";\nimport "./evaluate.js";\nimport "./nested.js";',
+			JS + "safe.js": b'window.html = "</script>";',
+			JS + "dynamic.js": b'import("./more.js")',
+			JS + "evaluate.js": b"new Function(code)",
+			JS + "nested.js": b'export * from "./other.js";',
+		}
+		imports = {key: key + "?v=1" for key in files}
+		imports[JS + "safe"] = imports[JS + "safe.js"]
+		sources = _startup_sources(imports, files, ["desk.js"])
+		self.assertEqual(sources, {JS + "safe.js": files[JS + "safe.js"].decode()})
+		payload = _startup_json(imports, sources)
+		self.assertNotIn("<", payload)
+		self.assertEqual(json.loads(payload), [imports, sources])
+
 	def test_source_mode_overrides_shared_scripts_without_changing_cached_assets(self):
 		from frappe.desk.native_modules import SOURCE_MODULES
 		from frappe.utils import get_assets_json
@@ -96,6 +115,7 @@ class TestDeskModules(UnitTestCase):
 			"barcode.bundle.js": "node_modules/jsbarcode/dist/JsBarcode.all.min.js",
 			"video_player.bundle.js": "node_modules/plyr/dist/plyr.polyfilled.min.js",
 			"leaflet.bundle.js": "js/leaflet.bundle.js",
+			"print.bundle.js": "js/print_barcode.js",
 		}.items():
 			self.assertIn(name, SOURCE_MODULES)
 			self.assertEqual(assets[name], "/assets/frappe/" + path)

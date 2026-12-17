@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import posixpath
+import re
 from functools import cache
 from pathlib import Path
 from urllib.parse import quote
@@ -42,6 +44,7 @@ SHARED_LIBRARIES = {
 def shared_assets():
 	"""Use the same public paths on Desk and website pages."""
 	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
+	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
 	for key, path in SOURCE_STYLES.items():
@@ -51,6 +54,32 @@ def shared_assets():
 
 def _module(source):
 	return "data:text/javascript;charset=utf-8," + quote(source, safe="")
+
+
+def _startup_json(imports, sources):
+	# This literal is embedded inside a script element, including JS with HTML templates.
+	return json.dumps([imports, sources], separators=(",", ":")).replace("<", "\\u003c")
+
+
+def _startup_sources(imports, files, entries):
+	"""Only inline small side-effect scripts from the fixed startup entries.
+
+	Import maps preserve module order and identity. A data URL has no directory,
+	so dependencies, dynamic imports and evaluators must keep their real URLs.
+	A missed import simply falls back to the normal versioned file.
+	"""
+	sources = {}
+	for entry in entries:
+		for specifier in re.findall(
+			rb'^import ["\x27](\.[^"\x27]+)["\x27];', files.get(JS + entry, b""), re.M
+		):
+			path = posixpath.normpath(posixpath.join(JS, posixpath.dirname(entry), specifier.decode()))
+			url = imports.get(path, "").partition("?")[0]
+			source = files.get(url)
+			if not source or len(source) > 48000 or re.search(rb"\b(import|export|eval|Function)\b", source):
+				continue
+			sources[url] = source.decode()
+	return sources
 
 
 @cache
@@ -110,9 +139,11 @@ def desk_modules():
 		)
 
 	# Version transitive imports too. Release archives can preserve old file timestamps.
+	files = {}
 	for path in root.rglob("*.js"):
 		url = JS + path.relative_to(root).as_posix()
-		versioned = f"{url}?v={hashlib.sha256(path.read_bytes()).hexdigest()[:16]}"
+		files[url] = path.read_bytes()
+		versioned = f"{url}?v={hashlib.sha256(files[url]).hexdigest()[:16]}"
 		imports[url] = versioned
 		imports[url.removesuffix(".js")] = versioned
 		if path.name == "index.js":
@@ -129,9 +160,28 @@ def desk_modules():
 	entries = {Path(path).name: imports[JS + path] for path in SOURCE_MODULES}
 	from frappe.hooks import app_include_js
 
+	sources = _startup_sources(imports, files, ["desk.bundle.js", "frappe/form/controls/control.js"])
+	views = _startup_sources(imports, files, ["list.bundle.js", "form.bundle.js", "frappe/form/form.js"])
+
 	return {
+		"phone": [
+			imports["vue"],
+			*(
+				imports[JS + file]
+				for file in (
+					"bottom_bar.bundle.js",
+					"frappe/vue_global.js",
+					"lib/es-bottom-bar.js",
+					"frappe/ui/mobile_nav.js",
+					"desk_pages/phone_page.js",
+				)
+				if JS + file in imports
+			),
+		],
 		"scripts": [VENDOR + file for file, _ in GLOBALS.values()],
 		"entries": {name: entries[name] for name in app_include_js if name in entries},
 		"assets": entries,
 		"map": {"imports": imports},
+		"startup": _startup_json(imports, sources | views),
+		"phone_startup": _startup_json(imports, sources),
 	}

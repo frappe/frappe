@@ -6,7 +6,9 @@ import { mountIsland } from "@framework/ui/island/host";
 
 const STORE_KEY = "flow_launcher";
 const ISLAND = "frappe.flow.chat";
-const SCRIPT = document.currentScript;
+// Module scripts have no document.currentScript. The launcher is appended last.
+const SCRIPT =
+	document.currentScript || [...document.querySelectorAll("script[data-flow-launcher]")].at(-1);
 const PANEL_WIDTH = 420;
 const MIN_WIDTH = 320;
 // the page beside the panel keeps room for Desk's sidebar and a form with its side column, which
@@ -168,7 +170,9 @@ class FlowLauncher {
 			resolve: async () => {
 				// a panel left open starts with the page: the chat's text waits for Desk's translations
 				await window.frappe?._translations_loaded;
-				return { js: SCRIPT.dataset.island, css: SCRIPT.dataset.islandCss };
+				// The unbundled host lives at a data URL and cannot resolve /assets itself.
+				const { island, islandCss } = SCRIPT.dataset;
+				return { js: island && new URL(island, document.baseURI).href, css: islandCss };
 			},
 			host: {
 				locale: window.frappe?.boot?.lang || document.documentElement.lang || "en",

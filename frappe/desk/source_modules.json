@@ -13,8 +13,10 @@
 	"desk_charts.bundle.js",
 	"desktop_icons.bundle.js",
 	"doctype_settings.bundle.js",
+	"dialog.bundle.js",
 	"driver.bundle.js",
 	"embedded_list.bundle.js",
+	"flow_launcher.bundle.js",
 	"form.bundle.js",
 	"frappe/views/kanban/kanban_board.bundle.js",
 	"frappe/views/kanban_v2/kanban_settings.bundle.js",
@@ -30,6 +32,7 @@
 	"onboarding_tours.bundle.js",
 	"optional_sections.bundle.js",
 	"photoswipe.bundle.js",
+	"print.bundle.js",
 	"print_pages.bundle.js",
 	"report.bundle.js",
 	"side_panel.bundle.js",
@@ -39,5 +42,6 @@
 	"upload_first.bundle.js",
 	"upload_first_review.bundle.js",
 	"user_settings_dialog.bundle.js",
-	"video_player.bundle.js"
+	"video_player.bundle.js",
+	"web_form_request.bundle.js"
 ]
