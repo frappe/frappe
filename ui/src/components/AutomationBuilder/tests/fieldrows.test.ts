@@ -53,6 +53,24 @@ describe("field/value row editing", () => {
     expect(read().values).toEqual({ lost_reason: "Other" });
   });
 
+  it("keeps the target doctype and drops the legacy pair for create rows", () => {
+    let params = { doctype: "CRM Task", values: { title: "Call" } };
+    const state = useFieldRows(
+      () => params,
+      (next) => {
+        params = next;
+      },
+      { legacyPair: false }
+    );
+
+    state.setRow(0, "value", "{{ doc.lead_name }}");
+
+    expect(params).toEqual({
+      doctype: "CRM Task",
+      values: { title: "{{ doc.lead_name }}" },
+    });
+  });
+
   it("reloads its rows when the step being edited changes", () => {
     let params = { values: { status: "Junk" } };
     const state = useFieldRows(

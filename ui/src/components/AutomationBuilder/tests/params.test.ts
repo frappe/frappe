@@ -80,4 +80,15 @@ describe("field/value rows", () => {
 
     expect(rowsToParams(rows).values).toEqual({ status: "Junk" });
   });
+
+  it("writes only the values map without a legacy pair", () => {
+    const rows = [{ field: "title", value: "{{ doc.lead_name }}" }];
+
+    expect(rowsToParams(rows, false)).toEqual({
+      values: { title: "{{ doc.lead_name }}" },
+    });
+    expect(
+      paramsToRows({ field: "status", value: "Junk", values: {} }, false)
+    ).toEqual([{ field: "", value: "" }]);
+  });
 });
