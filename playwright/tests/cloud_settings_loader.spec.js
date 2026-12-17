@@ -31,19 +31,18 @@ test.describe("Cloud Settings loader", () => {
 		});
 	};
 
-	const desktop = (page) =>
-		page.waitForFunction(() => frappe.pages.desktop?.desktop_page?.load_cloud_settings);
+	const loader = (page) => page.waitForFunction(() => frappe.ui.cloud_settings);
 
 	const open = (page) =>
 		page.evaluate(async (settings) => {
-			await frappe.pages.desktop.desktop_page.open_cloud_settings(settings);
+			await frappe.ui.cloud_settings.open(settings);
 			return window.cloud_settings_mounted;
 		}, SETTINGS);
 
 	test.beforeEach(async ({ page }) => {
 		requested = [];
 		await page.goto("/desk/desktop");
-		await desktop(page);
+		await loader(page);
 	});
 
 	test("mounts the ES runtime once, without fetching the classic script", async ({ page }) => {
