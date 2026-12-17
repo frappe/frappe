@@ -212,6 +212,8 @@ def upload_file():
 		if frappe.form_dict.get("chunk_index") is None:
 			content = file.stream.read()
 			check_declared_size(len(content))
+			if len(content) < total_file_size:
+				frappe.throw(_("The uploaded file is incomplete."), title=_("Upload Failed"))
 		else:
 			current_chunk = int(frappe.form_dict.chunk_index)
 			total_chunks = int(frappe.form_dict.total_chunk_count)
