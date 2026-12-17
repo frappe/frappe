@@ -83,6 +83,8 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 			return frappe.run_serially([
 				() => this.set_board_perms_and_push_menu_items(),
 				() => this.get_board(),
+				// cards draw their tag pills once, so fetch the colours before the first render
+				() => frappe.tags.load_colors(),
 			]);
 		});
 	}
