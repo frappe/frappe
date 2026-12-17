@@ -37,6 +37,7 @@
 	"print_pages.bundle.js",
 	"report.bundle.js",
 	"side_panel.bundle.js",
+	"syntax_highlighting.bundle.js",
 	"talk_to_us.bundle.js",
 	"telemetry.bundle.js",
 	"text_editor.bundle.js",

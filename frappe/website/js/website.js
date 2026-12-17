@@ -29,6 +29,11 @@ $.extend(frappe, {
 		return path;
 	},
 	add_asset_to_head(link) {
+		// Without a separate Desk bundle, reuse the website's registered languages.
+		if (link === "syntax_highlighting.bundle.js") {
+			window.hljs = hljs;
+			return Promise.resolve();
+		}
 		if (
 			link === "/assets/frappe/js/bottom_sheet.bundle.js" ||
 			link === "/assets/frappe/js/leaflet.bundle.js"

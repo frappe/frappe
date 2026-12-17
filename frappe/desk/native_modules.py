@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import frappe
+from frappe.desk.highlight import HIGHLIGHT_IMPORTS
 
 SOURCE_MODULES = json.loads(Path(__file__).with_name("source_modules.json").read_text())
 SOURCE_STYLES = json.loads(Path(__file__).with_name("source_styles.json").read_text())
@@ -92,6 +93,7 @@ def desk_modules():
 	root = Path(frappe.get_app_path("frappe", "public", "js"))
 	app = root.parents[2]
 	imports = {
+		**HIGHLIGHT_IMPORTS,
 		"vue": VENDOR + "vue/dist/vue.runtime.esm-browser.prod.js",
 		"photoswipe": VENDOR + "photoswipe/dist/photoswipe.esm.min.js",
 		"pinia": VENDOR + "pinia/dist/pinia.esm-browser.js",
