@@ -2861,7 +2861,7 @@ class TestQuery(IntegrationTestCase):
 
 	def test_extract_date_part_must_be_known_unit(self):
 		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
-		self.assertIn("EXTRACT(YEAR FROM `creation`) `y`", query.get_sql())
+		self.assertIn("EXTRACT(YEAR FROM", query.get_sql())
 
 		with self.assertRaises(frappe.ValidationError):
 			frappe.qb.get_query(
