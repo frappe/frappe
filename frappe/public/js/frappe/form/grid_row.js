@@ -1512,6 +1512,41 @@ export default class GridRow {
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
 	}
 
+<<<<<<< HEAD
+=======
+	_static_pills(value, df) {
+		let labels = value || [];
+		if (df.fieldtype === "Table MultiSelect") {
+			const link_field = frappe.form.get_table_multiselect_link_field(df);
+			if (!link_field) return "";
+			labels = labels.map((row) =>
+				frappe.utils.unescape_html(
+					strip_html(frappe.format(row[link_field.fieldname], link_field, null, row))
+				)
+			);
+		}
+		if (!labels.length) return "";
+		const pill = frappe.ui.MultiCombobox.pill_html;
+		const pills = labels.map((label) => pill(cstr(label))).join("");
+		const more = pill("", { css_class: "es-combobox__more" });
+		return `<span class="es-combobox__pills grid-static-pills flex min-w-0 items-center gap-1">${pills}${more}</span>`;
+	}
+
+	// one line of pills, the rest on +N: fitted now, and again when the cell is resized or shown
+	fit_static_pills(static_area) {
+		const box = static_area.querySelector(":scope > .grid-static-pills");
+		if (!box) return;
+		frappe.ui.MultiCombobox.fit_one_line(box, { short: true });
+		this.pills_observer ??= new ResizeObserver((entries) => {
+			for (const { target } of entries) {
+				const pills = target.querySelector(":scope > .grid-static-pills");
+				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills, { short: true });
+			}
+		});
+		this.pills_observer.observe(static_area);
+	}
+
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 	fetch_missing_link_title(df, value) {
 		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
 		if (

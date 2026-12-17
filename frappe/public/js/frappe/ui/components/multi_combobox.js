@@ -22,7 +22,12 @@ function to_option(entry) {
  * @property {Array} [value] Initial values, as plain values or { value, label } options.
  * @property {boolean} [one_line=false] Keep the pills on one line; the rest show as +N.
  * @property {function} [pill_href] Called with a value; its pill links there.
+<<<<<<< HEAD
  * @property {function} [on_change] Called with (values, option, { added }).
+=======
+ * @property {function} [pill_avatar] Called before pills are drawn; true shows the avatars of options with an image or avatar.
+ * @property {function} [on_change] Called with (values, option, { added }); may return a promise for the field's write, which Ctrl+S waits for.
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
  */
 
 /**
@@ -63,10 +68,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.pills_el.className = "es-combobox__pills flex flex-1 min-w-0 items-center gap-1";
 		this.value_el.replaceWith(this.pills_el);
 		this.value_el.classList.remove("truncate");
-		this.more_el_pill = frappe.ui.badge({
-			variant: "outline",
-			css_class: "es-combobox__more",
-		})[0];
+		this.more_el_pill = $(MultiCombobox.pill_html("", { css_class: "es-combobox__more" }))[0];
 		this.more_el_pill.hidden = true;
 		this.pills_el.append(this.more_el_pill, this.value_el);
 
@@ -134,9 +136,19 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	set_display() {
 		if (!this.pills_el) return;
 		for (const el of this.pills_el.querySelectorAll(".es-combobox__pill")) el.remove();
+<<<<<<< HEAD
 		this.more_el_pill.before(
 			...this.values.map((value, index) => this.make_pill(value, index))
 		);
+=======
+		if (!this.opts.as_text) {
+			const avatars = !!this.opts.pill_avatar?.();
+			this.more_el_pill.before(
+				...this.values.map((value, index) => this.make_pill(value, index, avatars))
+			);
+		}
+		this.values_text_el.textContent = this.labels().join(", ");
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		this.input_el.value = "";
 		if (this.opts.placeholder != null) this.input_el.placeholder = this.opts.placeholder;
 		this.value_el.toggleAttribute("data-placeholder", !this.values.length);
@@ -145,47 +157,116 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.fit_pills();
 	}
 
-	make_pill(value, index) {
+	// the field's keys and clicks work the pills, so a pill is no tab stop of its own
+	make_pill(value, index, avatars) {
 		const option = this.picked.get(value) || to_option(value);
+<<<<<<< HEAD
 		const pill = frappe.ui.badge({ variant: "outline", css_class: "es-combobox__pill" })[0];
 		pill.title = option.label;
+=======
+		const with_avatar = avatars && (option.image || option.avatar);
+		const pill = $(
+			MultiCombobox.pill_html(option.label, {
+				avatar: with_avatar ? { image: option.image, label: option.label } : null,
+				dismissible: !this.disabled,
+			})
+		)[0];
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		const href = this.opts.pill_href && this.opts.pill_href(value);
-		const text = document.createElement(href ? "a" : "span");
-		text.className = "truncate";
-		text.textContent = option.label;
 		if (href) {
-			text.href = href;
-			text.tabIndex = -1;
+			const link = document.createElement("a");
+			link.href = href;
+			link.tabIndex = -1;
+			link.textContent = option.label;
+			pill.querySelector(".es-tag__label").replaceChildren(link);
 		}
-		pill.appendChild(text);
-		if (!this.disabled) {
-			const remove = document.createElement("button");
-			remove.type = "button";
-			remove.className = "es-badge__affix es-combobox__pill-remove";
-			remove.tabIndex = -1;
+		const remove = pill.querySelector(".es-tag__dismiss");
+		if (remove) {
+			remove.classList.add("es-combobox__pill-remove");
 			remove.dataset.remove = String(index);
-			remove.setAttribute("aria-label", __("Remove {0}", [option.label]));
-			remove.innerHTML = icon_html("x", "", COMPONENT);
-			pill.appendChild(remove);
 		}
 		return pill;
 	}
 
 	// one line: hide the pills that don't fit and count them on +N
 	fit_pills() {
+<<<<<<< HEAD
 		if (!this.opts.one_line || !this.pills_el) return;
 		// drawn again after being removed: watch it again
 		if (this.trigger_el.isConnected) this.watch_width();
 		const pills = [...this.pills_el.querySelectorAll(".es-combobox__pill")];
+=======
+		if (!this.pills_el) return;
+		if (this.opts.as_text) return this.fit_text();
+		MultiCombobox.fit_one_line(this.pills_el, { short: this.opts.short_count });
+	}
+
+	// one look for pills, in the field and in grid cells
+	static pill_html(label, opts = {}) {
+		return frappe.ui.tag.html({
+			label,
+			title: label,
+			variant: "outline",
+			css_class: "es-combobox__pill",
+			...opts,
+		});
+	}
+
+	/**
+	 * Hide the .es-combobox__pill children of box that don't fit on one line, counted on its .es-combobox__more.
+	 * @param {{short?: boolean}} [opts] short: +N instead of +N more.
+	 */
+	static fit_one_line(box, { short = false } = {}) {
+		const pills = [...box.querySelectorAll(".es-combobox__pill")];
+		const more = box.querySelector(".es-combobox__more");
+		const more_text = more.querySelector(".es-tag__label");
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		pills.forEach((pill) => (pill.hidden = false));
 		this.more_el_pill.hidden = true;
 		const overflows = () => this.pills_el.scrollWidth > this.pills_el.clientWidth + 1;
 		let hidden = 0;
 		for (let i = pills.length - 1; i > 0 && overflows(); i--) {
 			pills[i].hidden = true;
+<<<<<<< HEAD
 			this.more_el_pill.hidden = false;
 			this.more_el_pill.textContent = `+${++hidden}`;
 		}
+=======
+			more.hidden = false;
+			more_text.textContent = count(++hidden);
+		}
+		// only a pill left alone shrinks; sooner, it would shrink instead of hiding the others
+		pills[0]?.toggleAttribute("data-shrink", hidden === pills.length - 1);
+		// cut too short to read: the count alone says more
+		const label = pills[0]?.querySelector(":scope > .es-tag__label");
+		const cut = !!label && label.scrollWidth > label.clientWidth;
+		if (cut && pills[0].hasAttribute("data-shrink") && label.clientWidth < MIN_LABEL_WIDTH) {
+			pills[0].hidden = true;
+			more.hidden = false;
+			more_text.textContent = short ? count(++hidden) : __("{0} selected", [++hidden]);
+			if (overflows()) more_text.textContent = `+${hidden}`;
+		}
+	}
+
+	// as many whole values as fit, the rest counted on +N
+	fit_text() {
+		const labels = this.labels();
+		const show = (count) => {
+			this.text_el.textContent = labels.slice(0, count).join(", ");
+			this.count_el.textContent = count < labels.length ? `+${labels.length - count}` : "";
+		};
+		const overflows = () => this.text_el.scrollWidth > this.text_el.clientWidth + 1;
+		this.text_el.title = labels.join(", ");
+		show(labels.length);
+		if (!overflows()) return;
+		let count = 1;
+		while (count < labels.length - 1) {
+			show(count + 1);
+			if (overflows()) break;
+			count++;
+		}
+		show(count);
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 	}
 
 	// ---- value ----
@@ -325,6 +406,16 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		el.prepend(check);
 	}
 
+	skeleton_check() {
+		return frappe.ui.skeleton.html({ css_class: "es-combobox__check" });
+	}
+
+	// the loaded list puts its Selected label first, so the loading rows start below it too
+	skeleton_label() {
+		if (!this.shows_selected()) return "";
+		return `<div class="es-menu__group-label px-2" aria-hidden="true">${__("Selected")}</div>`;
+	}
+
 	// tick the rows on screen without redrawing them, so nothing moves
 	sync_rows() {
 		for (const row of this.rows || []) {
@@ -333,9 +424,14 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.update_status();
 	}
 
+	// picked values lead the list until a search starts
+	shows_selected() {
+		return !this.query && this.pinned.length > 0;
+	}
+
 	// without a search: Selected on top, the rest under All; a search keeps the list as it is
 	view_groups(groups) {
-		if (this.query || !this.pinned.length) return groups;
+		if (!this.shows_selected()) return groups;
 		// loaded rows carry the best label and image
 		const loaded = new Map(groups.flatMap((group) => group.options).map((o) => [o.value, o]));
 		const selected = this.pinned.map(
@@ -356,13 +452,41 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			target = this.rows.find((r) => !pinned.has(r.option.value) && !r.option.disabled);
 			if (target) this.highlight(target, { scroll: false });
 		}
+<<<<<<< HEAD
 		// every row already picked: a queued Enter is dropped rather than removing one
 		if (pending_enter && target && target.option) this.activate(target);
+=======
+		if (!in_view(lit.el, this.list_el)) this.highlight(null);
+	}
+
+	// highlight the first row to add: Enter on a Selected row would remove it
+	highlight_default() {
+		if (this.unlit_after_pick && !this.query) {
+			this.highlight(null);
+			return;
+		}
+		if (!this.shows_selected()) {
+			super.highlight_default();
+			return;
+		}
+		const pinned = new Set(this.pinned);
+		const target = this.rows.find((r) => !pinned.has(r.option.value) && !r.option.disabled);
+		// every row already picked: nothing, so a queued Enter is dropped rather than removing one
+		this.highlight(target || null, { scroll: false });
+	}
+
+	// as the list shows them: Selected first, typeahead from the first row to add
+	late_pick_rows(groups) {
+		const options = this.view_groups(groups)
+			.flatMap((group) => group.options)
+			.filter((o) => !o.disabled);
+		return { options, start: options.findIndex((o) => !this.is_picked(o)) + 1 };
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 	}
 
 	// a page loaded on scroll goes under All, without the values already under Selected
 	append_rows(groups) {
-		super.append_rows(this.query || !this.pinned.length ? groups : this.unpinned(groups));
+		super.append_rows(this.shows_selected() ? this.unpinned(groups) : groups);
 	}
 
 	// the groups without the Selected values; rows with no group go under All

@@ -62,7 +62,9 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 			filterable: false, // search_link does the filtering
 			options: (query, { start }) => this.fetch_options(query, start),
 			filters: () => this.get_filter_chips(),
+			loading_shape: () => this.loading_shape(),
 			pill_href: (value) => this.pill_href(value),
+			pill_avatar: () => this.pill_avatars(),
 			before_open: () => this.before_open(),
 			on_open: () => {
 				this.autocomplete_open = true;
@@ -137,6 +139,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		const values = this.row_values(value);
 		this.combobox.set_value(values.map((v) => ({ value: v, label: this.pill_label(v) })));
 		this.load_titles(values);
+		this.load_pill_images(values);
 	}
 
 	row_values(rows) {
@@ -144,6 +147,81 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		return (rows || []).map((row) => row[link]).filter((v) => v != null && v !== "");
 	}
 
+<<<<<<< HEAD
+=======
+	// a value keeps its row from the list, so Selected shows it as All does
+	value_option(value) {
+		return (
+			this.picked_rows?.get(value) || {
+				value,
+				label: this.pill_label(value),
+				avatar: this.show_image(),
+				image: this.pill_images?.get(value),
+			}
+		);
+	}
+
+	// the list shows these records with an avatar, so their pills do too
+	pill_avatars() {
+		return this.show_image() && !this.in_cell();
+	}
+
+	refresh_pills() {
+		if (!this.combobox || this.sync_pending) return;
+		this.combobox.set_value(this.combobox.get_value().map((v) => this.value_option(v)));
+	}
+
+	load_pill_images(values) {
+		if (!this.pill_avatars()) return;
+		this.pill_images ||= new Map();
+		const missing = values.filter(
+			(v) => !this.pill_images.has(v) && !this.picked_rows?.has(v)
+		);
+		if (!missing.length) return;
+		missing.forEach((v) => this.pill_images.set(v, null));
+		this.get_images(missing).then((images) => {
+			missing.forEach((v, i) => this.pill_images.set(v, images[i]));
+			if (images.some(Boolean)) this.refresh_pills();
+		});
+	}
+
+	// the first page without a search also loads the picked rows the list has not shown yet
+	fetch_options(query, start = 0) {
+		const page = super.fetch_options(query, start);
+		const picked = !query && !start && this.load_picked_rows();
+		return picked ? Promise.all([page, picked]).then(([result]) => result) : page;
+	}
+
+	load_picked_rows() {
+		const args = this.open_mode === "Search" && this.open_args;
+		// a name asked once isn't asked again, found or not (a disabled user)
+		this.asked_picked ||= new Set();
+		const values = this.combobox.get_value().filter((v) => !this.asked_picked.has(v));
+		const filters = args && with_names(args, this.get_options(), values);
+		if (!values.length || !filters) return;
+		values.forEach((v) => this.asked_picked.add(v));
+		// a cached search returns the rows themselves
+		return Promise.resolve(
+			this.apply_map(
+				this.search({ ...args, txt: "", filters, page_length: values.length }),
+				{
+					query: "",
+					start: 0,
+				}
+			)
+		)
+			.then((options) => {
+				this.picked_rows ||= new Map();
+				for (const option of options) {
+					if (values.includes(option.value)) this.picked_rows.set(option.value, option);
+				}
+				const current = this.combobox.get_value();
+				this.combobox.set_value(current.map((v) => this.value_option(v)));
+			})
+			.catch(() => {});
+	}
+
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 	pill_label(value) {
 		const title =
 			this.is_title_link() && frappe.utils.get_link_title(this.get_options(), value);
@@ -152,6 +230,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 
 	// titles not cached yet: fetch them, then redraw the pills
 	load_titles(values) {
+<<<<<<< HEAD
 		const doctype = this.get_options();
 		if (!this.is_title_link()) return;
 		const missing = values.filter((v) => !frappe.utils.get_link_title(doctype, v));
@@ -161,6 +240,9 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 			const current = this.combobox.get_value();
 			this.combobox.set_value(current.map((v) => ({ value: v, label: this.pill_label(v) })));
 		});
+=======
+		load_missing_titles(this.get_options(), values, () => this.refresh_pills());
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 	}
 
 	pill_href(value) {

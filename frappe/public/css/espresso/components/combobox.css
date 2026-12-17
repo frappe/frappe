@@ -30,6 +30,28 @@
     color: var(--ink-gray-4);
 }
 
+<<<<<<< HEAD
+=======
+/* a value takes its own direction: a long Latin name in a right-to-left desk loses its end, not its start */
+.es-combobox__value,
+.es-combobox__text,
+.es-combobox__count,
+.es-combobox__pill > .es-tag__label,
+.es-combobox__more > .es-tag__label,
+.es-combobox__filters-body > .es-tag > .es-tag__label,
+.es-combobox__filters-text,
+.es-combobox__input,
+.es-combobox__input::placeholder,
+.es-combobox__panel :is(.es-menu__label, .es-menu__description) {
+    unicode-bidi: plaintext;
+}
+
+/* plaintext would align each value by its own direction: keep the page's side */
+:is(.es-combobox__value, .es-combobox__input, .es-combobox__panel .es-menu__label) {
+    text-align: left;
+}
+
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 /* the trigger owns the look */
 input.es-combobox__value {
     /* never editable, so never a caret */
@@ -67,6 +89,56 @@ input.es-combobox__value:disabled {
     display: none;
 }
 
+<<<<<<< HEAD
+=======
+/* not on touch: iOS takes a tap that shows them on hover as a hover only, and the field doesn't open */
+@media (hover: hover) {
+    .es-combobox:hover:not([data-typed]) .es-combobox__actions:not(:empty) {
+        display: flex;
+    }
+}
+
+/* the × is next to the name's link, so a near miss would open the record */
+.es-combobox__pill-remove {
+    position: relative;
+}
+
+.es-combobox__pill-remove::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--spacing) * -0.5);
+}
+
+/* a finger needs a bigger target than the 20px buttons; the look stays */
+@media (pointer: coarse) {
+    .es-combobox__actions .es-button {
+        position: relative;
+    }
+
+    .es-combobox__actions .es-button::after,
+    .es-combobox__pill-remove::after {
+        content: "";
+        position: absolute;
+        inset: calc(var(--spacing) * -1.5) calc(var(--spacing) * -1);
+    }
+
+    /* clear and open-link apart, so a near miss on × doesn't leave the form */
+    .es-combobox .es-combobox__actions {
+        gap: calc(var(--spacing) * 2);
+    }
+
+    /* pills cut off sideways (the rest show as +N), not the tap area */
+    .es-combobox--multi .es-combobox__pills {
+        overflow-x: clip;
+        overflow-y: visible;
+    }
+
+    .es-combobox__panel .es-menu__item {
+        padding-block: calc(var(--spacing) * 2.5);
+    }
+}
+
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 .es-combobox__chevron {
     transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -110,6 +182,11 @@ input.es-combobox__value:disabled {
     gap: 0;
 }
 
+/* a tighter group label than menus have, so it sits with its rows */
+.es-combobox__list .es-menu__group-label {
+    padding-block: calc(var(--spacing) * 0.5);
+}
+
 /* overlay scrollbars give no hint that more rows follow: fade the edge */
 .es-combobox__list[data-more-below] {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--spacing) * 9), transparent);
@@ -142,8 +219,20 @@ input.es-combobox__value:disabled {
     font-size: var(--text-sm);
 }
 
+<<<<<<< HEAD
 .es-combobox__filters:hover {
     background: var(--surface-gray-2);
+=======
+/* gray-2 barely shows on the gray-1 band; lit only by the highlight, so one row is lit at a time */
+.es-combobox__filters[data-highlighted] {
+    background: var(--surface-gray-3);
+    color: var(--ink-gray-6);
+}
+
+/* a band the keys skip still opens on click, so it still shows hover */
+.es-combobox__filters[data-skipped]:hover {
+    background: var(--surface-gray-3);
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 }
 
 .es-combobox__filters-body {
@@ -160,35 +249,35 @@ input.es-combobox__value:disabled {
     flex-shrink: 0;
 }
 
-.es-combobox__filters-body > .es-badge {
-    /* darker than the badge default: gray-2 barely reads on the gray-1 band */
-    --c-fill: var(--surface-gray-3);
-    --c-fg: var(--ink-gray-7);
-    /* block, not inline-flex, so text-overflow applies */
-    display: block;
+/* tags stand off the gray band in the page colour */
+.es-combobox__filters-body > .es-tag {
+    --tg-outline-fill: var(--surface-base);
     flex: 0 1 auto;
-    max-width: 100%;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: calc(var(--spacing) * 4);
 }
 
 .es-combobox__filters-body > .es-combobox__filters-more {
     flex: none;
+    color: var(--ink-gray-7);
+    padding-inline: calc(var(--spacing) * 0.5);
 }
 
-.es-combobox__filters[data-expanded] .es-combobox__filters-body > .es-badge,
-.es-combobox__filters[data-expanded] .es-combobox__filters-text {
+.es-combobox__filters[data-expanded] .es-combobox__filters-body > .es-tag {
     height: auto;
+    min-height: calc(var(--spacing) * 5);
+    padding-block: calc(var(--spacing) * 0.5);
+}
+
+.es-combobox__filters[data-expanded] .es-combobox__filters-text {
+    padding-block: calc(var(--spacing) * 0.5);
+}
+
+.es-combobox__filters[data-expanded] :is(.es-combobox__filters-body > .es-tag > .es-tag__label, .es-combobox__filters-text) {
     white-space: normal;
     overflow: visible;
     overflow-wrap: anywhere;
     text-overflow: clip;
-    line-height: 1.4;
-    padding-block: calc(var(--spacing) * 0.5);
-    border-radius: var(--radius-md);
+    line-height: calc(var(--spacing) * 4);
 }
 
 .es-combobox__panel--narrow .es-combobox__filters-label {
@@ -207,10 +296,11 @@ input.es-combobox__value:disabled {
 }
 
 /* ---- several values (MultiCombobox) ---- */
+/* 24px tags keep the field at 28px */
 .es-combobox--multi {
     height: auto;
     min-height: var(--input-height);
-    padding-block: calc(var(--spacing) * 1);
+    padding-block: calc(var(--spacing) * 0.5);
 }
 
 .es-combobox--multi[data-has-values] {
@@ -227,7 +317,7 @@ input.es-combobox__value:disabled {
     overflow: hidden;
 }
 
-/* badges set their own display: two classes' weight lets the hidden attribute win */
+/* tags set their own display: two classes' weight lets the hidden attribute win */
 .es-combobox__pills > [hidden] {
     display: none;
 }
@@ -241,23 +331,68 @@ input.es-combobox__value:disabled {
     color: transparent;
 }
 
-.es-badge.es-combobox__pill {
+/* white tags with a faint ring, so hover only darkens it and the tag keeps its size */
+.es-tag:is(.es-combobox__pill, .es-combobox__more) {
+    --tg-outline-fill: var(--surface-base);
+    --tg-ring: var(--outline-gray-1);
+}
+
+.es-tag.es-combobox__pill {
     min-width: 0;
+<<<<<<< HEAD
     max-width: 100%;
     gap: calc(var(--spacing) * 0.5);
     padding-inline-end: calc(var(--spacing) * 0.5);
-    background: var(--surface-base);
-    cursor: default;
+=======
 }
 
+/* a pressed pill stays white: the tag's gray press fill is the field's own gray */
+.es-tag.es-combobox__pill[data-interactive]:active {
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
+    background: var(--surface-base);
+    box-shadow: inset 0 0 0 1px var(--outline-gray-4);
+}
+
+<<<<<<< HEAD
+=======
+.es-combobox[data-disabled] :is(.es-combobox__pill, .es-combobox__more) {
+    --tg-fg: var(--ink-gray-4);
+}
+
+.es-combobox__pill[data-shrink] {
+    flex-shrink: 1;
+}
+
+.es-combobox__text {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--ink-gray-8);
+}
+
+.es-combobox__count {
+    flex: none;
+    color: var(--ink-gray-5);
+}
+
+.es-combobox__count:empty {
+    display: none;
+}
+
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 .es-combobox__pill a {
     color: inherit;
+}
+
+/* the × sits beside the name's link, so it shows on its own which one the click hits */
+.es-combobox__pill-remove:hover {
+    color: var(--ink-gray-9);
 }
 
 .es-combobox__pill a:hover {
     text-decoration: underline;
 }
 
+<<<<<<< HEAD
 .es-combobox__pill-remove {
     width: calc(var(--spacing) * 4);
     height: calc(var(--spacing) * 4);
@@ -274,6 +409,18 @@ input.es-combobox__value:disabled {
     color: var(--ink-gray-8);
 }
 
+=======
+/* many rows are picked: the checkbox marks them, and only the lit row is filled */
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+    background: transparent;
+}
+
+.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+    background: var(--surface-alpha-gray-2);
+}
+
+/* frappe-ui's small checkbox; the row takes the click */
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 .es-combobox__check {
     display: inline-flex;
     align-items: center;
@@ -287,22 +434,44 @@ input.es-combobox__value:disabled {
     color: transparent;
 }
 
-/* two-line rows: the avatar starts at the name's capitals, the checkbox centres on the avatar */
+/* two-line rows line up on the name's capitals, not on the row's middle */
 .es-combobox__panel .es-menu__item:has(.es-menu__description) > .es-combobox__check {
     align-self: flex-start;
-    margin-top: calc((var(--spacing) * 4 - var(--spacing) * 3.5) / 2);
+    margin-top: calc(var(--spacing) * 0.75);
+}
+
+.es-combobox__panel .es-menu__item:has(.es-menu__description) > :is(.es-avatar, .icon:has(+ .es-menu__label)) {
+    align-self: flex-start;
+}
+
+.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-combobox__check) > .icon:has(+ .es-menu__label) {
+    margin-top: calc(var(--spacing) * 0.5);
 }
 
 .es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-menu__label {
     text-box: trim-start cap alphabetic;
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description) > .es-avatar {
-    align-self: flex-start;
+.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-combobox__check {
+    margin-top: calc((var(--spacing) * 7 - var(--spacing) * 3.5) / 2);
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-combobox__check {
-    margin-top: calc((var(--spacing) * 6 - var(--spacing) * 3.5) / 2);
+/* loading rows: a bar on the text's baseline, as tall as its capitals, so the row keeps its height */
+.es-skeleton.es-combobox__bar {
+    display: inline-block;
+    height: 1cap;
+    vertical-align: baseline;
+}
+
+.es-combobox__panel .es-avatar > .es-skeleton {
+    width: 100%;
+    height: 100%;
+    border-radius: var(--es-av-round);
+}
+
+.es-combobox__panel .es-skeleton.es-combobox__check {
+    border-color: transparent;
+    background: var(--surface-gray-3);
 }
 
 .es-combobox__check svg {

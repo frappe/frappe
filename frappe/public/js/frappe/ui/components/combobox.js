@@ -54,7 +54,13 @@ frappe.provide("frappe.ui");
  * @property {function} [before_open] Called with the instance before the panel is built; return false to keep it closed.
  * @property {function} [on_change] Called with (value, option).
  * @property {function} [on_open]
+<<<<<<< HEAD
  * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden".
+=======
+ * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden". An Enter still waiting for rows sends "select" at once, and the real reason again if its pick finds no row. May return a promise that Ctrl+S waits for.
+ * @property {function} [target] Returns what the field edits (its document); a pick that waits for rows after the close is dropped when this changes.
+ * @property {function} [loading_shape] Returns { avatar, description }: the shape of the rows a load will bring, for the placeholder rows.
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
  */
 
 const EXIT_MS = 140; // keep in sync with es-menu-out in menu.css
@@ -173,7 +179,12 @@ function matches(option, query) {
 
 function prefix_html(option, size) {
 	if (option.image || option.avatar) {
-		return frappe.ui.avatar.html({ image: option.image, label: option.label, size });
+		return frappe.ui.avatar.html({
+			image: option.image,
+			label: option.label,
+			size,
+			theme: "shade",
+		});
 	}
 	if (option.icon) return icon_html(option.icon, "", COMPONENT);
 	return "";
@@ -181,6 +192,15 @@ function prefix_html(option, size) {
 
 function needs_icon_space(options) {
 	return options.some((o) => o.icon || o.image || o.avatar);
+}
+
+function has_description(groups) {
+	return groups.some((group) => group.options.some((o) => o.description));
+}
+
+// a row with a subtitle is taller, so its avatar is too
+function avatar_size(described) {
+	return described ? "lg" : "md";
 }
 
 /**
@@ -683,11 +703,16 @@ frappe.ui.Combobox = class Combobox {
 		// expand filters without taking focus from search
 		this.filters_expanded = false;
 		this.filters_el.addEventListener("pointerdown", (e) => e.preventDefault());
+<<<<<<< HEAD
 		this.filters_el.addEventListener("click", () => {
 			this.filters_expanded = !this.filters_expanded;
 			this.render_filters_value(this.filters_items);
 			this.reposition();
 		});
+=======
+		this.light_on_pointer(this.filters_el, () => this.filters_row);
+		this.filters_el.addEventListener("click", () => this.toggle_filters());
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		panel.appendChild(this.filters_el);
 		this.render_filters();
 
@@ -1004,6 +1029,13 @@ frappe.ui.Combobox = class Combobox {
 		const from = this.panel.getBoundingClientRect();
 		// remove the empty message when later rows arrive
 		if (groups.length) this.list_el.querySelector(".es-menu__empty")?.remove();
+		const size = avatar_size(has_description(groups));
+		if (size !== this.avatar_size && size === avatar_size(true)) {
+			this.avatar_size = size;
+			for (const avatar of this.list_el.querySelectorAll(".es-menu__item > .es-avatar")) {
+				avatar.dataset.size = size;
+			}
+		}
 		for (const group of groups) {
 			const last = this.group_els[this.group_els.length - 1];
 			let group_el = group.group
@@ -1066,6 +1098,7 @@ frappe.ui.Combobox = class Combobox {
 		this.panel.setAttribute("aria-busy", loading ? "true" : "false");
 		if (this.spinner) this.spinner.hidden = !loading;
 		if (loading && !this.rows.length) {
+<<<<<<< HEAD
 			const rows = ["55%", "70%", "45%"]
 				.map(
 					(width) =>
@@ -1075,12 +1108,45 @@ frappe.ui.Combobox = class Combobox {
 							}
 						)}${frappe.ui.skeleton.html({ width, height: "12px" })}</div>`
 				)
+=======
+			const shape = (this.opts.loading_shape && this.opts.loading_shape()) || {};
+			const rows = [
+				["55%", "30%"],
+				["70%", "24%"],
+				["45%", "36%"],
+			]
+				.map(([title, line]) => this.skeleton_row(shape, title, line))
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 				.join("");
 			const from =
 				this.panel.hasAttribute("data-side") && this.panel.getBoundingClientRect();
-			this.list_el.innerHTML = `<div class="es-menu__group">${rows}</div>`;
+			this.list_el.innerHTML = `<div class="es-menu__group pointer-events-none">${this.skeleton_label()}${rows}</div>`;
 			this.reposition(from);
 		}
+	}
+
+	// shaped like the rows the load is expected to bring
+	skeleton_row(shape, title_width, line_width) {
+		const bar = (width, css_class) => frappe.ui.skeleton.html({ width, css_class });
+		const size = avatar_size(shape.description);
+		const prefix = shape.avatar
+			? `<span class="es-avatar" data-size="${size}">${bar()}</span>`
+			: "";
+		const line = shape.description
+			? `<span class="es-menu__description">${bar(line_width, "es-combobox__bar")}</span>`
+			: "";
+		return `<div class="es-menu__item" aria-hidden="true">${this.skeleton_check()}${prefix}<span class="es-menu__label">${bar(
+			title_width,
+			"es-combobox__bar"
+		)}${line}</span></div>`;
+	}
+
+	skeleton_check() {
+		return "";
+	}
+
+	skeleton_label() {
+		return "";
 	}
 
 	render_filters() {
@@ -1109,6 +1175,13 @@ frappe.ui.Combobox = class Combobox {
 		this.has_filters = items.length > 0;
 		this.filters_el.replaceChildren();
 		this.filters_el.hidden = !this.has_filters;
+<<<<<<< HEAD
+=======
+		const reachable = Array.isArray(filters) && items.length > 1;
+		this.filters_el.toggleAttribute("data-skipped", !reachable);
+		this.filters_row = reachable ? this.filters_row || { el: this.filters_el } : null;
+		if (!this.filters_row && this.highlighted?.el === this.filters_el) this.highlight(null);
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		if (!this.has_filters) return;
 		const expanded = this.filters_expanded;
 		this.filters_el.toggleAttribute("data-expanded", expanded);
@@ -1132,21 +1205,21 @@ frappe.ui.Combobox = class Combobox {
 			const shown = expanded ? items : items.slice(0, 1);
 			for (const item of shown) {
 				// chip text can be cut; the title shows it in full
-				const chip = frappe.ui.badge({
+				const chip = frappe.ui.tag({
 					label: String(item),
 					size: "sm",
+					variant: "outline",
 					title: expanded ? undefined : String(item),
 				});
 				body.appendChild(chip[0]);
 			}
 			if (!expanded && items.length > 1) {
-				const more = frappe.ui.badge({
-					label: `+${items.length - 1}`,
-					size: "sm",
-					variant: "outline",
-					css_class: "es-combobox__filters-more",
-				});
-				body.appendChild(more[0]);
+				const more = document.createElement("span");
+				more.className = "es-combobox__filters-more";
+				// "+2" has no letters to set its direction, so an RTL page would show "2+"
+				more.dir = "ltr";
+				more.textContent = `+${items.length - 1}`;
+				body.appendChild(more);
 			}
 		}
 	}
@@ -1166,7 +1239,16 @@ frappe.ui.Combobox = class Combobox {
 		// its size before the new rows, so the change can ease from there
 		const from = this.panel.hasAttribute("data-side") && this.panel.getBoundingClientRect();
 		this.list_el.replaceChildren();
+<<<<<<< HEAD
 		for (const group of this.view_groups(groups)) {
+=======
+		this.list_el.classList.remove("pointer-events-none");
+		this.live_el.textContent = this.notice || "";
+		const view = this.view_groups(groups);
+		// one avatar size for the whole list, so the names line up
+		this.avatar_size = avatar_size(has_description(view));
+		for (const group of view) {
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 			// a group's name finds its rows too
 			const group_hit = this.filterable && matches({ label: group.group }, query);
 			const options = group_hit ? group.options : group.options.filter(filter);
@@ -1250,7 +1332,7 @@ frappe.ui.Combobox = class Combobox {
 		const selected = !!row.option && this.is_picked(option);
 		el.setAttribute("aria-selected", selected ? "true" : "false");
 
-		const prefix = prefix_html(option, "md");
+		const prefix = prefix_html(option, this.avatar_size);
 		if (prefix) {
 			el.insertAdjacentHTML("beforeend", prefix);
 		} else if (reserve) {
@@ -1287,15 +1369,30 @@ frappe.ui.Combobox = class Combobox {
 
 		// keep focus in the search box on mousedown
 		el.addEventListener("pointerdown", (e) => e.preventDefault());
+<<<<<<< HEAD
 		el.addEventListener("pointermove", () => {
 			this.pointer_highlight = true;
 			this.highlight(row, { scroll: false });
 		});
+=======
+		this.light_on_pointer(el, () => row);
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		el.addEventListener("click", () => this.activate(row));
 
 		row.el = el;
 		(row.option ? this.rows : this.footer_rows).push(row);
 		return el;
+	}
+
+	// the pointer lights what it moves over, so only one row is ever lit
+	light_on_pointer(el, row_of) {
+		el.addEventListener("pointermove", (e) => {
+			const row = row_of();
+			// a finger scrolling the list doesn't light rows; a band the keys skip isn't a row
+			if (e.pointerType === "touch" || !row) return;
+			this.pointer_highlight = true;
+			this.highlight(row, { scroll: false });
+		});
 	}
 
 	is_picked(option) {

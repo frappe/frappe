@@ -11,7 +11,13 @@
 /* Framework-only: legacy indicator color aliases for .es-badge (third-party-safe). */
 @import "frappe/public/css/espresso/components/badge-legacy-colors.css";
 
+<<<<<<< HEAD
 @import "frappe/public/css/espresso/components/button.css";
+=======
+@import "frappe/public/css/espresso/components/tag";
+
+@import "frappe/public/css/espresso/components/button";
+>>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 /* Joins two .es-button halves — must load after button.css. */
 @import "frappe/public/css/espresso/components/segmented_button.css";
 
