@@ -129,7 +129,7 @@ def get_context(context):
 		context["desk_scripts"] = [
 			src for src in modules["scripts"] if src not in boot.get("lazy_desk_scripts", {}).values()
 		]
-		context["desk_preloads"] = preload_scripts(modules["map"]["imports"], boot)
+		context["desk_preloads"] = preload_scripts(modules, boot)
 
 	context.update(
 		{

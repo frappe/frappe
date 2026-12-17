@@ -87,38 +87,41 @@ class TestDeskModules(UnitTestCase):
 
 		raw = b"document.currentScript.deskAssets=[]"
 		payload = {"version": "current", "body": gzip.compress(raw)}
-		with patch("frappe.desk.native_modules.desk_modules", return_value={"startup": {"desk": payload}}):
+		with patch("frappe.desk.native_modules.desk_modules", return_value={"startup": payload}):
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
-				self.assertEqual(startup("unknown", "current").status_code, 404)
-				self.assertEqual(startup("desk", "old").status_code, 404)
+				self.assertEqual(startup("old").status_code, 404)
 				with patch("frappe.request", Request.from_values(headers={"Accept-Encoding": "gzip"})):
-					response = startup("desk", "current")
+					response = startup("current")
 					self.assertEqual(response.headers["Content-Encoding"], "gzip")
 					self.assertEqual(gzip.decompress(response.data), raw)
 				with patch("frappe.request", Request.from_values(headers={"Accept-Encoding": "gzip;q=0"})):
-					response = startup("desk", "current")
+					response = startup("current")
 					self.assertNotIn("Content-Encoding", response.headers)
 					self.assertEqual(response.data, raw)
 				self.assertEqual(response.mimetype, "application/javascript")
 				self.assertIn("immutable", response.headers["Cache-Control"])
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
-				self.assertEqual(startup("desk", "current").status_code, 404)
+				self.assertEqual(startup("current").status_code, 404)
 
-	def test_startup_groups_preserve_import_order_and_exclude_shared_modules(self):
-		from frappe.desk.native_modules import JS, _startup_groups
+	def test_source_aliases_use_one_stable_url(self):
+		from frappe.desk.native_modules import JS, _module, _startup_payload
 
-		files = {
-			JS
-			+ "desk.bundle.js": b'import "./a.js";\nimport "./b.js";\nimport "./c.js";\nimport "./d.js";\nimport "./e.js";',
-			JS + "dialog.bundle.js": b'import "./c";',
-			JS + "a.js": b"window.a = 1;",
-			JS + "b.js": b"window.b = window.a;",
-			JS + "c.js": b"window.c = 3;",
-			JS + "d.js": b"export const value = 4;",
-			JS + "e.js": b"window.e = 5;",
-		}
-		imports = {JS + "c": JS + "c.js?v=1"}
-		self.assertEqual(_startup_groups(files, imports), [[JS + "a.js", JS + "b.js"]])
+		key = JS + "tiny.js"
+		imports = dict.fromkeys([key, JS + "tiny", "#desk/tiny.js"], key + "?v=1")
+		imports["large"] = JS + "large.js?v=1"
+		inline = {key: _module("export default 42")}
+		payload = _startup_payload(imports, inline, {})
+		raw = gzip.decompress(payload["body"])
+		import_map, icons = json.loads(raw.removeprefix(b"document.currentScript.deskAssets="))
+		links = json.loads(import_map)["imports"]
+		self.assertEqual(icons, {})
+		self.assertEqual(links.pop("large"), imports["large"])
+		self.assertEqual(set(links.values()), {inline[key]})
+		self.assertEqual(
+			payload["version"], _startup_payload(dict(reversed(imports.items())), inline, {})["version"]
+		)
+		inline[key] = _module("export default 43")
+		self.assertNotEqual(payload["version"], _startup_payload(imports, inline, {})["version"])
 
 	def test_startup_sources_follow_package_imports_once(self):
 		from frappe.desk.native_modules import JS, _startup_sources
@@ -151,7 +154,7 @@ class TestDeskModules(UnitTestCase):
 		)
 
 	def test_startup_sources_preserve_relative_imports_and_escape_html(self):
-		from frappe.desk.native_modules import JS, _startup_json, _startup_sources
+		from frappe.desk.native_modules import JS, _module, _startup_payload, _startup_sources
 
 		files = {
 			JS
@@ -165,9 +168,8 @@ class TestDeskModules(UnitTestCase):
 		imports[JS + "safe"] = imports[JS + "safe.js"]
 		sources = _startup_sources(imports, files, ["desk.js"])
 		self.assertEqual(sources, {JS + "safe.js": files[JS + "safe.js"].decode()})
-		payload = _startup_json(imports, sources, {}, [])
-		self.assertNotIn("<", payload)
-		self.assertEqual(json.loads(payload), [imports, sources, {}, []])
+		payload = _startup_payload(imports, {url: _module(src) for url, src in sources.items()}, {})
+		self.assertNotIn(b"</script>", gzip.decompress(payload["body"]))
 
 	def test_direct_scripts_can_keep_compiled_styles_in_both_directions(self):
 		from frappe.utils import get_assets_json
@@ -254,8 +256,7 @@ class TestDeskModules(UnitTestCase):
 				second = desk_modules()
 				self.assertNotEqual(imports[JS + "example"], second["map"]["imports"][JS + "example"])
 				self.assertEqual(first["entries"], second["entries"])
-				for page in ("desk", "phone", "list"):
-					self.assertNotEqual(first["startup"][page]["version"], second["startup"][page]["version"])
+				self.assertNotEqual(first["startup"]["version"], second["startup"]["version"])
 
 	def test_workflow_dependencies_are_limited_to_registered_packages(self):
 		from frappe.desk.native_modules import WORKFLOW_DEPENDENCIES, workflow_dependency

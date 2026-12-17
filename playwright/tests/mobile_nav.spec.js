@@ -430,6 +430,37 @@ test.describe("Phone tab bar", () => {
 		if (lazy) expect(requested).toEqual(["showdown", "frappe-datatable"]);
 	});
 
+	test("Desk reuses module URLs and opens search on demand", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const open = async () => {
+			await page.goto("/desk/todo");
+			await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+			return page.evaluate(() => {
+				if (!frappe.boot.desk_source_modules) return null;
+				const { imports } = JSON.parse(
+					document.querySelector('script[type="importmap"]').textContent
+				);
+				return {
+					module: imports["/assets/frappe/js/frappe/router.js"],
+					map: document.getElementById("desk-assets").src,
+					temporary: Object.values(imports).some((url) => url.startsWith("blob:")),
+				};
+			});
+		};
+		const first = await open();
+		if (first) {
+			expect(first.module).toMatch(/router\.js\?v=[a-f0-9]{16}$/);
+			expect(first.temporary).toBe(false);
+			expect(await open()).toEqual(first);
+		}
+		await page.evaluate(() => frappe.search.open_global_search_from_navbar_shortcut());
+		await expect(page.locator(".search-dialog .search-input:visible")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".search-dialog .search-input:visible")).toHaveCount(0);
+		await page.evaluate(() => frappe.search.open_awesomebar_from_global_search_shortcut());
+		await expect(page.locator("#navbar-search:visible")).toBeVisible();
+	});
+
 	test("the phone pages send a wide screen to their desktop home", async ({ page, desk }) => {
 		await page.goto("/desk/notifications");
 		await desk.ready();

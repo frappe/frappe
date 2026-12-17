@@ -18,42 +18,45 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
 		{% if desk_modules %}
-		{% set startup_page = "phone" if quick_entry_modules and phone_page else "list" if quick_entry_modules else "desk" %}
-		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?page=" ~ startup_page ~ "&v=" ~ desk_modules.startup[startup_page].version %}
+		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?v=" ~ desk_modules.startup.version %}
 		<link rel="preload" as="script" fetchpriority="high" href="{{ startup_url | e }}">
 		<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/frappe/css/fonts/inter/InterVariable.woff2">
 		{% if preload_query %}
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
 		{% endif %}
-		{% for src in desk_preloads %}
-		<link rel="preload" as="script" crossorigin href="{{ src }}">
-		{% endfor %}
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
 		{% for src in desk_scripts %}
 		<link rel="preload" as="script" href="{{ src }}">
 		{% endfor %}
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
+		{% if list_core %}
+		<link rel="preload" as="script" crossorigin href="{{ list_core }}">
+		{% endif %}
+		{% for src in quick_entry_modules or [] %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
+		{% if phone_page %}
+		{% for src in desk_modules.phone %}
+		<link rel="preload" as="script" crossorigin media="(max-width: 767.98px)" href="{{ src }}">
+		{% endfor %}
+		{% endif %}
+		{% for src in desk_preloads %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
 		<script id="desk-assets" fetchpriority="high" src="{{ startup_url | e }}"></script>
 		<script>
 			{
 				const assets = document.getElementById("desk-assets");
-				const [imports, sources, icons, groups] = assets.deskAssets;
+				const [imports, icons] = assets.deskAssets;
 				assets.icons = icons;
 				delete assets.deskAssets;
-				// Each registration keeps its own function scope. Resolve all aliases to
-				// the same module so the browser runs each group exactly once.
-				for (const group of groups) {
-					const parts = [];
-					for (const file of group) {
-						parts.push("(() => {\n", sources[file], "\n})();\n");
-						sources[file] = null;
-					}
-					const url = URL.createObjectURL(new Blob([parts.join("")], { type: "text/javascript" }));
-					for (const file of group) imports[file] = url;
-				}
-				{% include "templates/includes/desk_import_map.js" %}
+				const map = document.createElement("script");
+				map.type = "importmap";
+				map.textContent = imports;
+				document.head.append(map);
 			}
 		</script>
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}

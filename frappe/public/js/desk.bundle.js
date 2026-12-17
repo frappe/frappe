@@ -42,7 +42,6 @@ import "./frappe/broadcast.js";
 import "./frappe/utils/utils.js";
 import "./frappe/event_emitter.js";
 import "./frappe/router.js";
-import "./frappe/router_history.js";
 import "./frappe/defaults.js";
 import "./frappe/flow.js";
 import "./frappe/roles_editor.js";
@@ -105,8 +104,6 @@ import "./frappe/views/breadcrumbs.js";
 import "./frappe/views/factory.js";
 import "./frappe/views/pageview.js";
 import "./frappe/views/reports/report_loader.js";
-import "./frappe/views/reports/report_factory.js";
-import "./frappe/views/reports/report_utils.js";
 import "./frappe/views/reports/print_grid.html";
 import "./frappe/views/reports/print_tree.html";
 

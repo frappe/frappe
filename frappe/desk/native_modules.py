@@ -6,7 +6,6 @@ import json
 import os
 import posixpath
 import re
-from collections import Counter
 from functools import cache
 from pathlib import Path
 from urllib.parse import quote
@@ -88,13 +87,15 @@ def _module(source):
 	return "data:text/javascript;charset=utf-8," + quote(source, safe="")
 
 
-def _startup_json(imports, sources, icons, groups):
-	# Preserve source text, even when a module contains HTML templates.
-	return (
-		orjson.dumps([imports, sources, icons, groups], option=orjson.OPT_SORT_KEYS)
-		.decode()
-		.replace("<", "\\u003c")
+def _startup_payload(imports, inline, icons):
+	"""Keep one URL for every spelling of an import, including extensionless imports."""
+	links = {key: inline.get(value.partition("?")[0], value) for key, value in imports.items()}
+	# The browser can give this string directly to the import map parser.
+	import_map = orjson.dumps({"imports": links}, option=orjson.OPT_SORT_KEYS).decode()
+	body = b"document.currentScript.deskAssets=" + orjson.dumps(
+		[import_map, icons], option=orjson.OPT_SORT_KEYS
 	)
+	return {"version": hashlib.sha256(body).hexdigest()[:16], "body": gzip.compress(body, compresslevel=3)}
 
 
 # Search for literal candidates first. Applying the boundary checks at every
@@ -105,13 +106,8 @@ _NEEDS_FILE_URL = re.compile(
 )
 
 
-def _startup_sources(imports, files, entries):
-	"""Collect unchanged source text. Unrecognized imports use the regular file URL.
-
-	Blob URLs have no directory. Keep modules that evaluate code or resolve
-	relative URLs on the server, even if we can share their dependencies.
-	"""
-	sources = {}
+def _dependencies(imports, files, entries):
+	"""Follow static local imports for preload hints. The browser resolves the rest."""
 	seen = set()
 	pending = [JS + name for name in entries]
 	while pending:
@@ -129,48 +125,26 @@ def _startup_sources(imports, files, entries):
 					path = posixpath.normpath(posixpath.join(posixpath.dirname(url), path))
 				pending.append(imports.get(path, "").partition("?")[0])
 
+	return seen
+
+
+def _startup_sources(imports, files, entries, *, max_size=None):
+	"""Collect unchanged source text. Unrecognized imports use the regular file URL.
+
+	Inline modules have no directory. Keep modules that evaluate code or resolve
+	relative URLs on the server, even if we can share their dependencies.
+	"""
+	sources = {}
+	for url in _dependencies(imports, files, entries):
+		source = files[url]
+		if max_size and len(source) > max_size:
+			continue
 		if ".bundle." in url or url.removeprefix(JS) in entries:
 			continue
 		if any(_NEEDS_FILE_URL.match(source, token.start()) for token in _MODULE_TOKEN.finditer(source)):
 			continue
 		sources[url] = source.decode()
 	return sources
-
-
-def _startup_groups(files, imports):
-	"""Keep consecutive side-effect registrations in their declared order.
-
-	Only inspect the fixed startup entry lists. A dependency, named import,
-	or unrecognized line ends the group. Other modules retain their own URLs.
-	"""
-	# A second importer could run a whole group before its dependencies.
-	uses = Counter()
-	for parent, source in files.items():
-		if b"import" not in source and b"from" not in source:
-			continue
-		for raw in re.findall(rb"""\b(?:import|from)\s*[(]?\s*["']([.#][^"'\n]+)["']""", source):
-			path = raw.decode()
-			if path.startswith("."):
-				path = posixpath.normpath(posixpath.join(posixpath.dirname(parent), path))
-			uses[imports.get(path, path).partition("?")[0]] += 1
-
-	groups = []
-	for entry in ("desk.bundle.js", "frappe/form/controls/control.js", "list_core.js"):
-		group = []
-		for line in [*files.get(JS + entry, b"").decode().splitlines(), ""]:
-			match = re.fullmatch(r'import "(?:#desk/|\./)([^"]+\.js)";', line)
-			path = JS + match[1] if match else None
-			if (
-				path in files
-				and uses[path] == 1
-				and not re.search(rb"\b(?:import|export)\b|^await\s", files[path], re.M)
-			):
-				group.append(path)
-				continue
-			if len(group) > 1:
-				groups.append(group)
-			group = []
-	return groups
 
 
 @cache
@@ -286,13 +260,6 @@ def desk_modules():
 	entries = {Path(path).name: imports[JS + path] for path in SOURCE_MODULES}
 	from frappe.hooks import app_include_icons, app_include_js
 
-	sources = _startup_sources(
-		imports, files, ["desk.bundle.js", "controls.bundle.js", "libs.bundle.js", "telemetry.bundle.js"]
-	)
-	lists = _startup_sources(imports, files, ["list_core.js", "list_filter.bundle.js"])
-	full_list = _startup_sources(imports, files, ["list.bundle.js"])
-	views = _startup_sources(imports, files, ["form.bundle.js"])
-
 	# Only include Frappe's own public sprites. Other apps load their icons as usual.
 	icons = {}
 	for path in app_include_icons:
@@ -308,22 +275,21 @@ def desk_modules():
 		if JS + key in imports:
 			imports["#desk/" + key] = imports[JS + key]
 
-	groups = _startup_groups(files, imports)
-	payloads = {}
-	for name, scripts in (
-		("phone", sources),
-		("list", sources | lists),
-		("desk", sources | lists | full_list | views),
-	):
-		active = [group for group in groups if all(path in scripts for path in group)]
-		content = "document.currentScript.deskAssets=" + _startup_json(imports, scripts, icons, active)
-		body = content.encode()
-		payloads[name] = {
-			"version": hashlib.sha256(body).hexdigest()[:16],
-			"body": gzip.compress(body, compresslevel=3),
-		}
+	common = ["desk.bundle.js", "controls.bundle.js", "libs.bundle.js", "telemetry.bundle.js"]
+	lists = ["list_core.js", "list_filter.bundle.js"]
+	# Small leaf modules travel with the cached map. Keep relative imports and
+	# large files at their versioned HTTP URLs so they can be cached separately.
+	sources = _startup_sources(imports, files, common + lists, max_size=4500)
+	inline = {url: _module(source + "\n//# sourceURL=" + url) for url, source in sources.items()}
+
+	def preload(entries):
+		dependencies = _dependencies(imports, files, entries)
+		paths = (path for path in dependencies if path not in inline and ".bundle." not in path)
+		return [imports[path] for path in sorted(paths, key=lambda key: (-len(files[key]), key))]
 
 	return {
+		"common": preload(common),
+		"lists": preload(lists),
 		"phone": [
 			imports["vue"],
 			*(
@@ -342,7 +308,7 @@ def desk_modules():
 		"entries": {name: entries[name] for name in app_include_js if name in entries},
 		"assets": entries,
 		"map": {"imports": imports},
-		"startup": payloads,
+		"startup": _startup_payload(imports, inline, icons),
 		"website_sources": _startup_sources(imports, files, ["frappe-web.bundle.js"]),
 		"web_form_sources": _startup_sources(imports, files, ["web_form.bundle.js"]),
 		"icons": tuple(icons),
@@ -350,13 +316,13 @@ def desk_modules():
 
 
 @frappe.whitelist(methods=["GET"])
-def startup(page: str, v: str):
+def startup(v: str):
 	"""Serve only fixed public files. A changed file always gets a new URL."""
 	from werkzeug.wrappers import Response
 
 	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1":
 		return Response(status=404)
-	payload = desk_modules()["startup"].get(page)
+	payload = desk_modules()["startup"]
 	if not payload or payload["version"] != v:
 		return Response(status=404)
 	return startup_response(payload)
@@ -379,28 +345,15 @@ def startup_response(payload):
 	)
 
 
-def preload_scripts(imports, boot):
-	"""Start long dependency chains while the browser downloads the import map."""
-	files = [
-		"frappe/utils/dashboard_utils.js",
-		"frappe/assets.js",
-		"frappe/dom.js",
-		"frappe/model/model.js",
-		"frappe/microtemplate.js",
-		"telemetry/pulse.js",
-		"frappe/form/controls/phone.js",
-		"frappe/form/controls/text_editor.js",
-		"frappe/form/controls/link_combobox.js",
-		"frappe/router.js",
-		"frappe/utils/utils.js",
-	]
+def preload_scripts(modules, boot):
+	"""Prioritize large dependencies without filling every connection with preloads."""
+	imports = modules["map"]["imports"]
+	files = modules["common"]
 	if boot.get("preload_doctype") or "list.bundle.js" not in boot.get("deferred_views", ()):
-		files.extend(("frappe/list/list_view.js", "frappe/views/treeview.js"))
-	if boot.get("preload_doctype"):
-		files.extend(("list_filter.bundle.js", "frappe/list/list_filter/list_filter_menu.js"))
+		files = modules["lists"] + files
 	return [
 		imports["socket.io-client"],
 		imports["@popperjs/core/browser"],
 		imports["frappe-charts/dist/frappe-charts.esm"],
-		*(imports[JS + file] for file in files if JS + file in imports),
+		*files[:32],
 	]
