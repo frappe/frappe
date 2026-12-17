@@ -8,6 +8,14 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	show() {
+		// Start the source imports alongside metadata and settings. The later
+		// frappe.require reuses this request when the list is ready for its menu.
+		const filters = "list_filter.bundle.js";
+		if (frappe.boot.desk_source_modules?.[filters] && this.show_saved_layout_menu) {
+			// A failed preload is retried by frappe.require.
+			frappe.assets.load_asset(filters, filters).catch(() => {});
+		}
+
 		return frappe.run_serially([
 			() => this.show_skeleton(),
 			() => this.fetch_meta(),
