@@ -64,93 +64,9 @@ class TestAuth(FrappeTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
-<<<<<<< HEAD
-=======
-	def restore_system_settings(self, previous):
-		for field, (value, default) in previous.items():
-			frappe.db.set_single_value("System Settings", field, value)
-			frappe.db.set_default(field, default)
-		frappe.clear_cache()
-		frappe.db.commit()
-
-	def test_request_init_on_cold_module_map_keeps_guest(self):
-		frappe.client_cache.delete_value("installed_app_modules")
-		with ThreadPoolExecutor(max_workers=1) as executor:
-			user = executor.submit(init_request_user, frappe.local.site, frappe.local.sites_path).result()
-		self.assertEqual(user, "Guest")
-
-	def test_validate_ip_address_without_a_request(self):
-		with (
-			patch.object(frappe.local, "request", None, create=True),
-			patch(
-				"frappe.auth.frappe.get_cached_doc",
-				return_value=Mock(get_restricted_ip_list=lambda: []),
-			),
-		):
-			self.assertIsNone(validate_ip_address("Administrator"))
-
-	def test_session_without_a_request_uses_guest_sid(self):
-		original_session = frappe.local.session
-		self.addCleanup(setattr, frappe.local, "session", original_session)
-
-		with patch.object(frappe.local, "request", None, create=True):
-			self.assertEqual(Session(user="").sid, "Guest")
-
-	def test_cookie_manager_without_a_request_uses_non_secure_cookie(self):
-		with patch.object(frappe.local, "request", None, create=True):
-			cookies = CookieManager()
-			cookies.set_cookie("sid", "test")
-			self.assertFalse(cookies.cookies["sid"]["secure"])
-
-	def test_locked_account_response_matches_unknown_account(self):
-		self.addCleanup(frappe.form_dict.clear)
-		unknown = "unknown_auth@example.com"
-		ips = [f"10.8.0.{i}" for i in range(6)]
-
-		def cleanup():
-			for key in [self.test_user, *ips]:
-				LoginAttemptTracker(key).add_success_attempt()
-			get_login_attempt_tracker(
-				unknown, raise_locked_exception=False, unknown_user=True
-			).add_success_attempt()
-
-		self.addCleanup(cleanup)
-
-		def attempt(usr, ip):
-			frappe.local.request_ip = ip
-			frappe.local.response = frappe._dict()
-			frappe.local.message_log = []
-			frappe.form_dict.update({"usr": usr, "pwd": "wrong_pwd_012"})
-			try:
-				LoginManager.__new__(LoginManager).authenticate()
-			except (frappe.AuthenticationError, frappe.SecurityException) as e:
-				return (
-					type(e),
-					frappe.local.response.get("message"),
-					[m["message"] for m in frappe.local.message_log],
-				)
-
-		with self.change_settings("System Settings", commit=True, allow_consecutive_login_attempts=2):
-			known = [attempt(self.test_user_email, ip) for ip in ips]
-			unknown_results = [attempt(unknown, ip) for ip in ips]
-
-		self.assertEqual(known, unknown_results)
-		self.assertEqual(known[0][:2], (frappe.AuthenticationError, "Invalid login credentials"))
-		self.assertEqual(known[-1][0], frappe.SecurityException)
-		self.assertIn("Too many failed login attempts", known[-1][2][0])
-
-	def test_unknown_account_login_without_lock_interval(self):
-		self.addCleanup(frappe.form_dict.clear)
-		settings = {"allow_consecutive_login_attempts": 2, "allow_login_after_fail": 0}
-		with self.change_settings("System Settings", commit=True, **settings):
-			frappe.local.request_ip = "10.8.1.1"
-			frappe.local.response = frappe._dict()
-			frappe.form_dict.update({"usr": "unknown_auth@example.com", "pwd": "wrong_pwd_012"})
-			with self.assertRaises(frappe.AuthenticationError):
-				LoginManager.__new__(LoginManager).authenticate()
-		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
-
 	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
 		self.addCleanup(frappe.form_dict.clear)
 		frappe.local.response = frappe._dict()
 		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
@@ -158,38 +74,6 @@ class TestAuth(FrappeTestCase):
 			LoginManager.__new__(LoginManager).authenticate()
 		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
 
-	def test_unknown_account_checks_a_password_hash(self):
-		with patch("frappe.utils.password.verify_password", return_value=(False, False)) as verify:
-			self.assertIsNone(User.find_by_credentials("unknown_auth@example.com", "wrong_pwd_012"))
-		verify.assert_called_once()
-
-	def test_email_login_ignores_case_and_spaces(self):
-		user = User.find_by_credentials(f" {self.test_user_email.upper()} ", self.test_user_password)
-		self.assertEqual(user.name, self.test_user)
-		self.assertTrue(user.is_authenticated)
-
-	def test_administrator_logs_in_by_name_not_email(self):
-		user = User.find_by_credentials("administrator", "", validate_password=False)
-		self.assertEqual(user.name, "Administrator")
-
-		admin_email = frappe.db.get_value("User", "Administrator", "email")
-		self.assertIsNone(User.find_by_credentials(admin_email, "", validate_password=False))
-
-	def test_user_without_a_password_checks_a_password_hash(self):
-		email = "no_password_auth@example.com"
-		if user := get_user_by_email(email):
-			frappe.delete_doc("User", user, force=True)
-		user = frappe.get_doc(doctype="User", email=email, first_name="No Password", send_welcome_email=0)
-		user.insert()
-		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
-
-		with patch("frappe.utils.password.verify_password", return_value=(False, False)) as verify:
-			with self.assertRaises(frappe.AuthenticationError):
-				check_password(email, "wrong_pwd_012")
-		verify.assert_called_once()
-
-	@requires_test_service(TestService.WEB_SERVER)
->>>>>>> 15147a5 (fix(auth): answer non-text login credentials like any failed login)
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
 		self.set_system_settings("allow_login_using_user_name", 0)
