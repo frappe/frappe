@@ -1,3 +1,9 @@
+// Workspaces and Dashboard share widget classes. Load them with the view
+// factories so the phone pages can skip both until the first view navigation.
+import "./frappe/views/workspace/workspace.js";
+import "./frappe/views/workspace/blocks/index.js";
+import "./frappe/widgets/widget_group.js";
+
 import "./frappe/ui/listing.html";
 
 import "./frappe/model/indicator.js";
