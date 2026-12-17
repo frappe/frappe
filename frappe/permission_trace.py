@@ -2,11 +2,17 @@
 # License: MIT. See LICENSE
 """What `frappe.permissions.has_permission(..., debug=True)` checked, as a fixed list of stages."""
 
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
 from frappe.utils import cint, get_fullname
+
+if TYPE_CHECKING:
+	from frappe.model.document import Document
+	from frappe.model.meta import Meta
 
 # the stages of a check, in the order `has_permission` runs them
 STAGES = ("hooks", "roles", "owner", "user_permissions", "sharing")
@@ -21,7 +27,7 @@ class PermissionTrace:
 	with "Not reached" as the reason.
 	"""
 
-	def __init__(self, doctype, ptype, doc, user):
+	def __init__(self, doctype: str, ptype: str, doc: "Document | str | int | None", user: str) -> None:
 		self.doctype = doctype
 		self.ptype = ptype
 		self.docname = doc if isinstance(doc, str | int) else getattr(doc, "name", None)
@@ -32,14 +38,14 @@ class PermissionTrace:
 		names = (*STAGES, "read") if ptype == "select" else STAGES
 		self.stages = {name: _stage(name, "skip", _("Not reached")) for name in names}
 
-	def record(self, stage, status, reason, data):
+	def record(self, stage: str, status: str, reason: str, data: dict | None) -> None:
 		entry = _stage(stage, status, reason, data)
 		if stage in PRE_CHECKS:
 			self.pre_check = entry
 		else:
 			self.stages[stage] = entry
 
-	def adopt(self, other):
+	def adopt(self, other: "PermissionTrace") -> None:
 		"""Show the stages of a check that ran on another record, like a child row's parent."""
 		self.pre_check, self.stages = other.pre_check, other.stages
 
@@ -86,7 +92,9 @@ class PermissionTrace:
 
 
 @contextmanager
-def tracing(doctype, ptype, doc, user):
+def tracing(
+	doctype: str, ptype: str, doc: "Document | str | int | None", user: str
+) -> Iterator[PermissionTrace]:
 	"""Collect the stages of one `has_permission` call.
 
 	Nested calls, from a controller hook or the read check behind select, get their own trace, so
@@ -114,19 +122,19 @@ def pop() -> PermissionTrace | None:
 	return trace
 
 
-def record(stage, status, reason, **data):
+def record(stage: str, status: str, reason: str, **data: object) -> None:
 	"""Record a stage on the running trace; does nothing when no trace is running."""
 	if trace := current():
 		trace.record(stage, status, reason, data)
 
 
-def adopt_last():
+def adopt_last() -> None:
 	"""Make the running trace show the stages of the check that just finished inside it."""
 	if (trace := current()) and (last := getattr(frappe.local, "permission_trace", None)):
 		trace.adopt(last)
 
 
-def record_hooks(checked):
+def record_hooks(checked: list[dict]) -> None:
 	"""`checked` holds `{method, allowed}` for each hook run; evaluation stops at the first False."""
 	if not checked:
 		record("hooks", "skip", _("None registered"))
@@ -136,7 +144,9 @@ def record_hooks(checked):
 		record("hooks", "pass", _("{0} passed").format(len(checked)), hooks=checked)
 
 
-def record_role_rules(meta, user, ptype, *, doc, granted, applies):
+def record_role_rules(
+	meta: "Meta", user: str, ptype: str, *, doc: "Document | None", granted: bool, applies: bool
+) -> None:
 	"""Record the user's roles that grant `ptype` and, when it matters, the creator rule.
 
 	`granted` is what the role permissions gave; it only decides the stage when there is no record."""
@@ -169,7 +179,7 @@ def record_role_rules(meta, user, ptype, *, doc, granted, applies):
 	_record_owner(user, doc, granted_by, creator_only)
 
 
-def _record_owner(user, doc, granted_by, creator_only):
+def _record_owner(user: str, doc: "Document | None", granted_by: list[str], creator_only: list[str]) -> None:
 	if granted_by:
 		record("owner", "skip", _("Not needed"))
 	elif not creator_only:
@@ -182,7 +192,7 @@ def _record_owner(user, doc, granted_by, creator_only):
 		record("owner", "miss", _("Created by {0}").format(get_fullname(doc.get("owner"))))
 
 
-def record_doc_sharing(doctype, docname, user, right, shared):
+def record_doc_sharing(doctype: str, docname: str, user: str, right: str, shared: bool) -> None:
 	"""Record whether the record is shared with the user for `right`, and if not, what it's shared for."""
 	if shared:
 		record("sharing", "grant", _("Shared for {0}").format(right_label(right)), right=right)
@@ -221,13 +231,13 @@ def right_label(ptype: str) -> str:
 	return _(frappe.unscrub(ptype))
 
 
-def _not_applicable(meta, ptype) -> str:
+def _not_applicable(meta: "Meta", ptype: str) -> str:
 	if ptype == "import":
 		return _("{0} doesn't allow import").format(_(meta.name))
 	return _("{0} isn't submittable").format(_(meta.name))
 
 
-def _stage(stage, status, reason, data=None) -> dict:
+def _stage(stage: str, status: str, reason: str, data: dict | None = None) -> dict:
 	return {"stage": stage, "status": status, "reason": reason, "data": data or {}}
 
 
@@ -237,5 +247,5 @@ def _stack() -> list[PermissionTrace]:
 	return frappe.local.permission_traces
 
 
-def _unique(values) -> list:
+def _unique(values: Iterable[str]) -> list[str]:
 	return list(dict.fromkeys(values))

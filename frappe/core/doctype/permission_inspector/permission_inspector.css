@@ -6,8 +6,9 @@
 .pi-rail tr:not(:last-child) td:first-child::after {
 	content: "";
 	position: absolute;
-	top: 32px;
-	bottom: -4px;
-	left: 9.5px;
+	top: calc(var(--spacing) * 8);
+	bottom: calc(var(--spacing) * -1);
+	left: calc(var(--spacing) * 2.5);
+	transform: translateX(-50%);
 	border-left: 1px solid var(--outline-gray-2);
 }

@@ -61,7 +61,8 @@ def get_permission_trace(
 	except frappe.DoesNotExistError:
 		frappe.clear_last_message()
 		return {"not_found": _("{0} {1} not found").format(_(ref_doctype), docname)}
-	allowed = has_permission(
+	# debug=True is the point here: it records the trace this method returns
+	allowed = has_permission(  # nosemgrep: frappe-query-debug-statement
 		ref_doctype, ptype=permission_type, doc=doc, user=user, print_logs=False, debug=True
 	)
 	trace = permission_trace.pop()

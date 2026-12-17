@@ -112,30 +112,17 @@ def has_permission(
 		doc = doctype
 		doctype = doc.doctype
 
+	options = dict(
+		parent_doctype=parent_doctype,
+		print_logs=print_logs,
+		debug=debug,
+		ignore_share_permissions=ignore_share_permissions,
+	)
 	if not debug:
-		return _has_permission(
-			doctype,
-			ptype,
-			doc,
-			user,
-			parent_doctype=parent_doctype,
-			print_logs=print_logs,
-			debug=False,
-			ignore_share_permissions=ignore_share_permissions,
-		)
+		return _has_permission(doctype, ptype, doc, user, **options)
 
 	with tracing(doctype, ptype, doc, user) as trace:
-		trace.allowed = _has_permission(
-			doctype,
-			ptype,
-			doc,
-			user,
-			parent_doctype=parent_doctype,
-			print_logs=print_logs,
-			debug=True,
-			ignore_share_permissions=ignore_share_permissions,
-		)
-
+		trace.allowed = _has_permission(doctype, ptype, doc, user, **options)
 	return trace.allowed
 
 
@@ -296,7 +283,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 
 	if debug and ptype:
 		applies = is_right_applicable(meta, ptype)
-		record_role_rules(meta, user, ptype, doc=doc, granted=permissions.get(ptype), applies=applies)
+		record_role_rules(meta, user, ptype, doc=doc, granted=bool(permissions.get(ptype)), applies=applies)
 
 	if not has_user_permission(doc, user, debug=debug, ptype=ptype):
 		if is_user_owner():

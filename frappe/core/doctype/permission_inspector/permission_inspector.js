@@ -79,7 +79,7 @@ class PermissionInspectorView {
 				}
 				this.render();
 			},
-			error_callback: () => {
+			error: () => {
 				if (!current()) return;
 				this.state = "failed";
 				this.render();
