@@ -252,6 +252,13 @@ def startup(page: str, v: str):
 	payload = desk_modules()["startup"].get(page)
 	if not payload or payload["version"] != v:
 		return Response(status=404)
+	return startup_response(payload)
+
+
+def startup_response(payload):
+	"""Reuse compressed public assets across requests and support identity encoding."""
+	from werkzeug.wrappers import Response
+
 	headers = {"Cache-Control": "private, max-age=31536000, immutable", "Vary": "Accept-Encoding"}
 	body = payload["body"]
 	if frappe.request.accept_encodings["gzip"]:

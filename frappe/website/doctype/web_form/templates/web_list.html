@@ -30,7 +30,7 @@
 		frappe.web_form_doc = {{ web_form_doc | json }};
 	</script>
 
-	{{ include_script("web_form.bundle.js") }}
+	{% include "website/doctype/web_form/templates/web_form_scripts.html" %}
 {% endblock script %}
 
 {% block style %}
