@@ -1,0 +1,149 @@
+@import "../node_modules/plyr/dist/plyr.css";
+@import "./plyr.css";
+
+/* Mirror Plyr's physical controls and progress track without RTLCSS. */
+:where(html[dir="rtl"]) {
+	.plyr {
+		direction: rtl;
+		--control-gap: var(--plyr-control-spacing, 10px);
+		--menu-gap: calc(var(--control-gap) * 0.7);
+		--icon-center: calc(var(--plyr-control-icon-size, 18px) / 2 + var(--menu-gap));
+		--arrow-inset: calc(var(--menu-gap) * 1.5 - var(--plyr-menu-item-arrow-size, 4px));
+	}
+
+	.plyr__captions, .plyr__poster, .plyr__progress .plyr__tooltip,
+	.plyr__progress__buffer, .plyr__video-embed iframe, .plyr__video-wrapper--fixed-ratio video,
+	.plyr__cues, .plyr__preview-thumb__image-container img,
+	.plyr__preview-thumb__image-container::after, .plyr__preview-scrubbing img {
+		left: auto;
+		right: 0;
+	}
+
+	.plyr__controls .plyr__controls__item {
+		margin-left: 0;
+		margin-right: calc(var(--control-gap) / 4);
+
+		&:first-child {
+			margin-left: auto;
+			margin-right: 0;
+		}
+		&.plyr__progress__container {
+			padding-left: 0;
+			padding-right: calc(var(--control-gap) / 4);
+		}
+		&.plyr__progress__container:first-child,
+		&.plyr__time + .plyr__time,
+		&.plyr__time:first-child {
+			padding-right: 0;
+		}
+		&.plyr__time + .plyr__time, &.plyr__time:first-child {
+			padding-left: calc(var(--control-gap) / 2);
+		}
+	}
+	.plyr__menu .plyr__control[aria-expanded="true"] svg { transform: rotate(-90deg); }
+	.plyr__menu__container {
+		right: auto;
+		left: -3px;
+		text-align: right;
+
+		&::after {
+			right: auto;
+			left: calc(var(--icon-center) - var(--plyr-menu-arrow-size, 4px) / 2);
+		}
+		.plyr__control--forward {
+			padding-right: calc(var(--menu-gap) * 1.5);
+			padding-left: calc(var(--menu-gap) * 4);
+			&::after {
+				border-left-color: transparent;
+				border-right-color: var(--plyr-menu-arrow-color, #728197);
+				right: auto;
+				left: var(--arrow-inset);
+			}
+			&:is(:hover, :focus-visible)::after {
+				border-left-color: transparent;
+				border-right-color: initial;
+			}
+		}
+		.plyr__control--back {
+			padding-left: calc(var(--menu-gap) * 1.5);
+			padding-right: calc(var(--menu-gap) * 4);
+			&::after {
+				border-right-color: transparent;
+				border-left-color: var(--plyr-menu-arrow-color, #728197);
+				left: auto;
+				right: var(--arrow-inset);
+			}
+			&:is(:hover, :focus-visible)::after {
+				border-right-color: transparent;
+				border-left-color: initial;
+			}
+		}
+		.plyr__control[role="menuitemradio"] {
+			padding-left: calc(var(--menu-gap) * 1.5);
+			padding-right: var(--menu-gap);
+			&::after { left: auto; right: 12px; }
+		}
+		.plyr__menu__value {
+			margin-right: auto;
+			margin-left: calc(2px - var(--menu-gap));
+			padding-left: 0;
+			padding-right: calc(var(--menu-gap) * 3.5);
+		}
+	}
+	.plyr__menu__container .plyr__control[role="menuitemradio"]::before,
+	.plyr__time + .plyr__time::before {
+		margin-right: 0;
+		margin-left: var(--control-gap);
+	}
+
+	.plyr__tooltip {
+		left: auto;
+		right: 50%;
+		transform: translate(50%, 10px) scale(0.8);
+		&::before { left: auto; right: 50%; transform: translateX(50%); }
+	}
+	.plyr .plyr__control:is(:focus-visible, :hover) .plyr__tooltip, .plyr__tooltip--visible {
+		transform: translateX(50%);
+	}
+	.plyr__controls > .plyr__control:first-child .plyr__tooltip,
+	.plyr__controls > .plyr__control:first-child + .plyr__control .plyr__tooltip {
+		left: auto;
+		right: 0;
+		transform-origin: 100% 100%;
+		&::before { left: auto; right: var(--icon-center); }
+	}
+	.plyr__controls > .plyr__control:last-child .plyr__tooltip {
+		right: auto;
+		left: 0;
+		transform-origin: 0 100%;
+		&::before { right: auto; left: var(--icon-center); transform: translateX(-50%); }
+	}
+
+	.plyr--full-ui input[type="range"]::-webkit-slider-runnable-track {
+		background-image: linear-gradient(to left, currentColor var(--value, 0), transparent var(--value, 0));
+	}
+	.plyr__progress {
+		left: auto;
+		right: calc(var(--plyr-range-thumb-height, 13px) / 2);
+		margin-right: 0;
+		margin-left: var(--plyr-range-thumb-height, 13px);
+	}
+	.plyr--loading .plyr__progress__buffer {
+		--stripe: var(--plyr-progress-loading-background, rgb(35 40 47 / 60%));
+		background-image: linear-gradient(45deg, var(--stripe) 25%, transparent 25% 50%, var(--stripe) 50% 75%, transparent 75%);
+		animation-name: plyr-progress-rtl;
+	}
+	.plyr__progress__marker, .plyr__control--overlaid { transform: translate(50%, -50%); }
+	.plyr__control--overlaid { left: auto; right: 50%; }
+	.plyr__control--overlaid svg { left: auto; right: 2px; }
+	.plyr__ads::after { right: auto; left: var(--control-gap); }
+	.plyr__preview-thumb::before {
+		left: auto;
+		right: calc(50% + var(--preview-arrow-offset));
+		transform: translateX(50%);
+	}
+}
+
+@keyframes plyr-progress-rtl {
+	to { background-position: var(--plyr-progress-loading-size, 25px) 100%; }
+}
