@@ -2867,6 +2867,15 @@ class TestQuery(IntegrationTestCase):
 						**{clause: "published"},
 					)
 
+	def test_extract_date_part_must_be_known_unit(self):
+		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
+		self.assertIn("EXTRACT(YEAR FROM", query.get_sql())
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.qb.get_query(
+				"User", fields=[{"EXTRACT": ["'YEAR FROM creation), 1 AS x -- '", "creation"]}]
+			)
+
 	def test_nested_function_alias_in_clauses(self):
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			with self.assertRaises(frappe.PermissionError):
