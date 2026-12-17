@@ -4,6 +4,7 @@
 	"kanban.bundle.css": "css/kanban.css",
 	"kanban_board.bundle.css": "css/kanban_board.css",
 	"leaflet.bundle.css": "css/leaflet.css",
+	"login.bundle.css": "css/login.css",
 	"optional_sections.bundle.css": "css/espresso/components/optional_sections.css",
 	"report.bundle.css": "css/report.css",
 	"video_player.bundle.css": "css/video_player.css",
