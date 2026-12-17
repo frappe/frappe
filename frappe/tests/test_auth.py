@@ -64,6 +64,17 @@ class TestAuth(FrappeTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
+		self.addCleanup(frappe.form_dict.clear)
+		self.addCleanup(setattr, frappe.local, "response", frappe.local.response)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
 		self.set_system_settings("allow_login_using_user_name", 0)
