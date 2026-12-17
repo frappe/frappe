@@ -88,6 +88,16 @@ class TestAuth(IntegrationTestCase):
 			cookies.set_cookie("sid", "test")
 			self.assertFalse(cookies.cookies["sid"]["secure"])
 
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
+		self.addCleanup(frappe.form_dict.clear)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
