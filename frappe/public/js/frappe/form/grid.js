@@ -65,6 +65,7 @@ export default class Grid {
 		this.column_disp_overrides = {};
 		this.template = null;
 		this.multiple_set = false;
+		this.bulk_edit_set = false;
 		if (
 			this.frm &&
 			this.frm.meta.__form_grid_templates &&
@@ -295,10 +296,13 @@ export default class Grid {
 			}
 
 			const num_selected_rows = this.get_selected_children().length;
-			const should_hide_add_buttons =
-				num_selected_rows > 0 ||
-				this.cannot_add_rows ||
-				(this.df && this.df.cannot_add_rows);
+			// toggleClass flips the class unless it gets a real boolean
+			const should_hide_add_buttons = Boolean(
+				!this.is_editable() ||
+					num_selected_rows > 0 ||
+					this.cannot_add_rows ||
+					(this.df && this.df.cannot_add_rows)
+			);
 
 			// toggle "Add row" button
 			this.wrapper.find(".grid-add-row").toggleClass("hidden", should_hide_add_buttons);
@@ -461,7 +465,7 @@ export default class Grid {
 		this.remove_rows_button.toggleClass("hidden", !has_checked);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
-			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
+			Boolean(!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows))
 		);
 
 		const all_checked = !!this.wrapper.find(".grid-heading-row .grid-row-check:checked:first")
@@ -499,7 +503,7 @@ export default class Grid {
 	);
 
 	refresh_duplicate_rows_button() {
-		if (this.df.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
+		if (this.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
 			return;
 		}
 
@@ -848,18 +852,20 @@ export default class Grid {
 					this.wrapper.find(".grid-add-multiple-rows").removeClass("hidden");
 				}
 			}
-		} else if (
-			this.grid_rows.length < this.grid_pagination.page_length &&
-			!this.df.allow_bulk_edit
-		) {
-			this.wrapper.find(".grid-footer").addClass("hidden");
+		} else {
+			this.wrapper.find(".grid-add-row, .grid-add-multiple-rows").addClass("hidden");
+
+			if (
+				this.grid_rows.length < this.grid_pagination.page_length &&
+				!this.df.allow_bulk_edit
+			) {
+				this.wrapper.find(".grid-footer").addClass("hidden");
+			}
 		}
 
-		// don't be tempted to use the `.hidden` class here
-		// it is used in other logic for the same buttons and will cause conflicts
 		this.wrapper
-			.find(".grid-add-row, .grid-add-multiple-rows, .grid-upload")
-			.toggleClass("hidden", !is_editable);
+			.find(".grid-upload")
+			.toggleClass("hidden", !is_editable || !this.bulk_edit_set);
 	}
 
 	setup_fields() {
@@ -1657,9 +1663,6 @@ export default class Grid {
 		const link_field = frappe.meta.get_docfield(this.df.options, link);
 		const btn = $(this.wrapper).find(".grid-add-multiple-rows");
 
-		// show button
-		btn.removeClass("hidden");
-
 		// open link selector on click
 		btn.on("click", () => {
 			new frappe.ui.form.LinkSelector({
@@ -1674,6 +1677,9 @@ export default class Grid {
 			return false;
 		});
 		this.multiple_set = true;
+
+		// before the first refresh there is no toolbar state to update
+		if (this.grid_rows) this.setup_toolbar();
 	}
 
 	setup_allow_bulk_edit() {
@@ -1685,6 +1691,7 @@ export default class Grid {
 		this.setup_bulk_edit_button(".grid-download", () =>
 			new frappe.ui.form.GridImport(this, "read").open_row_exporter()
 		);
+		this.bulk_edit_set = true;
 	}
 
 	setup_bulk_edit_button(selector, open) {

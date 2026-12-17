@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.mcp.test_utils import McpTestCase
+from frappe.tests.utils import delete_committed_docs
 
 
 class TestGetDocuments(McpTestCase):
@@ -24,10 +25,7 @@ class TestGetDocuments(McpTestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			for name in self.names:
-				frappe.delete_doc_if_exists("ToDo", name)
-			# Requests use a second connection and publish the fixtures.
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *self.names)
 		finally:
 			super().tearDown()
 

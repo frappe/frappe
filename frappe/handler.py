@@ -248,7 +248,7 @@ def upload_file():
 			frappe.throw(_("You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."))
 
 	if method:
-		method = resolve_method(method)
+		method = resolve_method(frappe.override_whitelisted_method(method))
 		is_whitelisted(method)
 		is_valid_http_method(method)
 		return method()
@@ -363,11 +363,18 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		if not isinstance(dn, str | int):
 			frappe.throw("'dn' must be a string or an integer")
 
-		doc = frappe.get_doc(dt, dn, check_permission=True)
-
+		doc = frappe.get_doc(dt, dn)
 	else:
-		docs = frappe.parse_json(docs)
-		doc = frappe.get_doc(docs)
+		doc = frappe.get_doc(frappe.parse_json(docs))
+
+	method_obj = getattr(doc, method)
+	fn = getattr(method_obj, "__func__", method_obj)
+	is_whitelisted(fn)
+	is_valid_http_method(fn)
+
+	if dt:
+		doc.check_permission("read")
+	else:
 		if not doc.is_new() or doc.meta.issingle or frappe.db.exists(doc.doctype, doc.name):
 			frappe.has_permission(doc.doctype, "read", doc.name, throw=True)
 		else:
@@ -375,18 +382,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		doc._original_modified = doc.modified
 		doc.check_if_latest()
 
-	if not doc:
-		frappe.throw_permission_error()
-
 	try:
 		args = frappe.parse_json(args)
 	except ValueError:
 		pass
-
-	method_obj = getattr(doc, method)
-	fn = getattr(method_obj, "__func__", method_obj)
-	is_whitelisted(fn)
-	is_valid_http_method(fn)
 
 	fnargs = list(signature(method_obj).parameters)
 

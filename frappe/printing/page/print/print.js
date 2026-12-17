@@ -151,7 +151,7 @@ frappe.ui.form.PrintView = class {
 					"print_format",
 					this.selected_format()
 				);
-				this.refresh_print_format();
+				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 			},
 		});
 		this.print_format_selector = this.print_format_field.$input;
@@ -422,7 +422,7 @@ frappe.ui.form.PrintView = class {
 		let tasks = [
 			this.set_default_print_format,
 			this.set_default_print_language,
-			this.set_default_letterhead,
+			this.update_letterhead_for_print_format,
 			this.preview,
 		].map((fn) => fn.bind(this));
 
@@ -543,7 +543,7 @@ frappe.ui.form.PrintView = class {
 	refresh_print_format() {
 		this.toggle_style_picker();
 		this.set_default_print_language();
-		this.update_letterhead_for_print_format().then(() => this.preview());
+		this.preview();
 	}
 
 	async update_letterhead_for_print_format() {
@@ -690,7 +690,7 @@ frappe.ui.form.PrintView = class {
 					"name"
 				)
 				.then(({ message }) => {
-					if (message?.name) this.set_letterhead_value(message.name);
+					this.set_letterhead_value(message?.name || "");
 				});
 
 		if (!this.frm.doc.letter_head) return get_default();

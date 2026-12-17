@@ -5,7 +5,8 @@
  * Document Template manager for the form toolbar.
  *
  * - For new (unsaved) documents a "Templates" button is added next to the
- *   primary action and opens the manage dialog.
+ *   primary action and opens the manage dialog; on a phone it goes in the
+ *   three-dot menu instead.
  * - For saved documents "Templates" is appended to the three-dot menu.
  *
  * The manage dialog lists templates accessible to the user (server-side
@@ -32,11 +33,12 @@ frappe.ui.form.TemplateManager = class TemplateManager {
 				.on("click", () => this.show_manage_dialog())
 				.insertBefore(this.page.btn_primary.closest(".primary-action-group"));
 		}
-		this.$btn.toggleClass("hide", !this.frm.doc.__islocal);
+		const in_menu = frappe.is_mobile() && !this.frm.meta.hide_toolbar;
+		this.$btn.toggleClass("hide", !this.frm.doc.__islocal || in_menu);
 	}
 
 	add_menu_item() {
-		if (this.frm.doc.__islocal) return;
+		if (this.frm.doc.__islocal && !frappe.is_mobile()) return;
 		this.page.add_menu_item(__("Templates"), () => this.show_manage_dialog(), true);
 	}
 

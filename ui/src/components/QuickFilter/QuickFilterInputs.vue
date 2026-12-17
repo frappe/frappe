@@ -12,7 +12,8 @@
   condition (`Status in […]`) is left untouched. Free-text fields (and the `name`
   field) own BOTH `like` (default) and `equals`, surfaced as a `≈`/`=` toggle glued
   to the front of the input — substring-search by default, click to flip to an exact
-  match. Link fields are an exact pick (`equals`, no toggle). The value inputs are
+  match. Link fields are an exact pick (`equals`, no toggle); Assigned To picks a
+  user too, matched as one of the assignees (`like`, no toggle). The value inputs are
   the shared `Fields` components (ADR-0004); the `name` field swaps its text box for
   a Link picker when flipped to `equals`.
 -->
@@ -96,6 +97,7 @@ import {
 	applyQuick,
 	hasOperatorToggle,
 	hasOwnedCondition,
+	isAssignedToField,
 	isNameField,
 	quickFilterOperator,
 	quickOperator,
@@ -254,6 +256,8 @@ function debouncedCommitFor(field: FilterField): (value: FilterValue) => void {
 }
 
 function setValue(field: FilterField, value: FilterValue) {
+	// a text input emits its value again on blur; writing that would undo a clear
+	if (value === displayValue(field)) return;
 	if (isTypedField(field)) {
 		draft[field.fieldname] = value; // echo immediately
 		debouncedCommitFor(field)(value); // commit after the typing settles
@@ -330,10 +334,12 @@ function valueControl(field: FilterField): ValueControl {
 			  }
 			: textControl(field);
 	}
-	if (fieldtype === "Link") {
+	if (fieldtype === "Link" || isAssignedToField(field)) {
+		// A host may declare `_assign` without `options`; its values are users all the same.
+		const linkField = isAssignedToField(field) ? { ...field, options: "User" } : field;
 		return {
 			is: LinkField,
-			props: { field: bareField(field), extraOptions: extraOptions(field) },
+			props: { field: bareField(linkField), extraOptions: extraOptions(linkField) },
 		};
 	}
 	if (SELECT_TYPES.includes(fieldtype)) {

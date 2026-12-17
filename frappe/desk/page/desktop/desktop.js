@@ -317,6 +317,20 @@ class DesktopPage {
 			(a, b) => (a.order ?? DEFAULT_MENU_ITEM_ORDER) - (b.order ?? DEFAULT_MENU_ITEM_ORDER)
 		);
 		// Logout is appended after sorting so it stays last whatever `order` apps pass in.
+		menu_items.push(
+			{
+				icon: "users",
+				label: "Switch Account",
+				condition: () => frappe.multi_account.is_enabled(),
+				onclick: () => frappe.multi_account.show_dialog(),
+			},
+			{
+				icon: "user-plus",
+				label: "Add Account",
+				condition: () => frappe.multi_account.is_enabled(),
+				onclick: () => frappe.multi_account.add(),
+			}
+		);
 		menu_items.push({
 			icon: "log-out",
 			label: "Logout",

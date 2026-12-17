@@ -16,6 +16,12 @@ from frappe.model.document import get_controller
 from frappe.model.rename_doc import bulk_rename, update_document_title
 from frappe.modules.utils import get_doc_path
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import (
+	delete_audit_records_on_cleanup,
+	delete_docs_if_committed,
+	drop_new_doctypes_on_cleanup,
+	drop_test_doctypes,
+)
 from frappe.utils import add_to_date, now
 
 
@@ -74,6 +80,9 @@ class TestRenameDoc(IntegrationTestCase):
 		"""Setting Up data for the tests defined under TestRenameDoc"""
 		# set developer_mode to rename doc controllers
 		super().setUpClass()
+		# a per-test cleanup would roll back the documents made here, so clean up when the class ends
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 		self._original_developer_flag = frappe.conf.developer_mode
 		frappe.conf.developer_mode = 1
 
@@ -113,19 +122,9 @@ class TestRenameDoc(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(self):
 		"""Deleting data generated for the tests defined under TestRenameDoc"""
-		# delete_doc doesnt drop tables
-		# this is done to bypass inconsistencies in the db
-		frappe.delete_doc_if_exists("DocType", "Renamed Doc")
-		frappe.db.sql_ddl("drop table if exists `tabRenamed Doc`")
-
-		# delete the documents created
-		for docname in self.available_documents:
-			frappe.delete_doc(self.test_doctype, docname)
-
-		for dt in self.doctype.values():
-			if frappe.db.exists("DocType", dt):
-				frappe.delete_doc("DocType", dt)
-				frappe.db.sql_ddl(f"DROP TABLE IF EXISTS `tab{dt}`")
+		# with their tables, comments and deletion records, which the tests commit
+		drop_test_doctypes("Renamed Doc", *self.doctype.values())
+		delete_docs_if_committed(self.test_doctype, *self.available_documents)
 
 		# reset original value of developer_mode conf
 		frappe.conf.developer_mode = self._original_developer_flag
@@ -156,8 +155,6 @@ class TestRenameDoc(IntegrationTestCase):
 		old_name = choice(self.available_documents)
 		new_name = old_name + ".new"
 		self.assertEqual(new_name, frappe.rename_doc(self.test_doctype, old_name, new_name, force=True))
-		self.available_documents.remove(old_name)
-		self.available_documents.append(new_name)
 
 	def test_merging_docs(self):
 		"""Merge two documents via frappe.rename_doc"""
@@ -169,7 +166,6 @@ class TestRenameDoc(IntegrationTestCase):
 
 		merged_todo = frappe.rename_doc(self.test_doctype, first_todo, second_todo, merge=True, force=True)
 		merged_todo_doc = frappe.get_doc(self.test_doctype, merged_todo)
-		self.available_documents.remove(first_todo)
 
 		with self.assertRaises(DoesNotExistError):
 			frappe.get_doc(self.test_doctype, first_todo)
@@ -234,9 +230,8 @@ class TestRenameDoc(IntegrationTestCase):
 	def test_rename_doctype_checks_route_conflict(self):
 		doctype = new_doctype().insert()
 		same_route = doctype.name.replace(" ", "-")
-		for name in (doctype.name, same_route):
-			self.addCleanup(frappe.db.sql_ddl, f"drop table if exists `tab{name}`")
-			self.addCleanup(frappe.delete_doc_if_exists, "DocType", name)
+		# with the comment renaming it writes; a per-test cleanup would roll back the class's documents
+		self.addClassCleanup(drop_test_doctypes, doctype.name, same_route)
 
 		with self.set_user("test@example.com"):
 			self.assertRaises(
@@ -306,8 +301,6 @@ class TestRenameDoc(IntegrationTestCase):
 		doc = frappe.get_doc(self.test_doctype, name)
 		doc.rename(new_name, merge=bool(frappe.db.exists(self.test_doctype, new_name)))
 		self.assertEqual(doc.name, new_name)
-		self.available_documents.append(new_name)
-		self.available_documents.remove(name)
 
 	def test_parenttype(self):
 		child = new_doctype(istable=1).insert()
@@ -338,6 +331,8 @@ class TestRenameDoc(IntegrationTestCase):
 	def test_customizations_of_deleted_doctype_are_skipped(self):
 		link = {"label": "Note", "fieldname": "note", "fieldtype": "Link", "options": "Note"}
 		deleted = new_doctype(fields=[link]).insert()
+		# deleted below, so the class cleanup that drops new DocTypes would miss its customizations
+		self.addClassCleanup(drop_test_doctypes, deleted.name)
 		create_custom_field(
 			deleted.name, {"fieldname": "todo", "fieldtype": "Link", "options": self.test_doctype}
 		)
@@ -346,16 +341,12 @@ class TestRenameDoc(IntegrationTestCase):
 		frappe.delete_doc("DocType", deleted.name)
 		frappe.db.sql_ddl(f"DROP TABLE `tab{deleted.name}`")
 
-		try:
-			old_name = self.available_documents.pop()
-			new_name = old_name + ".new"
-			frappe.rename_doc(self.test_doctype, old_name, new_name, force=True)
-			self.assertFalse(frappe.db.exists(self.test_doctype, old_name))
-			self.assertTrue(frappe.db.exists(self.test_doctype, new_name))
-			frappe.delete_doc(self.test_doctype, new_name)
-		finally:
-			frappe.db.delete("Custom Field", {"dt": deleted.name})
-			frappe.db.delete("Property Setter", {"doc_type": deleted.name})
+		old_name = self.available_documents[-1]
+		new_name = old_name + ".new"
+		frappe.rename_doc(self.test_doctype, old_name, new_name, force=True)
+		self.assertFalse(frappe.db.exists(self.test_doctype, old_name))
+		self.assertTrue(frappe.db.exists(self.test_doctype, new_name))
+		frappe.delete_doc(self.test_doctype, new_name)
 
 	def test_rename_doctype_updates_its_own_custom_link(self):
 		old_name = new_doctype().insert().name

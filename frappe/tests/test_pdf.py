@@ -150,6 +150,11 @@ class TestPdf(IntegrationTestCase):
 		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
 		self.assertEqual(reader.trailer["/Encrypt"]["/R"], 6)
 
+	def test_event_handlers_render_with_chromium(self):
+		from frappe.utils.pdf_generator.pluto import plutoprint_can_render
+
+		self.assertFalse(plutoprint_can_render('<img src="data:," onload="this.after(\'note\')">'))
+
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter
 

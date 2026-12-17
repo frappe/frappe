@@ -13,6 +13,8 @@
   "user",
   "column_break_nvaa",
   "permission_type",
+  "result_section",
+  "result",
   "section_break_hkjp",
   "output"
  ],
@@ -48,8 +50,10 @@
    "reqd": 1
   },
   {
+   "collapsible": 1,
    "fieldname": "section_break_hkjp",
-   "fieldtype": "Section Break"
+   "fieldtype": "Section Break",
+   "label": "Raw Log"
   },
   {
    "fieldname": "output",
@@ -66,13 +70,22 @@
    "fieldtype": "Select",
    "label": "Permission Type",
    "options": "read\nwrite\ncreate\ndelete\nsubmit\ncancel\nselect\namend\nprint\nemail\nreport\nimport\nexport\nshare"
+  },
+  {
+   "fieldname": "result_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "result",
+   "fieldtype": "HTML",
+   "label": "Result"
   }
  ],
  "index_web_pages_for_search": 1,
  "is_virtual": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-05-30 23:16:00.919759",
+ "modified": "2026-12-15 19:29:16.724037",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Permission Inspector",

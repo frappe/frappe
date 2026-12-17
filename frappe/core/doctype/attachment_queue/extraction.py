@@ -388,7 +388,7 @@ def readable_error(error: str | None) -> str:
 	text = (error or "").strip()
 	if not text:
 		return _("Flow did not say why.")
-	return service_message(Exception(text))
+	return service_message(text)
 
 
 def ensure_agent() -> Agent:

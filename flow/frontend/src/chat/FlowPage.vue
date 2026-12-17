@@ -60,7 +60,9 @@
 					:center-composer="!inPanel && !readOnly && !needsSetup"
 				>
 					<template #empty="{ mark }">
-						<SetupState v-if="needsSetup" />
+						<SetupPanel v-if="needsSetup" @open="openSettings">
+							<template #mark><BrandMark line :size="28" /></template>
+						</SetupPanel>
 						<!-- the mark over a quiet heading, the mark a step smaller in a narrow frame -->
 						<template v-else>
 							<BrandMark
@@ -156,6 +158,7 @@ import MessageList from "@flow/ui-core/components/MessageList.vue";
 import SessionSidebar from "@flow/ui-core/components/SessionSidebar.vue";
 import TranscriptDialog from "@flow/ui-core/components/TranscriptDialog.vue";
 import WorkspacePanel from "@flow/ui-core/components/WorkspacePanel.vue";
+import { isPageEvent } from "@flow/ui-core/inert.js";
 import { installShortcuts } from "@flow/ui-core/shortcuts.js";
 import { chatMenuItems } from "@flow/ui-core/chatMenu.js";
 import { installFocusRings } from "@flow/ui-core/focusRings.js";
@@ -166,6 +169,7 @@ import { layout, measureLayoutBy } from "@flow/ui-core/layout.js";
 import { createFlowStore } from "@flow/ui-core/store.js";
 import { conversationTitle, hasUsage } from "@flow/ui-core/transcript.js";
 import { __ } from "@flow/ui-core/translate.js";
+import { SetupPanel } from "@framework/ui/FlowSettings";
 
 import { FrappeClient } from "../api/client.js";
 import * as transport from "../api/frappe.js";
@@ -175,11 +179,10 @@ import { useHostMode } from "../panel.js";
 import RecordPage from "../pages/RecordPage.vue";
 import { FORMS } from "../pages/pages.js";
 import FlowSettings from "../settings/FlowSettings.vue";
-import { SPECS } from "../settings/specs.js";
+import { FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui/FlowSettings";
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
-import SetupState from "./SetupState.vue";
 import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
@@ -240,7 +243,18 @@ const store = createFlowStore(client, {
 	onlyListedModels: true, // boot lists the models this user may use
 });
 provide("flow", store);
-provide("flowPage", page);
+// settings take the page as their host; the theme and Cmd+S are the app's beside the launcher's
+// panel or on an app's page
+provide(FLOW_SETTINGS_HOST, {
+	...page,
+	ownsWindow,
+	isPageKey: (event, el) => mode.inPanel || isPageEvent(event, el),
+	get prefs() {
+		return store.state.prefs;
+	},
+	// the only pref settings change
+	setPref: (key, value) => key === "separateToolCalls" && store.setSeparateToolCalls(value),
+});
 // in the launcher's panel and on an app's page the window's history is the app's
 provide("flowBesidePage", !ownsWindow);
 // the agent's read_screen: the panel, or the chat on an app's page, reads the page around it and
@@ -423,7 +437,10 @@ const plusLists = computed(() =>
 		? [{ id: "skills", label: __("Skills"), icon: "lucide-book-open", startedOnly: true }]
 		: []
 );
-const forms = computed(() => FORMS.filter((item) => page.can(SPECS[item.key].doctype, "read")));
+const forms = computed(() => {
+	const specs = getSpecs();
+	return FORMS.filter((item) => page.can(specs[item.key].doctype, "read"));
+});
 const pageKind = computed(() => {
 	const { kind } = route.params;
 	return forms.value.some((item) => item.key === kind) ? kind : null;
@@ -472,7 +489,7 @@ watch(
 	() => {
 		if (!pageKind.value) return store.state.session?.title;
 		const { record } = route.params;
-		return record === "new" ? __("New {0}", [SPECS[pageKind.value].singular]) : record;
+		return record === "new" ? __("New {0}", [getSpecs()[pageKind.value].singular]) : record;
 	},
 	(title) => {
 		if (embedded) host?.title(title || null);

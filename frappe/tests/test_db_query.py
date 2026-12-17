@@ -19,6 +19,7 @@ from frappe.query_builder import Field
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
 from frappe.tests.test_query_builder import db_type_is, run_only_if
+from frappe.tests.utils import delete_audit_records_on_cleanup, drop_new_doctypes_on_cleanup
 from frappe.utils import get_user_by_email
 from frappe.utils.testutils import add_custom_field, clear_custom_fields
 
@@ -30,11 +31,13 @@ def setup_test_user(set_user=False):
 	test_user = frappe.get_doc("User", get_user_by_email("test@example.com"))
 	original_user = frappe.session.user
 	original_roles = [role.role for role in test_user.roles]
+	committed = []
 
 	try:
 		test_user.set("roles", [])
 		test_user.append_roles("Blogger")
 		test_user.save(ignore_permissions=True)
+		frappe.db.after_commit.add(lambda: committed.append(True))
 
 		if set_user:
 			frappe.set_user(test_user.name)
@@ -46,6 +49,9 @@ def setup_test_user(set_user=False):
 		test_user.set("roles", [])
 		test_user.append_roles(*original_roles)
 		test_user.save(ignore_permissions=True)
+		if committed:
+			# the block committed the removed roles, so the rollback after the test would keep them
+			frappe.db.commit()  # nosemgrep
 
 
 @contextmanager
@@ -143,6 +149,9 @@ def setup_autoincrement_parent_doctypes():
 class TestDBQuery(IntegrationTestCase):
 	def setUp(self):
 		setup_for_tests()
+		# creating a DocType commits, so the rollback after a test does not remove it or its audit rows
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 		frappe.set_user("Administrator")
 
 	def test_basic(self):
@@ -953,6 +962,8 @@ class TestDBQuery(IntegrationTestCase):
 
 	def test_of_not_of_descendant_ancestors(self):
 		frappe.set_user("Administrator")
+		create_nested_doctype()
+		create_nested_doctype_records()
 		clear_user_permissions_for_doctype("Nested DocType")
 
 		# in descendants filter
@@ -1639,6 +1650,9 @@ class TestDBQuery(IntegrationTestCase):
 
 
 class TestReportView(IntegrationTestCase):
+	def setUp(self):
+		drop_new_doctypes_on_cleanup(self)
+
 	def test_get_count(self):
 		frappe.local.request = frappe._dict()
 		frappe.local.request.method = "GET"

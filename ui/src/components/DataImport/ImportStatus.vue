@@ -3,7 +3,7 @@
 		enter-active-class="duration-200 ease-out motion-reduce:duration-0"
 		enter-from-class="opacity-0"
 	>
-		<div v-if="headline.length || running" class="flex flex-col gap-3 px-5 pb-4">
+		<div v-if="headline.length || running" class="flex flex-col gap-3">
 			<Alert
 				v-if="headline.length"
 				data-slot="import-status"
