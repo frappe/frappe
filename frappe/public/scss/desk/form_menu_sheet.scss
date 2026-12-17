@@ -337,10 +337,6 @@
 		inset-inline: 0;
 	}
 
-	&:active {
-		color: var(--ink-gray-7);
-	}
-
 	> span {
 		min-width: 0;
 		overflow: hidden;
