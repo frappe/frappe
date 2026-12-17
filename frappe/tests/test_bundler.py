@@ -119,6 +119,21 @@ class TestDeskModules(UnitTestCase):
 			{JS + key: files[JS + key].decode() for key in ("a.js", "b.js")},
 		)
 
+	def test_startup_sources_check_token_boundaries(self):
+		from frappe.desk.native_modules import JS, _startup_sources
+
+		files = {
+			JS + "entry.js": b'import "./safe.js";\nimport "./unsafe.js";\nimport "./meta.js";',
+			JS + "safe.js": b"obj.eval(code); myFunction(); reimport();",
+			JS + "unsafe.js": b"obj.eval(code); eval (code);",
+			JS + "meta.js": b"const url = import.meta.url;",
+		}
+		imports = {key: key + "?v=1" for key in files}
+		self.assertEqual(
+			_startup_sources(imports, files, ["entry.js"]),
+			{JS + "safe.js": files[JS + "safe.js"].decode()},
+		)
+
 	def test_startup_sources_preserve_relative_imports_and_escape_html(self):
 		from frappe.desk.native_modules import JS, _startup_json, _startup_sources
 

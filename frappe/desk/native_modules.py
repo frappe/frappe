@@ -93,6 +93,14 @@ def _startup_json(imports, sources, icons):
 	)
 
 
+# Search for literal candidates first. Applying the boundary checks at every
+# byte of every module is expensive when a worker starts.
+_MODULE_TOKEN = re.compile(rb"eval|Function|import|from")
+_NEEDS_FILE_URL = re.compile(
+	rb"""(?<![.\w])(?:eval|Function)\s*\(|\bimport\s*[.(]|\b(?:import|from)\s*["']\."""
+)
+
+
 def _startup_sources(imports, files, entries):
 	"""Collect unchanged source text. Unrecognized imports use the regular file URL.
 
@@ -119,9 +127,7 @@ def _startup_sources(imports, files, entries):
 
 		if ".bundle." in url or url.removeprefix(JS) in entries:
 			continue
-		if any(token in source for token in (b"eval", b"Function", b"import", b"from")) and re.search(
-			rb"""(?<![.\w])(?:eval|Function)\s*\(|\bimport\s*[.(]|\b(?:import|from)\s*["']\.""", source
-		):
+		if any(_NEEDS_FILE_URL.match(source, token.start()) for token in _MODULE_TOKEN.finditer(source)):
 			continue
 		sources[url] = source.decode()
 	return sources
