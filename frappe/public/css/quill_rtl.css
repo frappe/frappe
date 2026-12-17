@@ -1,0 +1,128 @@
+/* Quill's themes use physical positions. Keep both Snow and Bubble aligned
+ * with the document direction when read directly by browsers and PlutoPrint.
+ */
+:where(html[dir="rtl"]) .ql-clipboard {
+	left: auto;
+	right: -100000px;
+}
+:where(html[dir="rtl"]) .ql-editor { text-align: right; }
+:where(html[dir="rtl"]) .ql-editor ol,
+:where(html[dir="rtl"]) .ql-editor li {
+	padding-left: 0;
+	padding-right: 1.5em;
+}
+:where(html[dir="rtl"]) .ql-editor li > .ql-ui::before {
+	margin-left: 0.3em;
+	margin-right: -1.5em;
+	text-align: left;
+}
+:where(html[dir="rtl"]) .ql-editor li.ql-direction-rtl { padding-left: 1.5em; }
+:where(html[dir="rtl"]) .ql-editor li.ql-direction-rtl > .ql-ui::before {
+	margin-left: -1.5em;
+	margin-right: 0.3em;
+	text-align: right;
+}
+
+.ql-editor .ql-indent-1 { --ql-indent: 3em; }
+.ql-editor .ql-indent-2 { --ql-indent: 6em; }
+.ql-editor .ql-indent-3 { --ql-indent: 9em; }
+.ql-editor .ql-indent-4 { --ql-indent: 12em; }
+.ql-editor .ql-indent-5 { --ql-indent: 15em; }
+.ql-editor .ql-indent-6 { --ql-indent: 18em; }
+.ql-editor .ql-indent-7 { --ql-indent: 21em; }
+.ql-editor .ql-indent-8 { --ql-indent: 24em; }
+.ql-editor .ql-indent-9 { --ql-indent: 27em; }
+
+:where(html[dir="rtl"]) .ql-editor [class*="ql-indent-"]:not(.ql-direction-rtl) {
+	padding-left: 0;
+	padding-right: var(--ql-indent);
+}
+:where(html[dir="rtl"]) .ql-editor li[class*="ql-indent-"]:not(.ql-direction-rtl) {
+	padding-left: 0;
+	padding-right: calc(var(--ql-indent) + 1.5em);
+}
+:where(html[dir="rtl"]) .ql-editor [class*="ql-indent-"].ql-direction-rtl.ql-align-right {
+	padding-right: 0;
+	padding-left: var(--ql-indent);
+}
+:where(html[dir="rtl"]) .ql-editor li[class*="ql-indent-"].ql-direction-rtl.ql-align-right {
+	padding-right: 1.5em;
+	padding-left: calc(var(--ql-indent) + 1.5em);
+}
+
+:where(html[dir="rtl"]) .ql-editor .ql-video.ql-align-right { margin: 0 auto 0 0; }
+:where(html[dir="rtl"]) .ql-editor .ql-align-right { text-align: left; }
+:where(html[dir="rtl"]) .ql-editor blockquote {
+	border-left: none;
+	padding-left: 0;
+	border-right: 4px solid var(--gray-300);
+	padding-right: var(--padding-sm);
+}
+:where(html[dir="rtl"]) .ql-snow .ql-editor blockquote,
+:where(html[dir="rtl"]) .ql-bubble .ql-editor blockquote {
+	border-left: none;
+	padding-left: 0;
+	border-right: 4px solid #ccc;
+	padding-right: 16px;
+}
+:where(html[dir="rtl"]) .ql-code-block-container .ql-ui,
+:where(html[dir="rtl"]) .ql-bubble .ql-editor .ql-code-block-container .ql-ui {
+	right: auto;
+	left: 5px;
+}
+
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble).ql-toolbar button,
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-toolbar button,
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble).ql-toolbar button svg,
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-toolbar button svg,
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-picker,
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-color-picker .ql-picker-item {
+	float: right;
+}
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-picker-label {
+	padding-right: 8px;
+	padding-left: 2px;
+}
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) :is(.ql-color-picker, .ql-icon-picker) .ql-picker-label svg {
+	right: auto;
+	left: 4px;
+}
+:where(html[dir="rtl"]) :is(.ql-snow, .ql-bubble) .ql-picker:not(.ql-color-picker):not(.ql-icon-picker) svg {
+	right: auto;
+	left: 0;
+}
+:where(html[dir="rtl"]) .ql-toolbar.ql-snow .ql-picker-label svg.ql-picker-caret,
+:where(html[dir="rtl"]) .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-item svg,
+:where(html[dir="rtl"]) .ql-toolbar.ql-snow .ql-picker-label svg.ql-label-icon {
+	left: auto;
+}
+:where(html[dir="rtl"]) .ql-bubble .ql-toolbar .ql-formats { margin: 8px 0 8px 12px; }
+:where(html[dir="rtl"]) .ql-bubble .ql-toolbar .ql-formats:first-child { margin-right: 12px; }
+:where(html[dir="rtl"]) .ql-bubble .ql-tooltip-arrow {
+	left: auto;
+	right: 50%;
+	margin-left: 0;
+	margin-right: -6px;
+}
+:where(html[dir="rtl"]) .ql-bubble .ql-tooltip-editor a { right: auto; left: 20px; }
+:where(html[dir="rtl"]) .ql-container.ql-bubble:not(.ql-disabled) a:not(.ql-close)::before,
+:where(html[dir="rtl"]) .ql-container.ql-bubble:not(.ql-disabled) a:not(.ql-close)::after {
+	left: auto;
+	right: 0;
+	margin-left: 0;
+	margin-right: 50%;
+	transform: translate(50%, -100%);
+}
+:where(html[dir="rtl"]) .mention[data-is-group="true"] .icon { margin-left: 0; margin-right: 4px; }
+:where(html[dir="rtl"]) .comment-input-wrapper .ql-editor.ql-blank::before { right: 8px; left: 15px; }
+html[dir="rtl"] body.ql-image-resizing-nwse, html[dir="rtl"] body.ql-image-resizing-nwse * { cursor: nesw-resize; }
+html[dir="rtl"] body.ql-image-resizing-nesw, html[dir="rtl"] body.ql-image-resizing-nesw * { cursor: nwse-resize; }
+
+/* Retain the non-accent side of the legacy printed quote box. */
+@media print {
+	:where(html[dir="rtl"]) .ql-editor blockquote,
+	:where(html[dir="rtl"]) .ql-snow .ql-editor blockquote,
+	:where(html[dir="rtl"]) .ql-bubble .ql-editor blockquote {
+		border-left: 1px solid #999;
+	}
+}

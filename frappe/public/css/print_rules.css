@@ -1,0 +1,71 @@
+/* Keep legacy barcodes readable in previews and PDF output. */
+svg[data-barcode-value] {
+	height: auto;
+}
+
+@media print {
+	svg[data-barcode-value] > rect {
+		fill: white !important;
+	}
+	svg[data-barcode-value] > g {
+		fill: black !important;
+	}
+	.print-hide {
+		display: none !important;
+	}
+	.overflow-wrap-anywhere * {
+		word-break: break-all;
+	}
+	pre {
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+}
+
+.action-banner {
+	display: flex;
+	justify-content: flex-end;
+	padding-inline-end: 20px;
+	font-size: var(--text-md);
+}
+
+.invalid-state {
+	display: grid;
+	place-content: center;
+	height: 100vh;
+}
+
+.invalid-state img {
+	margin: auto;
+}
+
+.overflow-wrap-anywhere * {
+	overflow-wrap: anywhere;
+}
+
+/* Prevent newline and right alignment of number fields in printed report filters. */
+.filter-row div {
+	display: inline-block;
+}
+
+.print-grid tbody tr {
+	height: 30px;
+}
+
+.print-grid tr.bold td {
+	font-weight: var(--font-weight-bold);
+}
+
+.print-format .table.print-grid > thead > tr > th,
+.print-format .table.print-grid > tbody > tr > td {
+	padding: 4px;
+}
+
+.print-format.smaller-font {
+	font-size: 4pt;
+}
+
+/* Avoid competing list counters in rich text. */
+.ql-editor {
+	counter-reset: none;
+}

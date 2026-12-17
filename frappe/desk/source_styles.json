@@ -7,6 +7,7 @@
 	"leaflet.bundle.css": "css/leaflet.css",
 	"login.bundle.css": "css/login.css",
 	"optional_sections.bundle.css": "css/espresso/components/optional_sections.css",
+	"print.bundle.css": "css/print.css",
 	"report.bundle.css": "css/report.css",
 	"video_player.bundle.css": "css/video_player.css",
 	"web_form.bundle.css": "css/web_form.css"
