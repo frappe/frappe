@@ -148,12 +148,13 @@ frappe.ui.keys.show_keyboard_shortcut_dialog = () => {
 frappe.ui.keys.get_key = function (e) {
 	var keycode = e.keyCode || e.which;
 	var key = frappe.ui.keys.key_map[keycode] || String.fromCharCode(keycode);
-	var shift = e.shiftKey;
+	let shift = e.shiftKey;
 
 	// non-US layouts type these on other keys, so name them by the US keystroke
-	const typed = !["/", "<", ">"].includes(key) && frappe.ui.keys.typed_char_map[e.key];
+	const typed = frappe.ui.keys.typed_char_map[e.key];
 	if (typed) {
-		[key, shift] = typed;
+		shift = typed[1] || (shift && key === typed[0]);
+		key = typed[0];
 	}
 
 	if (e.ctrlKey || e.metaKey) {
