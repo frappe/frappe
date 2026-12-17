@@ -15,8 +15,11 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 	let selected = null;
 	let list = null;
 
+	const title = (count) =>
+		__("{0} for Review", [count > 1 ? plural(__(document_type)) : __(document_type)]);
+
 	const dialog = new frappe.ui.Dialog({
-		title: __("{0} Pending for Review", [__(document_type)]),
+		title: title(1),
 		size: "extra-large",
 		fields: [{ fieldtype: "HTML", fieldname: "pending" }],
 		primary_action_label: __("Create"),
@@ -158,7 +161,10 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 					}),
 				columns,
 				on_row_click: select,
-				after_render: () => mark_selected_row(),
+				after_render: () => {
+					dialog.set_title(title(list.data.length));
+					mark_selected_row();
+				},
 			});
 			list.refresh();
 		})
@@ -172,6 +178,13 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 			});
 		});
 };
+
+/** The English plural of a name: Invoice to Invoices, Address to Addresses, Entry to Entries. */
+function plural(name) {
+	if (/[^aeiou]y$/i.test(name)) return `${name.slice(0, -1)}ies`;
+	if (/(s|x|z|ch|sh)$/i.test(name)) return `${name}es`;
+	return `${name}s`;
+}
 
 /** The file's name, with who uploaded it and when beneath it. */
 function file_cell(row) {
