@@ -1,11 +1,8 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and contributors
 # License: MIT. See LICENSE
 
-import gzip
-import hashlib
 import json
 import os
-from functools import cache
 from typing import TYPE_CHECKING
 
 import frappe
@@ -457,7 +454,9 @@ def get_context(context):
 		self.add_metatags(context)
 
 		if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
-			context.web_form_modules = _web_form_modules()
+			from frappe.website.native_modules import website_modules
+
+			context.web_form_modules = website_modules(True)
 		context.boot = get_boot_data()
 		context.boot["link_title_doctypes"] = frappe.boot.get_link_title_doctypes()
 
@@ -1838,52 +1837,3 @@ def get_published_web_forms() -> list[dict]:
 		["name", "title", "route", "modified", "module", "doc_type", "key_required", "allow_edit"],
 		{"published": 1},
 	)
-
-
-@cache
-def _web_form_modules():
-	"""Public forms need controls and dialogs, without Desk boot or user-specific assets."""
-	from frappe.desk.native_modules import GLOBALS, JS, VENDOR, desk_modules
-
-	modules = desk_modules()
-	packages = {
-		"air-datepicker",
-		"air-datepicker/locale/en",
-		"awesomplete",
-		"moment-timezone/builds/moment-timezone-with-data-10-year-range.min.js",
-		"quill",
-		"quill-magic-url",
-	}
-	imports = {
-		key: value
-		for key, value in modules["map"]["imports"].items()
-		if key in packages or (key.startswith((JS, "#desk/")) and not key.endswith(".html"))
-	}
-	payload = json.dumps([imports, modules["web_form_sources"]], sort_keys=True, separators=(",", ":"))
-	body = b"document.currentScript.webFormAssets=" + payload.encode()
-	return {
-		"entry": imports[JS + "web_form.bundle.js"],
-		"scripts": [
-			VENDOR + GLOBALS["air-datepicker"][0],
-			VENDOR + GLOBALS["awesomplete"][0],
-			VENDOR + "quill/dist/quill.js",
-			VENDOR + "quill-magic-url/dist/index.js",
-		],
-		"version": hashlib.sha256(body).hexdigest()[:16],
-		"body": gzip.compress(body, compresslevel=3),
-	}
-
-
-@frappe.whitelist(methods=["GET"], allow_guest=True, rate_limit=None)
-def web_form_assets(v: str):
-	"""Serve fixed public scripts only, with no website, form, or session data."""
-	from werkzeug.wrappers import Response
-
-	from frappe.desk.native_modules import startup_response
-
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1":
-		return Response(status=404)
-	payload = _web_form_modules()
-	if payload["version"] != v:
-		return Response(status=404)
-	return startup_response(payload)

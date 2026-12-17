@@ -23,4 +23,4 @@ class TestHighlightModules(UnitTestCase):
 					self.assertEqual(response.mimetype, "application/javascript")
 					self.assertIn(b"module.exports = 1;", response.data)
 					self.assertTrue(response.data.endswith(b"export default module.exports;"))
-				self.assertEqual(read.call_count, 5)
+				self.assertEqual(read.call_count, 15)

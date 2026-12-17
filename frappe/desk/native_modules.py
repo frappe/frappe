@@ -151,6 +151,20 @@ def desk_modules():
 		"frappe-charts/dist/frappe-charts.esm": VENDOR + "frappe-charts/dist/frappe-charts.esm.js",
 		"@framework/ui/island/host": _module((app / "ui/island/host.js").read_text()),
 	}
+	imports["@headlessui/vue"] = VENDOR + "@headlessui/vue/dist/components/combobox/combobox.js"
+	draggable = VENDOR + "vuedraggable/src/"
+	imports["vuedraggable"] = draggable + "vuedraggable.js"
+	for path in (
+		"util/htmlHelper",
+		"util/console",
+		"util/string",
+		"util/tags",
+		"core/componentBuilderHelper",
+		"core/renderHelper",
+		"core/sortableEvents",
+		"core/componentStructure",
+	):
+		imports[draggable + path] = draggable + path + ".js"
 	for name, (package, _) in WORKFLOW_DEPENDENCIES.items():
 		imports[package] = f"/api/method/frappe.desk.native_modules.workflow_dependency?name={name}"
 	for package in ("core", "daygrid", "list", "timegrid", "interaction"):
@@ -266,6 +280,7 @@ def desk_modules():
 		"assets": entries,
 		"map": {"imports": imports},
 		"startup": payloads,
+		"website_sources": _startup_sources(imports, files, ["frappe-web.bundle.js"]),
 		"web_form_sources": _startup_sources(imports, files, ["web_form.bundle.js"]),
 		"icons": tuple(icons),
 	}

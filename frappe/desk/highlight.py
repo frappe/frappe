@@ -11,10 +11,25 @@ import frappe
 
 _FILES = {
 	"core": "core",
-	"javascript": "languages/javascript",
-	"python": "languages/python",
-	"xml": "languages/xml",
-	"sql": "languages/sql",
+	**{
+		name: f"languages/{name}"
+		for name in (
+			"javascript",
+			"python",
+			"xml",
+			"django",
+			"bash",
+			"css",
+			"markdown",
+			"diff",
+			"json",
+			"less",
+			"nginx",
+			"scss",
+			"shell",
+			"sql",
+		)
+	},
 }
 HIGHLIGHT_IMPORTS = {
 	f"highlight.js/lib/{file}": f"/api/method/frappe.desk.highlight.get_module?name={name}"
@@ -22,7 +37,7 @@ HIGHLIGHT_IMPORTS = {
 }
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_guest=True, rate_limit=None)
 def get_module(name: str) -> Response:
 	"""Load each language on demand without putting its source on every Desk page."""
 	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1" or name not in _FILES:

@@ -24,7 +24,7 @@
 {% endblock page_content %}
 
 {% block script %}
-	<script>
+	<script{% if web_form_modules %} type="module"{% endif %}>
 		frappe.boot = {{ frappe.utils.orjson_dumps(boot, default=frappe.json_handler) }};
 		frappe._messages = {{ translated_messages }};
 		frappe.web_form_doc = {{ web_form_doc | json }};

@@ -1,6 +1,6 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
-import hljs from "./syntax_highlight";
+const highlighter = () => import("./syntax_highlight.js").then((module) => module.default);
 
 frappe.provide("website");
 frappe.provide("frappe.awesome_bar_path");
@@ -31,8 +31,9 @@ $.extend(frappe, {
 	add_asset_to_head(link) {
 		// Without a separate Desk bundle, reuse the website's registered languages.
 		if (link === "syntax_highlighting.bundle.js") {
-			window.hljs = hljs;
-			return Promise.resolve();
+			return highlighter().then((hljs) => {
+				window.hljs = hljs;
+			});
 		}
 		if (
 			link === "/assets/frappe/js/bottom_sheet.bundle.js" ||
@@ -331,7 +332,9 @@ $.extend(frappe, {
 	},
 
 	highlight_code_blocks: function () {
-		hljs.highlightAll();
+		if (document.querySelector("pre code")) {
+			return highlighter().then((hljs) => hljs.highlightAll());
+		}
 	},
 	bind_filters: function () {
 		// set in select
@@ -584,8 +587,7 @@ $(document).on("click", ".navbar-toggler[aria-controls]", (e) => {
 	toggler.setAttribute("aria-expanded", open);
 });
 
-// check if logged in?
-$(document).ready(function () {
+function start_website() {
 	window.full_name = frappe.get_cookie("full_name");
 	var logged_in = frappe.is_user_logged_in();
 	$("#website-login").toggleClass("hide", logged_in ? true : false);
@@ -619,7 +621,14 @@ $(document).ready(function () {
 	frappe.render_user();
 
 	$(document).trigger("page-change");
-});
+}
+
+// jQuery can report ready while the browser is still loading Web Form modules.
+if (document.getElementById("website-assets")) {
+	document.addEventListener("DOMContentLoaded", start_website, { once: true });
+} else {
+	$(document).ready(start_website);
+}
 
 $(document).on("page-change", function () {
 	$(document).trigger("apply_permissions");

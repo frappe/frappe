@@ -1,5 +1,6 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import os
 import re
 from urllib.parse import quote
 
@@ -242,6 +243,10 @@ def get_website_settings(context=None):
 
 	context.encoded_title = quote(encode(context.title or ""), "")
 
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+		from frappe.website.native_modules import website_modules
+
+		context.website_modules = website_modules(False)
 	context.web_include_js = hooks.web_include_js or []
 	context.web_include_css = hooks.web_include_css or []
 	context.web_include_icons = hooks.web_include_icons or []
