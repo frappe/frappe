@@ -29,7 +29,7 @@ from frappe.model.rename_doc import rename_doc
 from frappe.query_builder import Criterion, DocType, Order, Table
 from frappe.query_builder.functions import IfNull
 from frappe.rate_limiter import rate_limit
-from frappe.sessions import clear_sessions, delete_session, hash_sid
+from frappe.sessions import clear_sessions, hash_sid
 from frappe.twofactor import should_run_2fa
 from frappe.utils import (
 	EMAIL_MATCH_PATTERN,
@@ -1977,10 +1977,10 @@ def handle_password_test_fail(feedback: dict):
 	)
 
 
-def log_out_after_commit(user: str):
+def log_out_after_commit(user: str) -> None:
 	"""Clear the user's sessions once the current transaction commits.
 
-	Not in the open transaction: `delete_session` commits, and `Sessions` has no index on
+	Not in the open transaction: each session delete commits, and `Sessions` has no index on
 	`user`, so a delete by user would lock out every login until the commit. One callback
 	serves the whole transaction, as each commit in it runs the rest of the after-commit queue.
 	"""
@@ -1991,15 +1991,9 @@ def log_out_after_commit(user: str):
 	pending.add(user)
 
 
-def _log_out_pending_users():
-	sessions = DocType("Sessions")
+def _log_out_pending_users() -> None:
 	for user in frappe.flags.pop("users_to_log_out", ()):
-		# all of them: `clear_sessions` stops at 100
-		sid_hashes = (
-			frappe.qb.from_(sessions).select(sessions.sid).where(sessions.user == user).run(pluck=True)
-		)
-		for sid_hash in sid_hashes:
-			delete_session(sid_hash=sid_hash, user=user, reason="Force Logged out by the user")
+		clear_sessions(user=user, force=True)
 
 
 def throttle_user_creation():
