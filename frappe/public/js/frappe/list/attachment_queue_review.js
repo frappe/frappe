@@ -179,8 +179,12 @@ frappe.ui.attachment_queue.show_pending = function (document_type) {
 		});
 };
 
-/** The English plural of a name: Invoice to Invoices, Address to Addresses, Entry to Entries. */
+/**
+ * The English plural of a name: Invoice to Invoices, Address to Addresses, Entry to Entries.
+ * A name in another language is left as it is, since English endings would not fit it.
+ */
 function plural(name) {
+	if (!(frappe.boot.lang || "en").startsWith("en")) return name;
 	if (/[^aeiou]y$/i.test(name)) return `${name.slice(0, -1)}ies`;
 	if (/(s|x|z|ch|sh)$/i.test(name)) return `${name}es`;
 	return `${name}s`;

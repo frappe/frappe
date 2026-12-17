@@ -81,6 +81,8 @@ frappe.ui.form.upload_first_review.open = function (frm, entry) {
 function fill_from_file(frm) {
 	const review = frm.upload_first_review;
 	if (!review || review.filled) return;
+	// the form as the review opened it, so an edit made while the file is read can be told apart
+	review.opened_with ??= { ...frm.doc };
 
 	frappe.db
 		.get_value(QUEUE_DOCTYPE, review.entry.name, ["extracted_values", "extraction_error"])
@@ -191,10 +193,15 @@ function stop_waiting(review) {
 function apply_values(frm, values) {
 	if (!frm.doc.__islocal) return;
 
+	const opened_with = frm.upload_first_review.opened_with || {};
+	// cleared, unticked or set to zero by the reader is an answer too
+	const emptied = (fieldname) => !frm.doc[fieldname] && !!opened_with[fieldname];
+
 	const filled = {};
 	for (const [fieldname, value] of Object.entries(values)) {
 		const field = frm.get_field(fieldname);
-		if (field && !answered(field.df, frm.doc)) filled[fieldname] = value;
+		if (field && !answered(field.df, frm.doc) && !emptied(fieldname))
+			filled[fieldname] = value;
 	}
 
 	const fieldnames = Object.keys(filled);

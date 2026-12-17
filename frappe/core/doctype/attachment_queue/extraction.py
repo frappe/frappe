@@ -409,7 +409,7 @@ def ensure_agent() -> Agent:
 
 def flow_agents() -> list[Agent]:
 	"""The extraction agent, written to the site if it is not there yet, or if its model is gone."""
-	model = frappe.db.get_value("Flow Model", {"enabled": 1}, "name")
+	model = frappe.db.get_value("Flow Model", {"enabled": 1, "embedding": 0}, "name")
 	return [extraction_agent(model)] if model else []
 
 
