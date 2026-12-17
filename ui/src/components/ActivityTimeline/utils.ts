@@ -144,9 +144,9 @@ export function fitFixedWidths(root: ParentNode): void {
     const width = getPixels(box.style.width || box.getAttribute("width"));
     if (width > MAX_FIXED_WIDTH) {
       // a cell shares its row, so it takes what its table gives it
-      box.style.width = box.matches("td, th") ? "auto" : "100%";
-      const limit = getPixels(box.style.maxWidth) || width;
-      box.style.maxWidth = `${Math.min(width, limit)}px`;
+      box.style.width = box.matches("td, th")
+        ? "auto"
+        : `min(100%, ${width}px)`;
     }
     if (getPixels(box.style.minWidth) > MAX_FIXED_WIDTH)
       box.style.minWidth = "";

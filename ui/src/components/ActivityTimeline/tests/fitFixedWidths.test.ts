@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fitFixedWidths } from "../utils";
 
 function fit(html: string): HTMLElement {
@@ -13,15 +13,18 @@ function fit(html: string): HTMLElement {
 }
 
 describe("fitFixedWidths", () => {
-  it("lets a wide box shrink, up to the width it asked for", () => {
+  it("lets a wide box shrink, but never grow past its own width", () => {
+    // jsdom drops min(), so watch what is set
+    const setWidth = vi.spyOn(CSSStyleDeclaration.prototype, "width", "set");
     for (const html of [
       '<table width="600"></table>',
       '<table style="width: 600px"></table>',
       '<div style="width: 600px; min-width: 600px"></div>',
     ]) {
-      const { width, maxWidth, minWidth } = fit(html).style;
-      expect([width, maxWidth, minWidth]).toEqual(["100%", "600px", ""]);
+      expect(fit(html).style.minWidth).toBe("");
+      expect(setWidth).toHaveBeenLastCalledWith("min(100%, 600px)");
     }
+    setWidth.mockRestore();
   });
 
   it("lets a table size its wide cells", () => {
@@ -31,18 +34,12 @@ describe("fitFixedWidths", () => {
     expect(cell.style.width).toBe("auto");
   });
 
-  it("keeps a narrower max-width the email set", () => {
-    expect(
-      fit('<div style="width: 600px; max-width: 480px"></div>').style.maxWidth
-    ).toBe("480px");
-  });
-
-  it("never grows a box past its own width", () => {
-    for (const maxWidth of ["100%", "900px"]) {
+  it("keeps the max-width the email set", () => {
+    for (const maxWidth of ["480px", "50%", "100%"]) {
       const box = fit(
         `<div style="width: 600px; max-width: ${maxWidth}"></div>`
       );
-      expect(box.style.maxWidth).toBe("600px");
+      expect(box.style.maxWidth).toBe(maxWidth);
     }
   });
 
