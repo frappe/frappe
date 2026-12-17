@@ -1188,6 +1188,11 @@ function sync_form_sidebar(frm) {
 // ?preview=1 serves an unpublished form to its editors; the tab shows the saved form
 function open_page_preview(frm) {
 	const url = () => `/${frm.doc.route}/new?preview=1`;
+	// an unpublished form gets no route on save, so the preview would be a 404
+	if (!frm.doc.route) {
+		frappe.msgprint(__("Set a Route in Settings to preview this web form."));
+		return;
+	}
 	if (!frm.is_new() && !frm.is_dirty()) {
 		window.open(url(), "_blank");
 		return;
