@@ -1,4 +1,4 @@
-import { watch } from "vue"
+import { computed, watch } from "vue"
 import { call, createDocumentResource, createListResource, createResource } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
 import type { Filters, DocumentResource, DocumentListResource, APIResource } from "@/runtime/types/Studio/StudioResource"
@@ -53,11 +53,12 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 // Evaluate a resource's dynamic input ({{ }} filters/params) and return the initial value,
 // then call onChange whenever a route/variable change alters the result
 function useDynamicParams<T>(evaluate: () => T, onChange: (value: T) => void): T {
+	const evaluated = computed(evaluate)
 	watch(
-		() => JSON.stringify(evaluate()),
-		() => onChange(evaluate()),
+		() => JSON.stringify(evaluated.value),
+		() => onChange(evaluated.value),
 	)
-	return evaluate()
+	return evaluated.value
 }
 
 export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
