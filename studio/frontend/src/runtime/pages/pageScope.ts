@@ -58,11 +58,7 @@ export function createPageScope(
 
 	// RESOURCES
 	let pendingResources: Record<string, any> | null = null
-	async function setPageResources(
-		page: StudioPage,
-		setResourceConfig: boolean = false,
-		preloadedResources?: Resource[],
-	) {
+	async function setPageResources(page: StudioPage, preloadedResources?: Resource[]) {
 		stopResourceEffects()
 		// Each load uses its own map, so old async updates cannot change the current page resources.
 		const pageResources = reactive({}) as Record<string, any>
@@ -77,14 +73,7 @@ export function createPageScope(
 		}
 
 		await Promise.all(
-			resourceRows.map(async (resource: Resource) => {
-				await addPageResource(resource, pageResources)
-				const newResource = pageResources[resource.resource_name]
-				if (setResourceConfig && newResource) {
-					newResource.resource_id = resource.resource_id
-					newResource.resource_type = resource.resource_type
-				}
-			}),
+			resourceRows.map((resource: Resource) => addPageResource(resource, pageResources)),
 		)
 
 		if (pendingResources === pageResources) {

@@ -73,14 +73,9 @@ async function addDocumentResource(
 			return
 		}
 		docScope = pageScope.run(() => effectScope())!
-		const doc = docScope.run(() => builders.getDocumentResource(resource, helpers, docname))!
-		// carry over the editor's config stamps (see setResourceConfig in setPageResources)
-		const oldDoc = pageResources[resource.resource_name]
-		if (oldDoc?.resource_id) {
-			doc.resource_id = oldDoc.resource_id
-			doc.resource_type = oldDoc.resource_type
-		}
-		pageResources[resource.resource_name] = doc
+		pageResources[resource.resource_name] = docScope.run(() =>
+			builders.getDocumentResource(resource, helpers, docname),
+		)
 	}
 
 	const filters = computed(() => helpers.getEvaluatedFilters(resource.filters) || {})

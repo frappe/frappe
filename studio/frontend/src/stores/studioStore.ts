@@ -773,7 +773,7 @@ const useStudioStore = defineStore("store", () => {
 		if (!page) return
 		// re-resolve data sources with the new value, then re-run the page script so bindings that
 		// derive from a resource (e.g. refs seeded from note.doc via a watcher) re-bind to the new doc.
-		await pageScope.setPageResources(page, true)
+		await pageScope.setPageResources(page)
 		await pageScope.loadPageScript(page)
 	}, 300)
 
@@ -814,7 +814,7 @@ const useStudioStore = defineStore("store", () => {
 	// (studioPageScripts caches the latest setup).
 	async function setPageData(page: StudioPage) {
 		await pageScope.setPageVariables(page)
-		await pageScope.setPageResources(page, true)
+		await pageScope.setPageResources(page)
 	}
 
 	const variableConfigs = computed<Record<string, Variable>>(() => {

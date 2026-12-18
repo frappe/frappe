@@ -124,7 +124,7 @@ const dynamicValueOptions = computed(() => {
 
 		// Data Sources group
 		const dataSourceOptions = Object.entries(pageScope.resources).flatMap(([resourceName, resource]) => {
-			const isDocument = resource?.resource_type === "Document"
+			const isDocument = Boolean(resource) && "doc" in resource
 			const path = isDocument ? `${resourceName}.doc` : `${resourceName}.data`
 			return getDataOptions(path, isDocument ? resource.doc : resource?.data, resourceName)
 		})

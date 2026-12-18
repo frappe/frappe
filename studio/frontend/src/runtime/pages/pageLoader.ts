@@ -45,7 +45,7 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	)
 	try {
 		await scope.setPageVariables(page, page.variables)
-		await scope.setPageResources(page, false, page.resources)
+		await scope.setPageResources(page, page.resources)
 		if (navigation !== state.latestNavigation) return scope.teardownPage()
 		await scope.loadPageScript(page)
 		if (navigation !== state.latestNavigation) return scope.teardownPage()

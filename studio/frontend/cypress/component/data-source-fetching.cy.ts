@@ -46,7 +46,7 @@ function variable(variable_name: string, variable_type: string, initial_value: a
 async function loadPage(resources: Resource[], variables: Variable[] = []) {
 	const pageScope = usePageScope()
 	await pageScope.setPageVariables(page, variables)
-	await pageScope.setPageResources(page, false, resources)
+	await pageScope.setPageResources(page, resources)
 	return pageScope
 }
 
@@ -267,7 +267,7 @@ describe("data source fetching", () => {
 			})
 			const pageScope: any = usePageScope()
 			cy.then(() => {
-				pageScope.setPageResources(page, false, [resource])
+				pageScope.setPageResources(page, [resource])
 				pageScope.teardownPage()
 			})
 			waitForResponse("@lookup")
