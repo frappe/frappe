@@ -224,6 +224,15 @@ describe("data source fetching", () => {
 			requestURL("@getDoc").should("match", /\/User\/Guest$/)
 		})
 
+		it("transforms the document once, also when the transform edits it in place", () => {
+			const transform = "function transform(doc) { doc.full_name = doc.full_name + '!' }"
+			cy.wrap(loadPage([documentResource({ document_name: "Administrator", transform })])).then((pageScope: any) => {
+				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
+				cy.then(() => pageScope.resources.user.reload())
+				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
+			})
+		})
+
 		it("reports a failed lookup", () => {
 			cy.intercept(/\/api\/v2\/document\/User\?/, { statusCode: 403, body: { errors: [{ type: "PermissionError" }] } })
 			expectLookupFailure()

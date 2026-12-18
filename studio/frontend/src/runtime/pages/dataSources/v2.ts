@@ -1,4 +1,4 @@
-import { computed, effectScope, watch } from "vue"
+import { computed, effectScope, toRaw, watch } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
 import type {
@@ -64,7 +64,7 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		name: name || "",
 		immediate: Boolean(resource.auto),
 		methods: helpers.getWhitelistedMethods(resource),
-		...helpers.getTransforms(resource),
+		transform: getDocumentTransform(resource, helpers),
 	})
 	if (resource.on_success) {
 		doc.onSuccess((data: DataResult) => helpers.handleSuccess(resource.on_success!, data))
@@ -76,6 +76,17 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		)
 	}
 	return doc
+}
+
+// useDoc transforms the stored document on every read, so a transform that edits it in place
+// needs a copy. A transform that returns nothing keeps its edits, as on v1.
+function getDocumentTransform(resource: DocumentResource, helpers: DataSourceHelpers) {
+	const { transform } = helpers.getTransforms(resource)
+	if (!transform) return
+	return (doc: any) => {
+		const copy = structuredClone(toRaw(doc))
+		return transform(copy) ?? copy
+	}
 }
 
 export async function findDocumentName(doctype: string, filters: Partial<Filters>) {
