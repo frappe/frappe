@@ -1099,7 +1099,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		};
 
 		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
+		sidebar_wrapper.on("click", "button:not(.dropdown-toggle, .add-tags-btn)", (e) =>
+			this.close_sidebar(e)
+		);
 		$(window).on("resize", close_on_wide);
 
 		this.close_sidebar = () => {
