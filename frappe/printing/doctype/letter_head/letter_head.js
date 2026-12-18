@@ -72,6 +72,7 @@ function preview_letter_head(frm) {
 		<style>
 			.print-format { display: flex; flex-direction: column; }
 			.letter-head-footer { margin-top: auto; }
+			body:last-child .print-format :is(.letter-head, .letter-head-footer) td img { width: auto !important; }
 		</style>
 	</head>
 	<body>
