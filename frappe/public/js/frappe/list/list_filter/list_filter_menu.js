@@ -403,7 +403,6 @@ export const ListFilterMenu = {
 	get_current_columns_state() {
 		const columns = this.list_view.columns || [];
 		return columns
-			.filter((col) => col.type !== "Tag")
 			.map((col) => {
 				if (col.type === "Status") {
 					return {

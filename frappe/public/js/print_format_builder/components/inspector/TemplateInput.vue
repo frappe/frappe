@@ -2,13 +2,16 @@
 	<div class="pfb-tpl">
 		<div class="table-multiselect pfb-tpl-row" ref="row" @click="focus_last">
 			<template v-for="(tok, i) in display" :key="i">
-				<span v-if="tok.t === 'f'" class="es-badge">
-					{{ field_label(tok.v) }}
-					<span
-						class="es-badge__affix"
+				<span v-if="tok.t === 'f'" class="es-tag" data-size="sm" data-interactive>
+					<span class="es-tag__label">{{ field_label(tok.v) }}</span>
+					<button
+						type="button"
+						class="es-tag__dismiss"
+						tabindex="-1"
+						:aria-label="__('Remove {0}', [field_label(tok.v)])"
 						@click="remove(i)"
 						v-html="frappe.utils.icon('x', 'xs')"
-					></span>
+					></button>
 				</span>
 				<input
 					v-else
@@ -254,10 +257,7 @@ function remove(i) {
 	flex: 1;
 	min-width: 3ch;
 }
-.pfb-tpl-row :deep(.es-badge) {
+.pfb-tpl-row .es-tag {
 	margin: 1px;
-}
-.pfb-tpl-row :deep(.es-badge__affix) {
-	cursor: pointer;
 }
 </style>

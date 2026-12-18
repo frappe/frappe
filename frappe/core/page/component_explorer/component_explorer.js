@@ -74,17 +74,20 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Basic"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select status"),
 							options: ["Open", "Working", "Pending Review", "Closed"],
 							on_change: (value) =>
 								frappe.ui.toast({ message: __("Picked {0}", [value]) }),
 						},
 						{
+							value_input: true,
 							placeholder: __("Select status"),
 							value: "Working",
 							options: ["Open", "Working", "Closed"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Disabled"),
 							value: "Open",
 							disabled: true,
@@ -96,6 +99,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Rich rows: avatar, description, badge, disabled"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select customer"),
 							search_placeholder: __("Search customers..."),
 							options: [
@@ -131,6 +135,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 								frappe.ui.toast({ message: `${option.label} (${value})` }),
 						},
 						{
+							value_input: true,
 							placeholder: __("Select priority"),
 							options: [
 								{ label: "Urgent", value: "Urgent", icon: "flame" },
@@ -145,6 +150,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Groups"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select account"),
 							search_placeholder: __("Search 412 accounts..."),
 							options: [
@@ -181,6 +187,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Custom rows (footer) and empty state"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select customer"),
 							options: ["Acme Industries", "Ace Hardware Ltd"],
 							footer: [
@@ -200,11 +207,13 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Applied filters — every operator, many at once, long values"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("One filter"),
 							filters: ["Customer Group: Commercial"],
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Every operator"),
 							filters: [
 								"Customer Group: Commercial",
@@ -220,6 +229,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Long values"),
 							filters: [
 								"Company: Frappe Technologies Private Limited (Mumbai Head Office and Regional Branches)",
@@ -228,6 +238,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Plain text form"),
 							filters:
 								"Customer Group equals Commercial and Territory is one of India, Nepal, Bhutan and Status is not Disabled",
@@ -239,6 +250,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("No search row (short lists)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select company"),
 							hide_search: true,
 							value: "Frappe Technologies",
@@ -250,6 +262,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Load more on scroll (page_size)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select item"),
 							search_placeholder: __("Search 143 items..."),
 							filterable: false,
@@ -275,6 +288,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Async options (server search)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select user"),
 							search_placeholder: __("Search users..."),
 							filterable: false,

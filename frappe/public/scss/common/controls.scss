@@ -69,7 +69,7 @@ select.form-control {
 		width: 100%;
 	}
 
-	.tb-selected-value {
+	.tb-selected-value:not(.es-tag) {
 		display: inline-block;
 		height: auto;
 		box-shadow: none;

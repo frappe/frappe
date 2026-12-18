@@ -129,7 +129,7 @@
 			margin-left: -4px;
 		}
 
-		input {
+		input.tags-input {
 			color: $text-color !important;
 			font-style: italic;
 		}
@@ -543,21 +543,6 @@ body[data-route^="Form"] {
 
 	.form-tag {
 		max-width: 150px;
-
-		.pill-label {
-			min-width: 0;
-		}
-
-		// the remove ✕ — the only click target on the tag
-		.es-badge__affix {
-			cursor: pointer;
-			opacity: 0.7;
-
-			&:hover,
-			&:focus-visible {
-				opacity: 1;
-			}
-		}
 	}
 }
 
