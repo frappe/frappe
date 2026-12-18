@@ -103,7 +103,6 @@ export function createPageScope(
 				getWhitelistedMethods,
 				handleSuccess,
 				handleError,
-				runInResourceScope: (createResource) => resourceScope.run(createResource)!,
 			}),
 		)
 	}
