@@ -7,7 +7,6 @@ import type {
 	DocumentResource,
 	DocumentListResource,
 	APIResource,
-	DataResult,
 } from "@/runtime/types/Studio/StudioResource"
 
 // Data sources of an app that has "Data Source Version" set to v2. They call API v2.
@@ -23,8 +22,7 @@ export function getListResource(resource: DocumentListResource, helpers: DataSou
 		// bindings read `data` before the first response
 		initialData: [],
 		...getFetchTriggers(resource),
-		...helpers.getTransforms(resource),
-		...helpers.getSuccessErrorHandlers(resource),
+		...helpers.getHooks(resource),
 	})
 }
 
@@ -42,8 +40,7 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 		method: resource.method,
 		params: () => params.value,
 		...getFetchTriggers(resource),
-		...helpers.getTransforms(resource),
-		...helpers.getSuccessErrorHandlers(resource),
+		...helpers.getHooks(resource),
 	})
 	// Params sent with submit(params) stay in use until reset, and would hide a changed binding.
 	watch(params, () => call.reset())
@@ -62,36 +59,33 @@ function getFetchTriggers(resource: Resource) {
 }
 
 export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
+	const { transform, onSuccess, onError } = helpers.getHooks(resource)
 	const doc = useDoc({
 		doctype: resource.document_type,
 		// a filter can give the name as a number, and useDoc accepts only a string
 		name: String(name ?? ""),
 		immediate: Boolean(resource.auto),
 		methods: helpers.getWhitelistedMethods(resource),
-		transform: getDocumentTransform(resource, helpers),
+		// useDoc transforms the stored document on every read, so a transform that edits it in place
+		// needs a copy. A transform that returns nothing keeps its edits, as on v1.
+		transform:
+			transform &&
+			((doc: any) => {
+				const copy = structuredClone(toRaw(doc))
+				return transform(copy) ?? copy
+			}),
 	})
-	if (resource.on_success) {
+	if (onSuccess) {
 		// A request that is pending when the document is replaced still ends, and must not run the script.
-		onScopeDispose(doc.onSuccess((data: DataResult) => helpers.handleSuccess(resource.on_success!, data)))
+		onScopeDispose(doc.onSuccess(onSuccess))
 	}
-	if (resource.on_error) {
+	if (onError) {
 		watch(
 			() => doc.error,
-			(error: unknown) => error && helpers.handleError(resource.on_error!, error),
+			(error: unknown) => error && onError(error),
 		)
 	}
 	return doc
-}
-
-// useDoc transforms the stored document on every read, so a transform that edits it in place
-// needs a copy. A transform that returns nothing keeps its edits, as on v1.
-function getDocumentTransform(resource: DocumentResource, helpers: DataSourceHelpers) {
-	const { transform } = helpers.getTransforms(resource)
-	if (!transform) return
-	return (doc: any) => {
-		const copy = structuredClone(toRaw(doc))
-		return transform(copy) ?? copy
-	}
 }
 
 export async function findDocumentName(doctype: string, filters: Partial<Filters>) {
