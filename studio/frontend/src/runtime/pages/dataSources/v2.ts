@@ -1,4 +1,4 @@
-import { computed, effectScope, toRaw, watch } from "vue"
+import { computed, effectScope, onScopeDispose, toRaw, watch } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
 import type {
@@ -71,7 +71,8 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		transform: getDocumentTransform(resource, helpers),
 	})
 	if (resource.on_success) {
-		doc.onSuccess((data: DataResult) => helpers.handleSuccess(resource.on_success!, data))
+		// A request that is pending when the document is replaced still ends, and must not run the script.
+		onScopeDispose(doc.onSuccess((data: DataResult) => helpers.handleSuccess(resource.on_success!, data)))
 	}
 	if (resource.on_error) {
 		watch(
