@@ -87,11 +87,8 @@ export function createPageScope(
 			addDataSource(resource, pageResources, builders, {
 				getEvaluatedFilters,
 				getAPIParams,
-				getTransforms,
-				getSuccessErrorHandlers,
+				getHooks,
 				getWhitelistedMethods,
-				handleSuccess,
-				handleError,
 			}),
 		)
 	}
@@ -150,10 +147,11 @@ export function createPageScope(
 		return evaluated
 	}
 
-	const getTransforms = (resource: Resource) => {
-		if (!resource.transform) return {}
-		return {
-			transform: (data: any) => {
+	// The transform and the success and error scripts of a data source, as frappe-ui options.
+	const getHooks = (resource: Resource) => {
+		const hooks: Record<string, (value: any) => unknown> = {}
+		if (resource.transform) {
+			hooks.transform = (data: any) => {
 				try {
 					const context = { ...scriptContext.value, data }
 					const transformFn = new Function(
@@ -168,23 +166,15 @@ export function createPageScope(
 					console.error(`Error executing transform: ${resource.transform}`, error)
 					return data
 				}
-			},
-		}
-	}
-
-	const getSuccessErrorHandlers = (resource: Resource) => {
-		const handlers: Record<string, Function> = {}
-		if (resource.on_success) {
-			handlers["onSuccess"] = (data: DataResult) => {
-				return handleSuccess(resource.on_success!, data)
 			}
+		}
+		if (resource.on_success) {
+			hooks.onSuccess = (data: DataResult) => handleSuccess(resource.on_success!, data)
 		}
 		if (resource.on_error) {
-			handlers["onError"] = (error: any) => {
-				return handleError(resource.on_error!, error)
-			}
+			hooks.onError = (error: any) => handleError(resource.on_error!, error)
 		}
-		return handlers
+		return hooks
 	}
 
 	const getWhitelistedMethods = (resource: DocumentResource) => {

@@ -20,8 +20,7 @@ export function getListResource(resource: DocumentListResource, helpers: DataSou
 		),
 		pageLength: resource.limit,
 		auto: resource.auto,
-		...helpers.getTransforms(resource),
-		...helpers.getSuccessErrorHandlers(resource),
+		...helpers.getHooks(resource),
 	}
 	if (resource.sort_field) {
 		params["orderBy"] = `${resource.sort_field} ${resource.sort_order}`
@@ -44,8 +43,7 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 			},
 		),
 		auto: resource.auto,
-		...helpers.getTransforms(resource),
-		...helpers.getSuccessErrorHandlers(resource),
+		...helpers.getHooks(resource),
 	})
 	return apiResource
 }
@@ -67,8 +65,7 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		name,
 		auto: resource.auto,
 		whitelistedMethods: helpers.getWhitelistedMethods(resource),
-		...helpers.getTransforms(resource),
-		...helpers.getSuccessErrorHandlers(resource),
+		...helpers.getHooks(resource),
 	})
 }
 

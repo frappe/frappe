@@ -5,17 +5,13 @@ import type {
 	DocumentResource,
 	DocumentListResource,
 	APIResource,
-	DataResult,
 } from "@/runtime/types/Studio/StudioResource"
 
 export type DataSourceHelpers = {
 	getEvaluatedFilters: (filters?: Filters | null) => Partial<Filters> | undefined
 	getAPIParams: (params?: Record<string, any> | string | null) => Record<string, any> | null
-	getTransforms: (resource: Resource) => Record<string, any>
-	getSuccessErrorHandlers: (resource: Resource) => Record<string, any>
+	getHooks: (resource: Resource) => Record<string, (value: any) => unknown>
 	getWhitelistedMethods: (resource: DocumentResource) => Record<string, string>
-	handleSuccess: (script: string, data: DataResult) => unknown
-	handleError: (script: string, error: unknown) => unknown
 }
 
 // v1.ts and v2.ts each export one set, for the app's "Data Source Version".
