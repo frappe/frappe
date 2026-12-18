@@ -47,6 +47,12 @@ class FrappePDFKit(OriginalPDFKit):
 		"""
 		return {}
 
+	@staticmethod
+	def handle_error(exit_code, stderr):
+		if exit_code == 1 and "due to network error" in stderr:
+			return
+		OriginalPDFKit.handle_error(exit_code, stderr)
+
 
 # Replace PDFKit in all relevant modules
 pdfkit.PDFKit = FrappePDFKit
