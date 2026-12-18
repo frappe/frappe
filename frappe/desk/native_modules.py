@@ -91,11 +91,13 @@ def _startup_payload(imports, inline, icons):
 	"""Keep one URL for every spelling of an import, including extensionless imports."""
 	links = {key: inline.get(value.partition("?")[0], value) for key, value in imports.items()}
 	# The browser can give this string directly to the import map parser.
-	import_map = orjson.dumps({"imports": links}, option=orjson.OPT_SORT_KEYS).decode()
+	# Keep aliases adjacent so gzip can reuse a long data URL across spellings.
+	ordered = dict(sorted(links.items(), key=lambda item: (item[1], item[0])))
+	import_map = orjson.dumps({"imports": ordered}).decode()
 	body = b"document.currentScript.deskAssets=" + orjson.dumps(
 		[import_map, icons], option=orjson.OPT_SORT_KEYS
 	)
-	return {"version": hashlib.sha256(body).hexdigest()[:16], "body": gzip.compress(body, compresslevel=3)}
+	return {"version": hashlib.sha256(body).hexdigest()[:16], "body": gzip.compress(body, compresslevel=6)}
 
 
 # Search for literal candidates first. Applying the boundary checks at every
@@ -346,7 +348,7 @@ def startup_response(payload):
 
 
 def preload_scripts(modules, boot):
-	"""Prioritize large dependencies without filling every connection with preloads."""
+	"""List each static dependency once, including shared List and Desk imports."""
 	imports = modules["map"]["imports"]
 	files = modules["common"]
 	if boot.get("preload_doctype") or "list.bundle.js" not in boot.get("deferred_views", ()):
@@ -355,5 +357,5 @@ def preload_scripts(modules, boot):
 		imports["socket.io-client"],
 		imports["@popperjs/core/browser"],
 		imports["frappe-charts/dist/frappe-charts.esm"],
-		*files[:32],
+		*dict.fromkeys(files),
 	]

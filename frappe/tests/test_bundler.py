@@ -123,6 +123,24 @@ class TestDeskModules(UnitTestCase):
 		inline[key] = _module("export default 43")
 		self.assertNotEqual(payload["version"], _startup_payload(imports, inline, {})["version"])
 
+	def test_direct_list_preloads_each_shared_dependency_once(self):
+		from frappe.desk.native_modules import preload_scripts
+
+		imports = {
+			"socket.io-client": "socket",
+			"@popperjs/core/browser": "popper",
+			"frappe-charts/dist/frappe-charts.esm": "charts",
+		}
+		modules = {
+			"map": {"imports": imports},
+			"common": ["shared", "desk"],
+			"lists": ["list", "shared"],
+		}
+		boot = {"deferred_views": ["list.bundle.js"]}
+		self.assertNotIn("list", preload_scripts(modules, boot))
+		boot["preload_doctype"] = "ToDo"
+		self.assertEqual(preload_scripts(modules, boot)[-3:], ["list", "shared", "desk"])
+
 	def test_startup_sources_follow_package_imports_once(self):
 		from frappe.desk.native_modules import JS, _startup_sources
 
