@@ -150,6 +150,21 @@ class Meta(Document):
 			super().__init__("DocType", doctype)
 
 		self.process()
+		self.__dict__.pop("_filtered_fields", None)
+
+	def get(self, key, filters=None, limit=None, default=None):
+		if key != "fields" or not isinstance(filters, dict) or limit:
+			return super().get(key, filters, limit, default)
+
+		cache_key = repr(sorted(filters.items()))
+		if cache_key not in self._filtered_fields:
+			self._filtered_fields[cache_key] = super().get(key, filters)
+
+		return self._filtered_fields[cache_key].copy()
+
+	@cached_property
+	def _filtered_fields(self) -> dict:
+		return {}
 
 	def load_from_db(self):
 		try:
