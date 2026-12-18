@@ -209,7 +209,9 @@ class TestNestedSet(IntegrationTestCase):
 	def test_bulk_update_cannot_move_under_leaf(self):
 		with self.set_user("tree-manager@example.com"):
 			result = bulk_update(
-				[{"doctype": TEST_DOCTYPE, "docname": "Child 2", "parent_test_tree_doctype": "Child 1"}]
+				frappe.as_json(
+					[{"doctype": TEST_DOCTYPE, "docname": "Child 2", "parent_test_tree_doctype": "Child 1"}]
+				)
 			)
 			self.assertEqual(len(result["failed_docs"]), 1)
 			self.assertEqual(

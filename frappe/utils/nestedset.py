@@ -280,7 +280,6 @@ class NestedSet(Document):
 		if self.meta.get("nsm_parent_field"):
 			self.nsm_parent_field = self.meta.nsm_parent_field
 
-<<<<<<< HEAD
 	def after_insert(self):
 		if (
 			frappe.flags.in_import
@@ -293,11 +292,10 @@ class NestedSet(Document):
 		# Clear user permissions cache, otherwise user can't access the new document
 		if frappe.db.exists("User Permission", {"user": frappe.session.user, "allow": self.doctype}):
 			frappe.cache.hdel("user_permissions", frappe.session.user)
-=======
+
 	def _validate(self):
 		super()._validate()
 		self.validate_nsm_parent()
->>>>>>> 10c5427 (fix(nestedset): require group parents for tree nodes)
 
 	def on_update(self):
 		update_nsm(self)
