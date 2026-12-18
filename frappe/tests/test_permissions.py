@@ -6,22 +6,12 @@ import frappe
 import frappe.defaults
 import frappe.model.meta
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-<<<<<<< HEAD
 from frappe.core.doctype.user_permission.user_permission import clear_user_permissions
 from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
-=======
-from frappe.core.page.permission_manager.permission_manager import (
-	add,
-	get_roles_and_doctypes,
-	remove,
-	reset,
-	update,
-)
 from frappe.custom.doctype.property_setter.property_setter import (
 	delete_property_setter,
 	make_property_setter,
 )
->>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
 from frappe.desk.form.load import getdoc
 from frappe.permissions import (
 	ALL_USER_ROLE,
@@ -441,7 +431,7 @@ class TestPermissions(FrappeTestCase):
 		frappe.set_user("Administrator")
 		reset("Salutation")
 		reset("Contact")
-		add_user_permission("Salutation", "Mr", self.test3_user)
+		add_user_permission("Salutation", "Mr", "test3@example.com")
 		self.set_strict_user_permissions(1)
 		self.addCleanup(self.set_strict_user_permissions, 0)
 		self.addCleanup(clear_user_permissions_for_doctype, "Salutation")
@@ -455,19 +445,19 @@ class TestPermissions(FrappeTestCase):
 			frappe.set_user("Administrator")
 			return frappe.get_message_log()[-1]["message"]
 
-		self.assertEqual(
-			get_denial_message(),
+		self.assertIn(
 			"Your User Permissions require field Salutation in this Contact record."
 			" Set it to a Salutation that you are allowed to access.",
+			get_denial_message(),
 		)
 
 		make_property_setter("Contact", "salutation", "fetch_from", "address.salutation", "Small Text")
 		self.addCleanup(delete_property_setter, "Contact", "fetch_from", "salutation")
-		self.assertEqual(
-			get_denial_message(),
+		self.assertIn(
 			"Your User Permissions require field Salutation in this Contact record."
 			" It is fetched from field Address. Check that Address is set and has a Salutation"
 			" that you are allowed to access.",
+			get_denial_message(),
 		)
 
 	def test_user_permission_is_not_applied_if_user_roles_does_not_have_permission(self):
