@@ -184,37 +184,38 @@ def upload_file():
 		file = files["file"]
 		filename = file.filename
 
-		if frappe.form_dict.get("chunk_index") is not None:
-			current_chunk = int(frappe.form_dict.chunk_index)
-			total_chunks = int(frappe.form_dict.total_chunk_count)
-			offset = int(frappe.form_dict.chunk_byte_offset)
-		else:
-			offset = 0
-			current_chunk = 0
-			total_chunks = 1
-
 		from frappe.storage.upload import check_declared_size
 
 		total_file_size = int(frappe.form_dict.total_file_size or 0)
 		check_declared_size(total_file_size)
 
-		temp_path = get_chunk_temp_path(filename, is_private)
-		with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
-			f.seek(offset)
-			f.write(file.stream.read())
+		if frappe.form_dict.get("chunk_index") is None:
+			content = file.stream.read()
+			check_declared_size(len(content))
+			if len(content) < total_file_size:
+				frappe.throw(_("The uploaded file is incomplete."), title=_("Upload Failed"))
+		else:
+			current_chunk = int(frappe.form_dict.chunk_index)
+			total_chunks = int(frappe.form_dict.total_chunk_count)
+			offset = int(frappe.form_dict.chunk_byte_offset)
 
-		uploaded_size = temp_path.stat().st_size
-		try:
-			check_declared_size(uploaded_size)
-		except MaxFileSizeReachedError:
+			temp_path = get_chunk_temp_path(filename, is_private)
+			with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
+				f.seek(offset)
+				f.write(file.stream.read())
+
+			uploaded_size = temp_path.stat().st_size
+			try:
+				check_declared_size(uploaded_size)
+			except MaxFileSizeReachedError:
+				temp_path.unlink()
+				raise
+
+			if not uploaded_size >= total_file_size or current_chunk != total_chunks - 1:
+				return
+
+			content = temp_path.read_bytes()
 			temp_path.unlink()
-			raise
-
-		if not uploaded_size >= total_file_size or current_chunk != total_chunks - 1:
-			return
-
-		content = temp_path.read_bytes()
-		temp_path.unlink()
 		content_type = guess_type(filename)[0]
 		if optimize and content_type == "application/pdf":
 			from frappe.utils.pdf import optimize_pdf

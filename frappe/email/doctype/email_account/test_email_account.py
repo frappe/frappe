@@ -921,6 +921,24 @@ class TestInboundMail(IntegrationTestCase):
 					InboundMail(header + mail_content, email_account).is_auto_submitted(), expected
 				)
 
+	def test_insert_hooks_know_auto_submitted_mail(self):
+		from frappe.core.doctype.communication.communication import Communication
+
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		mail_content = self.get_test_mail(fname="incoming-1.raw")
+		for header, expected in {"": False, "Auto-Submitted: auto-replied\n": True}.items():
+			with self.subTest(header=header):
+				cleanup("test_sender@example.com")
+				seen_in_hook = []
+				with patch.object(
+					Communication,
+					"after_insert",
+					autospec=True,
+					side_effect=lambda doc: seen_in_hook.append(doc.flags.is_auto_submitted),
+				):
+					InboundMail(header + mail_content, email_account).process()
+				self.assertEqual(seen_in_hook, [expected])
+
 	def test_self_sent_mail(self):
 		"""Check that we raise SentEmailInInboxError if the inbound mail is self sent mail."""
 		mail_content = self.get_test_mail(fname="incoming-self-sent.raw")

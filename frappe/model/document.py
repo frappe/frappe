@@ -4049,6 +4049,8 @@ class Document(_DocumentBase):
 				or self.docstatus.is_cancelled()
 				# fields locked after submit can't change, so leave them as stored
 				or (action == "update_after_submit" and not df.get("allow_on_submit") and not self.is_new())
+				# same for set-only-once: re-sanitizing a stored value would read as a change
+				or (df.get("set_only_once") and not self.is_new() and not self.meta.istable)
 			):
 				continue
 

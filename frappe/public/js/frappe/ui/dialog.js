@@ -128,11 +128,6 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 			me.on_hide && me.on_hide();
 		})
 			.on("hidden", function () {
-				if (me.restore_focus) {
-					$(document).off("escape", me.restore_focus);
-					me.restore_focus = null;
-					me.last_focus = null;
-				}
 				me.$wrapper.css("z-index", "");
 			})
 			.on("shown", function () {
@@ -458,13 +453,18 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 	}
 
 	handle_focus() {
-		if (frappe.get_route?.()?.[0] !== "Form" || this.restore_focus) return;
-		this.last_focus = document.activeElement;
-		this.restore_focus = () => {
-			this.last_focus?.focus();
-			this.last_focus = null;
-		};
-		$(document).on("escape", this.restore_focus);
+		const me = this;
+		if (frappe.get_route?.()) {
+			if (frappe.get_route()[0] == "Form") {
+				if (!me.last_focus) me.last_focus = document.activeElement;
+			}
+			$(document).on("escape", function () {
+				if (me.last_focus) {
+					me.last_focus.focus();
+					me.last_focus = null;
+				}
+			});
+		}
 	}
 
 	get_close_btn() {

@@ -18,28 +18,52 @@ ENABLED_CACHE_KEY = "flow_enabled"
 CHECK_TIMEOUT = 30
 
 
+def agent_model(agent: str) -> str | None:
+	"""The Flow Model `agent` runs on: its own, else the site's default. None when there is neither."""
+	return frappe.get_cached_value("Flow Agent", agent, "model") or frappe.get_single_value(
+		"Flow Settings", "default_model"
+	)
+
+
 def is_enabled() -> bool:
-	"""Whether Flow can chat on this site: an enabled chat model with its own key or address, or
-	whose provider is enabled. The same for every user; callers check the user's access to Flow
-	themselves."""
+	"""Whether Flow can chat on this site: an enabled agent runs on a chat model that can answer.
+	The same for every user; callers check the user's access to Flow themselves."""
 	return frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)["ready"]
 
 
 def _enabled_state() -> dict[str, bool]:
+	usable = usable_chat_models()
+	agents = frappe.get_all("Flow Agent", filters={"enabled": 1}, pluck="name") if usable else []
+	return {"ready": any(agent_model(agent) in usable for agent in agents)}
+
+
+def default_model_needed() -> bool:
+	"""Whether an enabled agent waits for the admin to choose the default model, or to turn it on."""
+	if not frappe.db.exists("Flow Agent", {"enabled": 1, "model": ("is", "not set")}):
+		return False
+	default = frappe.get_single_value("Flow Settings", "default_model")
+	usable = usable_chat_models()
+	# with no model at all, the first one added becomes the default
+	return default not in usable if default else bool(usable)
+
+
+def usable_chat_models() -> list[str]:
+	"""The enabled chat models with a key or an address of their own, or whose provider is
+	enabled, oldest first."""
 	providers = set(frappe.get_all("Flow Provider", filters={"enabled": 1}, pluck="name"))
 	models = frappe.get_all(
 		"Flow Model",
 		filters={"enabled": 1, "embedding": 0},
-		fields=["provider", "model_id", "api_key", "base_url"],
+		fields=["name", "provider", "model_id", "api_key", "base_url"],
+		order_by="creation asc",
 	)
-	return {
-		"ready": any(
-			(model.api_key or model.base_url or _model_provider(model) in providers)
-			# not one whose provider Flow dropped
-			and is_provider_supported(_model_provider(model))
-			for model in models
-		),
-	}
+	return [
+		model.name
+		for model in models
+		if (model.api_key or model.base_url or _model_provider(model) in providers)
+		# not one whose provider Flow dropped
+		and is_provider_supported(_model_provider(model))
+	]
 
 
 def _model_provider(model) -> str:

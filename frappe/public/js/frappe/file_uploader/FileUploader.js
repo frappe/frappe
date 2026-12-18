@@ -89,6 +89,9 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 			allow_google_drive: {
 				default: true,
 			},
+			before_other_picker: {
+				default: null,
+			},
 			additional_upload_handlers: {
 				default: [],
 			},
@@ -313,10 +316,15 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 					promise = Promise.reject();
 				} else {
 					promise = frappe.run_serially(
-						files.value.map((file, i) => () => upload_file(file, i))
+						pending_files.value.map(
+							(file) => () => upload_file(file, files.value.indexOf(file))
+						)
 					);
 				}
 				return promise;
+			}
+			function upload_from_button() {
+				Promise.resolve(upload_files()).catch(() => (currently_uploading.value = -1));
 			}
 			function upload_via_file_browser() {
 				let selected_file = file_browser.value.selected_node;
@@ -359,6 +367,8 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 			}
 			async function upload_file(file, i) {
 				currently_uploading.value = i;
+				file.failed = false;
+				file.error_message = null;
 
 				const CHUNK_SIZE = frappe.boot.file_chunk_size || 25 * 1024 * 1024;
 
@@ -577,6 +587,7 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 			}
 			function show_google_drive_picker() {
 				close_dialog.value = true;
+				props.before_other_picker?.();
 				let google_drive = new GoogleDrivePicker({
 					pickerCallback: (data) => google_drive_callback(data),
 					...google_drive_settings.value,
@@ -601,6 +612,16 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 
 			// computed
 
+			const pending_files = computed(() =>
+				files.value.filter((file) => !file.request_succeeded)
+			);
+			const can_upload = computed(
+				() =>
+					props.show_upload_button &&
+					currently_uploading.value === -1 &&
+					!show_image_cropper.value &&
+					(files.value.length > 0 || show_file_browser.value || show_web_link.value)
+			);
 			let private_hint = computed(() => {
 				return props.force_private
 					? __("Files attached to {0} must be private", [__(props.doctype)])
@@ -725,6 +746,20 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 					]
 				);
 			}
+			function upload_button() {
+				const count = pending_files.value.length;
+				const label =
+					show_file_browser.value || show_web_link.value
+						? __("Upload")
+						: count === 1
+						? __("Upload file")
+						: __("Upload {0} files", [count]);
+				return h("div", { class: "flex items-center justify-end mt-3" }, [
+					h("button", { class: "btn btn-primary btn-sm", onClick: upload_from_button }, [
+						h("span", label),
+					]),
+				]);
+			}
 			function previews() {
 				const visible =
 					files.value.length && !show_file_browser.value && !show_web_link.value;
@@ -750,25 +785,13 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 									})
 								)
 							),
-						props.show_upload_button &&
-							currently_uploading.value === -1 &&
-							h("div", { class: "flex items-center justify-end mt-3" }, [
-								h(
-									"button",
-									{
-										class: "btn btn-primary btn-sm",
-										onClick: () => upload_files(),
-									},
-									[
-										h(
-											"span",
-											files.value.length === 1
-												? __("Upload file")
-												: __("Upload {0} files", [files.value.length])
-										),
-									]
-								),
-							]),
+						can_upload.value &&
+							props.allow_multiple &&
+							h(
+								"button",
+								{ class: "btn btn-default btn-sm mt-2", onClick: browse_files },
+								__("Add more")
+							),
 					]
 				);
 			}
@@ -811,6 +834,7 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 								ref: web_link,
 								onHideWebLink: () => (show_web_link.value = false),
 							}),
+						can_upload.value && upload_button(),
 					]
 				);
 		},

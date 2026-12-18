@@ -472,6 +472,7 @@ function build_action(action) {
 		variant: action.variant,
 		theme: action.theme,
 		icon: action.icon,
+		icon_right: action.icon_right,
 		size: action.size,
 		css_class: action.css_class,
 		onclick: action.onclick,

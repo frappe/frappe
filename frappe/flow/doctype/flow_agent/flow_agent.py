@@ -63,7 +63,7 @@ class FlowAgent(Document):
 		is_system_generated: DF.Check
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
 		max_iterations: DF.Int
-		model: DF.Link
+		model: DF.Link | None
 		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
 		session_retention_days: DF.Int
@@ -84,8 +84,16 @@ class FlowAgent(Document):
 		):
 			warn_existing_sessions([self.name])
 
+	def on_change(self):
+		from frappe.flow.lib.model import clear_enabled_cache
+
+		clear_enabled_cache()
+
 	def on_trash(self):
 		from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
+		from frappe.flow.lib.model import clear_enabled_cache
+
+		clear_enabled_cache()
 
 		block_delete(self, always=self.name == ASSISTANT_AGENT_NAME)
 
@@ -265,32 +273,38 @@ class FlowAgent(Document):
 	def subagent_configs(self, session: str | None, user_context: dict[str, Any]) -> list[dict[str, Any]]:
 		"""The enabled sub-agents as flow server `subagents` entries: each on its own model, prompt
 		and tools, calling back as itself. Their models come with this agent, like their tools."""
-		from frappe.flow.lib.model import is_model_supported, model_config
+		from frappe.flow.lib.model import agent_model, is_model_supported, model_config
 
 		configs = []
 		for row in self.sub_agents:
 			child = frappe.get_doc("Flow Agent", row.agent)
 			if not child.enabled:
 				continue
-			if not frappe.db.get_value("Flow Model", child.model, "enabled"):
+			model = agent_model(child.name)
+			if not model:
 				frappe.throw(
-					_("Sub-agent {0} runs on Flow Model {1}, which is disabled.").format(
-						child.name, child.model
-					),
+					_(
+						"Sub-agent {0} has no model. A System Manager can choose a default model in Flow Settings."
+					).format(child.name),
+					title=_("No Model"),
+				)
+			if not frappe.db.get_value("Flow Model", model, "enabled"):
+				frappe.throw(
+					_("Sub-agent {0} runs on Flow Model {1}, which is disabled.").format(child.name, model),
 					title=_("Disabled Model"),
 				)
-			if not is_model_supported(child.model):
+			if not is_model_supported(model):
 				frappe.throw(
 					_(
 						"Sub-agent {0} runs on Flow Model {1}, whose provider Flow can't call any more."
-					).format(child.name, child.model),
+					).format(child.name, model),
 					title=_("Model Not Supported"),
 				)
 			configs.append(
 				{
 					"name": child.name,
 					"description": _one_line(child.description),
-					**model_config(child.model, check_permission=False),
+					**model_config(model, check_permission=False),
 					**child.session_tool_config(session),
 					"max_turns": child.max_iterations or DEFAULT_MAX_ITERATIONS,
 					"user_context": {**user_context, "agent": child.name},

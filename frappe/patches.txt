@@ -346,8 +346,10 @@ frappe.patches.v17_0.set_max_accounts_per_browser
 frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 
 frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
+frappe.patches.v17_0.set_flow_default_model
 
 [post_fixture_sync]
 frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides
 frappe.patches.v17_0.migrate_s3_blob_keys
 frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
+frappe.patches.v17_0.clear_empty_web_form_introduction_text

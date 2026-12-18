@@ -13,6 +13,7 @@ import frappe
 import frappe.defaults
 from frappe import _
 from frappe.flow.daemon.client import DaemonClient
+from frappe.flow.lib.model import agent_model, default_model_needed
 from frappe.flow.lib.model import is_enabled as flow_is_enabled
 from frappe.flow.lib.session import new_session, sync_with_retry
 from frappe.query_builder.functions import Locate, Lower
@@ -52,19 +53,21 @@ USER_PREFS_KEY = "flow_prefs"
 
 @frappe.whitelist(methods=["GET", "POST"])
 def boot() -> dict[str, Any]:
-	"""What a client needs before its first call: agents (with their models) and models to pick
-	from, the default agent, whether a provider is set up, the file types it may attach, who is
-	signed in, what they may manage and the chat preferences they keep."""
+	"""What a client needs before its first call: agents (with the model each runs on) and models
+	to pick from, the default agent and model, whether the default model needs an admin, whether a
+	provider is set up, the file types it may attach, who is signed in, what they may manage and
+	the chat preferences they keep."""
 	frappe.has_permission("Flow Session", "read", throw=True)
 	from frappe.flow.api.setup import offers_site_key
 	from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 	from frappe.flow.doctype.flow_tool.flow_tool import unavailable_tools
 	from frappe.flow.knowledge.extract import FILE_EXTENSIONS
 
-	agents = frappe.get_list("Flow Agent", filters={"enabled": 1}, fields=["name", "title", "model"])
+	agents = frappe.get_list("Flow Agent", filters={"enabled": 1}, fields=["name", "title"])
 	# an app's agent shows without its app, unless another app's agent is named the same
 	short = [agent.name.rpartition("/")[2] for agent in agents]
 	for agent, name in zip(agents, short, strict=True):
+		agent.model = agent_model(agent.name)
 		app = agent.name.rpartition("/")[0]
 		agent.title = f"{name} ({app})" if app and short.count(name) > 1 else name
 	agents.sort(key=lambda agent: agent.title.lower())
@@ -78,6 +81,8 @@ def boot() -> dict[str, Any]:
 	return {
 		"agents": agents,
 		"default_agent": next((a.name for a in agents if a.name == ASSISTANT_AGENT_NAME), None),
+		"default_model": frappe.get_single_value("Flow Settings", "default_model"),
+		"default_model_needed": frappe.has_permission("Flow Settings", "write") and default_model_needed(),
 		"models": models,
 		# the providers connected, oldest first: the first run picks a model from one of them
 		"providers": frappe.get_all(
@@ -158,7 +163,7 @@ def list_sessions(
 	# the model in force, as `session` reports it: the chat's own pick, else its agent's
 	for row in rows:
 		if not row.model and row.agent:
-			row.model = frappe.get_cached_value("Flow Agent", row.agent, "model")
+			row.model = agent_model(row.agent)
 	return rows
 
 
@@ -516,7 +521,7 @@ def _load_session(session: str, ptype: str) -> FlowSession:
 
 
 def _session_payload(doc: FlowSession) -> dict[str, Any]:
-	model = doc.model or frappe.get_cached_value("Flow Agent", doc.agent, "model")
+	model = doc.model or agent_model(doc.agent)
 	can_write = frappe.has_permission("Flow Session", "write", doc)
 	return {
 		"name": doc.name,

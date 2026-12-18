@@ -100,7 +100,7 @@
 				<SettingsRow
 					v-if="rows && !field.beside"
 					:title="field.label"
-					:description="field.description"
+					:description="withNote(field).description"
 				>
 					<div class="flex items-center gap-2">
 						<KeyButton

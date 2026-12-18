@@ -176,6 +176,14 @@ class TestAuth(IntegrationTestCase):
 				LoginManager.__new__(LoginManager).authenticate()
 		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
 
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		self.addCleanup(frappe.form_dict.clear)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
 	def test_unknown_account_checks_a_password_hash(self):
 		with patch("frappe.utils.password.verify_password", return_value=(False, False)) as verify:
 			self.assertIsNone(User.find_by_credentials("unknown_auth@example.com", "wrong_pwd_012"))

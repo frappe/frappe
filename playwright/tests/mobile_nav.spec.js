@@ -461,39 +461,6 @@ test.describe("Phone tab bar", () => {
 		await expect(page.locator("#navbar-search:visible")).toBeVisible();
 	});
 
-	test("closing Quick Entry releases the dialog and still allows reopening", async ({
-		page,
-	}) => {
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/desk/todo");
-		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
-		await page
-			.getByRole("button", { name: /^Add( To ?Do)?$/i })
-			.first()
-			.click();
-		await page.waitForFunction(() => window.cur_dialog?.display);
-		const dialog = await page.evaluateHandle(() => window.cur_dialog);
-		await dialog.evaluate((d) => d.set_value("date", "2026-04-15"));
-		for (let i = 0; i < 2; i++) {
-			if (i)
-				await dialog.evaluate((d) => {
-					d.show();
-				});
-			await expect(page.getByText("Edit Full Form", { exact: true }).first()).toBeVisible();
-			await page.waitForFunction((d) => d.display && !d.modal.transitioning, dialog);
-			expect(await dialog.evaluate((d) => d.get_value("date"))).toBe("2026-04-15");
-			expect(
-				await dialog.evaluate((d) =>
-					d.fields_dict.date.datepicker.selectedDates[0]?.getDate()
-				)
-			).toBe(15);
-			await dialog.evaluate((d) => d.hide());
-			await page.waitForFunction((d) => !d.$wrapper[0].isConnected, dialog);
-			expect(await dialog.evaluate((d) => d.fields_dict.date.datepicker)).toBeNull();
-		}
-		await dialog.dispose();
-	});
-
 	test("a hidden Notifications page only refreshes on return", async ({ page }) => {
 		await page.setViewportSize(PHONE);
 		await page.goto("/desk/profile");

@@ -47,23 +47,30 @@ class FlowModel(Document):
 		self._validate_provider_known()
 		self._resolve_context_window()
 
-	def after_insert(self):
-		# the Assistant chats: an embedding model is no model for it
-		if not self.enabled or self.embedding:
-			return
-		from frappe.flow.assistant import ensure_builtin_assistant
-
-		ensure_builtin_assistant(model=self.name)
-
 	def on_change(self):
+		from frappe.flow.doctype.flow_knowledge_settings.flow_knowledge_settings import fill_embedding_model
+		from frappe.flow.doctype.flow_settings.flow_settings import fill_default_model, unset_chat_model
+
+		if self.embedding:
+			unset_chat_model(self.name)
+		# not on_update, which db_set skips: adding a saved model again turns it on that way
+		turned_on = self.has_value_changed("enabled") or self.has_value_changed("embedding")
+		if self.enabled and turned_on:
+			fill = fill_embedding_model if self.embedding else fill_default_model
+			fill(self.name)
 		clear_enabled_cache()
 
 	def on_trash(self):
 		clear_enabled_cache()
 
 	def before_rename(self, old: str, new: str, merge: bool = False) -> None:
-		# move the setting here, so Frappe's update doesn't treat the rename as a new model
-		if not merge and frappe.get_cached_doc("Flow Knowledge Settings").embedding_model == old:
+		if merge:
+			return
+		# move the settings here: Frappe's update saves them, which treats the rename as a new
+		# embedding model, and fails while Flow Settings lacks its search key
+		if frappe.get_single_value("Flow Settings", "default_model") == old:
+			frappe.db.set_single_value("Flow Settings", "default_model", validate_name(self.doctype, new))
+		if frappe.get_cached_doc("Flow Knowledge Settings").embedding_model == old:
 			frappe.db.set_single_value(
 				"Flow Knowledge Settings", "embedding_model", validate_name(self.doctype, new)
 			)

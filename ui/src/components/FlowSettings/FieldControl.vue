@@ -297,8 +297,22 @@ watch(
 			return;
 		}
 		try {
-			const data = await searchLinks(doctype, query, props.doc.doctype);
-			if (!stale) links.value = data;
+			const search = (text: string) =>
+				searchLinks(doctype, text, props.doc.doctype, props.field.filters);
+			// the input holds the pick's own label until something is typed, which is not a search:
+			// the menu opens on every option, with the pick's label when it isn't among the first
+			const value = props.doc[props.field.name];
+			const pick = options.value.find((option) => option.value === value);
+			const untouched = !!query && query === pick?.label;
+			const unnamed = untouched && pick.label === pick.value;
+			const [data, named] = await Promise.all([
+				search(untouched ? "" : query),
+				unnamed ? search(query) : [],
+			]);
+			if (stale) return;
+			const isPick = (option: LinkOption) => option.value === value;
+			links.value =
+				untouched && !data.some(isPick) ? [...data, named.find(isPick) ?? pick] : data;
 		} catch (err) {
 			if (!stale) linksError.value = (err as Error).message;
 		} finally {

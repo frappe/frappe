@@ -166,6 +166,7 @@ def desk_modules():
 		**HIGHLIGHT_IMPORTS,
 		"vue": VENDOR + "vue/dist/vue.runtime.esm-browser.prod.js",
 		"@sentry/browser": _module("export const init = window.Sentry.init;"),
+		"frappe-gantt/timeline": VENDOR + "frappe-gantt/dist/frappe-gantt-timeline.es.js",
 		"cropperjs": VENDOR + "cropperjs/dist/cropper.esm.js",
 		"photoswipe": VENDOR + "photoswipe/dist/photoswipe.esm.min.js",
 		"pinia": VENDOR + "pinia/dist/pinia.esm-browser.js",

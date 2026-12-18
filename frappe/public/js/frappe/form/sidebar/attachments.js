@@ -140,18 +140,11 @@ frappe.ui.form.Attachments = class Attachments {
 
 		let remove_action = null;
 		if (this.can_delete_attachment()) {
-			remove_action = function (target_id) {
-				frappe.confirm(__("Are you sure you want to delete the attachment?"), function () {
-					let target_attachment = me
-						.get_attachments()
-						.find((attachment) => attachment.name === target_id);
-					let to_be_removed = me
-						.get_attachments()
-						.filter(
-							(attachment) => attachment.file_name === target_attachment.file_name
-						);
-					to_be_removed.forEach((attachment) => me.remove_attachment(attachment.name));
-				});
+			remove_action = function () {
+				const same_name = me
+					.get_attachments()
+					.filter((a) => a.file_name === attachment.file_name);
+				me.confirm_remove(same_name.map((a) => a.name));
 				return false;
 			};
 		}
@@ -165,7 +158,13 @@ frappe.ui.form.Attachments = class Attachments {
 			.insertAfter(this.add_attachment_wrapper);
 
 		$attachment_row.find(".attachment-file-label").on("click", (event) => {
-			if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+			if (
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.button !== 0 ||
+				!this.is_local_file(file_url)
+			) {
 				return;
 			}
 
@@ -306,6 +305,10 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 
 	get_preview_type(attachment, file_url) {
+		if (!this.is_local_file(file_url)) {
+			return "unsupported";
+		}
+
 		let file_type = (attachment.file_type || "").toLowerCase();
 		let file_name = (attachment.file_name || file_url || "").split("?")[0].toLowerCase();
 		let image_extensions = ["jpg", "jpeg", "png", "gif", "webp", "svg", "avif", "bmp", "ico"];
@@ -651,6 +654,14 @@ frappe.ui.form.Attachments = class Attachments {
 		return file_url;
 	}
 
+	is_local_file(file_url) {
+		try {
+			return new URL(file_url, window.location.origin).origin === window.location.origin;
+		} catch {
+			return false;
+		}
+	}
+
 	get_absolute_file_url(file_url) {
 		try {
 			return new URL(file_url, window.location.origin).href;
@@ -668,6 +679,11 @@ frappe.ui.form.Attachments = class Attachments {
 			}
 		});
 		return fid;
+	}
+	confirm_remove(fileids) {
+		frappe.confirm(__("Are you sure you want to delete the attachment?"), () =>
+			fileids.forEach((fileid) => this.remove_attachment(fileid))
+		);
 	}
 	remove_attachment_by_filename(filename, callback) {
 		this.remove_attachment(this.get_file_id_from_file_url(filename), callback);
@@ -698,7 +714,8 @@ frappe.ui.form.Attachments = class Attachments {
 			},
 		});
 	}
-	new_attachment(fieldname) {
+	/** `options` go to the FileUploader: a `wrapper` shows it there instead of in a dialog. */
+	new_attachment(fieldname, options = {}) {
 		if (this.dialog) {
 			// remove upload dialog
 			this.dialog.$wrapper.remove();
@@ -710,7 +727,7 @@ frappe.ui.form.Attachments = class Attachments {
 				this.frm.meta.max_attachments - this.frm.attachments.get_attachments().length;
 		}
 
-		new frappe.ui.FileUploader({
+		return new frappe.ui.FileUploader({
 			doctype: this.frm.doctype,
 			docname: this.frm.docname,
 			fieldname,
@@ -724,6 +741,7 @@ frappe.ui.form.Attachments = class Attachments {
 				this.attachment_uploaded(file_doc);
 			},
 			restrictions,
+			...options,
 		});
 	}
 	get_args() {

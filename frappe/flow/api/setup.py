@@ -157,6 +157,7 @@ def add_model(
 	Azure `deployment` named otherwise than its model is asked, and saved in the Extra Params."""
 	from flow_harness.model.catalog import model_facts
 
+	from frappe.flow.doctype.flow_settings.flow_settings import replace_unusable_default_model
 	from frappe.flow.lib.model import SITE_PROVIDER, site_credentials
 
 	frappe.has_permission("Flow Model", "create", throw=True)
@@ -197,6 +198,8 @@ def add_model(
 			refused = _refused("not_offered", message)
 		return {"check": refused}
 	name = _save_model(provider, model, embedding, params)
+	if sbool(for_chat):
+		replace_unusable_default_model(name)
 	saved = frappe.db.get_value("Flow Model", name, ["name", "title", "model_id", "enabled"], as_dict=True)
 	return {**saved, "embedding": embedding, "check": {"ok": True}}
 
@@ -218,6 +221,7 @@ def offers_site_key() -> bool:
 
 def add_site_provider() -> bool:
 	"""Add the Grove provider and its model. False when it can't."""
+	from frappe.flow.doctype.flow_settings.flow_settings import replace_unusable_default_model
 	from frappe.flow.lib.model import SITE_PROVIDER, site_key
 
 	if frappe.db.exists("Flow Provider", SITE_PROVIDER):
@@ -247,7 +251,7 @@ def add_site_provider() -> bool:
 	title = _title(GROVE_MODEL)
 	if frappe.db.exists("Flow Model", title):
 		title = f"{title} ({_label(SITE_PROVIDER)})"
-	frappe.get_doc(
+	model = frappe.get_doc(
 		{
 			"doctype": "Flow Model",
 			"title": title,
@@ -256,6 +260,7 @@ def add_site_provider() -> bool:
 			"enabled": 1,
 		}
 	).insert()
+	replace_unusable_default_model(model.name)
 	return True
 
 

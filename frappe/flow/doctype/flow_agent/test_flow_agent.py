@@ -202,7 +202,7 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		frappe.db.rollback()
 
 	def test_the_desk_cannot_change_a_system_generated_agent(self):
-		sync_builtin_assistant(self.model_doc.name)
+		sync_builtin_assistant()
 		for label, error, change in (
 			(
 				"delete",
@@ -254,12 +254,12 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Flow Agent", self.agent.name))
 
 	def test_the_site_adds_instructions_that_a_code_sync_keeps(self):
-		sync_builtin_assistant(self.model_doc.name)
+		sync_builtin_assistant()
 		assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
 		assistant.additional_instructions = "Answer in French."
 		assistant.save()
 
-		sync_builtin_assistant(self.model_doc.name)
+		sync_builtin_assistant()
 		self.assertEqual(
 			frappe.db.get_value(
 				"Flow Agent", ASSISTANT_AGENT_NAME, ["additional_instructions", "is_system_generated"]
@@ -748,7 +748,7 @@ class TestFlowAgentLoadSkill(IntegrationTestCase):
 			)
 
 	def test_the_builtin_assistant_carries_the_tool_and_loads_a_global_skill(self):
-		sync_builtin_assistant(self.model_doc.name)
+		sync_builtin_assistant()
 		assistant = frappe.get_doc("Flow Agent", ASSISTANT_AGENT_NAME)
 		self.assertIn("frappe/load_skill", [row.tool for row in assistant.tools])
 		_skill_row("House Style", is_global=1)

@@ -17,6 +17,7 @@ frappe.provide("frappe.ui");
  * @property {function} [on_close] Called with the reason: "activate" | "escape" | "outside" | "tab" | "navigate" | "owner".
  * @property {boolean} [sheet_on_mobile=false] On a phone, open the items in a frappe.ui.BottomSheet instead; `on_close` then gets the sheet's reasons.
  * @property {function} [sheet_title] Called on every sheet open; returns the sheet's title.
+ * @property {function} [mobile_sheet] Called on every open on a phone. Return a function that takes the items and returns BottomSheet options (or a promise of them), to open that sheet instead; return nothing to open as usual.
  */
 
 // TODO: switch/checkbox rows (frappe-ui DropdownSwitchOption) — needs the
@@ -115,8 +116,9 @@ frappe.ui.Dropdown = class Dropdown {
 
 	open({ motion = "animated", focus = null } = {}) {
 		if (this.is_open || !this.trigger_el) return;
-		if (this.opts.sheet_on_mobile && frappe.is_mobile()) {
-			this.open_sheet();
+		const build_sheet = frappe.is_mobile() && this.opts.mobile_sheet?.();
+		if (build_sheet || (this.opts.sheet_on_mobile && frappe.is_mobile())) {
+			this.open_sheet(build_sheet);
 			return;
 		}
 		this.menu = new MenuTree({
@@ -147,7 +149,7 @@ frappe.ui.Dropdown = class Dropdown {
 		this.opts.on_open && this.opts.on_open();
 	}
 
-	async open_sheet() {
+	async open_sheet(build_sheet) {
 		// holds the place while the items and the sheet's bundle load: a second tap opens
 		// nothing, and a close cancels the open
 		const pending = (this.sheet = { close: () => (this.sheet = null) });
@@ -156,11 +158,15 @@ frappe.ui.Dropdown = class Dropdown {
 				typeof this.options === "function" ? this.options() : this.options,
 				frappe.require(["bottom_sheet.bundle.js", "bottom_sheet.bundle.css"]),
 			]);
+			const items = this.sheet_options(options);
+			const sheet_opts = build_sheet
+				? await build_sheet(items)
+				: { title: this.opts.sheet_title?.(), options: items };
 			if (this.sheet !== pending) return;
 			this.sheet = new frappe.ui.BottomSheet({
-				title: this.opts.sheet_title?.(),
-				options: this.sheet_options(options),
+				...sheet_opts,
 				on_close: (reason) => {
+					sheet_opts.on_close?.(reason);
 					this.sheet = null;
 					this.trigger_el.setAttribute("aria-expanded", "false");
 					this.opts.on_close && this.opts.on_close(reason);
