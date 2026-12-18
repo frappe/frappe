@@ -461,6 +461,64 @@ test.describe("Phone tab bar", () => {
 		await expect(page.locator("#navbar-search:visible")).toBeVisible();
 	});
 
+	test("closing Quick Entry releases the dialog and still allows reopening", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await page
+			.getByRole("button", { name: /^Add( To ?Do)?$/i })
+			.first()
+			.click();
+		await page.waitForFunction(() => window.cur_dialog?.display);
+		const dialog = await page.evaluateHandle(() => window.cur_dialog);
+		for (let i = 0; i < 2; i++) {
+			if (i)
+				await dialog.evaluate((d) => {
+					d.show();
+				});
+			await expect(page.getByText("Edit Full Form", { exact: true }).first()).toBeVisible();
+			await page.waitForFunction((d) => d.display && !d.modal.transitioning, dialog);
+			await dialog.evaluate((d) => d.hide());
+			await page.waitForFunction((d) => !d.$wrapper[0].isConnected, dialog);
+		}
+		await dialog.dispose();
+	});
+
+	test("a hidden Notifications page only refreshes on return", async ({ page }) => {
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
+		await page.evaluate(() => {
+			const on = frappe.realtime.on;
+			frappe.realtime.on = function (event, handler) {
+				if (event === "notification") window.refreshNotifications = handler;
+				return on.call(this, event, handler);
+			};
+			const xcall = frappe.xcall;
+			window.logRequests = 0;
+			frappe.xcall = function (method, ...args) {
+				if (method.endsWith("get_notification_logs")) {
+					window.logRequests++;
+					return Promise.resolve({ user_info: {}, notification_logs: [] });
+				}
+				return xcall.call(this, method, ...args);
+			};
+		});
+		const requests = () => page.evaluate(() => window.logRequests);
+		await page.evaluate(() => frappe.set_route("notifications"));
+		await expect.poll(requests).toBe(2);
+		await page.evaluate(() => window.refreshNotifications());
+		await expect.poll(requests).toBe(4);
+		await page.evaluate(() => frappe.set_route("profile"));
+		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
+		await page.evaluate(() => window.refreshNotifications());
+		expect(await requests()).toBe(4);
+		await page.evaluate(() => frappe.set_route("notifications"));
+		await expect.poll(requests).toBe(6);
+	});
+
 	test("the phone pages send a wide screen to their desktop home", async ({ page, desk }) => {
 		await page.goto("/desk/notifications");
 		await desk.ready();

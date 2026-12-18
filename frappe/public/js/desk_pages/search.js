@@ -70,9 +70,15 @@ const component = {
 			cancel();
 			timer = setTimeout(search, 50);
 		});
-		onUnmounted(cancel);
+		const wrapper = window.$(frappe.pages.search);
+		wrapper.on("hide", cancel);
+		onUnmounted(() => {
+			cancel();
+			wrapper.off("hide", cancel);
+		});
 
 		on_phone_visit(props, () => {
+			cancel();
 			emit("title", __("Search"));
 			emit("actions", []);
 			search();

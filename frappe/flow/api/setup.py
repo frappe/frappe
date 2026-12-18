@@ -15,6 +15,7 @@ import requests
 
 import frappe
 from frappe import _
+from frappe.flow.permissions import CONNECT_DOCTYPES, can_connect
 from frappe.utils import escape_html, sbool
 
 # Beside the site, a model server needs no key
@@ -31,7 +32,6 @@ NO_MODEL = ("not a valid model", "model_not_found", "does not exist", "invalid m
 GROVE_MODEL = "openai/gpt-6-luna"  # as Grove lists it, under its vendor
 # where a key is checked when the models list doesn't need one
 KEY_URLS = {"openrouter": "https://openrouter.ai/api/v1/key"}
-CONNECT_DOCTYPES = ("Flow Provider", "Flow Model")
 
 
 @frappe.whitelist(methods=["GET", "POST"])
@@ -257,11 +257,6 @@ def add_site_provider() -> bool:
 		}
 	).insert()
 	return True
-
-
-def can_connect() -> bool:
-	"""Whether the user may connect an AI service, as Flow's first run does."""
-	return all(frappe.has_permission(doctype, "create") for doctype in CONNECT_DOCTYPES)
 
 
 def _check_can_connect() -> None:

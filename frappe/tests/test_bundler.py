@@ -258,8 +258,14 @@ class TestDeskModules(UnitTestCase):
 			desk_modules.cache_clear()
 			self.addCleanup(desk_modules.cache_clear)
 			(root / "test.html").write_text("Use `code`")
-			with patch("frappe.get_app_path", return_value=str(root)):
+			shared = {}
+			(root / "alias.js").write_text('import "#desk/example"')
+			with patch("frappe.get_app_path", return_value=str(root)), patch("frappe.cache") as cache:
+				cache.get_value.side_effect = lambda key, **kwargs: shared.get(key)
+				cache.set_value.side_effect = lambda key, value, **kwargs: shared.update({key: value})
 				first = desk_modules()
+				desk_modules.cache_clear()
+				self.assertIs(desk_modules(), first)
 				imports = first["map"]["imports"]
 				self.assertEqual(list(first["entries"]), app_include_js)
 				self.assertEqual(imports[JS + "example"], imports[JS + "example/index.js"])

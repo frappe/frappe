@@ -161,7 +161,14 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		this.render_edit_in_full_page_link();
 		this.setup_cmd_enter_for_save();
 
-		this.onhide = () => (frappe.quick_entry = null);
+		this.onhide = () => {
+			if (frappe.quick_entry === this) frappe.quick_entry = null;
+		};
+		// Each Add creates a new dialog. Detach after the transition so a caller
+		// that retains this instance can still show it again with its handlers.
+		this.on("hidden", () => {
+			if (!this.display && !this.modal.is_shown && !this.sheet) this.$wrapper.detach();
+		});
 
 		this.show();
 		this.refresh_dependency();

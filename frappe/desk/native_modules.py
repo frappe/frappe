@@ -6,11 +6,13 @@ import json
 import os
 import posixpath
 import re
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 from urllib.parse import quote
 
 import orjson
+from redis.exceptions import RedisError
 
 import frappe
 from frappe.desk.highlight import HIGHLIGHT_IMPORTS
@@ -233,16 +235,25 @@ def desk_modules():
 
 	# Version transitive imports too. Release archives can preserve old file timestamps.
 	files = {}
-	for path in root.rglob("*.js"):
-		url = JS + path.relative_to(root).as_posix()
-		source = path.read_bytes()
-		if len(source) <= 128_000:
-			files[url] = source
-		versioned = f"{url}?v={hashlib.sha256(source).hexdigest()[:16]}"
-		imports[url] = versioned
-		imports[url.removesuffix(".js")] = versioned
-		if path.name == "index.js":
-			imports.setdefault(url.removesuffix("/index.js"), versioned)
+	templates = []
+	prefix = os.path.join(root, "")
+	for directory, _, names in os.walk(root):
+		for name in names:
+			if name.endswith(".html"):
+				templates.append(Path(directory, name))
+			if not name.endswith(".js"):
+				continue
+			path = os.path.join(directory, name)
+			url = JS + path.removeprefix(prefix).replace(os.sep, "/")
+			with open(path, "rb") as file:
+				source = file.read()
+			if len(source) <= 128_000:
+				files[url] = source
+			versioned = f"{url}?v={hashlib.sha256(source).hexdigest()[:16]}"
+			imports[url] = versioned
+			imports[url.removesuffix(".js")] = versioned
+			if name == "index.js":
+				imports.setdefault(url.removesuffix("/index.js"), versioned)
 
 	# In the compiled build this module registers the bundled constructor.
 	# Direct Desk already has the classic script or loads it on first use.
@@ -256,7 +267,7 @@ def desk_modules():
 	if kanban + "native_drag.js" in imports:
 		imports[kanban + "drag"] = imports[kanban + "native_drag.js"]
 
-	for path in [*root.rglob("*.html"), root.parent / "html/print_template.html"]:
+	for path in [*templates, root.parent / "html/print_template.html"]:
 		# Match the template literals used by esbuild/frappe-html.js.
 		name = path.name.split(".")[0]
 		template = path.read_text().replace("`", "\\`")
@@ -276,6 +287,19 @@ def desk_modules():
 		if file.is_file():
 			icons[path] = file.read_text()
 
+	# Share only public, file-derived data. Recheck content after a restart,
+	# including on deployments that preserve old modification timestamps.
+	cache = frappe.cache if getattr(frappe.local, "cache", None) is not None else None
+	if cache is not None:
+		digest = hashlib.sha256(Path(__file__).read_bytes())
+		digest.update(
+			orjson.dumps([imports, icons, app_include_js, SOURCE_MODULES], option=orjson.OPT_SORT_KEYS)
+		)
+		cache_key = "desk-modules:" + digest.hexdigest()
+		with suppress(RedisError):
+			if cached := cache.get_value(cache_key, shared=True, expires=True):
+				return cached
+
 	# The same specifiers resolve through package.json when running Node or esbuild.
 	for path in set(re.findall(rb'"#desk/([^"]+)"', b"\n".join(files.values()))):
 		key = path.decode()
@@ -294,7 +318,7 @@ def desk_modules():
 		paths = (path for path in dependencies if path not in inline and ".bundle." not in path)
 		return [imports[path] for path in sorted(paths, key=lambda key: (-len(files[key]), key))]
 
-	return {
+	modules = {
 		"common": preload(common),
 		"lists": preload(lists),
 		"phone": [
@@ -320,6 +344,10 @@ def desk_modules():
 		"web_form_sources": _startup_sources(imports, files, ["web_form.bundle.js"]),
 		"icons": tuple(icons),
 	}
+	if cache is not None:
+		with suppress(RedisError):
+			cache.set_value(cache_key, modules, shared=True, expires_in_sec=86400)
+	return modules
 
 
 @frappe.whitelist(methods=["GET"])

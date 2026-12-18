@@ -27,6 +27,12 @@ from __future__ import annotations
 import frappe
 
 FLOW_USER_ROLE = "Flow User"
+CONNECT_DOCTYPES = ("Flow Provider", "Flow Model")
+
+
+def can_connect() -> bool:
+	"""Whether the user may connect an AI service, as Flow's first run does."""
+	return all(frappe.has_permission(doctype, "create") for doctype in CONNECT_DOCTYPES)
 
 
 def ensure_flow_role() -> None:

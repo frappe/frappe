@@ -59,7 +59,12 @@ const component = {
 		const loading = ref(true);
 		const active_tab = ref("unread");
 
+		let generation = 0;
 		function load() {
+			// Desk keeps the page mounted. The sidebar handles badges while
+			// this page is hidden, and the next visit requests fresh logs.
+			if (frappe.container.page !== frappe.pages.notifications) return;
+			const current = ++generation;
 			if (!view) {
 				loading.value = false;
 				return;
@@ -67,6 +72,11 @@ const component = {
 			// unread and read apart, so a run of newer read logs cannot push older unread ones out
 			Promise.all([0, 1].map((read) => frappe.xcall(GET_LOGS, { limit: LIMIT, read }))).then(
 				(pages) => {
+					if (
+						current !== generation ||
+						frappe.container.page !== frappe.pages.notifications
+					)
+						return;
 					pages.forEach((page) => frappe.update_user_info(page.user_info));
 					logs.value = pages.flatMap((page) => page.notification_logs);
 					loading.value = false;
@@ -104,7 +114,10 @@ const component = {
 		}
 
 		onMounted(() => frappe.realtime.on("notification", load));
-		onUnmounted(() => frappe.realtime.off("notification", load));
+		onUnmounted(() => {
+			generation++;
+			frappe.realtime.off("notification", load);
+		});
 
 		on_phone_visit(props, () => {
 			emit("title", __("Notifications"));
