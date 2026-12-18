@@ -44,12 +44,17 @@ def get_permission_query_conditions(user: str | None = None) -> str | Criterion:
 	if user == "Administrator":
 		return ""
 
-	tag_link = DocType("Tag Link")
 	tagged_doctypes = frappe.get_all("Tag Link", pluck="document_type", distinct=True)
+	return get_read_condition(tagged_doctypes, user) or " 1 = 0 "
+
+
+def get_read_condition(doctypes: list[str], user: str) -> Criterion | None:
+	"""Tag Link rows of `doctypes` whose documents `user` can read. None if there are none."""
+	tag_link = DocType("Tag Link")
 	readable_doctypes = set(filter_out_disabled_doctypes(get_doctypes_with_read(user)))
 
 	conditions = []
-	for doctype in tagged_doctypes:
+	for doctype in doctypes:
 		if doctype not in readable_doctypes or doctype == "Tag Link":
 			continue
 
@@ -67,7 +72,7 @@ def get_permission_query_conditions(user: str | None = None) -> str | Criterion:
 		conditions.append((tag_link.document_type == doctype) & tag_link.document_name.isin(visible_names))
 
 	if not conditions:
-		return " 1 = 0 "
+		return None
 
 	return Criterion.any(conditions)
 

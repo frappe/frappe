@@ -333,9 +333,19 @@ def get_documents_for_tag(tag: str):
 	"""
 	# remove hastag `#` from tag
 	tag = tag[1:]
+	filters = [["tag", "=", tag]]
 
-	result = frappe.get_list(
-		"Tag Link", filters={"tag": tag}, fields=["document_type", "document_name", "title", "tag"]
+	if frappe.session.user != "Administrator":
+		from frappe.desk.doctype.tag_link.tag_link import get_read_condition
+
+		doctypes = frappe.get_all("Tag Link", filters=filters, pluck="document_type", distinct=True)
+		read_condition = get_read_condition(doctypes, frappe.session.user)
+		if read_condition is None:
+			return []
+		filters.append(read_condition)
+
+	result = frappe.get_all(
+		"Tag Link", filters=filters, fields=["document_type", "document_name", "title", "tag"]
 	)
 
 	return [
