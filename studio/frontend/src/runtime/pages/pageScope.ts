@@ -1,8 +1,7 @@
 import {
-	ref, computed, watch, reactive, toRefs, unref, isRef, shallowRef, effectScope,
+	ref, computed, reactive, toRefs, unref, isRef, shallowRef, effectScope,
 	type ComputedRef, h,
 } from "vue"
-import { useCall } from "frappe-ui"
 import { addDataSource } from "@/runtime/pages/dataSources"
 import * as dataSourcesV1 from "@/runtime/pages/dataSources/v1"
 import * as dataSourcesV2 from "@/runtime/pages/dataSources/v2"
@@ -102,7 +101,6 @@ export function createPageScope(
 				getTransforms,
 				getSuccessErrorHandlers,
 				getWhitelistedMethods,
-				resolveDocnameFromFilters,
 				handleSuccess,
 				handleError,
 				runInResourceScope: (createResource) => resourceScope.run(createResource)!,
@@ -162,25 +160,6 @@ export function createPageScope(
 			}
 		})
 		return evaluated
-	}
-
-	const resolveDocnameFromFilters = async (resource: DocumentResource, filters: Partial<Filters>) => {
-		// the common `name = {{ route.params.id }}` case resolves to the docname itself — no server lookup needed
-		const keys = Object.keys(filters)
-		if (keys.length === 1 && keys[0] === "name") {
-			const name = filters.name as unknown
-			if (typeof name === "string") return name
-			if (Array.isArray(name) && name[0] === "=") return name[1]
-		}
-		// other filters (e.g. category = tech) need a lookup for one matching doc's name
-		const matches = resourceScope.run(() =>
-			useCall({
-				url: `/api/v2/document/${resource.document_type}`,
-				params: { fields: ["name"], filters, limit: 1 },
-				immediate: false,
-			}),
-		)!
-		return (await matches.execute())?.[0]?.name
 	}
 
 	const getTransforms = (resource: Resource) => {

@@ -50,6 +50,19 @@ async function loadPage(resources: Resource[], variables: Variable[] = []) {
 	return pageScope
 }
 
+function expectLookupFailure() {
+	const resource = documentResource({
+		fetch_document_using_filters: true,
+		filters: JSON.stringify({ first_name: "Administrator" }),
+	})
+	cy.then(() =>
+		loadPage([resource]).then(
+			() => "loaded",
+			() => "rejected",
+		),
+	).should("equal", "rejected")
+}
+
 const waitForResponse = (alias: string) =>
 	cy.wait(alias).then((interception) => {
 		expect(interception.response?.statusCode).to.equal(200)
@@ -260,6 +273,24 @@ describe("data source fetching", () => {
 				cy.wrap(pageScope.resources).its("userCount.data").should("equal", 1)
 				cy.wrap(pageScope.resources).its("userCount.fetched").should("equal", true)
 			})
+		})
+
+		it("looks up a document name with frappe.client", () => {
+			cy.intercept("/api/method/frappe.client.get_value").as("getValue")
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ first_name: "Administrator" }),
+			})
+			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+				waitForResponse("@getValue")
+				cy.wrap(pageScope.resources).its("user.doc.name").should("equal", "Administrator")
+				cy.get("@getList.all").should("have.length", 0)
+			})
+		})
+
+		it("reports a failed lookup", () => {
+			cy.intercept("/api/method/frappe.client.get_value", { statusCode: 403, body: { exc_type: "PermissionError" } })
+			expectLookupFailure()
 		})
 
 		it("fetches a Document as a document resource", () => {
