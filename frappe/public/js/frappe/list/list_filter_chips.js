@@ -131,7 +131,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 		area.standard_filters_wrapper.append(chips.$wrapper);
 		// the toolbar buttons come a step later: the chips show once they have their room
 		if (!list_view.is_board) {
-			chips.$wrapper.css("visibility", "hidden");
+			chips.$wrapper.addClass("invisible");
 			setTimeout(() => this.show_chips(), 1000);
 		}
 		list_view.page.show_form();
@@ -162,7 +162,7 @@ frappe.views.ListFilterChips = class ListFilterChips {
 	}
 
 	show_chips() {
-		this.area.filter_chips?.$wrapper.css("visibility", "");
+		this.area.filter_chips?.$wrapper.removeClass("invisible");
 	}
 
 	// no chip under the pointer moves; held widths settle once it leaves the toolbar

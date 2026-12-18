@@ -836,4 +836,209 @@ Object.assign(frappe.views.ListView.prototype, {
 		});
 		return $panel;
 	},
+
+	/** After 300 ms over the rows of a new query, so a quick one never flashes. */
+	show_loading_rows_soon() {
+		if (this.view_name !== "List" || this.loading_more) return;
+		clearTimeout(this.loading_rows_timer);
+		const shown =
+			this.$no_result.is(":visible") ||
+			this.$result.children(
+				".list-group-section, .list-row-container:not(:first-child, .list-loading-row)"
+			).length;
+		if (!shown) this.show_loading_rows();
+		else if (this.get_query_key() !== this.shown_query) {
+			this.loading_rows_timer = setTimeout(() => this.show_loading_rows(), 300);
+		}
+	},
+
+	/** A layout without the title column has the subject cell first. */
+	get_cells_row_html(subject_cell, other_cell, extra = "") {
+		const subject_index = Math.max(
+			this.columns.findIndex((col) => col.type === "Subject"),
+			0
+		);
+		const cells = this.columns.map((col, i) => {
+			const { classes, fieldname } = this.get_header_cell(col);
+			return i === subject_index
+				? subject_cell(fieldname)
+				: other_cell(col, classes, fieldname);
+		});
+		return this.get_list_row_html_skeleton(
+			cells.join("") + extra + this.get_spacer_cells(),
+			""
+		);
+	},
+
+	get_checkbox_room_html() {
+		return frappe.ui.skeleton.html({ css_class: "invisible list-checkbox-room" });
+	},
+
+	show_loading_rows() {
+		this.$result.children(".list-loading-row").remove();
+		this.parent.page.main.parent().addClass("list-view");
+		// the flag stays for render_list, which must not pin this header's widths
+		if (this._refresh_header_on_render) {
+			this.render_header(true);
+			if (this.grouped) this.grouped_rows.hide_grouped_columns(this.$result);
+		} else if (!this.$result.find(".list-row-head").length) {
+			this.render_header();
+		}
+		// the right side's width rule needs one of the classes the first render sets
+		if (!this.$result.is(".has-assign-to, .no-assign-to"))
+			this.$result.addClass("no-assign-to");
+		const $rows = this.grouped
+			? this.grouped_rows.loading_rows(3)
+			: this.get_loading_rows(Math.max(this.data.length || this.page_length, 3));
+		this.$result.find(".list-row-head .list-group-hidden-col").each((_, cell) => {
+			$rows
+				.find(`[data-fieldname="${cell.dataset.fieldname}"]`)
+				.addClass("list-group-hidden-col");
+		});
+		this.$result.addClass("has-loading-rows").attr("aria-busy", "true").append($rows);
+		// the hidden rows kept the list tall and scrolled
+		this.$result[0].style.removeProperty("height");
+		this.$result.show().parent(".result-container").show().scrollTop(0);
+		this.$no_result.hide();
+		if (!frappe.is_mobile()) this.apply_column_widths();
+		this.sync_right_width();
+	},
+
+	hide_loading_rows() {
+		clearTimeout(this.loading_rows_timer);
+		this.$result
+			.removeClass("has-loading-rows")
+			.removeAttr("aria-busy")
+			.children(".list-loading-row")
+			.remove();
+	},
+
+	get_loading_rows(count) {
+		count = Math.min(count, 20);
+		const bar = (width, css_class) =>
+			frappe.ui.skeleton.html({ width, height: "14px", css_class });
+		const second_line =
+			frappe.is_mobile() && this.get_mobile_columns().length
+				? `<div class="mobile-layout-line flex min-w-0">
+					<div class="mobile-layout mobile-layout-seperator no-seperator">
+						<div class="list-row-col py-1.5">${frappe.ui.skeleton.html({
+							width: "96px",
+							height: "12px",
+						})}</div>
+					</div>
+				</div>`
+				: "";
+		const rows = Array.from({ length: count }, (_, n) =>
+			this.get_cells_row_html(
+				(fieldname) =>
+					`<div class="list-row-col ellipsis list-subject level" data-fieldname="${fieldname}">
+						<span class="level-item select-like">${this.get_checkbox_room_html()}</span>
+						<span class="level-item">${bar(["160px", "112px", "136px"][n % 3])}</span>
+					</div>`,
+				(col, classes, fieldname) => {
+					const align = classes.includes("text-right") ? "ms-auto" : "";
+					return `<div class="${classes}" data-fieldname="${fieldname}">${bar(
+						"50%",
+						align
+					)}</div>`;
+				},
+				second_line
+			)
+		);
+		return $(rows.join(""))
+			.removeAttr("tabindex")
+			.attr("aria-hidden", "true")
+			.addClass("list-loading-row");
+	},
+
+	/** A scroll page adds only its rows: a phone would repaint the rows on screen. False to draw all. */
+	append_rows() {
+		const from = this.append_from;
+		this.append_from = null;
+		const refresh_header = this._refresh_header_on_render || this._pending_initial_header;
+		// rows drawn for a phone and for a wider screen don't mix (a turned tablet)
+		const same_layout = this.rows_mobile === frappe.is_mobile();
+		if (from == null || refresh_header || !same_layout || this.should_use_virtualization())
+			return false;
+		if (this.grouped) return this.grouped_rows.append_groups();
+		const drawn = this.$result
+			.find(".list-row-checkbox")
+			.map((_, el) => this.get_checkbox_docname($(el)))
+			.get();
+		const same =
+			drawn.length === from && drawn.every((name, i) => name === cstr(this.data[i]?.name));
+		if (!same) return false;
+		this.$result.append(
+			this.data
+				.slice(from)
+				.map((doc) => this.get_list_row_html(doc))
+				.join("")
+		);
+		const { has_assignto, assign_to_count } = this.get_assignment_stats();
+		this.update_listview_classes(has_assignto, assign_to_count);
+		return true;
+	},
+
+	/** Takes a grouping without refreshing; false when it is the one the list has. */
+	use_grouping(grouping) {
+		grouping = this.valid_grouping(grouping);
+		if (frappe.utils.deep_equal(grouping, this.grouping)) return false;
+		const fields = (g) => JSON.stringify(g?.levels.map((level) => level.fieldname));
+		const keep_open =
+			Boolean(grouping && this.grouping) && fields(grouping) === fields(this.grouping);
+		const keep_figures = frappe.utils.deep_equal(grouping?.totals, this.grouping?.totals);
+		// reset takes the open groups' rows off the screen
+		if (this.grouped && !grouping) this.data = [];
+		this.grouping = grouping;
+		// a response still on its way was asked for the old grouping
+		this.refresh_id = (this.refresh_id || 0) + 1;
+		this.grouped_rows?.reset({ keep_open, keep_figures });
+		// the groups on screen stay, past the first page too, with no loading rows over them
+		this.reset_defaults();
+		if (!keep_open) this.page_length = this.selected_page_count;
+		if (keep_open && this.grouped) this.shown_query = this.get_query_key();
+		this._refresh_header_on_render = true;
+		this.update_group_button();
+		return true;
+	},
+
+	show_load_failed() {
+		this.get_count_element().empty();
+		this.$result.hide().parent(".result-container").hide();
+		this.$paging_area.hide();
+		this.$no_result
+			.empty()
+			.append(
+				frappe.ui.empty_state({
+					title: __("This list could not be loaded"),
+					actions: [
+						{
+							label: __("Try again"),
+							onclick: () => {
+								this.last_args = null;
+								this.refresh();
+							},
+						},
+					],
+				})
+			)
+			.show();
+	},
+
+	set_grouping(grouping) {
+		if (!this.use_grouping(grouping)) return Promise.resolve();
+		this.last_args = null;
+		// the throttled refresh can start up to a second later: show it is loading now
+		this.freeze(true);
+		return this.refresh();
+	},
+
+	has_view_settings_gear() {
+		return (
+			this.view_name === "List" &&
+			!this.hide_sort_selector &&
+			!this.meta.is_virtual &&
+			frappe.defaults.use_modern_list_view()
+		);
+	},
 });

@@ -217,13 +217,8 @@ export default class GroupedRows {
 			group_by: group_by.join(", "),
 			order_by: (!at_once && order_by) || `${fieldname} asc`,
 			start: at_once ? 0 : start,
-			// Assigned To needs every set of users; one more than a page tells whether there is a next one
-			page_length:
-				fieldname === "_assign" || split.length
-					? 0
-					: at_once
-					? MAX_PAGE_LENGTH
-					: page_length + 1,
+			// groups that come at once come all; one more than a page tells whether there is a next one
+			page_length: at_once ? 0 : page_length + 1,
 			with_link_titles: 1,
 		});
 	}
