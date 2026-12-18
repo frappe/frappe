@@ -41,7 +41,7 @@ test.describe("Control Link (combobox)", () => {
 	});
 
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-	const search = (page) => panel(page).locator(".es-combobox__input");
+	const search = (page) => page.locator("input.es-combobox__value:focus");
 	const rows = (page) => panel(page).locator(".es-combobox__list [role='option']");
 	const value_of = (dialog, fieldname) => dialog.evaluate((d, f) => d.get_value(f), fieldname);
 	const link_dialog = (desk, fieldname, options) =>
@@ -64,15 +64,17 @@ test.describe("Control Link (combobox)", () => {
 		const dialog = await link_dialog(desk, "link", "ToDo");
 		const field = page.locator(".modal.show .frappe-control[data-fieldname=link] input");
 
-		// the first field of a dialog opens with its search focused; Enter picks the match
-		await expect(search(page)).toBeFocused();
-		await search(page).pressSequentially(todo_stamp, { delay: 50 });
+		// the first field of a dialog gets focus with its list closed; typing searches, Enter picks the match
+		await expect(field).toBeFocused();
+		await expect(panel(page)).toHaveCount(0);
+		await field.pressSequentially(todo_stamp, { delay: 50 });
 		await expect(rows(page)).toHaveCount(1);
 		await search(page).press("Enter");
 		await expect(panel(page)).toHaveCount(0);
 		await expect.poll(() => value_of(dialog, "link")).toBe(todo);
 
-		// Backspace clears and opens the panel; Escape settles the clear
+		// emptying the field opens the list; Escape keeps it empty
+		await field.press("ControlOrMeta+a");
 		await field.press("Backspace");
 		await expect(panel(page)).toBeVisible();
 		await search(page).press("Escape");
@@ -80,17 +82,42 @@ test.describe("Control Link (combobox)", () => {
 		await expect.poll(() => value_of(dialog, "link")).toBe("");
 		await expect(field).toBeFocused();
 
-		// ArrowDown opens it, moves through the rows, and Tab picks the row moved to
+		// ArrowDown opens it and moves through the rows; Tab leaves without picking
 		await field.press("ArrowDown");
 		await expect(search(page)).toBeFocused();
+		await expect(rows(page).nth(1)).toBeVisible();
+		await search(page).press("ArrowDown");
+		await search(page).press("Tab");
+		await expect(panel(page)).toHaveCount(0);
+		await expect.poll(() => value_of(dialog, "link")).toBe("");
+
+		// Enter picks the row moved to
+		await field.click();
 		await expect(rows(page).nth(1)).toBeVisible();
 		await search(page).press("ArrowDown");
 		const moved_to = await page.evaluate(
 			() => cur_dialog.get_field("link").combobox.highlighted.option.value
 		);
-		await search(page).press("Tab");
+		await search(page).press("Enter");
 		await expect(panel(page)).toHaveCount(0);
 		await expect.poll(() => value_of(dialog, "link")).toBe(moved_to);
+	});
+
+	test("an Enter pressed while rows load still picks after a quick Tab", async ({
+		page,
+		desk,
+	}) => {
+		const dialog = await link_dialog(desk, "link", "ToDo");
+		const field = page.locator(".modal.show .frappe-control[data-fieldname=link] input");
+		// a slow server: Enter and Tab land before the rows
+		await page.route("**/api/method/frappe.desk.search.search_link*", async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 800));
+			await route.continue();
+		});
+		await field.pressSequentially(todo_stamp);
+		await field.press("Enter");
+		await field.press("Tab");
+		await expect.poll(() => value_of(dialog, "link")).toBe(todo);
 	});
 
 	test("Select mode lists everything without a search box and jumps by letter", async ({
@@ -104,10 +131,14 @@ test.describe("Control Link (combobox)", () => {
 			};
 		});
 		const dialog = await link_dialog(desk, "role", "Role");
+		const field = page.locator(".modal.show .frappe-control[data-fieldname=role] input");
+		await field.click();
 
 		await expect(rows(page).first()).toBeVisible();
-		await expect(search(page)).toHaveCount(0);
+		// the field is read-only: typing jumps to a row and leaves the text as it is
+		await expect(field).toHaveAttribute("aria-readonly", "true");
 		await page.keyboard.type("system m");
+		await expect(field).toHaveValue("");
 		await expect(panel(page).locator("[role='option'][data-highlighted]")).toContainText(
 			"System Manager"
 		);
@@ -121,6 +152,7 @@ test.describe("Control Link (combobox)", () => {
 		desk,
 	}) => {
 		const dialog = await link_dialog(desk, "dt", "DocType");
+		await page.locator(".modal.show .frappe-control[data-fieldname=dt] input").click();
 		const list = panel(page).locator(".es-combobox__list");
 		const scroll_down = () => list.evaluate((el) => (el.scrollTop = el.scrollHeight));
 
