@@ -98,6 +98,16 @@ document.addEventListener(
 	},
 	{ capture: true, passive: true }
 );
+<<<<<<< HEAD
+=======
+
+// the sticky page header covers the page below it; a dialog or the sidebar drawer sits above it
+function visible_top(el, area) {
+	if (el.closest(".modal, .overlay-sidebar.opened")) return area.top;
+	const head = el.closest(".page-container")?.querySelector(".page-head");
+	return head ? Math.max(area.top, head.getBoundingClientRect().bottom) : area.top;
+}
+>>>>>>> b79d05e (feat(desk): show tags with the Tag component everywhere in the desk)
 const COMPONENT = "Combobox";
 
 let id_counter = 0;
@@ -725,6 +735,27 @@ frappe.ui.Combobox = class Combobox {
 				this.reposition();
 			});
 		};
+<<<<<<< HEAD
+=======
+		// a grid that scrolls sideways can hide the field while the window still shows it
+		this.clip_parents = [];
+		for (
+			let el = this.trigger_el.parentElement;
+			el && el !== document.body;
+			el = el.parentElement
+		) {
+			const style = getComputedStyle(el);
+			if (style.overflowX !== "visible" || style.overflowY !== "visible")
+				this.clip_parents.push(el);
+			// a fixed box (a sidebar drawer) is not clipped by its parents
+			if (style.position === "fixed") break;
+		}
+		// a shortcut that opens a dialog moves focus away; the panel would stay above it
+		this.onfocusin = (e) => {
+			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
+			this.close("outside");
+		};
+>>>>>>> b79d05e (feat(desk): show tags with the Tag component everywhere in the desk)
 		panel.addEventListener("keydown", this.onpanelkeydown);
 		document.addEventListener("pointerdown", this.onoutside, { capture: true });
 		window.addEventListener("resize", this.onreposition);

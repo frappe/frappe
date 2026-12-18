@@ -1033,7 +1033,14 @@ frappe.ui.form.Toolbar = class Toolbar {
 		let scroll_container = $("html").css("overflow-y", "hidden");
 
 		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
+<<<<<<< HEAD
 		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
+=======
+		sidebar_wrapper.on("click", "button:not(.dropdown-toggle, .add-tags-btn)", (e) =>
+			this.close_sidebar(e)
+		);
+		$(window).on("resize", close_on_wide);
+>>>>>>> b79d05e (feat(desk): show tags with the Tag component everywhere in the desk)
 
 		this.close_sidebar = () => {
 			scroll_container.css("overflow-y", "");
