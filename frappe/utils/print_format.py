@@ -608,8 +608,7 @@ def render_letterhead_for_print(
 
 	context_doc = frappe._dict(doc or {})
 	if doctype and name:
-		context_doc = frappe.get_doc(doctype, name)
-		context_doc.check_permission("read")
+		context_doc = frappe.read_doc(doctype, name)
 	rendered = {}
 
 	# Jinja branches can leave a tag open; unbalanced, the PDF parser folds the report body into the header.
