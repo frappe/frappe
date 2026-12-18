@@ -63,7 +63,7 @@ function preview_letter_head(frm) {
 				size: "extra-large",
 				fields: [{ fieldtype: "HTML", fieldname: "preview" }],
 			});
-			const $iframe = $(`<iframe class="letter-head-preview" sandbox=""></iframe>`);
+			const $iframe = $(`<iframe class="letter-head-preview" sandbox="allow-same-origin"></iframe>`);
 			$iframe[0].srcdoc = `<!DOCTYPE html>
 <html lang="${frappe.boot.lang}" dir="${is_rtl ? "rtl" : "ltr"}">
 	<head>
