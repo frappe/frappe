@@ -1,0 +1,119 @@
+.builder-checkbox {
+	label,
+	input {
+		margin-bottom: 0 !important;
+		cursor: pointer;
+	}
+
+	label {
+		display: flex;
+		align-items: center;
+	}
+
+	label .checkbox {
+		display: flex;
+		align-items: center;
+
+		input {
+			box-shadow: none;
+			border: 1px solid var(--gray-400);
+			pointer-events: none;
+		}
+	}
+}
+
+.builder-preview {
+	.map .clearfix {
+		display: none;
+	}
+}
+
+.builder-preview {
+	.rating {
+		--star-fill: var(--yellow-300) !important;
+	}
+}
+
+.builder-preview {
+	&.editable {
+		.select-icon {
+			top: 3px !important;
+		}
+	}
+
+	.select-input {
+		position: relative;
+
+		.select-icon {
+			position: absolute;
+			pointer-events: none;
+			top: 5px;
+			right: 10px;
+		}
+	}
+}
+
+.builder-preview {
+	.signature-field {
+		border-radius: var(--radius);
+		height: 200px;
+		display: flex;
+		justify-content: center;
+
+		&::before {
+			content: "";
+			background-color: var(--text-on-gray);
+			width: 70%;
+			height: 2px;
+			margin-top: 150px;
+		}
+	}
+}
+
+.builder-table {
+	.grid-empty {
+		background-color: var(--fg-color);
+		border-bottom-left-radius: var(--radius);
+		border-bottom-right-radius: var(--radius);
+		border: 1px solid var(--table-border-color);
+	}
+	.table-controls {
+		display: flex;
+
+		.table-column {
+			position: relative;
+
+			.table-field {
+				background-color: var(--fg-color);
+				border: 1px solid var(--table-border-color);
+				border-left: none;
+				padding: 8px 10px;
+				user-select: none;
+				white-space: nowrap;
+				overflow: hidden;
+			}
+			&:first-child .table-field {
+				border-top-left-radius: var(--radius);
+				border-left: 1px solid var(--table-border-color);
+			}
+			&:last-child .table-field {
+				border-top-right-radius: var(--radius);
+			}
+		}
+	}
+}
+
+.builder-preview {
+	.quill {
+		.ql-toolbar {
+			pointer-events: none;
+
+			.ql-formats {
+				margin-right: 12px;
+			}
+		}
+		.ql-container p {
+			cursor: pointer;
+		}
+	}
+}

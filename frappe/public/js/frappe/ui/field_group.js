@@ -1,4 +1,4 @@
-import "../form/layout";
+import "#desk/frappe/form/layout.js";
 
 frappe.provide("frappe.ui");
 

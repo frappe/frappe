@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { clone_plain, read_json, write_json } from "../utils";
+import { clone_plain, read_json, write_json } from "../utils.js";
 
 const CLIPBOARD_KEY = "pfb_clipboard";
 

@@ -54,7 +54,8 @@ frappe.get_indicator = function (doc, doctype, show_workflow_state) {
 		if (value) {
 			let colour = "";
 
-			if (locals["Workflow State"][value] && locals["Workflow State"][value].style) {
+			const style = locals["Workflow State"]?.[value]?.style;
+			if (style) {
 				colour = {
 					Success: "green",
 					Warning: "orange",
@@ -62,7 +63,7 @@ frappe.get_indicator = function (doc, doctype, show_workflow_state) {
 					Primary: "blue",
 					Inverse: "black",
 					Info: "light-blue",
-				}[locals["Workflow State"][value].style];
+				}[style];
 			}
 			if (!colour) colour = "gray";
 

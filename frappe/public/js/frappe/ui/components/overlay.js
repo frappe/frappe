@@ -2,7 +2,7 @@
 // page behind is out of reach while one is open, Tab cycles inside it, and
 // focus goes back to where it came from when it closes.
 
-import { TABBABLE } from "./utils.js";
+import { TABBABLE } from "#desk/frappe/ui/components/utils.js";
 
 /** Page-level layers in <body> that may take focus from an open overlay. */
 export const LAYERS =

@@ -150,7 +150,7 @@ test.describe("Phone tab bar", () => {
 			route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
 		);
 
-		// not open_on_phone: desk.ready() waits on the standard page body, and an island
+		// not open_on_phone: desk.ready() waits on the standard page body, and a phone
 		// page draws into its own
 		await page.setViewportSize(PHONE);
 		await page.goto("/desk/profile/preferences");
@@ -214,22 +214,284 @@ test.describe("Phone tab bar", () => {
 		}
 	});
 
-	test("an island page shows a skeleton until its bundle has mounted", async ({ page }) => {
-		let release_bundle;
-		const bundle_held = new Promise((resolve) => (release_bundle = resolve));
+	test("a profile section starts at the top after scrolling on a landscape phone", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 568, height: 320 });
+		await page.goto("/desk/profile");
+		const profile = page.locator(".direct-desk-page [data-slot='profile']");
+		const personal = profile.getByText("Personal Info", { exact: true });
+		await personal.evaluate((item) => item.scrollIntoView({ block: "start" }));
+		expect(await profile.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(0);
+		await personal.click();
+		await expect(profile.getByRole("button", { name: "Back to Profile" })).toBeInViewport();
+		await expect(profile).toHaveJSProperty("scrollTop", 0);
+		const field = await profile.getByLabel("First Name").boundingBox();
+		const bar = await page.locator("es-bottom-bar:visible").boundingBox();
+		expect(field.y + field.height).toBeLessThanOrEqual(bar.y);
+	});
+
+	test("Desk waits for Controls before rendering list filters", async ({ page }) => {
+		let release;
+		const held = new Promise((resolve) => (release = resolve));
+		await page.route("**/controls.bundle.js*", async (route) => {
+			await held;
+			await route.continue();
+		});
+		try {
+			await page.goto("/desk/todo", { waitUntil: "commit" });
+			await page.waitForFunction(() => window.frappe?.start_app !== undefined);
+			if (await page.evaluate(() => Boolean(frappe.boot.desk_source_modules))) {
+				await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+				expect(await page.evaluate(() => Boolean(frappe.app))).toBe(false);
+			}
+		} finally {
+			release();
+		}
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
+	});
+
+	test("the icon picker can read the full sprite on the first page", async ({ page }) => {
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const icons = await page.evaluate(() => {
+			frappe.ui.form.ControlIcon.prototype.get_all_icons();
+			return frappe.symbols;
+		});
+		expect(icons).toContain("a-arrow-down");
+		expect(icons).toContain("zoom-out");
+	});
+
+	test("a direct list opens Quick Entry before the full form", async ({ page }) => {
+		const forms = [];
+		page.on("request", (request) => {
+			if (new URL(request.url()).pathname === "/assets/frappe/js/form.bundle.js")
+				forms.push(request.url());
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page
+			.getByRole("button", { name: /^Add( To ?Do)?$/i })
+			.filter({ visible: true })
+			.first()
+			.click();
+		const edit = page
+			.getByText("Edit Full Form", { exact: true })
+			.filter({ visible: true })
+			.first();
+		await expect(edit).toBeVisible();
+		const deferred = await page.evaluate(() =>
+			frappe.boot.deferred_views?.includes("form.bundle.js")
+		);
+		if (deferred) expect(forms).toHaveLength(0);
+		await edit.click();
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
+		if (deferred) expect(forms).toHaveLength(1);
+	});
+
+	test("Profile reuses its first request but reloads settings on return", async ({ page }) => {
+		const requests = [];
+		page.on("request", (request) => {
+			const url = new URL(request.url());
+			if (
+				url.pathname === "/api/v2/document/User" &&
+				url.searchParams.get("fields")?.includes("thread_notify")
+			) {
+				requests.push(url);
+			}
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		const personal = page.getByText("Personal Info", { exact: true }).last();
+		await expect(personal).toBeVisible();
+		expect(requests).toHaveLength(1);
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await expect(personal).toBeHidden();
+		await page.evaluate(() => frappe.set_route("profile"));
+		await expect(personal).toBeVisible();
+		expect(requests).toHaveLength(2);
+	});
+
+	test("phone dialogs work before List and Form load", async ({ page }) => {
+		const views = [];
+		page.on("request", (request) => {
+			const path = new URL(request.url()).pathname;
+			if (/^\/assets\/frappe\/js\/(list|form)\.bundle\.js$/.test(path)) views.push(path);
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		await expect(page.getByText("Personal Info", { exact: true }).last()).toBeVisible();
+		const deferred = await page.evaluate(() => Boolean(frappe.boot.deferred_views));
+		await page.evaluate(() => {
+			new frappe.ui.Dialog({
+				title: "Test controls",
+				fields: [
+					{ fieldtype: "Data", fieldname: "name", label: "Test name" },
+					{ fieldtype: "Phone", fieldname: "phone", label: "Test phone" },
+				],
+			}).show();
+		});
+		const dialog = page.locator(".modal.show").last();
+		await dialog.locator('input[data-fieldname="name"]').fill("Test");
+		await expect(dialog.locator(".selected-phone")).toBeVisible();
+		expect(views).toEqual([]);
+		await page.waitForFunction(() => window.cur_dialog?.title === "Test controls");
+		await page.evaluate(() => cur_dialog.hide());
+		await expect(dialog).toBeHidden();
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		if (deferred)
+			expect(views.sort()).toEqual([
+				"/assets/frappe/js/form.bundle.js",
+				"/assets/frappe/js/list.bundle.js",
+			]);
+	});
+
+	test("notifications shows a skeleton until its module has mounted", async ({ page }) => {
+		let release;
+		const held = new Promise((resolve) => (release = resolve));
 		await page.route(
-			/\/island\/pages\/frappe\.page\.notifications\.island\.[^/]+\.js$/,
-			(route) => bundle_held.then(() => route.continue())
+			/\/assets\/frappe\/js\/desk_pages\/notifications\.js(?:\?.*)?$/,
+			async (route) => {
+				await held;
+				await route.continue();
+			}
 		);
 
 		await page.setViewportSize(PHONE);
-		await page.goto("/desk/notifications");
 		const skeleton = page.locator(".island-page-skeleton");
-		await expect(skeleton).toBeAttached();
-
-		release_bundle();
-		await expect(page.locator(".island-page-body .frappe-island")).toBeAttached();
+		try {
+			await page.goto("/desk/notifications", { waitUntil: "domcontentloaded" });
+			await expect(skeleton).toBeVisible();
+		} finally {
+			release();
+		}
+		await expect(page.locator(".direct-desk-page [data-slot='notifications']")).toBeVisible();
 		await expect(skeleton).toHaveCount(0);
+	});
+
+	test("phone pages load directly without page islands", async ({ page }) => {
+		const islands = [];
+		const page_requests = [];
+		page.on("request", (request) => {
+			if (request.url().includes("frappe.desk.desk_page.getpage"))
+				page_requests.push(request.url());
+			if (request.url().includes("/island/pages/")) islands.push(request.url());
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/search");
+		const body = page.locator(".direct-desk-page:visible");
+		await expect(body.getByPlaceholder("Search or type a command")).toBeVisible();
+		expect(page_requests).toEqual([]);
+		await page.evaluate(() => frappe.set_route("profile"));
+		await expect(body.getByText("Personal Info", { exact: true })).toBeVisible();
+		await page.evaluate(() => frappe.set_route("notifications"));
+		await expect(body.locator("[data-slot='notifications']")).toBeVisible();
+		expect(islands).toEqual([]);
+	});
+
+	test("a direct list loads Markdown and report scripts only on first use", async ({ page }) => {
+		const requested = [];
+		page.on("request", (request) => {
+			const match = request.url().match(/\/node_modules\/(showdown|frappe-datatable)\//);
+			if (match) requested.push(match[1]);
+		});
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const lazy = await page.evaluate(() => !!frappe.boot.lazy_desk_scripts);
+		if (lazy) expect(requested).toEqual([]);
+		await page.evaluate(() => {
+			const dialog = new frappe.ui.Dialog({
+				title: "Test preview",
+				fields: [
+					{
+						fieldname: "body",
+						fieldtype: "Markdown Editor",
+						default: "**Preview text**",
+					},
+				],
+			});
+			dialog.show();
+		});
+		await page.locator(".modal.show .markdown-toggle").click();
+		await expect(page.locator(".modal.show .markdown-preview strong")).toHaveText(
+			"Preview text"
+		);
+		if (lazy) expect(requested).toEqual(["showdown"]);
+		await page.evaluate(() => window.cur_dialog.hide());
+		await page.evaluate(() => frappe.set_route("List", "ToDo", "Report"));
+		await page.waitForFunction(
+			() => window.cur_list?.view_name === "Report" && !!frappe.DataTable
+		);
+		if (lazy) expect(requested).toEqual(["showdown", "frappe-datatable"]);
+	});
+
+	test("Desk reuses module URLs and opens search on demand", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const open = async () => {
+			await page.goto("/desk/todo");
+			await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+			return page.evaluate(() => {
+				if (!frappe.boot.desk_source_modules) return null;
+				const { imports } = JSON.parse(
+					document.querySelector('script[type="importmap"]').textContent
+				);
+				return {
+					module: imports["/assets/frappe/js/frappe/router.js"],
+					map: document.getElementById("desk-assets").src,
+					temporary: Object.values(imports).some((url) => url.startsWith("blob:")),
+				};
+			});
+		};
+		const first = await open();
+		if (first) {
+			expect(first.module).toMatch(/router\.js\?v=[a-f0-9]{16}$/);
+			expect(first.temporary).toBe(false);
+			expect(await open()).toEqual(first);
+		}
+		await page.evaluate(() => frappe.search.open_global_search_from_navbar_shortcut());
+		await expect(page.locator(".search-dialog .search-input:visible")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".search-dialog .search-input:visible")).toHaveCount(0);
+		await page.evaluate(() => frappe.search.open_awesomebar_from_global_search_shortcut());
+		await expect(page.locator("#navbar-search:visible")).toBeVisible();
+	});
+
+	test("a hidden Notifications page only refreshes on return", async ({ page }) => {
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
+		await page.evaluate(() => {
+			const on = frappe.realtime.on;
+			frappe.realtime.on = function (event, handler) {
+				if (event === "notification") window.refreshNotifications = handler;
+				return on.call(this, event, handler);
+			};
+			const xcall = frappe.xcall;
+			window.logRequests = 0;
+			frappe.xcall = function (method, ...args) {
+				if (method.endsWith("get_notification_logs")) {
+					window.logRequests++;
+					return Promise.resolve({ user_info: {}, notification_logs: [] });
+				}
+				return xcall.call(this, method, ...args);
+			};
+		});
+		const requests = () => page.evaluate(() => window.logRequests);
+		await page.evaluate(() => frappe.set_route("notifications"));
+		await expect.poll(requests).toBe(2);
+		await page.evaluate(() => window.refreshNotifications());
+		await expect.poll(requests).toBe(4);
+		await page.evaluate(() => frappe.set_route("profile"));
+		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
+		await page.evaluate(() => window.refreshNotifications());
+		expect(await requests()).toBe(4);
+		await page.evaluate(() => frappe.set_route("notifications"));
+		await expect.poll(requests).toBe(6);
 	});
 
 	test("the phone pages send a wide screen to their desktop home", async ({ page, desk }) => {
@@ -241,7 +503,7 @@ test.describe("Phone tab bar", () => {
 		await desk.ready();
 		await expect(page).toHaveURL(/\/user\//);
 
-		// desk keeps the page's island mounted, so a second visit has to redirect as well
+		// desk keeps the page component mounted, so a second visit has to redirect as well
 		await page.evaluate(() => frappe.set_route("List", "ToDo"));
 		await expect(page).toHaveURL(/\/todo/);
 		await page.evaluate(() => frappe.set_route("profile"));

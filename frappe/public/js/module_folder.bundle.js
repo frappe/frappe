@@ -1,1 +1,1 @@
-import "../../desk/page/desktop/module_folder.js";
+import "./frappe/ui/module_folder.js";

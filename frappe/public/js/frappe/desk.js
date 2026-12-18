@@ -12,7 +12,7 @@ frappe.start_app = function () {
 	frappe.app = new frappe.Application();
 };
 
-$(document).ready(function () {
+function start_desk() {
 	if (!frappe.utils.supportsES6) {
 		frappe.msgprint({
 			indicator: "red",
@@ -23,7 +23,15 @@ $(document).ready(function () {
 		});
 	}
 	frappe.start_app();
-});
+}
+
+// In source mode jQuery can report ready while a later module is still downloading.
+// The parser-inserted module scripts, including Controls, finish before DOMContentLoaded.
+if (frappe.boot?.desk_source_modules) {
+	document.addEventListener("DOMContentLoaded", start_desk, { once: true });
+} else {
+	$(document).ready(start_desk);
+}
 
 frappe.Application = class Application {
 	constructor() {
@@ -38,6 +46,20 @@ frappe.Application = class Application {
 
 		this.load_bootinfo();
 		this.load_user_permissions();
+		// A direct phone visit can fetch settings while Desk mounts the navigation.
+		if (
+			frappe.boot.desk_source_modules &&
+			frappe.ui.user_settings &&
+			frappe.is_mobile() &&
+			frappe.router.get_sub_path().split("/")[0] === "profile" &&
+			!localStorage.getItem("session_last_route")
+		) {
+			this.profile_settings = frappe.ui.user_settings.load().catch(() => null);
+			$(document).one("page-change", () => {
+				if (frappe.get_route()[0] !== "profile") delete this.profile_settings;
+				else $(document).one("page-change", () => delete this.profile_settings);
+			});
+		}
 		this.make_nav_bar();
 		this.make_sidebar();
 		this.set_desktop_page_class();
@@ -153,8 +175,8 @@ frappe.Application = class Application {
 			setTimeout(() => {
 				// One prompt per boot, in order: whichever has something to say takes the
 				// turn, and the rest of the notices follow whenever it closes.
-				const rest = () => {
-					this.show_change_log();
+				const rest = async () => {
+					await this.show_change_log();
 					this.show_update_available();
 				};
 				const prompts = [
@@ -494,7 +516,7 @@ frappe.Application = class Application {
 		}, 100);
 	}
 
-	show_change_log() {
+	async show_change_log() {
 		var me = this;
 		let change_log = frappe.boot.change_log;
 
@@ -517,6 +539,7 @@ frappe.Application = class Application {
 			return;
 		}
 
+		await frappe.require_markdown?.();
 		// Iterate over changelog
 		var change_log_dialog = frappe.msgprint({
 			message: frappe.render_template("change_log", { change_log: change_log }),

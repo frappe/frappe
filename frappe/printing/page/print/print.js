@@ -40,6 +40,7 @@ frappe.ui.form.PrintView = class {
 		this.wrapper = $(wrapper);
 		this.page = wrapper.page;
 		this.make();
+		this.setup_customize_dialog();
 
 		this.wrapper.on("show", () => {
 			this.page.sidebar.show();
@@ -417,7 +418,6 @@ frappe.ui.form.PrintView = class {
 		this.frm = frm;
 		this.set_title();
 		this.set_breadcrumbs();
-		this.setup_customize_dialog();
 
 		let tasks = [
 			this.set_default_print_format,
@@ -568,8 +568,8 @@ frappe.ui.form.PrintView = class {
 	}
 
 	setup_customize_dialog() {
-		let print_format = this.get_print_format();
-		$(document).on("new-print-format", (e) => {
+		$(document).on("new-print-format", () => {
+			const print_format = this.get_print_format();
 			frappe.prompt(
 				[
 					{

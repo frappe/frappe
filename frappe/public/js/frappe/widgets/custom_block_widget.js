@@ -1,4 +1,4 @@
-import Widget from "./base_widget.js";
+import Widget from "#desk/frappe/widgets/base_widget.js";
 
 export default class CustomBlockWidget extends Widget {
 	constructor(opts) {

@@ -1,6 +1,6 @@
-import "./section.js";
-import "./tab.js";
-import "./column.js";
+import "#desk/frappe/form/section.js";
+import "#desk/frappe/form/tab.js";
+import "#desk/frappe/form/column.js";
 
 frappe.ui.form.Layout = class Layout {
 	constructor(opts) {

@@ -11,15 +11,13 @@ frappe.search.AwesomeBar = class AwesomeBar {
 		this.options = [];
 		this.global_results = [];
 
-		this.setup_search_modal(element);
+		$(document).on("click", element, () => (this.is_open() ? this.close() : this.open()));
 
 		frappe.search.utils.setup_recent();
 		this.setup_page_change_event();
 	}
 
-	setup_search_modal(element) {
-		let $search_element = $(element);
-
+	setup_search_modal() {
 		let search_modal = new frappe.get_modal("Search", "");
 		this.search_modal = search_modal;
 		search_modal.removeClass("fade");
@@ -74,19 +72,10 @@ frappe.search.AwesomeBar = class AwesomeBar {
 			.removeClass("hide")
 			.addClass("cool-awesomebar-modal-footer")
 			.html(search_modal_footer);
-
-		$(document).on("click", element, () => {
-			if (this.is_open()) {
-				this.close();
-				return;
-			}
-			this.modal.show();
-			this.setup_event_listeners(search_modal);
-		});
 	}
 
 	open() {
-		if (!this.modal) return;
+		if (!this.modal) this.setup_search_modal();
 		this.modal.show();
 		this.setup_event_listeners(this.search_modal);
 	}

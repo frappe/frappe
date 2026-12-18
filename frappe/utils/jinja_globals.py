@@ -95,7 +95,7 @@ def get_dom_id(seed=None):
 	return "id-" + generate_hash(12)
 
 
-def include_script(path, preload=True):
+def include_script(path, preload=True, defer=False):
 	"""Get path of bundled script files.
 
 	If preload is specified the path will be added to preload headers so browsers can prefetch
@@ -107,7 +107,8 @@ def include_script(path, preload=True):
 
 		frappe.local.preload_assets["script"].append(path)
 
-	return f'<script type="text/javascript" src="{path}"></script>'
+	deferred = " defer" if defer else ""
+	return f'<script type="text/javascript"{deferred} src="{path}"></script>'
 
 
 def include_icons(path, preload=True):

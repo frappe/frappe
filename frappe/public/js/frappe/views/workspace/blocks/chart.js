@@ -1,4 +1,4 @@
-import Block from "./block.js";
+import Block from "#desk/frappe/views/workspace/blocks/block.js";
 export default class Chart extends Block {
 	static get toolbox() {
 		return {

@@ -3,9 +3,12 @@
 
 """Adds Flow's launcher to the pages of Desk, Studio and the apps-screen apps, which share no script."""
 
+import json
+import os
+
 import frappe
-from frappe.flow.api.setup import can_connect
 from frappe.flow.lib.model import is_enabled
+from frappe.flow.permissions import can_connect
 from frappe.utils import get_assets_json
 from frappe.utils.jinja_globals import bundled_asset
 
@@ -32,8 +35,23 @@ def add_to_page(response, request):
 	head, body_end, tail = response.get_data(as_text=True).rpartition("</body>")
 	if body_end:
 		assets = get_assets_json()
+		if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+			from frappe.desk.native_modules import desk_modules
+
+			modules = desk_modules()
+			src = modules["assets"]["flow_launcher.bundle.js"]
+			# Studio and apps have no Desk import map. Bind the host only inside
+			# this launcher so its imports cannot affect the app's own modules.
+			if request.path.split("/")[1] != "desk":
+				host = "@framework/ui/island/host"
+				scope = {"scopes": {src: {host: modules["map"]["imports"][host]}}}
+				head += f'<script type="importmap">{json.dumps(scope)}</script>'
+			attributes = 'type="module" data-flow-launcher'
+		else:
+			src = bundled_asset("flow_launcher.bundle.js")
+			attributes = "defer"
 		script = (
-			f'<script src="{bundled_asset("flow_launcher.bundle.js")}" defer'
+			f'<script src="{src}" {attributes}'
 			f' data-island="{assets.get(f"{ISLAND}.island.js", "")}"'
 			f' data-island-css="{assets.get(f"{ISLAND}.island.css", "")}"></script>'
 		)

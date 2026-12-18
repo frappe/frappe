@@ -310,7 +310,21 @@ frappe.request.call = function (opts) {
 
 	frappe.last_request = ajax_args.data;
 
-	return $.ajax(ajax_args)
+	let request;
+	const pending = frappe.initial_list_requests;
+	if (
+		pending &&
+		ajax_args.cache &&
+		opts.type === "GET" &&
+		opts.async !== false &&
+		!Object.keys(opts.headers).length
+	) {
+		const key = ajax_args.url + "?" + $.param(ajax_args.data);
+		const initial = pending.get(key);
+		if (initial && initial.state() !== "rejected") request = initial;
+		pending.delete(key);
+	}
+	return (request || $.ajax(ajax_args))
 		.done(function (data, textStatus, xhr) {
 			try {
 				if (typeof data === "string") data = JSON.parse(data);

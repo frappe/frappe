@@ -1,6 +1,6 @@
-import "./field_group";
-import "../dom";
-import "./components/modal.js";
+import "#desk/frappe/ui/field_group.js";
+import "#desk/frappe/dom.js";
+import "#desk/frappe/ui/components/modal.js";
 
 frappe.provide("frappe.ui");
 

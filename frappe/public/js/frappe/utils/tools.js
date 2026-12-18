@@ -107,7 +107,8 @@ function sanitize_markdown_html(html) {
 
 frappe.markdown = function (txt) {
 	if (!frappe.md2html) {
-		frappe.md2html = new showdown.Converter({
+		const { Converter } = showdown || window.showdown;
+		frappe.md2html = new Converter({
 			tables: true,
 			// accept CommonMark-style 2-3 space indents for nested lists
 			disableForced4SpacesIndentedSublists: true,

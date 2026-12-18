@@ -1,4 +1,4 @@
-import { pulse_provider } from "./pulse.js";
+import { pulse_provider } from "#desk/telemetry/pulse.js";
 
 class TelemetryManager {
 	constructor() {

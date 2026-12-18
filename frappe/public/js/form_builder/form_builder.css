@@ -1,0 +1,832 @@
+.form-builder-container {
+	.input-text {
+		width: 180px;
+		max-width: 100%;
+
+		border: none;
+		padding: 0px !important;
+		@supports (field-sizing: content) {
+			field-sizing: content;
+			width: auto;
+			min-width: 50px;
+		}
+
+		&:focus {
+			outline: none;
+			background-color: inherit;
+		}
+
+		&::placeholder {
+			font-style: italic;
+			font-weight: normal;
+		}
+	}
+	.tab-header {
+		display: flex;
+		min-height: 42px;
+		align-items: center;
+		background-color: var(--fg-color);
+		border-bottom: 1px solid var(--border-color);
+		padding-left: var(--padding-xs);
+		border-top-left-radius: var(--radius);
+		border-top-right-radius: var(--radius);
+
+		.tabs {
+			display: flex;
+
+			flex: 0 1 auto;
+			overflow-x: auto;
+			min-width: 0;
+		}
+
+		.tab-actions {
+			margin-right: 20px;
+			flex: none;
+
+			.btn {
+				background-color: transparent;
+				box-shadow: none;
+				color: var(--text-muted);
+
+				--icon-stroke: currentColor;
+
+				&:hover,
+				&:focus,
+				&:active {
+					background-color: transparent;
+					box-shadow: none;
+					color: var(--text-color);
+				}
+			}
+		}
+
+		.tab {
+			display: flex;
+			align-items: center;
+			position: relative;
+			padding: 10px 18px 10px 15px;
+			color: var(--text-muted);
+			min-width: max-content;
+			cursor: pointer;
+
+			&::before {
+				content: "";
+				position: absolute;
+				left: 0;
+				right: 0;
+				bottom: 0;
+				margin: 0 var(--margin-md);
+				width: auto;
+				border-bottom: 1px solid transparent;
+			}
+
+			&:hover::before {
+				border-color: var(--gray-300);
+			}
+
+			&.active {
+				font-weight: 600;
+				color: var(--text-color);
+
+				&::before {
+					border-color: var(--border-primary);
+				}
+			}
+
+			&:hover .remove-tab-btn {
+				display: block;
+			}
+
+			.remove-tab-btn {
+				position: absolute;
+
+				right: 0;
+				display: none;
+				padding: 2px;
+			}
+		}
+	}
+
+	.tab-contents {
+		max-height: calc(100vh - 217px);
+		overflow-y: auto;
+		overflow-x: hidden;
+		border-radius: var(--radius);
+		min-height: 70px;
+
+		.tab-content {
+			display: none;
+			position: relative;
+
+			&.active {
+				display: flex;
+			}
+
+			.tab-content-container {
+				flex: 1;
+				min-height: 4rem;
+				border-radius: var(--radius);
+				z-index: 1;
+
+				&:empty {
+					height: 7rem;
+					margin: 1rem;
+
+					& + .empty-tab {
+						display: flex;
+						flex-direction: column;
+						align-items: center;
+						justify-content: center;
+						position: absolute;
+						top: 0;
+						bottom: 0;
+						gap: 5px;
+						width: 100%;
+						padding: 15px;
+
+						button {
+							z-index: 2;
+						}
+					}
+				}
+
+				& + .empty-tab {
+					display: none;
+				}
+			}
+		}
+	}
+	.form-section-container {
+		border-bottom: 1px solid var(--border-color);
+		background-color: var(--fg-color);
+
+		&:last-child {
+			border-bottom: none;
+		}
+
+		.form-section {
+			background-color: inherit;
+			border: 1px solid transparent;
+			border-radius: var(--radius);
+			padding: 1rem;
+			cursor: pointer;
+
+			&:last-child {
+				border-bottom-left-radius: var(--radius);
+				border-bottom-right-radius: var(--radius);
+			}
+
+			&.hovered,
+			&.selected {
+				border-color: var(--border-primary);
+			}
+
+			.section-header {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				padding-bottom: 0.75rem;
+
+				&.collapsed {
+					padding-bottom: 0;
+				}
+
+				&.has-label {
+					display: flex;
+				}
+
+				.section-label {
+					display: flex;
+
+					span {
+						font-weight: 600;
+						color: var(--heading-color);
+					}
+
+					.collapse-indicator {
+						margin-left: 7px;
+					}
+				}
+
+				.section-actions {
+					display: flex;
+					gap: 4px;
+					align-items: center;
+				}
+
+				.btn-section {
+					display: inline-flex;
+					gap: 2px;
+				}
+			}
+
+			.section-description {
+				margin-bottom: 10px;
+				font-size: var(--text-xs);
+				color: var(--text-muted);
+			}
+
+			.section-columns-container {
+				display: flex;
+				min-height: 2rem;
+				border-radius: var(--radius);
+			}
+		}
+	}
+	.column {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		background-color: var(--bg-light-gray);
+		border-radius: var(--radius);
+		border: 1px dashed var(--gray-400);
+		padding: 0.5rem;
+		margin-left: 4px;
+		margin-right: 4px;
+
+		&.hovered,
+		&.selected {
+			border-color: var(--border-primary);
+			border-style: solid;
+		}
+
+		.column-header {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding-bottom: 0.5rem;
+			padding-left: 0.3rem;
+
+			.column-label {
+				span {
+					font-weight: 600;
+					color: var(--heading-color);
+				}
+			}
+
+			.column-actions {
+				display: flex;
+				justify-content: flex-end;
+
+				.btn.btn-icon {
+					padding: 2px;
+					box-shadow: none;
+					opacity: 0;
+
+					&:hover {
+						opacity: 1;
+						background-color: var(--fg-color);
+					}
+				}
+			}
+		}
+
+		.column-description {
+			margin-bottom: 10px;
+			margin-left: 0.3rem;
+			font-size: var(--text-xs);
+			color: var(--text-muted);
+		}
+
+		&:first-child {
+			margin-left: 0px;
+		}
+
+		&:last-child {
+			margin-right: 0px;
+		}
+
+		.column-container {
+			min-height: 2rem;
+			border-radius: var(--radius);
+			z-index: 1;
+
+			&:empty {
+				flex: 1;
+				& + .empty-column {
+					display: flex;
+					justify-content: center;
+					flex-direction: column;
+					align-items: center;
+					position: absolute;
+					top: 0;
+					bottom: 0;
+					left: 0;
+					gap: 5px;
+					width: 100%;
+					padding: 15px;
+
+					button {
+						background-color: var(--bg-color);
+						z-index: 2;
+
+						&:hover {
+							background-color: var(--btn-default-hover-bg);
+						}
+					}
+				}
+			}
+
+			& + .empty-column {
+				display: none;
+			}
+		}
+
+		.add-new-field-btn {
+			padding: 10px 6px 5px;
+
+			button {
+				background-color: var(--fg-color);
+
+				&:hover {
+					background-color: var(--btn-default-hover-bg);
+				}
+			}
+		}
+	}
+	.dropdown-btn {
+		&:hover {
+			background-color: var(--bg-light-gray);
+		}
+	}
+
+	.sidebar-resizer {
+		position: absolute;
+		top: 0;
+		left: -5px;
+		width: 5px;
+		height: 100%;
+		opacity: 0;
+		background-color: var(--bg-gray);
+		transition: opacity 0.2s ease;
+		z-index: 4;
+		cursor: col-resize;
+
+		&:hover,
+		&.resizing {
+			opacity: 1;
+		}
+	}
+
+	.default-state {
+		display: flex;
+		flex-direction: column;
+		height: calc(100vh - 163px);
+
+		.actions {
+			padding: 5px;
+			display: flex;
+			justify-content: flex-end;
+			border-bottom: 1px solid var(--border-color);
+		}
+		.empty-state {
+			flex: 1;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			text-align: center;
+			color: var(--disabled-text-color);
+		}
+	}
+	:where(.form-sidebar) {
+		.search-box {
+			display: flex;
+			position: relative;
+			background-color: var(--fg-color);
+			width: 100%;
+
+			.search-input {
+				padding-left: 30px;
+			}
+
+			.search-icon {
+				position: absolute;
+				left: 7px;
+				top: 2px;
+			}
+		}
+		.header {
+			display: flex;
+			padding: 5px;
+			border-bottom: 1px solid var(--border-color);
+
+			.close-btn {
+				margin-right: -5px;
+			}
+		}
+		.control-data {
+			height: calc(100vh - 202px);
+			overflow-y: auto;
+			padding: 8px;
+
+			.field {
+				margin: 5px;
+				margin-top: 0;
+				margin-bottom: 1rem;
+
+				.form-control:disabled {
+					color: var(--disabled-text-color);
+					background-color: var(--disabled-control-bg);
+					cursor: default;
+				}
+			}
+		}
+	}
+
+	:where(.form-main) {
+		.field {
+			text-align: left;
+			width: 100%;
+			background-color: var(--bg-light-gray);
+			border-radius: var(--radius);
+			border: 1px solid transparent;
+			padding: 0.3rem;
+			font-size: var(--text-sm);
+
+			&:not(:first-child) {
+				margin-top: 0.4rem;
+			}
+
+			&.hovered,
+			&.selected {
+				border-color: var(--border-primary);
+				.btn.btn-icon {
+					opacity: 1 !important;
+				}
+			}
+
+			.form-control:read-only:focus {
+				box-shadow: none;
+			}
+
+			.field-controls {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin-bottom: 0.3rem;
+
+				.field-label {
+					display: flex;
+					align-items: center;
+					.reqd-asterisk {
+						margin-left: 3px;
+						color: var(--red-400);
+					}
+					.help-icon {
+						margin-left: 3px;
+						color: var(--text-muted);
+						cursor: pointer;
+						display: flex;
+						align-items: center;
+						height: 1em;
+						svg {
+							width: 10px;
+							height: 10px;
+						}
+					}
+				}
+
+				.field-actions {
+					flex: none;
+
+					.btn.btn-icon {
+						opacity: 0;
+						box-shadow: none;
+						padding: 2px;
+
+						&:hover {
+							background-color: var(--fg-color);
+						}
+					}
+				}
+			}
+		}
+
+		.btn-filter-applied {
+			background-color: var(--gray-300) !important;
+
+			&:hover {
+				background-color: var(--gray-400) !important;
+			}
+
+			[data-theme="dark"] & {
+				background-color: var(--gray-700) !important;
+
+				&:hover {
+					background-color: var(--gray-800) !important;
+				}
+			}
+		}
+	}
+}
+.form-builder-options {
+	.groups {
+		padding: 5px;
+
+		.group-title {
+			display: flex;
+			align-items: center;
+			padding: 4px 8px;
+			font-size: smaller;
+			font-weight: 600;
+			text-transform: uppercase;
+			color: var(--disabled-text-color);
+		}
+	}
+
+	.dropdown-options {
+		background-color: var(--fg-color);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-2xl);
+		padding: 4px;
+		border: 1px solid var(--subtle-accent);
+	}
+	.dropdown {
+		z-index: 100;
+	}
+	.combo-box {
+		z-index: 100;
+	}
+
+	.combo-box-options {
+		width: 100%;
+		background-color: var(--fg-color);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-2xl);
+		padding: 0;
+		border: 1px solid var(--subtle-accent);
+	}
+
+	.combo-box-option {
+		font-size: small;
+		text-align: left;
+		border-radius: var(--radius);
+		padding: 6px 10px;
+		width: 100%;
+		cursor: pointer;
+		user-select: none;
+
+		&:hover,
+		&.active {
+			background-color: var(--bg-light-gray);
+		}
+	}
+
+	.combo-box-items {
+		max-height: 200px;
+		padding: 5px;
+		padding-top: 0px;
+		overflow-y: auto;
+	}
+
+	.search-box {
+		position: relative;
+		padding: 6px;
+		.clear-button {
+			position: absolute;
+			right: 0;
+			top: 0;
+			bottom: 0;
+			display: inline-flex;
+			justify-content: center;
+			align-items: center;
+			cursor: pointer;
+		}
+		.search-input {
+			width: 100%;
+		}
+	}
+	.autocomplete {
+		z-index: 100;
+	}
+}
+.form-builder-container {
+	margin: -15px -20px -5px;
+	display: flex;
+
+	&.resizing {
+		user-select: none;
+		cursor: col-resize;
+	}
+
+	.form-controls {
+		position: relative;
+	}
+
+	.form-container {
+		flex: 1;
+		min-width: 0;
+		background-color: var(--disabled-control-bg);
+	}
+
+	.form-sidebar {
+		border-left: 1px solid var(--border-color);
+		border-bottom-right-radius: var(--radius);
+	}
+
+	.form-main {
+		border-radius: var(--radius);
+		border: 1px solid var(--border-color);
+		background-color: var(--card-bg);
+		margin: 5px;
+	}
+
+	.form-sidebar,
+	.form-main {
+		.section-columns.has-one-column .field {
+			input.form-control,
+			.signature-field {
+				width: calc(50% - 19px);
+			}
+
+			.select-input {
+				width: calc(50% - 19px);
+
+				input.form-control {
+					width: 100%;
+				}
+			}
+		}
+
+		.column-container .field.sortable-chosen {
+			background-color: var(--bg-light-gray);
+			border-radius: var(--radius);
+			border: 1px solid transparent;
+			padding: 0.3rem;
+			font-size: var(--text-sm);
+			cursor: pointer;
+
+			&:not(.hovered) {
+				position: relative;
+				background-color: transparent;
+				height: 60px;
+
+				.drop-it-here {
+					display: flex;
+					justify-content: center;
+
+					&::after {
+						content: "Drop it here";
+						top: 31%;
+						position: absolute;
+						padding: 2px 10px;
+						color: var(--text-dark);
+						background-color: var(--gray-500);
+						border-radius: var(--radius-full);
+						z-index: 1;
+					}
+					&::before {
+						content: "";
+						top: 47%;
+						position: absolute;
+						width: 97%;
+						height: 4px;
+						background-color: var(--gray-500);
+						border-radius: var(--radius-full);
+					}
+				}
+			}
+
+			&:not(:first-child) {
+				margin-top: 0.4rem;
+			}
+		}
+
+		.field {
+			.label {
+				margin-bottom: 0.3rem;
+			}
+
+			.editable {
+				input:not([type="checkbox"]),
+				textarea,
+				select,
+				.ace_editor,
+				.ace_gutter,
+				.ace_content,
+				.signature-field,
+				.missing-image,
+				.ql-editor {
+					background-color: var(--fg-color);
+					cursor: pointer;
+				}
+
+				.input-text {
+					background-color: inherit;
+				}
+			}
+
+			.description,
+			.time-zone {
+				font-size: var(--text-sm);
+				color: var(--text-muted);
+			}
+		}
+
+		[data-is-user-generated="1"] {
+			background-color: var(--yellow-highlight-color);
+		}
+	}
+
+	.preview {
+		.tab,
+		.column,
+		.field {
+			background-color: var(--fg-color);
+		}
+
+		.column,
+		.field {
+			border: none;
+			padding: 0;
+		}
+
+		.form-section {
+			padding: 5px;
+
+			.section-header {
+				&.has-label {
+					padding: 10px 15px;
+					margin-bottom: 8px;
+				}
+
+				&.collapsed {
+					margin-bottom: 0;
+				}
+			}
+
+			.section-description {
+				padding-left: 15px;
+			}
+
+			.section-columns {
+				margin-top: 8px;
+
+				&.has-one-column .field {
+					input.form-control,
+					.signature-field {
+						width: calc(50% - 15px);
+					}
+
+					.select-input {
+						width: calc(50% - 15px);
+
+						input.form-control {
+							width: 100%;
+						}
+					}
+				}
+
+				.section-columns-container {
+					.column {
+						padding-left: 15px;
+						padding-right: 15px;
+						margin: 0;
+
+						.column-header {
+							padding-left: 0;
+						}
+
+						.column-description {
+							margin-left: 0;
+						}
+
+						.field {
+							margin: 0;
+							margin-bottom: 1rem;
+							.field-controls {
+								margin-bottom: 5px;
+							}
+						}
+
+						.add-new-field-btn {
+							display: none;
+						}
+					}
+				}
+			}
+		}
+
+		.selected,
+		.hovered {
+			border-color: transparent;
+		}
+
+		input:not([type="checkbox"]),
+		textarea,
+		select,
+		.ace_editor,
+		.ace_gutter,
+		.ace_content,
+		.signature-field,
+		.missing-image,
+		.ql-editor {
+			background-color: var(--control-bg) !important;
+		}
+	}
+
+	.form-main > div:first-child:not(.tab-header) {
+		max-height: calc(100vh - 175px);
+	}
+}

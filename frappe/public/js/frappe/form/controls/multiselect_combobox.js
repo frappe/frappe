@@ -1,8 +1,12 @@
 // Table MultiSelect, MultiSelectPills and MultiSelect using frappe.ui.MultiCombobox,
 // used when the System Settings toggle is on.
 
-import { mount_combobox, title_text, fire_selectcomplete } from "./combobox_control.js";
-import { is_thenable } from "../../ui/components/utils.js";
+import {
+	mount_combobox,
+	title_text,
+	fire_selectcomplete,
+} from "#desk/frappe/form/controls/combobox_control.js";
+import { is_thenable } from "#desk/frappe/ui/components/utils.js";
 
 const classic_table = frappe.ui.form.ControlTableMultiSelect.prototype;
 

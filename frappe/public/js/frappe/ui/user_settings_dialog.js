@@ -14,7 +14,7 @@ const BOOT_USER_FIELDS = [
 frappe.ui.show_user_settings = async function (default_tab) {
 	let user_data;
 	try {
-		user_data = await _load_user_data();
+		[user_data] = await Promise.all([_load_user_data(), load_timezones()]);
 	} catch (e) {
 		frappe.ui.toast({
 			message: __("Failed to load settings"),
@@ -63,12 +63,25 @@ frappe.ui.user_settings = {
 	upload_image: (on_success) => _upload_user_image(frappe.session.user, on_success),
 	language_name: _language_name,
 	// opens the small dialog that edits one field: language, time_zone or email_signature
-	change(fieldname, user_data, on_save) {
+	async change(fieldname, user_data, on_save) {
+		if (fieldname === "time_zone") {
+			if (this.loading_timezones) return;
+			this.loading_timezones = true;
+			try {
+				await load_timezones();
+			} catch (error) {
+				frappe.ui.toast({ message: __("Failed to load settings"), type: "error" });
+				console.error(error);
+				return;
+			} finally {
+				this.loading_timezones = false;
+			}
+		}
 		_change_user_field({ ..._CHANGEABLE[fieldname](user_data), on_save });
 	},
 };
 
-async function _load_user_data() {
+async function load_timezones() {
 	if (!frappe.all_timezones) {
 		const { message } = await frappe.call({
 			method: "frappe.core.doctype.user.user.get_timezones",
@@ -76,10 +89,12 @@ async function _load_user_data() {
 		});
 		frappe.all_timezones = message?.timezones || [];
 	}
+}
 
+async function _load_user_data() {
 	// All from the server, not boot: the User form and this module both change them
 	// after boot, and the profile page loads them again when it is shown again.
-	const response = await frappe.db.get_value("User", frappe.session.user, [
+	const user = frappe.db.get_value("User", frappe.session.user, [
 		"full_name",
 		"user_image",
 		"first_name",
@@ -106,7 +121,7 @@ async function _load_user_data() {
 		"send_read_receipt",
 		"show_absolute_datetime_in_timeline",
 	]);
-	return response.message;
+	return (await user).message;
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import GridRowForm from "./grid_row_form";
+import GridRowForm from "#desk/frappe/form/grid_row_form.js";
 
 const DEPENDENCY_PROPERTIES = [
 	{ expr: "depends_on", prop: "hidden_due_to_dependency", negate: true },

@@ -1,4 +1,4 @@
-import Widget from "./base_widget.js";
+import Widget from "#desk/frappe/widgets/base_widget.js";
 
 frappe.provide("frappe.utils");
 
@@ -7,7 +7,7 @@ export default class OnboardingWidget extends Widget {
 		this.new && (await this.get_onboarding_data());
 		this.set_title();
 		this.set_actions();
-		this.set_body();
+		await this.set_body();
 		this.setup_events();
 	}
 
@@ -488,12 +488,15 @@ export default class OnboardingWidget extends Widget {
 		this.widget.closest(".ce-block").hide();
 	}
 
-	set_body() {
+	async set_body() {
 		this.widget.addClass("onboarding-widget-box");
 		this.body.addClass("flex flex-col gap-4");
 		if (this.is_dismissed()) {
 			this.widget.hide();
 		} else {
+			if (this.steps.some((step) => step.description)) {
+				await frappe.require_markdown?.();
+			}
 			this.make_body();
 		}
 	}

@@ -1,9 +1,3 @@
-// Link field using frappe.ui.Combobox, used when the System Settings toggle is on.
-// Supports the same hooks as the classic Link field (set_query, get_query, link_options...).
-// Extra hook: field.map_options(rows, { query, start }) or df.map_options
-// to change, remove or group ([{ group, options }]) rows before they show.
-
-import { describe_link_filters } from "./link_filter_description.js";
 import {
 	mount_combobox,
 	awesomplete_shim,
@@ -11,6 +5,11 @@ import {
 	fire_selectcomplete,
 } from "./combobox_control.js";
 import { is_thenable } from "../../ui/components/utils.js";
+
+// Link field using frappe.ui.Combobox, used when the System Settings toggle is on.
+// Supports the same hooks as the classic Link field (set_query, get_query, link_options...).
+// Extra hook: field.map_options(rows, { query, start }) or df.map_options
+// to change, remove or group ([{ group, options }]) rows before they show.
 
 frappe.ui.form.is_combobox_link_enabled = function () {
 	// before boot there are no settings, so use the classic field
@@ -658,7 +657,9 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		const empty =
 			!filters || (Array.isArray(filters) ? !filters.length : !Object.keys(filters).length);
 		if (empty) return [];
-		const descriptions = await describe_link_filters(this.get_link_doctype(), filters);
+		const doctype = this.get_link_doctype();
+		const { describe_link_filters } = await import("./link_filter_description.js");
+		const descriptions = await describe_link_filters(doctype, filters);
 		// formatter may return HTML; chips show plain text
 		return descriptions.map((text) => frappe.utils.html2text(text));
 	}
@@ -808,5 +809,16 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 				return settle(frappe.ui.Combobox.match_in(Array.isArray(r) ? r : r.rows, query));
 			})
 			.catch(() => settle(null));
+	}
+};
+
+// Dynamic Link on top of ControlLinkCombobox.
+// Picked by make_control for Dynamic Link fields under the same setting.
+
+frappe.ui.form.ControlDynamicLinkCombobox = class ControlDynamicLinkCombobox extends (
+	frappe.ui.form.ControlLinkCombobox
+) {
+	get_options() {
+		return frappe.ui.form.ControlDynamicLink.prototype.get_options.call(this);
 	}
 };

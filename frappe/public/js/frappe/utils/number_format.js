@@ -1,7 +1,7 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-import "./datatype";
+import "#desk/frappe/utils/datatype.js";
 
 if (!window.frappe) window.frappe = {};
 

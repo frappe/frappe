@@ -106,16 +106,34 @@
 			frappe._messages = data.message || {};
 		}).catch(() => {});
 	</script>
-	{{ include_script('frappe-web.bundle.js') }}
+	{% if website_modules or web_form_modules %}
+		{% set public_assets = web_form_modules or website_modules %}
+		<script id="website-assets" src="/api/method/frappe.website.native_modules.startup?page={{ public_assets.page }}&amp;v={{ public_assets.version }}"></script>
+		<script>
+			{
+				const assets = document.getElementById("website-assets");
+				const [imports, sources] = assets.websiteAssets;
+				delete assets.websiteAssets;
+				{% include "templates/includes/desk_import_map.js" %}
+			}
+		</script>
+		{% for src in public_assets.scripts %}
+		<script defer src="{{ src }}"></script>
+		{% endfor %}
+		<script type="module" src="{{ public_assets.entry }}"></script>
+	{% else %}
+		{{ include_script('frappe-web.bundle.js') }}
+	{% endif %}
 	{% endblock %}
 
 	{%- for link in web_include_js %}
-	{{ include_script(link) }}
+	{{ include_script(link, defer=website_modules or web_form_modules) }}
 	{%- endfor -%}
 
 	{%- block script %}
 		{% if colocated_js -%}
-			<script>{{ colocated_js }}</script>
+			{% from "templates/includes/website_script.html" import website_script %}
+			{{ website_script(colocated_js, website_modules) }}
 		{%- endif %}
 	{%- endblock %}
 	<!-- csrf_token -->

@@ -1,6 +1,3 @@
-import LayoutDialog from "./layout_dialog";
-import ManageLayoutsDialog from "./manage_layouts_dialog";
-
 /** Saved Layout data + menu items (rendered by the view switcher's submenu). */
 export const ListFilterMenu = {
 	/** Fetch layouts and restore the active one. The view switcher renders
@@ -426,12 +423,16 @@ export const ListFilterMenu = {
 			.filter(Boolean);
 	},
 
-	open_manage_layouts_dialog() {
+	async open_manage_layouts_dialog() {
+		const { default: ManageLayoutsDialog } = await import("./manage_layouts_dialog.js");
+		if (window.cur_list !== this.list_view) return;
 		new ManageLayoutsDialog({ list_filter: this });
 	},
 
 	/** Open shared create/edit/duplicate layout dialog. */
-	open_layout_dialog(layout = null, { duplicate_from = null } = {}) {
+	async open_layout_dialog(layout = null, { duplicate_from = null } = {}) {
+		const { default: LayoutDialog } = await import("./layout_dialog.js");
+		if (window.cur_list !== this.list_view) return;
 		new LayoutDialog({
 			list_view: this.list_view,
 			layout,

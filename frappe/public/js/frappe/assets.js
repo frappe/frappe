@@ -9,6 +9,9 @@ frappe.require = function (items, callback) {
 	if (typeof items === "string") {
 		items = [items];
 	}
+	if (items.includes("layout_builder.bundle.js")) {
+		items = [...items, "/assets/frappe/js/layout_builder/layout_builder.css"];
+	}
 	items = items.map((item) => frappe.assets.bundled_asset(item));
 
 	return new Promise((resolve) => {
@@ -96,13 +99,33 @@ class AssetManager {
 			return Promise.resolve();
 		}
 
-		const ext = this.extn(path);
-		const handler = this._handlers[ext];
-		this._loading[path] ??= handler(url).then((loaded) => {
-			delete this._loading[path];
-			if (loaded !== false) this._executed.push(path);
-		});
+		const modules = frappe.boot?.desk_source_modules;
+		const handler =
+			modules && Object.hasOwn(modules, path)
+				? () => this.load_module(path, modules[path])
+				: this._handlers[this.extn(path)];
+		this._loading[path] ??= handler(url)
+			.then((loaded) => {
+				if (loaded !== false) this._executed.push(path);
+			})
+			.finally(() => delete this._loading[path]);
 		return this._loading[path];
+	}
+
+	async load_module(path, source) {
+		if (path === "text_editor.bundle.js") {
+			for (const file of ["quill/dist/quill.js", "quill-magic-url/dist/index.js"]) {
+				const src = "/assets/frappe/node_modules/" + file;
+				await this.load_asset(src, src);
+			}
+		}
+		try {
+			await import(source);
+		} catch (error) {
+			// Match the classic script handler so a failed request never leaves Desk frozen.
+			console.error(error);
+			return false;
+		}
 	}
 
 	execute(items, callback) {
@@ -142,6 +165,7 @@ class AssetManager {
 	}
 
 	bundled_asset(path, is_rtl = null) {
+		if (Object.hasOwn(frappe.boot?.desk_source_modules || {}, path)) return path;
 		if (!path.startsWith("/assets") && path.includes(".bundle.")) {
 			if (path.endsWith(".css") && is_rtl) {
 				path = `rtl_${path}`;
@@ -166,3 +190,23 @@ function is_reload() {
 }
 
 frappe.assets = new AssetManager();
+
+// The classic script loader handles concurrent requests and retries after failure.
+async function load_desk_library(name, global) {
+	const src = frappe.boot?.lazy_desk_scripts?.[name];
+	if (src && !window[global]) {
+		await frappe.assets.load_asset(
+			src,
+			src + "?v=" + encodeURIComponent(window._version_number)
+		);
+		if (!window[global]) throw new Error("Failed to load " + name);
+	}
+	return window[global];
+}
+
+frappe.require_datatable = async function () {
+	frappe.DataTable ||= await load_desk_library("frappe-datatable", "DataTable");
+	return frappe.DataTable;
+};
+
+frappe.require_markdown = () => load_desk_library("showdown", "showdown");

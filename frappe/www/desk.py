@@ -11,7 +11,9 @@ from urllib.parse import urlencode
 import frappe
 import frappe.sessions
 from frappe import _
+from frappe.desk.desk_page import get as get_page
 from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.response import json_handler
 
 SCRIPT_TAG_PATTERN = re.compile(r"\<script[^<]*\</script\>")
 CLOSING_SCRIPT_TAG_PATTERN = re.compile(r"</script\>")
@@ -71,6 +73,63 @@ def get_context(context):
 
 	if frappe.get_system_settings("enable_telemetry") and os.getenv("FRAPPE_SENTRY_DSN"):
 		app_include_js.append("sentry.bundle.js")
+
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+		from frappe.desk.native_modules import desk_modules
+
+		modules = desk_modules()
+		context["desk_modules"] = modules
+		boot["desk_source_modules"] = modules["assets"]
+
+	# A direct visit can load the requested page with Desk, without waiting for getpage.
+	route = frappe.request.path.removeprefix("/desk/").partition("/")[0]
+	if route in ("profile", "notifications", "search"):
+		try:
+			page = get_page(route)
+		except (frappe.DoesNotExistError, frappe.PermissionError):
+			# Let the normal Desk router handle missing or restricted pages.
+			frappe.clear_last_message()
+		else:
+			context["phone_page"] = route
+			# Page scripts can contain closing script tags. Keep them inside the JSON string.
+			context["phone_page_doc"] = frappe.utils.orjson_dumps(page, default=json_handler).replace(
+				"<", "\\u003c"
+			)
+
+	if context.get("desk_modules"):
+		from frappe.desk.native_modules import LAZY_GLOBALS, preload_scripts
+
+		if not context.get("phone_page") and frappe.request.path.rstrip("/") == "/desk/" + route:
+			# Match the direct DocType route in frappe.router.setup.
+			doctype = next(
+				(name for name in boot.user.can_read if name.lower().replace(" ", "-") == route), None
+			)
+			if doctype:
+				boot["preload_doctype"] = doctype
+				context["preload_query"] = urlencode({"doctype": doctype})
+		# Third-party startup scripts may use view factories synchronously.
+		if set(app_include_js) == set(modules["entries"]):
+			if context.get("phone_page") or boot.get("preload_doctype"):
+				# App code and Client Scripts can call frappe.markdown or construct
+				# a DataTable synchronously on any later route in the same tab.
+				if set(frappe.get_installed_apps()) == {"frappe"} and not frappe.db.exists(
+					"Client Script", {"enabled": 1}
+				):
+					boot["lazy_desk_scripts"] = LAZY_GLOBALS
+				boot["deferred_views"] = ["list.bundle.js", "form.bundle.js"]
+				app_include_js = [name for name in app_include_js if name not in boot["deferred_views"]]
+				if boot.get("preload_doctype"):
+					# Only the full list entry imports workspace widgets and alternate views.
+					context["list_core"] = modules["map"]["imports"]["/assets/frappe/js/list_core.js"]
+				context["quick_entry_modules"] = [
+					modules["map"]["imports"]["/assets/frappe/js/frappe/form/" + filename]
+					for filename in ("quick_entry.js", "save.js", "script_manager.js")
+				]
+		# Preserve synchronous globals for apps with their own startup scripts.
+		context["desk_scripts"] = [
+			src for src in modules["scripts"] if src not in boot.get("lazy_desk_scripts", {}).values()
+		]
+		context["desk_preloads"] = preload_scripts(modules, boot)
 
 	context.update(
 		{

@@ -1,7 +1,7 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-import { preload_island } from "../ui/island/loader.js";
+import { preload_island } from "#desk/frappe/ui/island/loader.js";
 
 frappe.provide("frappe.views.pageview");
 frappe.provide("frappe.standard_pages");

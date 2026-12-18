@@ -219,7 +219,9 @@
 {% endblock %}
 
 {% block script %}
-<script>{% include "templates/includes/login/login.js" %}</script>
+{% from "templates/includes/website_script.html" import website_script %}
+{% set login_script %}{% include "templates/includes/login/login.js" %}{% endset %}
+{{ website_script(login_script, website_modules) }}
 {% endblock %}
 
 {% block sidebar %}{% endblock %}

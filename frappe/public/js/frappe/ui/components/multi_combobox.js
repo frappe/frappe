@@ -1,4 +1,4 @@
-import { icon_html, touch_screen } from "./utils.js";
+import { icon_html, touch_screen } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.ui");
 
