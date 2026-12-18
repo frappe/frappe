@@ -403,8 +403,6 @@
 			}
 		}
 
-<<<<<<< HEAD
-=======
 		// flat like the other cells: no hover fill
 		.es-combobox--multi:hover {
 			background: var(--control-bg);
@@ -415,7 +413,6 @@
 			padding-block: calc(var(--spacing) * 2.25) calc(var(--spacing) * 2.5);
 		}
 
->>>>>>> d1b6b0e (feat(ui): add a Tag component and use it for combobox pills)
 		// the outline is drawn outside the cell, where neighbouring cells hide it
 		.es-combobox:focus-visible,
 		.es-combobox:focus-within,
