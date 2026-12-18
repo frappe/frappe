@@ -8,10 +8,11 @@ from frappe.website.doctype.blog_settings.blog_settings import get_like_limit
 from frappe.website.utils import clear_cache
 
 
-@frappe.whitelist(allow_guest=True)
+# Guest access is intended: visitors can like published posts.
+# nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(key="reference_name", limit=get_like_limit, seconds=60 * 60)
-def like(reference_doctype: str, reference_name: str, like, route: str = ""):
-	like = frappe.parse_json(like)
+def like(reference_doctype: str, reference_name: str, like: bool, route: str = ""):
 	ref_doc = get_likeable_doc(reference_doctype, reference_name)
 	if ref_doc.disable_likes == 1:
 		return
