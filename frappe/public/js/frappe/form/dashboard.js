@@ -201,6 +201,7 @@ frappe.ui.form.Dashboard = class FormDashboard {
 				return;
 			}
 			this.render_links();
+			this.connections_map?.refresh();
 			show = true;
 		}
 
@@ -348,6 +349,17 @@ frappe.ui.form.Dashboard = class FormDashboard {
 			const fieldname = $(this).attr("data-fieldname");
 			me.frm.make_new(doctype, fieldname);
 		});
+
+		// doctypes that do not set this have connections, but no map of their own
+		if ("continue_map" in this.data) {
+			frappe.require("connections_map.bundle.js", () => {
+				this.connections_map = new frappe.ui.form.ConnectionsMap(
+					this.frm,
+					this.transactions_area
+				);
+				this.connections_map.refresh();
+			});
+		}
 
 		this.data_rendered = true;
 	}

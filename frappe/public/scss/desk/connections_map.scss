@@ -1,0 +1,139 @@
+.connections-map-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--margin-sm) var(--margin-md);
+	margin-bottom: var(--margin-sm);
+}
+
+.connections-map-zoom {
+	display: flex;
+	gap: var(--margin-xs);
+}
+
+.connections-map-cancelled {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	font-weight: normal;
+}
+
+.connections-map-notice {
+	flex: 1;
+}
+
+.connections-map-viewport {
+	position: relative;
+	min-height: 260px;
+	margin-bottom: var(--margin-md);
+	overflow: hidden;
+	cursor: grab;
+	touch-action: pan-y;
+	user-select: none;
+	background-color: var(--subtle-fg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+
+	&.is-taller {
+		touch-action: none;
+	}
+
+	&:active {
+		cursor: grabbing;
+	}
+}
+
+.connections-map-canvas {
+	position: absolute;
+	top: 0;
+	// cards are placed from the left, also in right-to-left languages
+	direction: ltr;
+}
+
+.connections-map-links {
+	position: absolute;
+	top: 0;
+
+	> path {
+		fill: none;
+		stroke: var(--text-muted);
+		stroke-width: 1.5;
+
+		&.is-active {
+			stroke: var(--blue-500);
+			stroke-width: 2.5;
+		}
+	}
+
+	marker path {
+		fill: var(--text-muted);
+	}
+}
+
+.connections-map-header {
+	position: absolute;
+	top: 18px;
+	overflow: hidden;
+	color: var(--text-muted);
+	font-weight: var(--weight-medium);
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.connections-map-card {
+	position: absolute;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	padding: 10px 12px;
+	background-color: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	color: var(--text-color);
+
+	&:hover,
+	&:focus-visible {
+		color: var(--text-color);
+		text-decoration: none;
+		border-color: var(--gray-500);
+		box-shadow: var(--shadow-sm);
+	}
+
+	&.is-origin {
+		border: 2px solid var(--blue-500);
+		padding: 9px 11px;
+	}
+
+	&.is-cancelled {
+		color: var(--text-muted);
+		border-style: dashed;
+
+		.connections-map-name {
+			text-decoration: line-through;
+		}
+	}
+}
+
+.connections-map-name,
+.connections-map-title {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.connections-map-name {
+	font-weight: 600;
+}
+
+.connections-map-title,
+.connections-map-date {
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+}
+
+.connections-map-amount {
+	margin-top: auto;
+}
