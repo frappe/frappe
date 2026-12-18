@@ -259,6 +259,22 @@ describe("data source fetching", () => {
 			})
 		})
 
+		it("drops a lookup that ends after the page closed", () => {
+			cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [{ name: "Administrator" }] }, delay: 300 }).as("lookup")
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ first_name: "Administrator" }),
+			})
+			const pageScope: any = usePageScope()
+			cy.then(() => {
+				pageScope.setPageResources(page, false, [resource])
+				pageScope.teardownPage()
+			})
+			waitForResponse("@lookup")
+			cy.wait(200)
+			cy.get("@getDoc.all").should("have.length", 0)
+		})
+
 		it("looks up the document name from other filters", () => {
 			const resource = documentResource({
 				fetch_document_using_filters: true,

@@ -1,4 +1,4 @@
-import { computed, effectScope, watch, type EffectScope } from "vue"
+import { computed, effectScope, getCurrentScope, watch, type EffectScope } from "vue"
 import type {
 	Filters,
 	Resource,
@@ -16,7 +16,6 @@ export type DataSourceHelpers = {
 	getWhitelistedMethods: (resource: DocumentResource) => Record<string, string>
 	handleSuccess: (script: string, data: DataResult) => unknown
 	handleError: (script: string, error: unknown) => unknown
-	runInResourceScope: <T>(createResource: () => T) => T
 }
 
 // v1.ts and v2.ts each export one set, for the app's "Data Source Version".
@@ -59,19 +58,21 @@ async function addDocumentResource(
 
 	// A filter change means a new docname, so the entry is replaced with a resource for that document.
 	// loadDoc is the entry's only writer; latestRequest keeps only the newest lookup's result.
+	const pageScope = getCurrentScope()!
 	let latestRequest = 0
 	let docScope: EffectScope | undefined
 	async function loadDoc(currentFilters: Partial<Filters>) {
 		const request = ++latestRequest
 		const docname = await resolveDocumentName(resource, currentFilters, builders)
-		if (request !== latestRequest) return
+		// A lookup can end after the page closed. Its document does not belong to the next page.
+		if (request !== latestRequest || !pageScope.active) return
 		// The replaced document has watchers, and they keep it in memory until the page closes.
 		docScope?.stop()
 		if (!docname) {
 			pageResources[resource.resource_name] = undefined
 			return
 		}
-		docScope = helpers.runInResourceScope(() => effectScope())
+		docScope = pageScope.run(() => effectScope())!
 		const doc = docScope.run(() => builders.getDocumentResource(resource, helpers, docname))!
 		// carry over the editor's config stamps (see setResourceConfig in setPageResources)
 		const oldDoc = pageResources[resource.resource_name]
