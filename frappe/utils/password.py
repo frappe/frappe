@@ -1,12 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-<<<<<<< HEAD
-=======
-import unicodedata
-from functools import lru_cache
-
->>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
 from cryptography.fernet import Fernet, InvalidToken
 from passlib.context import CryptContext
 from pypika.terms import Values
@@ -17,73 +11,15 @@ from frappe.query_builder import Table
 from frappe.utils import cstr, encode
 
 Auth = Table("__Auth")
-<<<<<<< HEAD
-=======
-MAX_PASSWORD_SIZE = 512
-
-PBKDF2_ROUNDS = 600_000
-<<<<<<< HEAD
-TEST_PBKDF2_ROUNDS = 1_000
->>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
-
-_initial_pbkdf2_rounds = TEST_PBKDF2_ROUNDS if getattr(frappe, "in_test", False) else PBKDF2_ROUNDS
-=======
->>>>>>> 50d4ba4 (refactor(testing): move test PBKDF2 rounds to frappe.tests.utils)
 
 passlibctx = CryptContext(
 	schemes=[
 		"pbkdf2_sha256",
 		"argon2",
 	],
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-	pbkdf2_sha256__default_rounds=_initial_pbkdf2_rounds,
-	pbkdf2_sha256__min_rounds=_initial_pbkdf2_rounds,
->>>>>>> 16975ee (fix(testing): avoid importing password module in toggle_test_mode)
 )
 
 
-<<<<<<< HEAD
-=======
-def set_password_rounds(rounds: int) -> None:
-	passlibctx.update(pbkdf2_sha256__default_rounds=rounds, pbkdf2_sha256__min_rounds=rounds)
-	_placeholder_hash.cache_clear()
-
-
-=======
-	pbkdf2_sha256__default_rounds=PBKDF2_ROUNDS,
-	pbkdf2_sha256__min_rounds=PBKDF2_ROUNDS,
-)
-
-
->>>>>>> 50d4ba4 (refactor(testing): move test PBKDF2 rounds to frappe.tests.utils)
-def normalize_password(pwd):
-	"""Same text typed as NFC or NFD must hash the same (RFC 8265)."""
-	return unicodedata.normalize("NFC", pwd)
-
-
-def validate_password_size(pwd, label=None):
-	if len(pwd) > MAX_PASSWORD_SIZE:
-		frappe.throw(_("{0} size exceeded the maximum allowed size.").format(label or _("Password")))
-
-
-def verify_password(pwd, hashed):
-	normalized = normalize_password(pwd)
-	if passlibctx.verify(normalized, hashed):
-		return True, passlibctx.needs_update(hashed)
-
-	# hash saved before normalization, check raw input as before, rehash on match
-	if normalized != pwd and passlibctx.verify(pwd, hashed):
-		return True, True
-
-	if passlibctx.needs_update(hashed):
-		verify_against_placeholder(pwd)
-
-	return False, False
-
-
->>>>>>> 0f312d8 (perf(testing): fast test PBKDF2 rounds, SQLite pragmas, and runner cleanup)
 def get_decrypted_password(doctype, name, fieldname="password", raise_exception=True):
 	result = (
 		frappe.qb.from_(Auth)
