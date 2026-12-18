@@ -37,8 +37,7 @@
 			{% if desk_modules and phone_page == "profile" %}
 			<script type="module" src="{{ desk_modules.map.imports[settings] }}"></script>
 			{% endif %}
-			<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
-		{% if list_core %}
+			{% if list_core %}
 			<script type="module" src="{{ list_core }}"></script>
 			{% endif %}
 			{% for src in quick_entry_modules or [] %}
@@ -55,6 +54,7 @@
 		{% for src in desk_scripts %}
 		<link rel="preload" as="script" href="{{ src }}">
 		{% endfor %}
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
 		{% if list_core %}
 		<link rel="preload" as="script" crossorigin href="{{ list_core }}">
 		{% endif %}
@@ -82,8 +82,10 @@
 				document.head.append(map);
 			}
 		</script>
-		{% if preload_query %}
+		{% if list_core %}
 		<link rel="modulepreload" href="{{ desk_modules.assets['list_filter.bundle.js'] }}">
+		{% endif %}
+		{% if preload_query %}
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
 		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
 		{% endif %}
