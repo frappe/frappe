@@ -50,17 +50,41 @@ async function loadPage(resources: Resource[], variables: Variable[] = []) {
 	return pageScope
 }
 
-function expectLookupFailure() {
-	const resource = documentResource({
-		fetch_document_using_filters: true,
-		filters: JSON.stringify({ first_name: "Administrator" }),
+// a Document data source that finds its document by filters
+function documentByFilters(filters: Record<string, any>, overrides: Record<string, any> = {}): Resource {
+	return documentResource({ fetch_document_using_filters: true, filters: JSON.stringify(filters), ...overrides })
+}
+
+function apiResource(overrides: Record<string, any>): Resource {
+	return {
+		resource_name: "userCount",
+		resource_type: "API Resource",
+		url: "frappe.client.get_count",
+		method: "GET",
+		auto: true,
+		...overrides,
+	} as Resource
+}
+
+const LOOKUP = /\/api\/v2\/document\/User\?/
+const documentURL = (name: string | number) => new RegExp(`/api/v2/document/User/${name}$`)
+
+// the names that success scripts were called with, in order
+const RECORD_SUCCESS = "function onSuccess(data) { window.recordLoaded(data.name) }"
+function recordSuccess() {
+	const loaded: string[] = []
+	cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
+	return loaded
+}
+
+// setPageResources is not awaited, so the page closes while the stubbed "@pending" request is open
+function closeWhileLoading(resources?: Resource[]) {
+	cy.then(() => {
+		usePageScope().setPageResources(page, resources)
+		usePageScope().teardownPage()
 	})
-	cy.then(() =>
-		loadPage([resource]).then(
-			() => "loaded",
-			() => "rejected",
-		),
-	).should("equal", "rejected")
+	cy.wait("@pending")
+	cy.wait(200)
 }
 
 const waitForResponse = (alias: string) =>
@@ -161,15 +185,12 @@ describe("data source fetching", () => {
 	describe("API Resource", () => {
 		it("calls the method with evaluated params", () => {
 			cy.intercept("/api/v2/method/frappe.client.get_count*").as("getCount")
-			const resource = {
-				resource_name: "userCount",
-				resource_type: "API Resource",
+			const resource = apiResource({
 				url: "/api/method/frappe.client.get_count",
 				method: "POST",
 				// only top-level params are evaluated
 				params: JSON.stringify({ doctype: "{{ doctypeName }}", filters: { name: "Administrator" } }),
-				auto: true,
-			} as Resource
+			})
 
 			cy.wrap(loadPage([resource], [variable("doctypeName", "String", '"User"')])).then((pageScope: any) => {
 				requestBody("@getCount").should("deep.equal", {
@@ -182,14 +203,7 @@ describe("data source fetching", () => {
 
 		it("loads for a changed binding after a script submitted other params", () => {
 			cy.intercept("/api/v2/method/frappe.client.get_count*").as("getCount")
-			const resource = {
-				resource_name: "userCount",
-				resource_type: "API Resource",
-				url: "frappe.client.get_count",
-				method: "GET",
-				params: JSON.stringify({ doctype: "{{ doctypeName }}" }),
-				auto: true,
-			} as Resource
+			const resource = apiResource({ params: JSON.stringify({ doctype: "{{ doctypeName }}" }) })
 
 			cy.wrap(loadPage([resource], [variable("doctypeName", "String", '"User"')])).then((pageScope: any) => {
 				requestURL("@getCount").should("include", "doctype=User")
@@ -203,7 +217,7 @@ describe("data source fetching", () => {
 		it("calls a URL with an origin as saved", () => {
 			const url = `${window.location.origin}/api/v2/method/frappe.ping`
 			cy.intercept(`${url}*`).as("ping")
-			const resource = { resource_name: "ping", resource_type: "API Resource", url, method: "GET", auto: true } as Resource
+			const resource = apiResource({ resource_name: "ping", url })
 
 			cy.wrap(loadPage([resource])).then((pageScope: any) => {
 				requestURL("@ping").should("include", url)
@@ -212,34 +226,49 @@ describe("data source fetching", () => {
 		})
 	})
 
-	it("does not run a success script after the page closed", () => {
-		const loaded: string[] = []
-		cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
-		cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [ADMINISTRATOR] }, delay: 300 }).as("slowList")
-		cy.intercept(/\/api\/v2\/method\/frappe\.ping/, { body: { data: "pong" }, delay: 300 }).as("slowPing")
-		const on_success = (name: string) => `function onSuccess() { window.recordLoaded("${name}") }`
-		const resources = [
-			listResource({ on_success: on_success("list") }),
-			{ resource_name: "ping", resource_type: "API Resource", url: "frappe.ping", method: "GET", auto: true, on_success: on_success("api") } as Resource,
-		]
-		cy.wrap(loadPage(resources)).then((pageScope: any) => pageScope.teardownPage())
-		cy.wait(["@slowList", "@slowPing"])
-		cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
+	describe("after the page closed", () => {
+		it("does not run the success script of a pending list or API request", () => {
+			const loaded = recordSuccess()
+			cy.intercept(LOOKUP, { body: { data: [ADMINISTRATOR] }, delay: 300 }).as("slowList")
+			cy.intercept(/\/api\/v2\/method\/frappe\.ping/, { body: { data: { name: "pong" } }, delay: 300 }).as("slowPing")
+			const resources = [
+				listResource({ on_success: RECORD_SUCCESS }),
+				apiResource({ url: "frappe.ping", on_success: RECORD_SUCCESS }),
+			]
+			cy.wrap(loadPage(resources)).then((pageScope: any) => pageScope.teardownPage())
+			cy.wait(["@slowList", "@slowPing"])
+			cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
+		})
+
+		it("does not add the data sources that were loading", () => {
+			cy.intercept("POST", "/api/method/frappe.client.get_list", { body: { message: [listResource()] }, delay: 300 }).as("pending")
+			closeWhileLoading()
+			cy.get("@getList.all").should("have.length", 0)
+		})
+
+		it("does not load a document whose lookup was pending", () => {
+			cy.intercept(LOOKUP, { body: { data: [{ name: "Administrator" }] }, delay: 300 }).as("pending")
+			closeWhileLoading([documentByFilters({ first_name: "Administrator" })])
+			cy.get("@getDoc.all").should("have.length", 0)
+		})
 	})
 
-	it("does not add the data sources of a page that closed while they loaded", () => {
-		cy.intercept("POST", "/api/method/frappe.client.get_list", { body: { message: [listResource()] }, delay: 300 }).as(
-			"savedResources",
-		)
-		const pageScope: any = usePageScope()
-		cy.then(() => {
-			pageScope.setPageResources(page)
-			pageScope.teardownPage()
+	const failedLookups = [
+		["v2", LOOKUP, { errors: [{ type: "PermissionError" }] }],
+		["v1", "/api/method/frappe.client.get_value", { exc_type: "PermissionError" }],
+	] as const
+	for (const [version, url, body] of failedLookups) {
+		it(`reports a failed document lookup on ${version}`, () => {
+			useCodeStore().usesDataSourceV2 = version === "v2"
+			cy.intercept(url, { statusCode: 403, body })
+			cy.then(() =>
+				loadPage([documentByFilters({ first_name: "Administrator" })]).then(
+					() => "loaded",
+					() => "rejected",
+				),
+			).should("equal", "rejected")
 		})
-		cy.wait("@savedResources")
-		cy.wait(200)
-		cy.get("@getList.all").should("have.length", 0)
-	})
+	}
 
 	describe("Document", () => {
 		it("fetches the saved document", () => {
@@ -250,11 +279,7 @@ describe("data source fetching", () => {
 		})
 
 		it("uses a name filter as the document name without a lookup", () => {
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ name: "{{ userId }}" }),
-			})
-
+			const resource = documentByFilters({ name: "{{ userId }}" })
 			cy.wrap(loadPage([resource], [variable("userId", "String", '"Guest"')])).then((pageScope: any) => {
 				requestURL("@getDoc").should("match", /\/User\/Guest$/)
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "Website User")
@@ -262,74 +287,36 @@ describe("data source fetching", () => {
 			})
 		})
 
-		it("accepts a number in a name filter", () => {
-			cy.intercept(/\/api\/v2\/document\/User\/5$/, { body: { data: { name: 5, full_name: "Five" } } })
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ name: ["=", "{{ userId }}"] }),
+		const numberNames = [
+			["a name filter", { name: ["=", "{{ userId }}"] }],
+			["a lookup", { user_type: "System User" }],
+		] as const
+		for (const [source, filters] of numberNames) {
+			it(`accepts a number as the document name from ${source}`, () => {
+				cy.intercept(LOOKUP, { body: { data: [{ name: 5 }] } })
+				cy.intercept(documentURL(5), { body: { data: { name: 5, full_name: "Five" } } })
+				cy.wrap(loadPage([documentByFilters(filters)], [variable("userId", "Number", 5)])).then((pageScope: any) => {
+					cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
+				})
 			})
-			cy.wrap(loadPage([resource], [variable("userId", "Number", 5)])).then((pageScope: any) => {
-				cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
-			})
-		})
-
-		it("does not run the success script of a replaced document", () => {
-			const loaded: string[] = []
-			cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
-			cy.intercept(/\/api\/v2\/document\/User\/Guest$/, { body: { data: { name: "Guest" } }, delay: 500 })
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ name: "{{ userId }}" }),
-				on_success: "function onSuccess(doc) { window.recordLoaded(doc.name) }",
-			})
-			cy.wrap(loadPage([resource], [variable("userId", "String", '"Guest"')])).then((pageScope: any) => {
-				pageScope.setValueInVariable("userId", "Administrator")
-				cy.wait(1000).then(() => expect(loaded).to.deep.equal(["Administrator"]))
-			})
-		})
+		}
 
 		it("does not run the success script of a document while its replacement is looked up", () => {
-			const loaded: string[] = []
-			cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
-			cy.intercept(/\/api\/v2\/document\/User\?/, (request) => {
+			const loaded = recordSuccess()
+			cy.intercept(LOOKUP, (request) => {
 				const slow = request.url.includes("Guest")
 				request.reply({ body: { data: [{ name: slow ? "Guest" : "Administrator" }] }, delay: slow ? 600 : 0 })
 			})
-			cy.intercept(/\/api\/v2\/document\/User\/Administrator$/, { body: { data: { name: "Administrator" } }, delay: 300 })
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ first_name: "{{ firstName }}" }),
-				on_success: "function onSuccess(doc) { window.recordLoaded(doc.name) }",
-			})
+			cy.intercept(documentURL("Administrator"), { body: { data: { name: "Administrator" } }, delay: 300 })
+			const resource = documentByFilters({ first_name: "{{ firstName }}" }, { on_success: RECORD_SUCCESS })
 			cy.wrap(loadPage([resource], [variable("firstName", "String", '"Administrator"')])).then((pageScope: any) => {
 				pageScope.setValueInVariable("firstName", "Guest")
 				cy.wait(1200).then(() => expect(loaded).to.deep.equal(["Guest"]))
 			})
 		})
 
-		it("drops a lookup that ends after the page closed", () => {
-			cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [{ name: "Administrator" }] }, delay: 300 }).as("lookup")
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ first_name: "Administrator" }),
-			})
-			const pageScope: any = usePageScope()
-			cy.then(() => {
-				pageScope.setPageResources(page, [resource])
-				pageScope.teardownPage()
-			})
-			waitForResponse("@lookup")
-			cy.wait(200)
-			cy.get("@getDoc.all").should("have.length", 0)
-		})
-
 		it("looks up the document name from other filters", () => {
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ first_name: "Guest" }),
-			})
-
-			cy.wrap(loadPage([resource]))
+			cy.wrap(loadPage([documentByFilters({ first_name: "Guest" })]))
 			listQuery("@getList").should("deep.include", { fields: ["name"], filters: { first_name: "Guest" }, limit: "1" })
 			requestURL("@getDoc").should("match", /\/User\/Guest$/)
 		})
@@ -343,30 +330,8 @@ describe("data source fetching", () => {
 			})
 		})
 
-		it("loads a document whose looked-up name is a number", () => {
-			cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [{ name: 5 }] } }).as("lookup")
-			cy.intercept(/\/api\/v2\/document\/User\/5$/, { body: { data: { name: 5, full_name: "Five" } } })
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ user_type: "System User" }),
-			})
-			cy.wrap(loadPage([resource])).then((pageScope: any) => {
-				cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
-			})
-		})
-
-		it("reports a failed lookup", () => {
-			cy.intercept(/\/api\/v2\/document\/User\?/, { statusCode: 403, body: { errors: [{ type: "PermissionError" }] } })
-			expectLookupFailure()
-		})
-
 		it("leaves the resource empty when no document matches the filters", () => {
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ first_name: "No Such User" }),
-			})
-
-			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+			cy.wrap(loadPage([documentByFilters({ first_name: "No Such User" })])).then((pageScope: any) => {
 				waitForResponse("@getList")
 				cy.wrap(pageScope.resources).should("have.property", "user", undefined)
 			})
@@ -395,14 +360,10 @@ describe("data source fetching", () => {
 
 		it("fetches an API Resource from the saved URL", () => {
 			cy.intercept("/api/method/frappe.client.get_count*").as("getCountV1")
-			const resource = {
-				resource_name: "userCount",
-				resource_type: "API Resource",
-				url: "frappe.client.get_count",
+			const resource = apiResource({
 				method: "POST",
 				params: JSON.stringify({ doctype: "User", filters: { name: "Administrator" } }),
-				auto: true,
-			} as Resource
+			})
 
 			cy.wrap(loadPage([resource])).then((pageScope: any) => {
 				waitForResponse("@getCountV1")
@@ -413,20 +374,11 @@ describe("data source fetching", () => {
 
 		it("looks up a document name with frappe.client", () => {
 			cy.intercept("/api/method/frappe.client.get_value").as("getValue")
-			const resource = documentResource({
-				fetch_document_using_filters: true,
-				filters: JSON.stringify({ first_name: "Administrator" }),
-			})
-			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+			cy.wrap(loadPage([documentByFilters({ first_name: "Administrator" })])).then((pageScope: any) => {
 				waitForResponse("@getValue")
 				cy.wrap(pageScope.resources).its("user.doc.name").should("equal", "Administrator")
 				cy.get("@getList.all").should("have.length", 0)
 			})
-		})
-
-		it("reports a failed lookup", () => {
-			cy.intercept("/api/method/frappe.client.get_value", { statusCode: 403, body: { exc_type: "PermissionError" } })
-			expectLookupFailure()
 		})
 
 		it("fetches a Document as a document resource", () => {
