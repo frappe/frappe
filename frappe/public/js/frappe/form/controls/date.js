@@ -3,6 +3,11 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 	make_input() {
 		super.make_input();
 		this.make_picker();
+		this.$input[0].addEventListener(
+			"change",
+			(e) => this._suppress_change && e.stopImmediatePropagation(),
+			true
+		);
 	}
 	make_picker() {
 		this.set_date_options();
@@ -104,11 +109,6 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 
 	set_datepicker() {
 		this.datepicker = new AirDatepicker(this.$input[0], this.datepicker_options);
-		this.$input[0].addEventListener(
-			"change",
-			(e) => this._suppress_change && e.stopImmediatePropagation(),
-			true
-		);
 	}
 	get_now_date() {
 		return frappe.datetime
@@ -322,6 +322,12 @@ document.addEventListener(
 	},
 	{ capture: true, passive: true }
 );
+
+frappe.ui.form.release_datepicker = (field) => {
+	if (positioned_datepicker?.$target === field.$input[0]) positioned_datepicker = null;
+	field.datepicker.destroy();
+	field.datepicker = null;
+};
 
 frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	positioned_datepicker = { $datepicker, $target };
