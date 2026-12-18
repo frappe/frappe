@@ -17,7 +17,6 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="white">
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
-		{% set settings = "/assets/frappe/js/frappe/ui/user_settings_dialog.js" %}
 		{# Only direct lists and phone pages without extra startup scripts can load early. #}
 		{% set early_modules = desk_modules and quick_entry_modules %}
 		{% macro desk_scripts_markup() %}
@@ -34,9 +33,6 @@
 			{% endif %}
 			{% endfor %}
 
-			{% if desk_modules and phone_page == "profile" %}
-			<script type="module" src="{{ desk_modules.map.imports[settings] }}"></script>
-			{% endif %}
 			{% if list_core %}
 			<script type="module" src="{{ list_core }}"></script>
 			{% endif %}
@@ -61,11 +57,6 @@
 		{% for src in quick_entry_modules or [] %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
-		{% if phone_page %}
-		{% for src in desk_modules.phone %}
-		<link rel="preload" as="script" crossorigin media="(max-width: 767.98px)" href="{{ src }}">
-		{% endfor %}
-		{% endif %}
 		{% for src in desk_preloads[:20 if early_modules else 32] %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
@@ -103,25 +94,6 @@
 		{% for src in desk_scripts %}
 		<script src="{{ src }}"></script>
 		{% endfor %}
-		{% endif %}
-		{% if phone_page %}
-		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}">
-		{% if desk_modules %}
-		<script>
-			if (matchMedia("(max-width: 767.98px)").matches) {
-				import("/assets/frappe/js/desk_pages/{{ phone_page }}.js?v={{ build_version }}").catch(() => {});
-			}
-		</script>
-		{% for src in desk_modules.phone %}
-		<link rel="modulepreload" media="(max-width: 767.98px)" href="{{ src }}">
-		{% endfor %}
-		{% else %}
-		<link rel="modulepreload" href="/assets/frappe/js/desk_pages/phone_page.js">
-		<link rel="preload" as="script" media="(max-width: 767.98px)" href="{{ bundled_asset('bottom_bar.bundle.js') }}">
-		{% endif %}
-		{% if phone_page == "profile" %}
-		<link rel="modulepreload" href="{{ desk_modules.map.imports[settings] if desk_modules else settings }}">
-		{% endif %}
 		{% endif %}
 		{% if desk_theme.lower() == "automatic" %}
 		<style>

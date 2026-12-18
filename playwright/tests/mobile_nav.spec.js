@@ -150,7 +150,7 @@ test.describe("Phone tab bar", () => {
 			route.fulfill({ status: 500, contentType: "application/json", body: "{}" })
 		);
 
-		// not open_on_phone: desk.ready() waits on the standard page body, and a phone
+		// not open_on_phone: desk.ready() waits on the standard page body, and an island
 		// page draws into its own
 		await page.setViewportSize(PHONE);
 		await page.goto("/desk/profile/preferences");
@@ -214,23 +214,6 @@ test.describe("Phone tab bar", () => {
 		}
 	});
 
-	test("a profile section starts at the top after scrolling on a landscape phone", async ({
-		page,
-	}) => {
-		await page.setViewportSize({ width: 568, height: 320 });
-		await page.goto("/desk/profile");
-		const profile = page.locator(".direct-desk-page [data-slot='profile']");
-		const personal = profile.getByText("Personal Info", { exact: true });
-		await personal.evaluate((item) => item.scrollIntoView({ block: "start" }));
-		expect(await profile.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(0);
-		await personal.click();
-		await expect(profile.getByRole("button", { name: "Back to Profile" })).toBeInViewport();
-		await expect(profile).toHaveJSProperty("scrollTop", 0);
-		const field = await profile.getByLabel("First Name").boundingBox();
-		const bar = await page.locator("es-bottom-bar:visible").boundingBox();
-		expect(field.y + field.height).toBeLessThanOrEqual(bar.y);
-	});
-
 	test("Desk waits for Controls before rendering list filters", async ({ page }) => {
 		let release;
 		const held = new Promise((resolve) => (release = resolve));
@@ -291,30 +274,6 @@ test.describe("Phone tab bar", () => {
 		if (deferred) expect(forms).toHaveLength(1);
 	});
 
-	test("Profile reuses its first request but reloads settings on return", async ({ page }) => {
-		const requests = [];
-		page.on("request", (request) => {
-			const url = new URL(request.url());
-			if (
-				url.pathname === "/api/v2/document/User" &&
-				url.searchParams.get("fields")?.includes("thread_notify")
-			) {
-				requests.push(url);
-			}
-		});
-		await page.setViewportSize(PHONE);
-		await page.goto("/desk/profile");
-		const personal = page.getByText("Personal Info", { exact: true }).last();
-		await expect(personal).toBeVisible();
-		expect(requests).toHaveLength(1);
-		await page.evaluate(() => frappe.set_route("List", "ToDo"));
-		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
-		await expect(personal).toBeHidden();
-		await page.evaluate(() => frappe.set_route("profile"));
-		await expect(personal).toBeVisible();
-		expect(requests).toHaveLength(2);
-	});
-
 	test("phone dialogs work before List and Form load", async ({ page }) => {
 		const views = [];
 		page.on("request", (request) => {
@@ -348,49 +307,6 @@ test.describe("Phone tab bar", () => {
 				"/assets/frappe/js/form.bundle.js",
 				"/assets/frappe/js/list.bundle.js",
 			]);
-	});
-
-	test("notifications shows a skeleton until its module has mounted", async ({ page }) => {
-		let release;
-		const held = new Promise((resolve) => (release = resolve));
-		await page.route(
-			/\/assets\/frappe\/js\/desk_pages\/notifications\.js(?:\?.*)?$/,
-			async (route) => {
-				await held;
-				await route.continue();
-			}
-		);
-
-		await page.setViewportSize(PHONE);
-		const skeleton = page.locator(".island-page-skeleton");
-		try {
-			await page.goto("/desk/notifications", { waitUntil: "domcontentloaded" });
-			await expect(skeleton).toBeVisible();
-		} finally {
-			release();
-		}
-		await expect(page.locator(".direct-desk-page [data-slot='notifications']")).toBeVisible();
-		await expect(skeleton).toHaveCount(0);
-	});
-
-	test("phone pages load directly without page islands", async ({ page }) => {
-		const islands = [];
-		const page_requests = [];
-		page.on("request", (request) => {
-			if (request.url().includes("frappe.desk.desk_page.getpage"))
-				page_requests.push(request.url());
-			if (request.url().includes("/island/pages/")) islands.push(request.url());
-		});
-		await page.setViewportSize(PHONE);
-		await page.goto("/desk/search");
-		const body = page.locator(".direct-desk-page:visible");
-		await expect(body.getByPlaceholder("Search or type a command")).toBeVisible();
-		expect(page_requests).toEqual([]);
-		await page.evaluate(() => frappe.set_route("profile"));
-		await expect(body.getByText("Personal Info", { exact: true })).toBeVisible();
-		await page.evaluate(() => frappe.set_route("notifications"));
-		await expect(body.locator("[data-slot='notifications']")).toBeVisible();
-		expect(islands).toEqual([]);
 	});
 
 	test("a direct list loads Markdown and report scripts only on first use", async ({ page }) => {
@@ -461,37 +377,22 @@ test.describe("Phone tab bar", () => {
 		await expect(page.locator("#navbar-search:visible")).toBeVisible();
 	});
 
-	test("a hidden Notifications page only refreshes on return", async ({ page }) => {
+	test("an island page shows a skeleton until its bundle has mounted", async ({ page }) => {
+		let release_bundle;
+		const bundle_held = new Promise((resolve) => (release_bundle = resolve));
+		await page.route(
+			/\/island\/pages\/frappe\.page\.notifications\.island\.[^/]+\.js$/,
+			(route) => bundle_held.then(() => route.continue())
+		);
+
 		await page.setViewportSize(PHONE);
-		await page.goto("/desk/profile");
-		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
-		await page.evaluate(() => {
-			const on = frappe.realtime.on;
-			frappe.realtime.on = function (event, handler) {
-				if (event === "notification") window.refreshNotifications = handler;
-				return on.call(this, event, handler);
-			};
-			const xcall = frappe.xcall;
-			window.logRequests = 0;
-			frappe.xcall = function (method, ...args) {
-				if (method.endsWith("get_notification_logs")) {
-					window.logRequests++;
-					return Promise.resolve({ user_info: {}, notification_logs: [] });
-				}
-				return xcall.call(this, method, ...args);
-			};
-		});
-		const requests = () => page.evaluate(() => window.logRequests);
-		await page.evaluate(() => frappe.set_route("notifications"));
-		await expect.poll(requests).toBe(2);
-		await page.evaluate(() => window.refreshNotifications());
-		await expect.poll(requests).toBe(4);
-		await page.evaluate(() => frappe.set_route("profile"));
-		await expect(page.locator("[data-slot='profile']:visible")).toBeVisible();
-		await page.evaluate(() => window.refreshNotifications());
-		expect(await requests()).toBe(4);
-		await page.evaluate(() => frappe.set_route("notifications"));
-		await expect.poll(requests).toBe(6);
+		await page.goto("/desk/notifications");
+		const skeleton = page.locator(".island-page-skeleton");
+		await expect(skeleton).toBeAttached();
+
+		release_bundle();
+		await expect(page.locator(".island-page-body .frappe-island")).toBeAttached();
+		await expect(skeleton).toHaveCount(0);
 	});
 
 	test("the phone pages send a wide screen to their desktop home", async ({ page, desk }) => {
@@ -503,7 +404,7 @@ test.describe("Phone tab bar", () => {
 		await desk.ready();
 		await expect(page).toHaveURL(/\/user\//);
 
-		// desk keeps the page component mounted, so a second visit has to redirect as well
+		// desk keeps the page's island mounted, so a second visit has to redirect as well
 		await page.evaluate(() => frappe.set_route("List", "ToDo"));
 		await expect(page).toHaveURL(/\/todo/);
 		await page.evaluate(() => frappe.set_route("profile"));

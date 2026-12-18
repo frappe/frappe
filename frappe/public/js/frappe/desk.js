@@ -46,20 +46,6 @@ frappe.Application = class Application {
 
 		this.load_bootinfo();
 		this.load_user_permissions();
-		// A direct phone visit can fetch settings while Desk mounts the navigation.
-		if (
-			frappe.boot.desk_source_modules &&
-			frappe.ui.user_settings &&
-			frappe.is_mobile() &&
-			frappe.router.get_sub_path().split("/")[0] === "profile" &&
-			!localStorage.getItem("session_last_route")
-		) {
-			this.profile_settings = frappe.ui.user_settings.load().catch(() => null);
-			$(document).one("page-change", () => {
-				if (frappe.get_route()[0] !== "profile") delete this.profile_settings;
-				else $(document).one("page-change", () => delete this.profile_settings);
-			});
-		}
 		this.make_nav_bar();
 		this.make_sidebar();
 		this.set_desktop_page_class();

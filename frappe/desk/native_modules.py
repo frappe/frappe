@@ -342,20 +342,6 @@ def desk_modules():
 	modules = {
 		"common": preload(common),
 		"lists": preload(lists),
-		"phone": [
-			imports["vue"],
-			*(
-				imports[JS + file]
-				for file in (
-					"bottom_bar.bundle.js",
-					"frappe/vue_global.js",
-					"lib/es-bottom-bar.js",
-					"frappe/ui/mobile_nav.js",
-					"desk_pages/phone_page.js",
-				)
-				if JS + file in imports
-			),
-		],
 		"scripts": scripts,
 		"entries": {name: entries[name] for name in app_include_js if name in entries},
 		"assets": entries,

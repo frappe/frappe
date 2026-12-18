@@ -298,7 +298,7 @@ class TestDeskModules(UnitTestCase):
 				self.assertEqual(imports[JS + "example"], imports[JS + "example/index.js"])
 				self.assertIn(r"Use \`code\`", unquote(imports[JS + "test.html"]))
 				self.assertIn("/assets/frappe/html/print_template.html", imports)
-				self.assertIn("bottom_bar.bundle.js", first["assets"])
+				self.assertNotIn("bottom_bar.bundle.js", first["assets"])
 				self.assertIn("workflow_builder.bundle.js", first["assets"])
 				self.assertEqual(len(first["assets"]), len(SOURCE_MODULES))
 				self.assertIn("@fullcalendar/", imports)
@@ -314,12 +314,6 @@ class TestDeskModules(UnitTestCase):
 				third = desk_modules()
 				self.assertNotEqual(second["scripts"], third["scripts"])
 				self.assertEqual(second["startup"]["version"], third["startup"]["version"])
-
-				(app / "node_modules/vue/dist/vue.runtime.esm-browser.prod.js").write_text("/* update */")
-				desk_modules.cache_clear()
-				fourth = desk_modules()
-				self.assertNotEqual(third["phone"][0], fourth["phone"][0])
-				self.assertEqual(fourth["map"]["imports"]["vue"], fourth["phone"][0])
 
 	def test_workflow_dependencies_are_limited_to_registered_packages(self):
 		from frappe.desk.native_modules import WORKFLOW_DEPENDENCIES, workflow_dependency

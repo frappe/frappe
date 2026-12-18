@@ -3,7 +3,6 @@
 	"attachment_queue_review.bundle.js",
 	"barcode.bundle.js",
 	"billing.bundle.js",
-	"bottom_bar.bundle.js",
 	"bottom_sheet.bundle.js",
 	"frappe/build_events/build_events.bundle.js",
 	"calendar.bundle.js",
