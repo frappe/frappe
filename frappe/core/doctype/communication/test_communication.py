@@ -6,7 +6,12 @@ from email.utils import parseaddr
 from typing import TYPE_CHECKING
 
 import frappe
-from frappe.core.doctype.communication.communication import Communication, get_emails, parse_email
+from frappe.core.doctype.communication.communication import (
+	Communication,
+	get_contacts,
+	get_emails,
+	parse_email,
+)
 from frappe.core.doctype.communication.email import add_attachments, make, undo_email_send
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
@@ -291,6 +296,54 @@ class TestCommunication(IntegrationTestCase):
 		self.assertEqual(emails[0], "comm_recipient+DocType+DocName@example.com")
 		self.assertEqual(emails[1], "first.lastname@email.com")
 		self.assertEqual(emails[2], "test@user.com")
+
+	def test_get_emails_skips_bare_words(self):
+		"""`getaddresses` returns bare words untouched; they are not addresses.
+
+		Regression guard for senders that omit the domain (`From: administrateur`,
+		`From: Jon Dark`). Such values used to reach contact creation and fail
+		there with `InvalidEmailAddressError`.
+		"""
+		self.assertEqual(get_emails(["Jon Dark", "jon.dark@example.com"]), ["jon.dark@example.com"])
+		self.assertEqual(get_emails(["administrateur"]), [])
+		self.assertEqual(get_emails(["Administrateur <administrateur>"]), [])
+
+	def test_get_emails_skips_invalid_address_containing_at(self):
+		"""An invalid address is not rescued by containing `@`.
+
+		`getaddresses` turns the malformed `To: <maroc transmission@maroc
+		transmission.com>` header into `maroc transmission@maroctransmission.com`,
+		which contains `@` but is not a valid address. Such a value used to reach
+		contact creation and fail there with `InvalidEmailAddressError`
+		(Error Log `Unable to add contact`).
+		"""
+		self.assertEqual(get_emails(["maroc transmission@maroctransmission.com"]), [])
+		self.assertEqual(get_emails(["<maroc transmission@maroc transmission.com>"]), [])
+		self.assertEqual(
+			get_emails(["maroc transmission@maroctransmission.com", "valid-sender@example.com"]),
+			["valid-sender@example.com"],
+		)
+
+	def test_get_contacts_skips_non_email_sender(self):
+		"""A sender that is not an email must be skipped without an Error Log."""
+		frappe.delete_doc_if_exists("Contact", "Administrateur", force=True)
+		error_log_count = frappe.db.count("Error Log", {"method": "Unable to add contact"})
+
+		self.assertEqual(get_contacts(["administrateur"], auto_create_contact=True), [])
+
+		self.assertEqual(
+			frappe.db.count("Error Log", {"method": "Unable to add contact"}), error_log_count
+		)
+		self.assertFalse(frappe.db.exists("Contact", {"first_name": "Administrateur"}))
+
+	def test_get_contacts_creates_contact_for_valid_sender(self):
+		"""A valid sender must still get a Contact (the filter is not over-eager)."""
+		frappe.delete_doc_if_exists("Contact", "Valid Sender", force=True)
+
+		contacts = get_contacts(["valid-sender@example.com"], auto_create_contact=True)
+
+		self.assertEqual(contacts, ["Valid Sender"])
+		self.assertTrue(frappe.db.exists("Contact", "Valid Sender"))
 
 	def test_signature_in_email_content(self):
 		email_account = create_email_account()
