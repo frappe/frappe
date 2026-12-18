@@ -302,6 +302,8 @@ frappe.ui.form.add_seconds_slider = (datepicker) => {
 	datepicker.show = () => {
 		show();
 		add_slider();
+		// the slider makes it taller
+		datepicker.setPosition();
 	};
 	add_slider();
 };
@@ -329,8 +331,8 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	const offset = 4;
 	const input = $target.getBoundingClientRect();
 	const picker = $datepicker.getBoundingClientRect();
-	const visible_top = document.querySelector(".page-head")?.getBoundingClientRect().bottom || 0;
 	const space_below = window.innerHeight - input.bottom;
+	const visible_top = document.querySelector(".page-head")?.getBoundingClientRect().bottom || 0;
 	const space_above = input.top - Math.max(visible_top, 0);
 	const fits_below = space_below >= picker.height + offset;
 	const above = !fits_below && space_above > picker.height + offset;
@@ -342,7 +344,11 @@ frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 			Math.max(visible_top, 0) + offset
 		);
 	}
-	const left = frappe.utils.is_rtl() ? input.right - picker.width : input.left;
+	const max_left = document.documentElement.clientWidth - picker.width - offset;
+	const left = Math.min(
+		frappe.utils.is_rtl() ? input.right - picker.width : input.left,
+		max_left
+	);
 	$datepicker.style.top = `${top + window.scrollY}px`;
 	$datepicker.style.left = `${Math.max(left, 0) + window.scrollX}px`;
 };

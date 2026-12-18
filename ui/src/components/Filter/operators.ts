@@ -1,3 +1,4 @@
+import { ASSIGNED_TO } from "./getFilterableFields";
 import type { Filter, FilterField, FilterOperator, FilterValue } from "./types";
 
 /** An operator choice offered for a field, ready for a Select control. */
@@ -78,7 +79,7 @@ export function getOperators(
   fieldtype: string,
   fieldname = ""
 ): OperatorOption[] {
-  if (fieldname === "_assign") return [...ASSIGN_OPERATORS];
+  if (fieldname === ASSIGNED_TO) return [...ASSIGN_OPERATORS];
   if (STRING_TYPES.includes(fieldtype)) return [...STRING_OPERATORS];
   if (NUMBER_TYPES.includes(fieldtype)) return [...NUMBER_OPERATORS];
   if (SELECT_TYPES.includes(fieldtype)) return [...SELECT_OPERATORS];

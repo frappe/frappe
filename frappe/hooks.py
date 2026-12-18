@@ -45,7 +45,6 @@ app_include_js = [
 	"list.bundle.js",
 	"form.bundle.js",
 	"controls.bundle.js",
-	"report.bundle.js",
 	"telemetry.bundle.js",
 ]
 
@@ -501,6 +500,10 @@ global_search_doctypes = {
 		{"doctype": "Web Form"},
 	]
 }
+
+# Temporary: deny Website Users on this app's methods without `allow_website_user`.
+# Every app sets it until the check is always on.
+enforce_website_user_check = True
 
 override_whitelisted_methods = {
 	# Legacy File APIs

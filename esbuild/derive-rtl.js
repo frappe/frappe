@@ -5,6 +5,8 @@ const postcss = require("postcss");
 const rtlcss = require("rtlcss");
 const { clean_dist_files } = require("./build-cleanup");
 
+const RTLCSS_VERSION = require("rtlcss/package.json").version;
+
 // esbuild names hashed outputs with an uppercase base32 alphabet; mimic it so
 // derived RTL files look like every other dist asset.
 const HASH_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -65,18 +67,19 @@ async function derive_rtl_file(ltr_path) {
 	const rtl_dir = path.join(path.dirname(path.dirname(ltr_path)), "css-rtl");
 	// "desk.bundle.HASH.css" -> "desk.bundle"
 	const base = path.basename(ltr_path).split(".").slice(0, -2).join(".");
+	const rtl_name = `${base}.${content_hash(
+		[RTLCSS_VERSION, css, prev_map || ""].join("\0")
+	)}.css`;
+	const rtl_path = path.join(rtl_dir, rtl_name);
+
+	const existing = await get_existing_output(rtl_path, Boolean(prev_map));
+	if (existing) return existing;
 
 	const result = await postcss([rtlcss]).process(css, {
 		from: ltr_path,
 		to: path.join(rtl_dir, `${base}.css`),
 		map: prev_map ? { prev: prev_map, annotation: false } : false,
 	});
-
-	// The RTL file needs its own content hash for cache busting (its contents
-	// differ from the LTR file). Hash before appending the sourceMappingURL
-	// annotation, like esbuild does.
-	const rtl_name = `${base}.${content_hash(result.css)}.css`;
-	const rtl_path = path.join(rtl_dir, rtl_name);
 
 	await fs.promises.mkdir(rtl_dir, { recursive: true });
 
@@ -89,17 +92,34 @@ async function derive_rtl_file(ltr_path) {
 		css_out += `\n/*# sourceMappingURL=${rtl_name}.map */\n`;
 	}
 
-	const writes = [fs.promises.writeFile(rtl_path, css_out)];
 	if (map_out) {
-		writes.push(fs.promises.writeFile(`${rtl_path}.map`, map_out));
+		await write_atomic(`${rtl_path}.map`, map_out);
 	}
-	await Promise.all(writes);
+	await write_atomic(rtl_path, css_out);
 
 	return {
 		rtl_path,
 		bytes: Buffer.byteLength(css_out),
 		map_bytes: map_out ? Buffer.byteLength(map_out) : null,
 	};
+}
+
+async function get_existing_output(rtl_path, with_map) {
+	try {
+		const [css_stat, map_stat] = await Promise.all([
+			fs.promises.stat(rtl_path),
+			with_map ? fs.promises.stat(`${rtl_path}.map`) : null,
+		]);
+		return { rtl_path, bytes: css_stat.size, map_bytes: map_stat ? map_stat.size : null };
+	} catch {
+		return null;
+	}
+}
+
+async function write_atomic(file, contents) {
+	const partial = `${file}.${process.pid}.partial`;
+	await fs.promises.writeFile(partial, contents);
+	await fs.promises.rename(partial, file);
 }
 
 module.exports = { derive_rtl_styles };

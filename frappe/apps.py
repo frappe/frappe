@@ -36,7 +36,7 @@ def get_docked_apps() -> set[str]:
 	return set(get_app_rail_host_map())
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 @request_cache
 def get_apps():
 	apps = frappe.get_active_apps()

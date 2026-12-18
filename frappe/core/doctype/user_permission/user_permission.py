@@ -252,24 +252,6 @@ def check_applicable_doc_perm(user: str, doctype: str, docname: str | int):
 	return applicable
 
 
-@frappe.whitelist(methods=["POST"])
-def clear_user_permissions(user: str, for_doctype: str):
-	frappe.only_for("System Manager")
-	total = frappe.db.count("User Permission", {"user": user, "allow": for_doctype})
-
-	if total:
-		frappe.db.delete(
-			"User Permission",
-			{
-				"allow": for_doctype,
-				"user": user,
-			},
-		)
-		frappe.clear_cache()
-
-	return total
-
-
 @frappe.whitelist(methods=["GET", "POST"])
 def get_user_permission_list(allow: str, txt: str | None = None, start: int = 0, page_length: int = 50):
 	"""One page of User Permissions for `allow`, with each user's name, email and image joined in.

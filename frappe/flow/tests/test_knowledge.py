@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import responses
+from flow_harness.model import ProviderError
 
 import frappe
 from frappe.flow import ToolContext
@@ -226,11 +227,15 @@ class TestKnowledgeStore(IntegrationTestCase):
 				self.assertEqual(sorted(h["id"] for h in hits), remaining)
 
 
-def _embedding_response(vectors, shuffle=False):
-	data = [{"embedding": v, "index": i} for i, v in enumerate(vectors)]
-	if shuffle:
-		data = list(reversed(data))
-	return SimpleNamespace(data=data)
+# the flow server's embedding client
+EMBED = "flow_harness.model.embeddings.embed"
+INVALID_KEY = {
+	"kind": "auth",
+	"retryable": False,
+	"status_code": 401,
+	"provider": "openai",
+	"detail": "invalid api key",
+}
 
 
 def _make_model(title="Embed Model", model_id="openai/text-embedding-3-small"):
@@ -257,28 +262,27 @@ class TestEmbedder(IntegrationTestCase):
 
 	def test_texts_are_embedded_in_order_with_the_models_config(self):
 		self.model.db_set("extra_params", '{"provider": {"zdr": true}}')
-		response = _embedding_response([[1.0, 2.0], [3.0, 4.0]], shuffle=True)
-		with patch("litellm.embedding", return_value=response) as mocked:
+		with patch(EMBED, return_value=[[1.0, 2.0], [3.0, 4.0]]) as mocked:
 			vectors = embed_texts(["a", "b"])
 		self.assertEqual(vectors, [[1.0, 2.0], [3.0, 4.0]])
 		kwargs = mocked.call_args.kwargs
-		self.assertEqual(kwargs["model"], "openai/text-embedding-3-small")
+		self.assertEqual(kwargs["name"], "openai/text-embedding-3-small")
 		self.assertEqual(kwargs["api_key"], "sk-test")
-		self.assertEqual(kwargs["input"], ["a", "b"])
-		self.assertEqual(kwargs["provider"], {"zdr": True})
+		self.assertEqual(kwargs["texts"], ["a", "b"])
+		self.assertEqual(kwargs["params"], {"provider": {"zdr": True}})
 
-		def fake_embedding(input, **kwargs):
-			return _embedding_response([[0.0]] * len(input))
+		def fake_embedding(texts, **kwargs):
+			return [[0.0]] * len(texts)
 
-		with patch("litellm.embedding", side_effect=fake_embedding) as mocked:
+		with patch(EMBED, side_effect=fake_embedding) as mocked:
 			self.assertEqual(len(embed_texts([f"t{i}" for i in range(100)])), 100)
-		self.assertEqual([len(call.kwargs["input"]) for call in mocked.call_args_list], [96, 4])
+		self.assertEqual([len(call.kwargs["texts"]) for call in mocked.call_args_list], [96, 4])
 
-		with patch("litellm.embedding") as mocked:
+		with patch(EMBED) as mocked:
 			self.assertEqual(embed_texts([]), [])
 		mocked.assert_not_called()
 
-		with patch("litellm.embedding", return_value=_embedding_response([[0.0] * 1536])):
+		with patch(EMBED, return_value=[[0.0] * 1536]):
 			self.assertEqual(probe_dimension(self.model.name), 1536)
 
 	def test_a_model_on_a_server_of_ones_own_embeds_with_the_servers_key_and_address(self):
@@ -307,26 +311,34 @@ class TestEmbedder(IntegrationTestCase):
 			}
 		).insert()
 
-		with patch("litellm.embedding", return_value=_embedding_response([[1.0, 2.0]])) as mocked:
+		with patch(EMBED, return_value=[[1.0, 2.0]]) as mocked:
 			self.assertEqual(probe_dimension(model.name), 2)
 		kwargs = mocked.call_args.kwargs
 		self.assertEqual(
-			(kwargs["model"], kwargs["api_key"], kwargs["api_base"]), ("openai/emb-small", *server)
+			(kwargs["name"], kwargs["api_key"], kwargs["api_base"]), ("custom_openai/emb-small", *server)
 		)
 
 	def test_embedding_failures_surface_as_validation_errors(self):
 		with (
 			self.subTest("count mismatch"),
-			patch("litellm.embedding", return_value=_embedding_response([[1.0]])),
+			patch(EMBED, return_value=[[1.0]]),
 			self.assertRaisesRegex(frappe.ValidationError, "2 inputs"),
 		):
 			embed_texts(["a", "b"])
 		with (
 			self.subTest("provider error"),
-			patch("litellm.embedding", side_effect=RuntimeError("invalid api key")),
+			patch(EMBED, side_effect=ProviderError(**INVALID_KEY)),
 			self.assertRaisesRegex(frappe.ValidationError, "invalid api key"),
 		):
 			embed_texts(["a"])
+
+		self.model.db_set("model_id", "bedrock/cohere.embed-v4")
+		with (
+			self.subTest("a provider Flow dropped"),
+			self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider 'bedrock'"),
+		):
+			embed_texts(["a"])
+		self.model.db_set("model_id", "openai/text-embedding-3-small")
 
 		self.model.enabled = 0
 		self.model.save()
@@ -709,11 +721,11 @@ class TestIngest(IntegrationTestCase):
 			).insert()
 
 	def _ingest(self, source_name, embedding=None):
-		def fake(input, **kwargs):
-			return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+		def fake(texts, **kwargs):
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 		with (
-			patch("litellm.embedding", side_effect=embedding or fake),
+			patch(EMBED, side_effect=embedding or fake),
 			patch.object(frappe.db, "commit"),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -765,7 +777,7 @@ class TestIngest(IntegrationTestCase):
 
 		# a resync that cannot embed keeps the chunks it had, still searchable
 		with self.assertRaises(frappe.ValidationError):
-			self._ingest(source.name, embedding=RuntimeError("provider down"))
+			self._ingest(source.name, embedding=ProviderError(**{**INVALID_KEY, "kind": "transport"}))
 		self.assertEqual(self._chunks(source.name), again)
 		self.assertEqual(self._store_count(), len(again))
 
@@ -864,10 +876,10 @@ class TestDoctypeSync(IntegrationTestCase):
 			).insert()
 
 	def _sync(self, source_name, rebuild=False):
-		def fake(input, **kwargs):
-			return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+		def fake(texts, **kwargs):
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
-		embed = patch("litellm.embedding", side_effect=fake)
+		embed = patch(EMBED, side_effect=fake)
 		with embed as mock, patch.object(frappe.db, "commit"), patch.object(frappe.db, "rollback"):
 			ingest_source(source_name, rebuild=rebuild)
 		return mock
@@ -877,13 +889,13 @@ class TestDoctypeSync(IntegrationTestCase):
 		source = self._source()
 		other = _make_model(title="Embed Model Other", model_id="openai/text-embedding-3-large")
 
-		def fake(input, **kwargs):
+		def fake(texts, **kwargs):
 			# saved while this page was being embedded
 			frappe.db.set_single_value("Flow Knowledge Settings", "embedding_model", other.name)
-			return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 		with (
-			patch("litellm.embedding", side_effect=fake),
+			patch(EMBED, side_effect=fake),
 			patch.object(frappe.db, "commit"),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -921,15 +933,15 @@ class TestDoctypeSync(IntegrationTestCase):
 		self._sync(source.name)
 		calls, rollback = [], frappe.db.rollback
 
-		def flaky(input, **kwargs):
-			calls.append(input)
+		def flaky(texts, **kwargs):
+			calls.append(texts)
 			if len(calls) == 2:
 				raise Exception("rate limited")
-			return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 		with (
 			patch("frappe.flow.knowledge.ingest.BATCH", 1),
-			patch("litellm.embedding", side_effect=flaky),
+			patch(EMBED, side_effect=flaky),
 			# a failure rolls back to the last commit
 			patch.object(frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("ingest")),
 			patch.object(frappe.db, "rollback", side_effect=lambda: rollback(save_point="ingest")),
@@ -1083,15 +1095,15 @@ class TestDoctypeSync(IntegrationTestCase):
 		source = self._source()
 		calls, rollback = [], frappe.db.rollback
 
-		def flaky(input, **kwargs):
-			calls.append(input)
+		def flaky(texts, **kwargs):
+			calls.append(texts)
 			if len(calls) == 2:
 				raise Exception("rate limited")
-			return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 		with (
 			patch("frappe.flow.knowledge.ingest.BATCH", 1),
-			patch("litellm.embedding", side_effect=flaky),
+			patch(EMBED, side_effect=flaky),
 			# a failure rolls back to the last commit
 			patch.object(frappe.db, "commit", side_effect=lambda: frappe.db.savepoint("ingest")),
 			patch.object(frappe.db, "rollback", side_effect=lambda: rollback(save_point="ingest")),
@@ -1193,12 +1205,12 @@ class TestRetriever(IntegrationTestCase):
 		store.drop_table()
 		frappe.db.rollback()
 
-	def _fake_embed(self, input, **kwargs):
-		return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+	def _fake_embed(self, texts, **kwargs):
+		return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 	def _ingest(self, source_name):
 		with (
-			patch("litellm.embedding", side_effect=self._fake_embed),
+			patch(EMBED, side_effect=self._fake_embed),
 			patch.object(frappe.db, "commit"),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -1219,7 +1231,7 @@ class TestRetriever(IntegrationTestCase):
 		return source
 
 	def _retrieve(self, query, **kwargs):
-		with patch("litellm.embedding", side_effect=self._fake_embed):
+		with patch(EMBED, side_effect=self._fake_embed):
 			return retrieve(query, **kwargs)
 
 	def test_retrieval_searches_only_the_given_enabled_knowledge_bases(self):
@@ -1265,12 +1277,12 @@ class TestKnowledgeBuilder(IntegrationTestCase):
 		store.drop_table()
 		frappe.db.rollback()
 
-	def _fake_embed(self, input, **kwargs):
-		return _embedding_response([[0.1, 0.2, 0.3, 0.4]] * len(input))
+	def _fake_embed(self, texts, **kwargs):
+		return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 	def _add(self, add, *args):
 		with (
-			patch("litellm.embedding", side_effect=self._fake_embed),
+			patch(EMBED, side_effect=self._fake_embed),
 			patch.object(frappe.db, "commit"),
 			patch.object(frappe.db, "rollback"),
 		):
@@ -1279,7 +1291,7 @@ class TestKnowledgeBuilder(IntegrationTestCase):
 	def _assert_searchable(self, kb, source_name):
 		source = frappe.get_doc("Flow Knowledge Source", source_name)
 		self.assertEqual(source.source_type, "Text")
-		with patch("litellm.embedding", side_effect=self._fake_embed):
+		with patch(EMBED, side_effect=self._fake_embed):
 			results = retrieve("laptop", kbs=[kb.name])
 		self.assertTrue(results)
 		self.assertTrue(all(r["source"] == source.title for r in results))
@@ -1464,18 +1476,18 @@ class TestRetrieveAttachments(IntegrationTestCase):
 		attachment_store.drop_table()
 		frappe.db.rollback()
 
-	def _fake_embed(self, input, **kwargs):
-		return _embedding_response([[1.0, 0.0, 0.0, 0.0]] * len(input))
+	def _fake_embed(self, texts, **kwargs):
+		return [[1.0, 0.0, 0.0, 0.0]] * len(texts)
 
 	def test_retrieval_is_scoped_to_the_session(self):
-		with patch("litellm.embedding", side_effect=self._fake_embed):
+		with patch(EMBED, side_effect=self._fake_embed):
 			results = retrieve_attachments("refund", session="SES-x")
 			self.assertEqual(retrieve_attachments("refund", session="SES-other"), [])
 		self.assertTrue(results)
 		self.assertIn("refund", results[0]["content"])
 
 		self.assertEqual(retrieve_attachments("refund", session=""), [])
-		with patch("litellm.embedding") as mocked:
+		with patch(EMBED) as mocked:
 			self.assertEqual(retrieve_attachments("   ", session="SES-x"), [])
 		mocked.assert_not_called()  # no embedding call for an empty query
 
@@ -1484,7 +1496,7 @@ class TestRetrieveAttachments(IntegrationTestCase):
 			with self.subTest(search_type):
 				_set_settings(search_type=search_type)
 				with (
-					patch("litellm.embedding", side_effect=self._fake_embed),
+					patch(EMBED, side_effect=self._fake_embed),
 					patch.object(attachment_store, "search", return_value=[]) as mocked,
 				):
 					retrieve_attachments("refund", session="SES-x")

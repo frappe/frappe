@@ -26,7 +26,6 @@
 			:class="variant === 'subtle' && SUBTLE_CLASSES"
 			:disabled="readonly"
 			@ready="onEditorReady"
-			@blur="syncToParent"
 		/>
 
 		<span
@@ -279,6 +278,9 @@ const extensions = computed(() => {
 				event.stopPropagation()
 			},
 		}),
+		// CodeMirror's own blur event comes 10 ms late. A fast click on the canvas selects
+		// another block in that time, and the value then goes to the wrong block or is lost.
+		EditorView.domEventObservers({ blur: syncToParent }),
 		keymap.of([{ key: "Tab", run: indentMore, shift: indentLess }]),
 		props.placeholder ? placeholderExtension(props.placeholder) : [],
 	]

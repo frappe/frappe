@@ -98,20 +98,22 @@ class ModelFacts:
 	supports_images: bool
 	# dollars per million tokens: input, output, cache_read, cache_write
 	prices: Mapping[str, float]
-	# how the model's thinking can be set, as models.dev lists it; empty when it does not think
-	thinking: Sequence[Mapping[str, Any]] = ()
+	# how thinking is set; None = does not think, empty = thinks, no options listed
+	thinking: Sequence[Mapping[str, Any]] | None = None
+	# the API a gateway serves this model on
+	api: str | None = None
 
 	@property
 	def efforts(self) -> list[str]:
 		"""The thinking levels the model takes."""
-		for option in self.thinking:
+		for option in self.thinking or ():
 			if option.get("type") == "effort":
 				return list(option["values"])
 		return []
 
 	@property
 	def can_stop_thinking(self) -> bool:
-		return any(option.get("type") == "toggle" for option in self.thinking)
+		return any(option.get("type") == "toggle" for option in self.thinking or ())
 
 	def cost(self, usage: Usage) -> float:
 		"""Dollars for one call. `usage.input_tokens` counts the cached tokens too."""
@@ -130,23 +132,25 @@ class ModelFacts:
 def list_models(store: CredentialStore) -> list[ModelInfo]:
 	"""The bundled list's models for configured providers only; pickers must still accept
 	free text for anything it lacks. Tool-capable models only: the agent loop needs tools.
-	Native providers (codex, opencode-go) are not in the list; live discovery is the only
-	source for them."""
+	Codex is not in the list; live discovery is the only source for it."""
 	bundled = _bundled_models()
 	models = []
 	for provider in configured_providers(store):
-		for model_id, row in bundled.get(provider.id, {}).items():
+		for unprefixed_model_id, row in bundled.get(provider.id, {}).items():
 			if not row["tools"]:
 				continue
-			name = f"{provider.id}/{model_id}"
+			name = f"{provider.id}/{unprefixed_model_id}"
 			models.append(ModelInfo(name=name, provider=provider.id, supports_images=row["images"]))
 	return sorted(models, key=lambda model: model.name)
 
 
 def model_facts(name: str) -> ModelFacts | None:
 	"""What the bundled list says about `<provider>/<model id>`; None when it is not listed."""
-	provider, _, model_id = name.partition("/")
-	row = _bundled_models().get(provider, {}).get(model_id)
+	provider, _, unprefixed_model_id = name.partition("/")
+	if provider == "azure":
+		# Azure suggests a deployment name with the model's capitals (DeepSeek-V3.2)
+		unprefixed_model_id = unprefixed_model_id.lower()
+	row = _bundled_models().get(provider, {}).get(unprefixed_model_id)
 	if row is None:
 		return None
 	return ModelFacts(
@@ -154,13 +158,18 @@ def model_facts(name: str) -> ModelFacts | None:
 		max_output_tokens=row["output"],
 		supports_images=row["images"],
 		prices=row.get("cost", {}),
-		thinking=row.get("reasoning", ()),
+		thinking=row.get("reasoning"),
+		api=row.get("api"),
 	)
 
 
+def bundled_model_ids(provider: str) -> list[str]:
+	"""The ids the bundled list has for `provider`, without its prefix."""
+	return sorted(_bundled_models().get(provider, {}))
+
+
 def model_limits(name: str) -> tuple[int | None, int | None]:
-	"""(context window, max output). A gateway's name (custom_openai/openai/gpt-x) reads
-	the id behind its prefix when the full name is not listed."""
+	"""(context window, max output). Falls back to the id after the prefix."""
 	facts = model_facts(name) or model_facts(name.partition("/")[2])
 	if facts is None:
 		return None, None
@@ -176,10 +185,6 @@ def model_supports_images(name: str) -> bool | None:
 		from flow_harness.model.providers.codex import codex_supports_images
 
 		return codex_supports_images(remote)
-	if prefix == "opencode-go":
-		from flow_harness.model.providers.opencode import opencode_go_supports_images
-
-		return opencode_go_supports_images(remote)
 	# Only the name's own provider answers: a gateway may serve a familiar model id with
 	# other capabilities, so its facts are not borrowed from the vendor's entry. Grove is
 	# the exception: it lists a model as <vendor>/<model> and passes the vendor's through.

@@ -27,6 +27,7 @@ from flow_harness.model.providers.codex import (
 	_responses_input,
 	codex_client_version,
 )
+from flow_harness.model.reasoning import reasoning_params
 
 
 def _jwt(payload: dict) -> str:
@@ -268,6 +269,7 @@ async def test_streams_text_tools_and_usage():
 	assert captured["payload"]["model"] == "gpt-test"
 	assert captured["payload"]["instructions"] == "be useful"
 	assert captured["payload"]["tools"][0]["name"] == "bash"
+	assert captured["payload"]["tools"][0]["strict"] is None
 	assert "max_output_tokens" not in captured["payload"]
 	assert captured["payload"]["reasoning"] == {"summary": "auto"}
 	assert [event.type for event in events] == [
@@ -584,16 +586,22 @@ async def test_permanent_failures_are_typed_and_not_retried():
 
 async def test_rejected_token_refreshes_credentials_and_retries():
 	auths = []
+	urls = []
 
 	def handler(request):
 		auths.append(request.headers["authorization"])
+		urls.append(str(request.url))
 		if len(auths) == 1:
 			return httpx.Response(401, json={"error": {"message": "The access token expired"}})
 		return httpx.Response(200, text=_success_sse())
 
 	async def refresh_auth(rejected_token):
 		assert rejected_token == "stale-token"
-		return RuntimeAuth(token="fresh-token", headers={"chatgpt-account-id": "acc"})
+		return RuntimeAuth(
+			token="fresh-token",
+			base_url="https://moved.test/backend-api",
+			headers={"chatgpt-account-id": "acc"},
+		)
 
 	async with _mock_client(handler) as client:
 		model = CodexModel(
@@ -606,10 +614,57 @@ async def test_rejected_token_refreshes_credentials_and_retries():
 		events = await _collect(model, [UserMessage(content="hi")])
 
 	assert auths == ["Bearer stale-token", "Bearer fresh-token"]
+	# the new sign-in may come with a new address
+	assert urls == [
+		"https://chatgpt.com/backend-api/codex/responses",
+		"https://moved.test/backend-api/codex/responses",
+	]
 	retries = [event for event in events if event.type == "retry"]
 	assert [(retry.status, retry.kind) for retry in retries] == [("scheduled", "auth"), ("started", None)]
 	assert retries[0].delay_seconds == 0
 	assert [event.text for event in events if event.type == "assistant_message"] == ["ok"]
+
+
+async def test_a_rejected_token_ends_the_turn_when_nothing_can_renew_it():
+	attempts = 0
+
+	def handler(request):
+		nonlocal attempts
+		attempts += 1
+		return httpx.Response(401, json={"error": {"message": "The access token expired"}})
+
+	events = []
+	async with _mock_client(handler) as client:
+		model = CodexModel("codex/gpt-test", api_key="stale-token", client=client)
+		with pytest.raises(ProviderError) as raised:
+			async for event in model.run(ModelRequest(messages=[UserMessage(content="hi")])):
+				events.append(event)
+
+	assert (attempts, events, raised.value.kind) == (1, [], "auth")
+
+
+async def test_the_models_params_and_the_turns_go_into_the_request():
+	sent = []
+
+	def handler(request):
+		sent.append(json.loads(request.content))
+		return httpx.Response(200, text=_success_sse())
+
+	async with _mock_client(handler) as client:
+		model = CodexModel(
+			"codex/gpt-test",
+			api_key="token",
+			params={"service_tier": "priority", "timeout": 30},
+			client=client,
+		)
+		request = ModelRequest(
+			messages=[UserMessage(content="hi")], params=reasoning_params("codex/gpt-test", "high")
+		)
+		[event async for event in model.run(request)]
+
+	assert sent[0]["service_tier"] == "priority"
+	assert sent[0]["reasoning"] == {"effort": "high", "summary": "auto"}
+	assert "timeout" not in sent[0]  # how long to wait, not a field of the request
 
 
 # --- transcript replay -----------------------------------------------------
@@ -651,7 +706,14 @@ def test_replays_provider_identities_only_to_the_same_model():
 			"id": "msg_1",
 			"phase": "commentary",
 		},
-		{"type": "function_call", "call_id": "call_1", "name": "bash", "arguments": "{}", "id": "item_1"},
+		{
+			"type": "function_call",
+			"call_id": "call_1",
+			"name": "bash",
+			"arguments": "{}",
+			"status": "completed",
+			"id": "item_1",
+		},
 		{"type": "function_call_output", "call_id": "call_1", "output": "ok"},
 	]
 

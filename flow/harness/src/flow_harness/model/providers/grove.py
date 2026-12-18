@@ -6,23 +6,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from flow_harness.model.anthropic_messages import AnthropicMessagesModel
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_facts
-from flow_harness.model.chat_completions import ChatCompletionsModel
+from flow_harness.model.provider_apis.anthropic_messages import AnthropicMessagesModel
+from flow_harness.model.provider_apis.chat_completions import ChatCompletionsModel
 
 PREFIX = "grove"
-
-
-def grove_route(name: str, api_base: str | None) -> tuple[str, str]:
-	"""The LiteLLM model and base for `grove/<model-id>` at the gateway `api_base`."""
-	model_id = name.split("/", 1)[1] if "/" in name else ""
-	if not model_id or not api_base:
-		raise ValueError("Grove models are named `grove/<model-id>` and need the gateway's URL as api_base")
-	base = api_base.rstrip("/")
-	if is_claude(name):
-		return f"anthropic/{model_id}", f"{base}/anthropic"
-	return f"openai/{model_id}", f"{base}/openai/v1"
 
 
 def grove_model(
@@ -33,19 +22,21 @@ def grove_model(
 	headers: dict[str, str] | None = None,
 	params: dict[str, Any] | None = None,
 ) -> Model:
-	_, base = grove_route(name, api_base)
-	model_id = name.partition("/")[2]
+	unprefixed_model_id = name.partition("/")[2]
+	if not unprefixed_model_id or not api_base:
+		raise ValueError("Grove models are named `grove/<model-id>` and need the gateway's URL as api_base")
+	base = api_base.rstrip("/") + ("/anthropic" if is_claude(name) else "/openai/v1")
 	build = AnthropicMessagesModel if is_claude(name) else ChatCompletionsModel
 	return build(
 		name,
 		provider=PREFIX,
-		model_id=model_id,
+		unprefixed_model_id=unprefixed_model_id,
 		api_base=base,
 		api_key=api_key,
 		headers=headers,
 		params=params,
 		# Grove passes the vendor's model through, so its facts are the vendor's
-		facts=model_facts(model_id),
+		facts=model_facts(unprefixed_model_id),
 	)
 
 

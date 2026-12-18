@@ -52,15 +52,16 @@ class FlowSession(Document):
 		from frappe.types import DF
 
 		agent: DF.Link
-		attachments: DF.Table[FlowSessionAttachment]
 		approval_mode: DF.Literal["Ask", "Auto", "Auto-approve"]
+		attachments: DF.Table[FlowSessionAttachment]
+		general_access: DF.Literal["Restricted", "Everyone"]
+		guest_token: DF.Data | None
 		last_synced_seq: DF.Int
 		messages: DF.Table[FlowSessionMessage]
 		model: DF.Link | None
 		personal_trigger: DF.Check
 		source: DF.Literal["Manual", "Trigger"]
 		title: DF.Data | None
-		guest_token: DF.Data | None
 	# end: auto-generated types
 
 	def before_insert(self):
@@ -68,7 +69,8 @@ class FlowSession(Document):
 		if not self.flags.ignore_permissions:
 			frappe.has_permission("Flow Agent", "read", self.agent, throw=True)
 		# the flow server keeps the model a chat starts on, so the chat names it, not the agent
-		self.model = self.model or frappe.db.get_value("Flow Agent", self.agent, "model")
+		if self.agent:
+			self.model = self.current_model()
 
 	def validate(self):
 		self._validate_agent_unchanged()
@@ -79,7 +81,7 @@ class FlowSession(Document):
 	def on_update(self):
 		# a model saved on the record, as from Desk, must reach the flow server too
 		if not self.flags.in_insert and self.has_value_changed("model"):
-			self._send_model(self.model or frappe.db.get_value("Flow Agent", self.agent, "model"))
+			self._send_model(self.current_model())
 
 	def on_trash(self):
 		try:
@@ -88,6 +90,20 @@ class FlowSession(Document):
 			throw_server_error(exc)
 		_delete_runs([self.name])
 		_purge_attachment_chunks(self.name)
+
+	def current_model(self) -> str:
+		"""The Flow Model this chat runs on: its own, else its agent's."""
+		from frappe.flow.lib.model import agent_model
+
+		model = self.model or agent_model(self.agent)
+		if not model:
+			frappe.throw(
+				_(
+					"{0} has no model. Pick one for this chat, or ask a System Manager to choose a default model in Flow Settings."
+				).format(frappe.db.get_value("Flow Agent", self.agent, "title")),
+				title=_("No Model"),
+			)
+		return model
 
 	def validate_share(self, docshare):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
@@ -141,7 +157,7 @@ class FlowSession(Document):
 		"""This session's flow server config. Tools go as schemas; the server calls back to run them."""
 		from frappe.flow.daemon import lifecycle
 		from frappe.flow.doctype.flow_agent.flow_agent import DEFAULT_MAX_ITERATIONS
-		from frappe.flow.lib.model import model_config
+		from frappe.flow.lib.model import is_model_supported, model_config
 		from frappe.flow.tools.builtins import SCREEN_TOOL_SLUG
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
@@ -156,7 +172,7 @@ class FlowSession(Document):
 		config = {
 			"session_id": self.name,
 			"title": self.title,
-			**model_config(self.model or agent.model, check_permission=not is_guest_chat(agent)),
+			**model_config(self.current_model(), check_permission=not is_guest_chat(agent)),
 			**agent.session_tool_config(self.name),
 			"subagents": agent.subagent_configs(self.name, context),
 			"skills_enabled": False,
@@ -184,7 +200,12 @@ class FlowSession(Document):
 				"Flow Settings", "Flow Settings", "search_api_key"
 			)
 		small_model = frappe.db.get_single_value("Flow Settings", "small_model")
-		if small_model and frappe.db.get_value("Flow Model", small_model, "enabled"):
+		# one on a provider Flow dropped is left out: the chat's own model does its side jobs
+		if (
+			small_model
+			and frappe.db.get_value("Flow Model", small_model, "enabled")
+			and is_model_supported(small_model)
+		):
 			config["small_model"] = model_config(small_model, check_permission=False)
 		if agent.token_budget:  # none: no cap
 			config["token_budget"] = agent.token_budget
@@ -332,7 +353,7 @@ class FlowSession(Document):
 			frappe.throw(_("Flow Agent {0} is disabled.").format(agent.name), title=_("Disabled Agent"))
 		if self.model and not frappe.db.exists("Flow Model", self.model):
 			frappe.throw(_("This chat's model was deleted. Pick another model."), title=_("Model Deleted"))
-		model_config(self.model or agent.model, check_permission=not guest)
+		model_config(self.current_model(), check_permission=not guest)
 
 	def set_model(self, model: str) -> None:
 		self._send_model(model)
@@ -349,6 +370,7 @@ class FlowSession(Document):
 				api_key=config["api_key"],
 				api_base=config["api_base"],
 				model_params=config.get("model_params"),
+				api=config.get("api"),
 			)
 
 	def set_title(self, title: str) -> None:

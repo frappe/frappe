@@ -47,23 +47,30 @@ class FlowModel(Document):
 		self._validate_provider_known()
 		self._resolve_context_window()
 
-	def after_insert(self):
-		# the Assistant chats: an embedding model is no model for it
-		if not self.enabled or self.embedding:
-			return
-		from frappe.flow.assistant import ensure_builtin_assistant
-
-		ensure_builtin_assistant(model=self.name)
-
 	def on_change(self):
+		from frappe.flow.doctype.flow_knowledge_settings.flow_knowledge_settings import fill_embedding_model
+		from frappe.flow.doctype.flow_settings.flow_settings import fill_default_model, unset_chat_model
+
+		if self.embedding:
+			unset_chat_model(self.name)
+		# not on_update, which db_set skips: adding a saved model again turns it on that way
+		turned_on = self.has_value_changed("enabled") or self.has_value_changed("embedding")
+		if self.enabled and turned_on:
+			fill = fill_embedding_model if self.embedding else fill_default_model
+			fill(self.name)
 		clear_enabled_cache()
 
 	def on_trash(self):
 		clear_enabled_cache()
 
 	def before_rename(self, old: str, new: str, merge: bool = False) -> None:
-		# move the setting here, so Frappe's update doesn't treat the rename as a new model
-		if not merge and frappe.get_cached_doc("Flow Knowledge Settings").embedding_model == old:
+		if merge:
+			return
+		# move the settings here: Frappe's update saves them, which treats the rename as a new
+		# embedding model, and fails while Flow Settings lacks its search key
+		if frappe.get_single_value("Flow Settings", "default_model") == old:
+			frappe.db.set_single_value("Flow Settings", "default_model", validate_name(self.doctype, new))
+		if frappe.get_cached_doc("Flow Knowledge Settings").embedding_model == old:
 			frappe.db.set_single_value(
 				"Flow Knowledge Settings", "embedding_model", validate_name(self.doctype, new)
 			)
@@ -119,108 +126,68 @@ class FlowModel(Document):
 
 	def _resolve_context_window(self):
 		# Always derived from the model — never user input. Keeps the last detected value when
-		# litellm can't resolve the model, and 0 otherwise (callers fall back to a default).
+		# the bundled list doesn't know the model, and 0 otherwise (callers fall back to a default).
 		self.context_window = _detect_context_window(self.model_id) or self.context_window or 0
 
 	def _validate_provider_known(self):
-		from frappe.flow.lib.model import SITE_PROVIDER
+		from frappe.flow.lib.model import is_provider_supported
 
-		if self.provider == SITE_PROVIDER:
-			return  # not LiteLLM's: the flow server routes it, and Grove knows its models
-		try:
-			import litellm
-		except ImportError:
+		# a model saved before Flow dropped its provider can still be turned off
+		if not (self.is_new() or self.has_value_changed("model_id") or self.has_value_changed("provider")):
 			return
-		try:
-			litellm.get_llm_provider(self.model_id)
-		except Exception as e:
-			frappe.throw(str(e)[:500], title=_("Invalid Model ID"))
+		provider = self.provider or self.model_id.partition("/")[0]
+		if is_provider_supported(provider):
+			return
+		frappe.throw(
+			_("Flow doesn't know the provider {0}. Add it as a provider of your own, with its API.").format(
+				frappe.bold(provider)
+			),
+			title=_("Invalid Model ID"),
+		)
 
 	@frappe.whitelist(methods=["GET", "POST"])
 	def test_connection(self):
 		self.check_permission("write")
 
-		from frappe.flow.lib.model import SITE_PROVIDER, litellm_route, resolve_provider_credentials
+		from frappe.flow.api.setup import _check
+		from frappe.flow.lib.model import resolve_provider_credentials
 
 		provider_creds = resolve_provider_credentials(self.model_id, self.provider)
 		api_key = self.get_password("api_key", raise_exception=False) or provider_creds.get("api_key") or None
-		model, base_url = litellm_route(self.model_id, self.base_url or provider_creds.get("base_url"))
-		if self.provider == SITE_PROVIDER:  # a Grove site never loads LiteLLM
-			from frappe.flow.api.setup import check_grove
-
-			if refused := check_grove(model, api_key, base_url, embedding=False):
-				frappe.throw(refused["message"], title=_("Connection Failed"))
-			return {"ok": True, "message": _("Connection OK")}
-
-		try:
-			import litellm
-		except ImportError:
-			frappe.throw(
-				_("LiteLLM is not installed. Run <code>bench setup requirements</code>."),
-				title=_("Missing Dependency"),
-			)
-
-		kwargs = {
-			**self.model_params(),
-			"model": model,
-			"api_key": api_key,
-			"messages": [{"role": "user", "content": "ping"}],
-			"max_tokens": 1,
-			"timeout": 15,
-		}
-		if base_url:
-			kwargs["api_base"] = base_url
-
-		try:
-			litellm.completion(**kwargs)
-		except Exception as e:
-			frappe.throw(str(e)[:500] or type(e).__name__, title=_(type(e).__name__))
-
+		base_url = self.base_url or provider_creds.get("base_url")
+		if refused := _check(self.model_id, api_key, base_url, self.embedding, self.model_params()):
+			frappe.throw(refused["message"], title=_("Connection Failed"))
 		return {"ok": True, "message": _("Connection OK")}
 
 
 def _detect_context_window(model_id: str) -> int:
-	"""Max input tokens for `model_id` per litellm, else for the id behind its prefix
-	(a gateway's custom_openai/openai/gpt-x), or 0 if neither is mapped."""
-	from frappe.flow.lib.model import SITE_PROVIDER
+	"""Max input tokens for `model_id` per the bundled list, else for the id behind its prefix
+	(a gateway's custom/openai/gpt-x), or 0 if it has neither."""
+	from flow_harness.model.catalog import model_limits
 
-	if model_id.startswith(f"{SITE_PROVIDER}/"):
-		from flow_harness.model.catalog import model_limits
-
-		return model_limits(model_id)[0] or 0  # a Grove site never loads LiteLLM
-
-	import litellm
-
-	for candidate in (model_id, model_id.partition("/")[2]):
-		try:
-			window = litellm.get_model_info(candidate).get("max_input_tokens")
-		except Exception:
-			continue
-		if window:
-			return int(window)
-	return 0
+	return model_limits(model_id)[0] or 0
 
 
 @frappe.whitelist(methods=["GET", "POST"])
 def get_provider_models(provider: str | None = None) -> list[str]:
-	"""A provider's model IDs as they are saved: asked live, else from LiteLLM's catalog."""
+	"""A provider's model IDs as they are saved: asked live, else from the bundled list."""
 	from frappe.flow.lib.model import SITE_PROVIDER
 
 	if not provider or not frappe.has_permission("Flow Model", "write"):
 		return []
 	provider = provider.strip().lower()
 	if provider == SITE_PROVIDER:
-		return _grove_models()  # a Grove site never loads LiteLLM
-	prefix = f"{provider}/"
-	try:
-		# litellm strips one prefix, so always add ours
-		return sorted({prefix + model for model in _live_models(provider)})
-	except Exception:
-		import litellm
+		return _grove_models()
+	from flow_harness.model.catalog import bundled_model_ids
 
-		# the catalog's ids may carry the prefix already
-		catalog = litellm.models_by_provider.get(provider, set())
-		return sorted({model if model.startswith(prefix) else prefix + model for model in catalog})
+	prefix = f"{provider}/"
+	# Azure lists every model it has, not the ones the resource has deployed
+	if provider != "azure":
+		try:
+			return sorted({prefix + model for model in _live_models(provider)})
+		except Exception:
+			pass
+	return [prefix + model for model in bundled_model_ids(provider)]
 
 
 def _grove_models() -> list[str]:
@@ -252,10 +219,16 @@ def _live_models(provider: str) -> list[str]:
 	from flow_harness.model.discovery import MODEL_ENDPOINTS
 
 	doc = frappe.get_doc("Flow Provider", provider)
+	# a provider of one's own lists its models as the service its API comes from does
+	provider = {"anthropic_messages": "anthropic", "gemini": "gemini"}.get(doc.api, provider)
 	api_key = doc.get_password("api_key", raise_exception=False) or ""
 	base = (doc.base_url or "").rstrip("/")
 	if provider == "ollama_chat":
 		url = f"{base}/v1/models"  # its OpenAI-style list
+	elif provider == "anthropic" and base:
+		url = (
+			f"{base.removesuffix('/models').removesuffix('/v1')}/v1/models"  # as its client keeps the version
+		)
 	else:
 		url = (base if base.endswith("/models") else f"{base}/models") if base else MODEL_ENDPOINTS[provider]
 	params = {}

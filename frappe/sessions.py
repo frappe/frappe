@@ -41,7 +41,7 @@ def hash_sid(sid: str) -> str:
 	return sha256_hash(sid)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def clear():
 	# updating session causes a commit, explicit commit not needed
 	frappe.local.session_obj.update(force=True)
@@ -325,6 +325,7 @@ class Session:
 					"session_expiry": get_expiry_period(),
 					"full_name": self.full_name,
 					"user_type": self.user_type,
+					"csrf_token": frappe.generate_hash(),
 				}
 			)
 
@@ -377,6 +378,9 @@ class Session:
 			self.data.update({"data": data, "user": data.user, "sid": self.sid})
 			self.user = data.user
 			validate_ip_address(self.user)
+			if self.user != "Guest" and not data.get("csrf_token"):
+				data["csrf_token"] = frappe.generate_hash()
+				self._update_in_cache = True
 		else:
 			self.start_as_guest()
 
@@ -453,9 +457,13 @@ class Session:
 		self.start()
 
 	def update(self, force=False):
-		"""extend session expiry"""
+		"""Extend session expiry.
 
-		if frappe.session.user == "Guest":
+		A request authenticated by an API key or OAuth token keeps the sid "Guest" and has no
+		stored session, so nothing is saved for it.
+		"""
+
+		if frappe.session.user == "Guest" or self.sid == "Guest":
 			return
 
 		now = frappe.utils.now_datetime()

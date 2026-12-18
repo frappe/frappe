@@ -258,7 +258,10 @@
 				<div v-if="visionWarning" class="px-1 text-base text-ink-amber-6">
 					{{ __("The selected model cannot view images. Switch to a vision-capable model before sending.") }}
 				</div>
-				<div v-if="modelWarning" class="px-1 text-base text-ink-gray-5">{{ modelWarning }}</div>
+				<!-- a host with more to say than the store's line fills this; empty, it keeps the line -->
+				<slot name="model-warning">
+					<div v-if="modelWarning" class="px-1 text-base text-ink-gray-5">{{ modelWarning }}</div>
+				</slot>
 				<!-- a tooltip opens on hover or keyboard focus, not when a closed menu hands focus back -->
 				<TooltipProvider :delay-duration="500" ignore-non-keyboard-focus>
 					<div class="flex min-w-0 items-center gap-1">
