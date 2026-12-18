@@ -1117,7 +1117,7 @@ def get_assets_json():
 	else:
 		assets = _get_assets()
 
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
 		from frappe.desk.native_modules import shared_assets
 
 		return {**assets, **shared_assets()}

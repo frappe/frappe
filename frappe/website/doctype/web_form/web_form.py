@@ -461,7 +461,7 @@ def get_context(context):
 		self.load_translations(context)
 		self.add_metatags(context)
 
-		if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+		if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
 			from frappe.website.native_modules import website_modules
 
 			context.web_form_modules = website_modules(True)

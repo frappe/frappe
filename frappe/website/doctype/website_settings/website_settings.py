@@ -243,7 +243,7 @@ def get_website_settings(context=None):
 
 	context.encoded_title = quote(encode(context.title or ""), "")
 
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
 		from werkzeug.local import LocalProxy
 
 		from frappe.website.native_modules import website_modules

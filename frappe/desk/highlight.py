@@ -40,7 +40,7 @@ HIGHLIGHT_IMPORTS = {
 @frappe.whitelist(methods=["GET"], allow_guest=True, rate_limit=None)
 def get_module(name: str) -> Response:
 	"""Load each language on demand without putting its source on every Desk page."""
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1" or name not in _FILES:
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") != "1" or name not in _FILES:
 		return Response(status=404)
 
 	root = Path(__file__).resolve().parents[2] / "node_modules" / "highlight.js" / "lib"

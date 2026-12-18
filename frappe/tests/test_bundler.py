@@ -239,8 +239,11 @@ class TestDeskModules(UnitTestCase):
 		with patch("frappe.conf") as conf, patch("frappe.client_cache") as cache:
 			conf.developer_mode = False
 			cache.get_value.return_value = compiled.copy()
-			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
+			with patch.dict(os.environ):
+				os.environ.pop("FRAPPE_DESK_SOURCE_MODULES", None)
 				assets = get_assets_json()
+			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
+				self.assertEqual(get_assets_json(), assets)
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
 				self.assertEqual(get_assets_json(), compiled)
 

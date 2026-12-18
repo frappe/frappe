@@ -56,7 +56,7 @@ def website_modules(form: bool):
 @frappe.whitelist(methods=["GET"], allow_guest=True, rate_limit=None)
 def startup(page: str, v: str):
 	"""Serve fixed public scripts only, with no website, form or session data."""
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1" or page not in ("form", "website"):
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") != "1" or page not in ("form", "website"):
 		return Response(status=404)
 	payload = website_modules(page == "form")
 	if payload["version"] != v:

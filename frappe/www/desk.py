@@ -74,7 +74,7 @@ def get_context(context):
 	if frappe.get_system_settings("enable_telemetry") and os.getenv("FRAPPE_SENTRY_DSN"):
 		app_include_js.append("sentry.bundle.js")
 
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
 		from frappe.desk.native_modules import desk_modules
 
 		modules = desk_modules()

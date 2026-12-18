@@ -320,7 +320,7 @@ def startup(v: str):
 	"""Serve only fixed public files. A changed file always gets a new URL."""
 	from werkzeug.wrappers import Response
 
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1":
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") != "1":
 		return Response(status=404)
 	# Never use the requested version to select the map for a new page.
 	# Only reuse a previously published script under its own content hash.

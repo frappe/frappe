@@ -35,7 +35,7 @@ def add_to_page(response, request):
 	head, body_end, tail = response.get_data(as_text=True).rpartition("</body>")
 	if body_end:
 		assets = get_assets_json()
-		if os.getenv("FRAPPE_DESK_SOURCE_MODULES") == "1":
+		if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
 			from frappe.desk.native_modules import desk_modules
 
 			modules = desk_modules()

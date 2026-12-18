@@ -1,7 +1,7 @@
 const path = require("path");
 const direct_assets = new Set();
 const direct_keys = new Set();
-if (process.env.FRAPPE_DESK_SOURCE_MODULES === "1") {
+if ((process.env.FRAPPE_DESK_SOURCE_MODULES ?? "1") === "1") {
 	for (const file of require("../frappe/desk/source_modules.json")) {
 		direct_assets.add(path.resolve(__dirname, "../frappe/public/js", file));
 		direct_keys.add(path.basename(file));
