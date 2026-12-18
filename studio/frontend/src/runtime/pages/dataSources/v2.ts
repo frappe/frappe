@@ -88,7 +88,9 @@ export async function findDocumentName(doctype: string, filters: Partial<Filters
 				immediate: false,
 			}),
 		)!
-		return (await matches.execute())?.[0]?.name
+		// submit() rejects when the lookup fails; execute() would look like no match
+		const rows = (await matches.submit()) as { name: string }[] | null
+		return rows?.[0]?.name
 	} finally {
 		scope.stop()
 	}
