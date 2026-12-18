@@ -1,4 +1,4 @@
-import Block from "./block.js";
+import Block from "#desk/frappe/views/workspace/blocks/block.js";
 export default class Header extends Block {
 	constructor({ data, config, api, readOnly }) {
 		super({ config, api, readOnly });

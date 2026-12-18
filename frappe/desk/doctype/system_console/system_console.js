@@ -57,7 +57,7 @@ frappe.ui.form.on("System Console", {
 		field.set_language();
 	},
 
-	render_sql_output: function (frm) {
+	render_sql_output: async function (frm) {
 		if (frm.doc.type !== "SQL") return;
 		if (frm.sql_output) {
 			frm.sql_output.destroy();
@@ -68,7 +68,12 @@ frappe.ui.form.on("System Console", {
 			return;
 		}
 
-		let result = JSON.parse(frm.doc.output);
+		const output = frm.doc.output;
+		const result = JSON.parse(output);
+		if (result.length && !frappe.DataTable) {
+			await frappe.require_datatable();
+			if (frm.doc.type !== "SQL" || frm.doc.output !== output) return;
+		}
 		frm.set_value("output", `${result.length} ${result.length == 1 ? "row" : "rows"}`);
 
 		if (result.length) {

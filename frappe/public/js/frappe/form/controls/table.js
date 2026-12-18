@@ -1,4 +1,4 @@
-import Grid from "../grid";
+import Grid from "#desk/frappe/form/grid.js";
 
 frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control {
 	make() {

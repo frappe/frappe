@@ -1,4 +1,4 @@
-import "./dialog";
+import "#desk/frappe/ui/dialog.js";
 
 frappe.provide("frappe.ui");
 

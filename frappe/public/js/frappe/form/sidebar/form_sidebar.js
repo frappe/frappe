@@ -20,6 +20,8 @@ frappe.ui.form.Sidebar = class {
 			image_field: this.frm.meta.image_field ?? false,
 		});
 
+		// Awesomplete keeps a global reference even after the old sidebar is removed.
+		this.frm.tags?.awesomplete?.destroy();
 		this.sidebar = $('<div class="form-sidebar overlay-sidebar hidden-xs hidden-sm"></div>')
 			.html(sidebar_content)
 			.appendTo(this.page.sidebar.empty());

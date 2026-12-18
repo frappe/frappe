@@ -1,4 +1,4 @@
-import utils from "./utils";
+import utils from "#desk/frappe/color_picker/utils.js";
 
 class Picker {
 	constructor(opts) {

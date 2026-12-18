@@ -1,5 +1,5 @@
-import "./sidebar_item";
-import "./dock";
+import "#desk/frappe/ui/sidebar/sidebar_item.js";
+import "#desk/frappe/ui/sidebar/dock.js";
 
 // A module's icon. The dock row wins over the Sidebar's `header_icon`, so the header matches the tile.
 frappe.get_module_icon = function (module) {
@@ -237,17 +237,17 @@ frappe.ui.Sidebar = class Sidebar {
 	}
 
 	setup_events() {
-		const me = this;
-		frappe.router.on("change", function () {
-			frappe.app.sidebar.set_workspace_sidebar();
+		frappe.router.on("change", () => {
+			const previous = this.current_module;
+			this.set_workspace_sidebar();
 			// setup() is skipped when the sidebar did not change, so the header is refreshed here.
-			frappe.app.sidebar.refresh_header();
-			frappe.app.sidebar.refresh_dock();
+			if (this.current_module === previous) this.refresh_header();
+			this.refresh_dock();
 		});
 
 		frappe.ui.keys.add_shortcut({
 			shortcut: "ctrl+/",
-			action: () => me.toggle_width(),
+			action: () => this.toggle_width(),
 			description: __("Toggle sidebar"),
 		});
 	}
@@ -586,7 +586,6 @@ frappe.ui.Sidebar = class Sidebar {
 		this.items = [];
 	}
 	make_sidebar() {
-		this.empty();
 		this.create_sidebar(this.sidebar_items);
 
 		// Scroll sidebar to selected page if it is not in viewport.

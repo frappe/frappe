@@ -1,18 +1,53 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
+import json
 from unittest.mock import patch
 
-from werkzeug.wrappers import Response
+from werkzeug.wrappers import Request, Response
 
 import frappe
 from frappe.flow.launcher import add_to_page, get_app_roots
 from frappe.flow.permissions import FLOW_USER_ROLE, ensure_flow_role
 from frappe.flow.tests.test_flow_enabled import delete_models_and_providers
 from frappe.flow.tests.test_permissions import _user
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils import set_request
 from frappe.www.flow import index
+
+
+class TestSourceLauncher(UnitTestCase):
+	def test_only_non_desk_apps_need_a_scoped_import_map(self):
+		src = "/assets/frappe/js/flow_launcher.bundle.js?v=123"
+		host = "@framework/ui/island/host"
+		modules = {
+			"assets": {"flow_launcher.bundle.js": src},
+			"map": {"imports": {host: "data:text/javascript,export%20{}"}},
+		}
+		with (
+			patch.dict("os.environ", FRAPPE_DESK_SOURCE_MODULES="1"),
+			patch("frappe.desk.native_modules.desk_modules", return_value=modules),
+			patch("frappe.flow.launcher.get_app_roots", return_value={"desk", "studio", "crm"}),
+			patch("frappe.has_permission", return_value=True),
+			patch("frappe.flow.launcher.is_enabled", return_value=True),
+			patch(
+				"frappe.flow.launcher.get_assets_json",
+				return_value={"frappe.flow.chat.island.js": "/chat.js"},
+			),
+		):
+			for root in ("desk", "studio", "crm"):
+				with self.subTest(root=root):
+					response = Response("<html><body></body></html>", mimetype="text/html")
+					add_to_page(response, Request.from_values(path=f"/{root}/test"))
+					html = response.get_data(as_text=True)
+					self.assertIn(f'<script src="{src}" type="module" data-flow-launcher', html)
+					self.assertIn('data-island="/chat.js"', html)
+					if root == "desk":
+						self.assertNotIn("importmap", html)
+					else:
+						raw_map = html.split('<script type="importmap">')[1].split("</script>")[0]
+						self.assertEqual(json.loads(raw_map), {"scopes": {src: modules["map"]["imports"]}})
+						self.assertLess(html.index("importmap"), html.index("data-flow-launcher"))
 
 
 class TestFlowPage(IntegrationTestCase):
@@ -69,7 +104,10 @@ class TestFlowPage(IntegrationTestCase):
 			"frappe.flow.chat.island.js": "/assets/frappe/dist/flow/frappe.flow.chat.island.ABC.js",
 			"frappe.flow.chat.island.css": "/assets/frappe/dist/flow/frappe.island.DEF.css",
 		}
-		with patch("frappe.flow.launcher.get_assets_json", return_value=assets):
+		with (
+			patch.dict("os.environ", FRAPPE_DESK_SOURCE_MODULES="0"),
+			patch("frappe.flow.launcher.get_assets_json", return_value=assets),
+		):
 			self.assertRegex(
 				page("/desk/user"),
 				r'<p>page</p><script src="[^"]+flow_launcher\.bundle[^"]*" defer'

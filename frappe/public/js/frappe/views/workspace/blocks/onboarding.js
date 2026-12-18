@@ -1,5 +1,5 @@
-import get_dialog_constructor from "../../../widgets/widget_dialog.js";
-import Block from "./block.js";
+import get_dialog_constructor from "#desk/frappe/widgets/widget_dialog.js";
+import Block from "#desk/frappe/views/workspace/blocks/block.js";
 export default class Onboarding extends Block {
 	static get toolbox() {
 		return {

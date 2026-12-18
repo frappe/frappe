@@ -4,8 +4,14 @@ import {
 	resolve_content,
 	transition_duration,
 	validated,
-} from "./utils.js";
-import { scrollbar_width, page_behind, guard_focus, trap_tab, return_focus } from "./overlay.js";
+} from "#desk/frappe/ui/components/utils.js";
+import {
+	scrollbar_width,
+	page_behind,
+	guard_focus,
+	trap_tab,
+	return_focus,
+} from "#desk/frappe/ui/components/overlay.js";
 
 frappe.provide("frappe.ui");
 

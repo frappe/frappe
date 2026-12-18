@@ -17,6 +17,84 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="white">
 		<meta name="mobile-web-app-capable" content="yes">
 		<title>{{ app_name }}</title>
+		{# Only direct lists and phone pages without extra startup scripts can load early. #}
+		{% set early_modules = desk_modules and quick_entry_modules %}
+		{% macro desk_scripts_markup() %}
+			{% for include in app_include_js %}
+			{% if desk_modules and include == "sentry.bundle.js" %}
+			<script defer src="/assets/frappe/js/lib/sentry/7.119.1.min.js"></script>
+			<script type="module" src="{{ desk_modules.assets[include] }}"></script>
+			{% elif desk_modules and include in desk_modules.entries %}
+			<script type="module" src="{{ desk_modules.entries[include] }}"></script>
+			{% elif desk_modules %}
+			<script defer src="{{ bundled_asset(include) }}"></script>
+			{% else %}
+			{{ include_script(include) }}
+			{% endif %}
+			{% endfor %}
+
+			{% if list_core %}
+			<script type="module" src="{{ list_core }}"></script>
+			{% endif %}
+			{% for src in quick_entry_modules or [] %}
+			<script type="module" src="{{ src }}"></script>
+			{% endfor %}
+		{% endmacro %}
+		{% if desk_modules %}
+		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?v=" ~ desk_modules.startup.version %}
+		<link rel="preload" as="script" fetchpriority="high" href="{{ startup_url | e }}">
+		<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/frappe/css/fonts/inter/InterVariable.woff2">
+		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
+		{% for src in desk_scripts %}
+		<link rel="preload" as="script" href="{{ src }}">
+		{% endfor %}
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
+		{% if list_core %}
+		<link rel="preload" as="script" crossorigin href="{{ list_core }}">
+		{% endif %}
+		{% for src in quick_entry_modules or [] %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
+		{% for src in desk_preloads[:20 if early_modules else 32] %}
+		<link rel="preload" as="script" crossorigin href="{{ src }}">
+		{% endfor %}
+		<script id="desk-assets" fetchpriority="high" src="{{ startup_url | e }}"></script>
+		<script>
+			{
+				const assets = document.getElementById("desk-assets");
+				const [imports, icons] = assets.deskAssets;
+				assets.icons = icons;
+				delete assets.deskAssets;
+				const map = document.createElement("script");
+				map.type = "importmap";
+				map.textContent = imports;
+				document.head.append(map);
+			}
+		</script>
+		{% if list_core %}
+		<link rel="modulepreload" href="{{ desk_modules.assets['list_filter.bundle.js'] }}">
+		{% endif %}
+		{% if preload_query %}
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
+		{% endif %}
+		{% if early_modules %}
+		{% for src in desk_preloads %}
+		<link rel="modulepreload" href="{{ src }}">
+		{% endfor %}
+		{# Fetch descendants while the classic libraries run. Module scripts execute after parsing. #}
+		{{ desk_scripts_markup() }}
+		{% else %}
+		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
+		<link rel="modulepreload" href="{{ src }}">
+		{% endfor %}
+		{% endif %}
+		{% for src in desk_scripts %}
+		<script src="{{ src }}"></script>
+		{% endfor %}
+		{% endif %}
 		{% if desk_theme.lower() == "automatic" %}
 		<style>
 			/* The dark theme tokens only apply once desk.js swaps data-theme from
@@ -64,8 +142,37 @@
 			if (!window.frappe) window.frappe = {};
 
 			frappe.boot = {{ frappe.utils.orjson_dumps(boot, default=frappe.json_handler) }};
+			{% if phone_page_doc %}
+			frappe.boot.docs.push({{ phone_page_doc }});
+			{% endif %}
 			frappe._messages = {};
 			frappe.csrf_token = "{{ csrf_token }}";
+
+			{% if list_core %}
+			// A preload fetches the bytes. Start reading both responses now so
+			// List doesn't have to wait for two more browser tasks during rendering.
+			if (!window.dev_server && !localStorage.getItem("session_last_route")) {
+				const doctype = frappe.boot.preload_doctype;
+				const headers = {
+					"X-Frappe-CSRF-Token": frappe.csrf_token,
+					"X-Frappe-Doctype": encodeURIComponent(doctype),
+					Accept: "application/json",
+				};
+				const pending = new Map();
+				for (const [method, data] of [
+					["frappe.desk.form.load.getdoctype", { doctype, with_parent: 1 }],
+					["frappe.desk.listview.get_list_settings", { doctype }],
+				]) {
+					const url = "/api/method/" + method;
+					pending.set(url + "?" + $.param(data), $.ajax({ url, data, headers, dataType: "json", cache: true }));
+				}
+				frappe.initial_list_requests = pending;
+				$(document).one("page-change", () => {
+					if (frappe.get_route()[0] !== "List" || frappe.get_route()[1] !== doctype) delete frappe.initial_list_requests;
+					else $(document).one("page-change", () => delete frappe.initial_list_requests);
+				});
+			}
+			{% endif %}
 
 			frappe._translations_loaded = fetch(
 				`/api/method/frappe.translate.get_boot_translations?v=${frappe.boot.translations_version}&lang=${frappe.boot.lang}`,
@@ -84,13 +191,25 @@
 		</script>
 
 		{%- for path in app_include_icons -%}
+		{% if desk_modules and path in desk_modules.icons and path == "/assets/frappe/icons/lucide/icons.svg" %}
+		<script>
+			{
+				{% include "templates/includes/desk_symbols.js" %}
+			}
+		</script>
+		{% elif desk_modules and path in desk_modules.icons %}
+		<script>
+			document.getElementById("all-symbols").insertAdjacentHTML("beforeend",
+				document.getElementById("desk-assets").icons[{{ path | tojson }}]);
+		</script>
+		{% else %}
 		{{ include_icons(path) }}
+		{% endif %}
 		{%- endfor -%}
 
-	{% for include in app_include_js %}
-	{{ include_script(include) }}
-	{% endfor %}
-
+	{% if not early_modules %}
+	{{ desk_scripts_markup() }}
+	{% endif %}
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
 
 		{% for sound in (sounds or []) %}

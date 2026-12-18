@@ -1,5 +1,5 @@
-import "./alt_keyboard_shortcuts";
-import { DropdownConsole } from "./dropdown_console";
+import "#desk/frappe/ui/alt_keyboard_shortcuts.js";
+import { DropdownConsole } from "#desk/frappe/ui/dropdown_console.js";
 
 frappe.provide("frappe.ui.keys.handlers");
 

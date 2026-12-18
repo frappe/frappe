@@ -214,6 +214,169 @@ test.describe("Phone tab bar", () => {
 		}
 	});
 
+	test("Desk waits for Controls before rendering list filters", async ({ page }) => {
+		let release;
+		const held = new Promise((resolve) => (release = resolve));
+		await page.route("**/controls.bundle.js*", async (route) => {
+			await held;
+			await route.continue();
+		});
+		try {
+			await page.goto("/desk/todo", { waitUntil: "commit" });
+			await page.waitForFunction(() => window.frappe?.start_app !== undefined);
+			if (await page.evaluate(() => Boolean(frappe.boot.desk_source_modules))) {
+				await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+				expect(await page.evaluate(() => Boolean(frappe.app))).toBe(false);
+			}
+		} finally {
+			release();
+		}
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		await expect(page.getByRole("button", { name: /^Add( To ?Do)?$/i }).first()).toBeVisible();
+	});
+
+	test("the icon picker can read the full sprite on the first page", async ({ page }) => {
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const icons = await page.evaluate(() => {
+			frappe.ui.form.ControlIcon.prototype.get_all_icons();
+			return frappe.symbols;
+		});
+		expect(icons).toContain("a-arrow-down");
+		expect(icons).toContain("zoom-out");
+	});
+
+	test("a direct list opens Quick Entry before the full form", async ({ page }) => {
+		const forms = [];
+		page.on("request", (request) => {
+			if (new URL(request.url()).pathname === "/assets/frappe/js/form.bundle.js")
+				forms.push(request.url());
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/todo");
+		await page
+			.getByRole("button", { name: /^Add( To ?Do)?$/i })
+			.filter({ visible: true })
+			.first()
+			.click();
+		const edit = page
+			.getByText("Edit Full Form", { exact: true })
+			.filter({ visible: true })
+			.first();
+		await expect(edit).toBeVisible();
+		const deferred = await page.evaluate(() =>
+			frappe.boot.deferred_views?.includes("form.bundle.js")
+		);
+		if (deferred) expect(forms).toHaveLength(0);
+		await edit.click();
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
+		if (deferred) expect(forms).toHaveLength(1);
+	});
+
+	test("phone dialogs work before List and Form load", async ({ page }) => {
+		const views = [];
+		page.on("request", (request) => {
+			const path = new URL(request.url()).pathname;
+			if (/^\/assets\/frappe\/js\/(list|form)\.bundle\.js$/.test(path)) views.push(path);
+		});
+		await page.setViewportSize(PHONE);
+		await page.goto("/desk/profile");
+		await expect(page.getByText("Personal Info", { exact: true }).last()).toBeVisible();
+		const deferred = await page.evaluate(() => Boolean(frappe.boot.deferred_views));
+		await page.evaluate(() => {
+			new frappe.ui.Dialog({
+				title: "Test controls",
+				fields: [
+					{ fieldtype: "Data", fieldname: "name", label: "Test name" },
+					{ fieldtype: "Phone", fieldname: "phone", label: "Test phone" },
+				],
+			}).show();
+		});
+		const dialog = page.locator(".modal.show").last();
+		await dialog.locator('input[data-fieldname="name"]').fill("Test");
+		await expect(dialog.locator(".selected-phone")).toBeVisible();
+		expect(views).toEqual([]);
+		await page.waitForFunction(() => window.cur_dialog?.title === "Test controls");
+		await page.evaluate(() => cur_dialog.hide());
+		await expect(dialog).toBeHidden();
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		if (deferred)
+			expect(views.sort()).toEqual([
+				"/assets/frappe/js/form.bundle.js",
+				"/assets/frappe/js/list.bundle.js",
+			]);
+	});
+
+	test("a direct list loads Markdown and report scripts only on first use", async ({ page }) => {
+		const requested = [];
+		page.on("request", (request) => {
+			const match = request.url().match(/\/node_modules\/(showdown|frappe-datatable)\//);
+			if (match) requested.push(match[1]);
+		});
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/desk/todo");
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+		const lazy = await page.evaluate(() => !!frappe.boot.lazy_desk_scripts);
+		if (lazy) expect(requested).toEqual([]);
+		await page.evaluate(() => {
+			const dialog = new frappe.ui.Dialog({
+				title: "Test preview",
+				fields: [
+					{
+						fieldname: "body",
+						fieldtype: "Markdown Editor",
+						default: "**Preview text**",
+					},
+				],
+			});
+			dialog.show();
+		});
+		await page.locator(".modal.show .markdown-toggle").click();
+		await expect(page.locator(".modal.show .markdown-preview strong")).toHaveText(
+			"Preview text"
+		);
+		if (lazy) expect(requested).toEqual(["showdown"]);
+		await page.evaluate(() => window.cur_dialog.hide());
+		await page.evaluate(() => frappe.set_route("List", "ToDo", "Report"));
+		await page.waitForFunction(
+			() => window.cur_list?.view_name === "Report" && !!frappe.DataTable
+		);
+		if (lazy) expect(requested).toEqual(["showdown", "frappe-datatable"]);
+	});
+
+	test("Desk reuses module URLs and opens search on demand", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const open = async () => {
+			await page.goto("/desk/todo");
+			await page.waitForFunction(() => window.cur_list?.doctype === "ToDo");
+			return page.evaluate(() => {
+				if (!frappe.boot.desk_source_modules) return null;
+				const { imports } = JSON.parse(
+					document.querySelector('script[type="importmap"]').textContent
+				);
+				return {
+					module: imports["/assets/frappe/js/frappe/router.js"],
+					map: document.getElementById("desk-assets").src,
+					temporary: Object.values(imports).some((url) => url.startsWith("blob:")),
+				};
+			});
+		};
+		const first = await open();
+		if (first) {
+			expect(first.module).toMatch(/router\.js\?v=[a-f0-9]{16}$/);
+			expect(first.temporary).toBe(false);
+			expect(await open()).toEqual(first);
+		}
+		await page.evaluate(() => frappe.search.open_global_search_from_navbar_shortcut());
+		await expect(page.locator(".search-dialog .search-input:visible")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".search-dialog .search-input:visible")).toHaveCount(0);
+		await page.evaluate(() => frappe.search.open_awesomebar_from_global_search_shortcut());
+		await expect(page.locator("#navbar-search:visible")).toBeVisible();
+	});
+
 	test("an island page shows a skeleton until its bundle has mounted", async ({ page }) => {
 		let release_bundle;
 		const bundle_held = new Promise((resolve) => (release_bundle = resolve));

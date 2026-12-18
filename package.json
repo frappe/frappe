@@ -1,5 +1,8 @@
 {
   "name": "frappe-framework",
+  "imports": {
+    "#desk/*": "./frappe/public/js/*"
+  },
   "scripts": {
     "build": "node esbuild",
     "production": "node esbuild --production",

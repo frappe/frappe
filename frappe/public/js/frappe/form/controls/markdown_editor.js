@@ -45,15 +45,16 @@ frappe.ui.form.ControlMarkdownEditor = class ControlMarkdownEditor extends (
 		super.set_language();
 	}
 
-	update_preview() {
+	async update_preview() {
 		if (!this.markdown_preview) return;
+		await frappe.require_markdown?.();
 		const value = this.get_value() || "";
 		this.markdown_preview.html(frappe.markdown(value));
 	}
 
 	set_formatted_input(value) {
 		super.set_formatted_input(value).then(() => {
-			this.update_preview();
+			if (this.showing_preview) this.update_preview();
 		});
 	}
 
@@ -100,5 +101,21 @@ frappe.ui.form.ControlMarkdownEditor = class ControlMarkdownEditor extends (
 				},
 			});
 		});
+	}
+};
+
+frappe.ui.form.ControlHTMLEditor = class ControlHTMLEditor extends (
+	frappe.ui.form.ControlMarkdownEditor
+) {
+	static editor_class = "html";
+	set_language() {
+		this.df.options = "HTML";
+		super.set_language();
+	}
+	update_preview() {
+		if (!this.markdown_preview) return;
+		let value = this.get_value() || "";
+		value = frappe.dom.remove_script_and_style(value);
+		this.markdown_preview.html(value);
 	}
 };

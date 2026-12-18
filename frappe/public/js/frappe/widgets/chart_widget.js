@@ -1,4 +1,4 @@
-import Widget from "./base_widget.js";
+import Widget from "#desk/frappe/widgets/base_widget.js";
 
 frappe.provide("frappe.widget.utils");
 frappe.provide("frappe.dashboards");

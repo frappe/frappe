@@ -34,14 +34,21 @@ class FormTimeline extends BaseTimeline {
 		this.setup_new_event_button();
 	}
 
+	async get_comment_html() {
+		const value = this.frm.comment_box.get_value();
+		if (!value) return "";
+		await frappe.require_markdown?.();
+		return frappe.markdown(value);
+	}
+
 	setup_new_event_button() {
 		if (this.frm.meta.allow_events_in_timeline) {
-			let create_event = () => {
+			let create_event = async () => {
 				const args = {
 					doc: this.frm.doc,
 					frm: this.frm,
 					recipients: this.get_recipient(),
-					txt: frappe.markdown(this.frm.comment_box.get_value()),
+					txt: await this.get_comment_html(),
 				};
 				return new frappe.views.InteractionComposer(args);
 			};
@@ -617,7 +624,7 @@ class FormTimeline extends BaseTimeline {
 	add_dropdown_item(timeline_box, menu_items) {
 		timeline_box.data("more_actions").push(...menu_items);
 	}
-	compose_mail(communication_doc = null, reply_all = false) {
+	async compose_mail(communication_doc = null, reply_all = false) {
 		const args = {
 			doc: this.frm.doc,
 			frm: this.frm,
@@ -668,7 +675,7 @@ class FormTimeline extends BaseTimeline {
 			args.recipients = this.frm.doc.sender;
 			args.subject = this.frm.doc.subject;
 		} else {
-			const comment_value = frappe.markdown(this.frm.comment_box.get_value());
+			const comment_value = await this.get_comment_html();
 			args.message = strip_html(comment_value) ? comment_value : "";
 		}
 

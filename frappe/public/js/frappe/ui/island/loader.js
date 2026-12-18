@@ -67,7 +67,11 @@ function resolve_island(name) {
 		);
 	}
 
-	return { js, css: assets_json[name + ISLAND_CSS_SUFFIX] || null };
+	// Inline modules have no base URL for root-relative dynamic imports.
+	return {
+		js: new URL(js, document.baseURI).href,
+		css: assets_json[name + ISLAND_CSS_SUFFIX] || null,
+	};
 }
 
 /**

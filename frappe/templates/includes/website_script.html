@@ -1,0 +1,12 @@
+{% macro website_script(source, deferred, template_name=None) -%}
+	{% if deferred %}
+	<script type="module">
+		const script = document.createElement("script");
+		{% if template_name %}script.dataset.webTemplate = {{ template_name | tojson }};{% endif %}
+		script.textContent = {{ source | tojson }};
+		document.body.append(script);
+	</script>
+	{% else %}
+	<script{% if template_name %} data-web-template="{{ template_name }}"{% endif %}>{{ source }}</script>
+	{% endif %}
+{%- endmacro %}

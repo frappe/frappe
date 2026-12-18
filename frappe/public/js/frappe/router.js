@@ -83,6 +83,11 @@ frappe.router = {
 	// from the whole desk, not from the shell on screen, so that shell is only kept when it lists
 	// what was picked (see `sidebar.shell_for_route`).
 	is_jump: false,
+	async load_deferred_views(names) {
+		await Promise.all(names.map((name) => import(frappe.boot.desk_source_modules[name])));
+		delete frappe.boot.deferred_views;
+	},
+
 	factory_views: ["form", "list", "report", "tree", "print", "dashboard"],
 	list_views: [
 		"list",
@@ -188,8 +193,30 @@ frappe.router = {
 		// already cleared the flags.
 		this.is_jump = !!frappe.route_flags.jump;
 
+		// The parser looks up registered view factories. Restore them before leaving
+		// a phone page, including redirects and browser history navigation.
+		const deferred = frappe.boot.deferred_views;
+		const initial_list =
+			deferred &&
+			frappe.boot.preload_doctype &&
+			sub_path === this.slug(frappe.boot.preload_doctype);
+		const phone_page = ["profile", "search", "notifications"].includes(sub_path.split("/")[0]);
+		if (deferred && !initial_list && !phone_page) {
+			await this.load_deferred_views(deferred);
+			if (sub_path !== this.get_sub_path()) return;
+		}
+
 		this.current_sub_path = sub_path;
 		this.current_route = await this.parse();
+		// A bare DocType can resolve to a Single, a tree or another saved view.
+		if (
+			initial_list &&
+			(this.current_route?.[0] !== "List" ||
+				(this.current_route[2] && this.current_route[2] !== "List"))
+		) {
+			await this.load_deferred_views(deferred);
+			if (sub_path !== this.get_sub_path()) return;
+		}
 		this.respell_private_workspace();
 		this.write_shell_into_url();
 		this.current_sub_path = this.get_sub_path(this.path_on_screen());
@@ -358,7 +385,10 @@ frappe.router = {
 	set_doctype_route(route) {
 		let doctype_route = this.routes[route[0]];
 
-		return frappe.model.with_doctype(doctype_route.doctype).then(() => {
+		const ready = frappe.model.with_doctype(doctype_route.doctype);
+		// A prefetched response has already synced the metadata. Avoid another jQuery timer.
+		const meta_ready = ready.state?.() === "resolved" ? Promise.resolve() : ready;
+		return meta_ready.then(() => {
 			// doctype route
 			let meta = frappe.get_meta(doctype_route.doctype);
 			this.meta = meta;
@@ -1137,3 +1167,44 @@ frappe.has_route_options = function () {
 };
 
 frappe.utils.make_event_emitter(frappe.router);
+
+frappe.route_history_queue = [];
+const routes_to_skip = ["Form", "social", "setup-wizard", "recorder"];
+
+const save_routes = frappe.utils.debounce(() => {
+	if (frappe.session.user === "Guest") return;
+	const routes = frappe.route_history_queue;
+	if (!routes.length) return;
+
+	frappe.route_history_queue = [];
+
+	frappe
+		.xcall("frappe.desk.doctype.route_history.route_history.deferred_insert", {
+			routes: routes,
+		})
+		.catch(() => {
+			frappe.route_history_queue.concat(routes);
+		});
+}, 10000);
+
+frappe.router.on("change", () => {
+	const route = frappe.get_route();
+	if (is_route_useful(route)) {
+		frappe.route_history_queue.push({
+			creation: frappe.datetime.now_datetime(),
+			route: frappe.get_route_str(),
+		});
+
+		save_routes();
+	}
+});
+
+function is_route_useful(route) {
+	if (!route[1]) {
+		return false;
+	} else if ((route[0] === "List" && !route[2]) || routes_to_skip.includes(route[0])) {
+		return false;
+	} else {
+		return true;
+	}
+}

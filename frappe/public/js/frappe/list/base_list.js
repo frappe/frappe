@@ -1,4 +1,4 @@
-import { safe_href } from "../ui/components/utils.js";
+import { safe_href } from "#desk/frappe/ui/components/utils.js";
 
 frappe.provide("frappe.views");
 
@@ -8,6 +8,14 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	show() {
+		// Start the source imports alongside metadata and settings. The later
+		// frappe.require reuses this request when the list is ready for its menu.
+		const filters = "list_filter.bundle.js";
+		if (frappe.boot.desk_source_modules?.[filters] && this.show_saved_layout_menu) {
+			// A failed preload is retried by frappe.require.
+			frappe.assets.load_asset(filters, filters).catch(() => {});
+		}
+
 		return frappe.run_serially([
 			() => this.show_skeleton(),
 			() => this.fetch_meta(),
@@ -76,15 +84,15 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	get_list_view_settings() {
-		return frappe
-			.call({
-				method: "frappe.desk.listview.get_list_settings",
-				type: "GET",
-				args: {
-					doctype: this.doctype,
-				},
-			})
-			.then((doc) => (this.list_view_settings = doc.message || {}));
+		const request = frappe.call({
+			method: "frappe.desk.listview.get_list_settings",
+			cache: frappe.boot?.preload_doctype === this.doctype,
+			type: "GET",
+			args: { doctype: this.doctype },
+		});
+		const settings =
+			request.state?.() === "resolved" ? Promise.resolve(request.responseJSON) : request;
+		return settings.then((doc) => (this.list_view_settings = doc.message || {}));
 	}
 
 	async setup_fields() {

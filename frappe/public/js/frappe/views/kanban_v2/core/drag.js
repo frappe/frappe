@@ -4,16 +4,11 @@ import {
 	monitorForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { disableNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview";
+import { clamp, closestEdge } from "./drag_geometry.js";
 
 // auto-scroll while dragging is done in KanbanCore; the pragmatic auto-scroll package isn't installed
 
-export function closestEdge(rect, clientY) {
-	return clientY < rect.top + rect.height / 2 ? "top" : "bottom";
-}
-
-export function clamp(value, min, max) {
-	return Math.max(min, Math.min(max, value));
-}
+export { clamp, closestEdge };
 
 export function bindCardDrag(el, data, hooks) {
 	return draggable({

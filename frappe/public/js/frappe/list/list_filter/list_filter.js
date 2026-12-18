@@ -1,5 +1,5 @@
-import { ListFilterAPI } from "./list_filter_api";
-import { ListFilterMenu } from "./list_filter_menu";
+import { ListFilterAPI } from "#desk/frappe/list/list_filter/list_filter_api.js";
+import { ListFilterMenu } from "#desk/frappe/list/list_filter/list_filter_menu.js";
 
 frappe.provide("frappe.ui");
 

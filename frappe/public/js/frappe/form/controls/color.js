@@ -1,4 +1,4 @@
-import Picker from "../../color_picker/color_picker";
+import Picker from "#desk/frappe/color_picker/color_picker.js";
 
 frappe.ui.form.ControlColor = class ControlColor extends frappe.ui.form.ControlData {
 	make_input() {

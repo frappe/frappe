@@ -18,6 +18,7 @@ frappe.ui.form.on("Custom Icon", {
 		if (!icon_name) return;
 
 		let registered = (frappe.boot.custom_icons || []).some((icon) => icon.name === icon_name);
+		document.getElementById("desk-assets")?.completeIcons?.();
 		let matches = document.querySelectorAll(
 			`#all-symbols symbol[id="icon-${CSS.escape(icon_name)}"]`
 		).length;

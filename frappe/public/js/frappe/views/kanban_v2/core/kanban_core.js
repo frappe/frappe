@@ -95,7 +95,8 @@ export class KanbanCore {
 
 		this.monitorCleanup = startDragMonitor(
 			(args) => this.handleDrop(args),
-			(args) => this.onDropTargetChange(args)
+			(args) => this.onDropTargetChange(args),
+			this.instanceId
 		);
 
 		// auto-scroll near edges; on document, as the finger can pass the board's edge

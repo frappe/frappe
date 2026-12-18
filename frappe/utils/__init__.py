@@ -1108,14 +1108,20 @@ def get_assets_json():
 		return assets
 
 	if not frappe.conf.developer_mode:
-		return frappe.client_cache.get_value(
+		assets = frappe.client_cache.get_value(
 			"assets_json",
 			shared=True,
 			generator=_get_assets,
 		)
 
 	else:
-		return _get_assets()
+		assets = _get_assets()
+
+	if os.getenv("FRAPPE_DESK_SOURCE_MODULES", "1") == "1":
+		from frappe.desk.native_modules import shared_assets
+
+		return {**assets, **shared_assets()}
+	return assets
 
 
 def get_bench_relative_path(file_path):

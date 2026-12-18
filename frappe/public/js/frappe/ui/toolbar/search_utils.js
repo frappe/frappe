@@ -1,5 +1,5 @@
 frappe.provide("frappe.search");
-import { fuzzy_match } from "./fuzzy_match.js";
+import { fuzzy_match } from "#desk/frappe/ui/toolbar/fuzzy_match.js";
 
 frappe.search.utils = {
 	setup_recent: function () {

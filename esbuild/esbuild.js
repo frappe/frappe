@@ -1,4 +1,12 @@
 const path = require("path");
+const direct_assets = new Set();
+const direct_keys = new Set();
+if ((process.env.FRAPPE_DESK_SOURCE_MODULES ?? "1") === "1") {
+	for (const file of require("../frappe/desk/source_modules.json")) {
+		direct_assets.add(path.resolve(__dirname, "../frappe/public/js", file));
+		direct_keys.add(path.basename(file));
+	}
+}
 const fs = require("fs");
 const os = require("os");
 const { spawn, execFileSync } = require("child_process");
@@ -8,17 +16,13 @@ const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
 const { build_page_islands, retire_legacy_page_islands } = require("./page_islands");
 const esbuild = require("esbuild");
-const vue = require("esbuild-plugin-vue3");
 const yargs = require("yargs");
 const cliui = require("cliui")();
 const chalk = require("chalk");
-const html_plugin = require("./frappe-html");
-const vue_style_plugin = require("./frappe-vue-style");
 const style_plugin = require("./style-plugin");
 const { derive_rtl_styles } = require("./derive-rtl");
 const ignore_assets = require("./ignore-assets");
 const build_cleanup_plugin = require("./build-cleanup").plugin;
-const sortable_global = require("./sortable-global");
 
 const {
 	app_list,
@@ -179,6 +183,17 @@ async function execute() {
 	}
 }
 
+// Switching to source mode leaves old hashes on disk. Keep them available for
+// open tabs, but stop advertising Frappe's obsolete bundles to new pages.
+function without_direct_assets(assets) {
+	if (!direct_keys.size || !APPS.includes("frappe") || FILES_TO_BUILD.length) return assets;
+	const next = { ...assets };
+	for (const key of direct_keys) {
+		if (next[key]?.startsWith("/assets/frappe/dist/")) delete next[key];
+	}
+	return next;
+}
+
 async function update_assets_json_from_built_assets(apps) {
 	await retire_legacy_page_islands(bench_path);
 	const assets = await get_assets_json_path_and_obj(false);
@@ -189,7 +204,7 @@ async function update_assets_json_from_built_assets(apps) {
 	}
 
 	for (const { obj, path } of [assets, assets_rtl]) {
-		const data = JSON.stringify(obj, null, 4);
+		const data = JSON.stringify(without_direct_assets(obj), null, 4);
 		await fs.promises.writeFile(path, data);
 	}
 }
@@ -203,6 +218,10 @@ async function update_assets_obj(app, assets, assets_rtl) {
 
 	// eg: "js/marketplace.bundle.6SCSPSGQ.js"
 	for (const file of files) {
+		const parts = path.basename(file).split(".");
+		const key = [...parts.slice(0, -2), parts.at(-1)].join(".");
+		if (app === "frappe" && direct_keys.has(key)) continue;
+
 		const source_path = path.join(dist_path, file);
 		const dest_path = path.join(sites_path, assets_dist, file);
 
@@ -212,12 +231,6 @@ async function update_assets_obj(app, assets, assets_rtl) {
 			fs.mkdirSync(dest_dir, { recursive: true });
 			fs.copyFileSync(source_path, dest_path);
 		}
-
-		// eg: [ "marketplace", "bundle", "6SCSPSGQ", "js" ]
-		const parts = path.basename(file).split(".");
-
-		// eg: "marketplace.bundle.js"
-		const key = [...parts.slice(0, -2), parts.at(-1)].join(".");
 
 		// eg: "js/marketplace.bundle.6SCSPSGQ.js"
 		const value = path.join(prefix, file);
@@ -246,6 +259,7 @@ function build_assets_for_apps(apps, files) {
 		let file_map = {};
 		let style_file_map = {};
 		for (let file of files) {
+			if (direct_assets.has(path.resolve(file))) continue;
 			let relative_app_path = path.relative(apps_path, file);
 			let app = relative_app_path.split(path.sep)[0];
 
@@ -270,10 +284,9 @@ function build_assets_for_apps(apps, files) {
 				file_map[output_name] = file;
 			}
 		}
-		let build = build_files({
-			files: file_map,
-			outdir: output_path,
-		});
+		const build = Object.keys(file_map).length
+			? build_files({ files: file_map, outdir: output_path })
+			: null;
 		// RTL stylesheets are derived from the compiled LTR CSS instead of
 		// compiling every .bundle.scss a second time. Watch-mode rebuilds derive
 		// again in watch_plugin's onEnd.
@@ -285,7 +298,7 @@ function build_assets_for_apps(apps, files) {
 			return rtl_result ? [result, rtl_result] : [result];
 		});
 		return Promise.all([build, style_build]).then(([build_result, style_results]) => [
-			build_result,
+			...(build_result ? [build_result] : []),
 			...style_results,
 		]);
 	});
@@ -337,10 +350,10 @@ function build_files({ files, outdir }) {
 	// vue_style before cleanup: it re-hashes bundle filenames after inlining
 	// css, and cleanup must judge staleness against the renamed metafile
 	let build_plugins = [
-		vue(),
-		html_plugin,
-		vue_style_plugin,
-		sortable_global,
+		require("esbuild-plugin-vue3")(),
+		require("./frappe-html"),
+		require("./frappe-vue-style"),
+		require("./sortable-global"),
 		build_cleanup_plugin,
 	];
 	if (WATCH_MODE) build_plugins.push(watch_plugin);
@@ -560,7 +573,7 @@ async function write_assets_json(metafile) {
 	const { next: new_assets_json } = await update_assets_json(
 		assets_json_path,
 		(assets_json) => ({
-			...assets_json,
+			...without_direct_assets(assets_json),
 			...out,
 		})
 	);

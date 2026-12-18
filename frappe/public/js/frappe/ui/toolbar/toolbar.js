@@ -43,12 +43,25 @@ frappe.ui.toolbar.Toolbar = class {
 		this.bind_click();
 	}
 
+	get search() {
+		return (this._search ??= new frappe.search.SearchDialog());
+	}
+
+	set search(dialog) {
+		this._search = dialog;
+	}
+
 	setup_help() {
-		// Global Search (⌘G / Ctrl+G) is independent of the help/notifications UI,
-		// so its dialog is initialised before the early-return that skips help setup.
-		this.search = new frappe.search.SearchDialog();
+		// The two entry points share one dialog, created on first use.
 		frappe.provide("frappe.searchdialog");
-		frappe.searchdialog.search = this.search;
+		Object.defineProperty(frappe.searchdialog, "search", {
+			configurable: true,
+			enumerable: true,
+			get: () => this.search,
+			set: (dialog) => {
+				this.search = dialog;
+			},
+		});
 
 		if (!frappe.boot.desk_settings.notifications) {
 			return;
