@@ -1,4 +1,4 @@
-import { computed, effectScope, onScopeDispose, toRaw, watch } from "vue"
+import { computed, effectScope, getCurrentScope, toRaw, watch } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
 import type {
@@ -22,7 +22,7 @@ export function getListResource(resource: DocumentListResource, helpers: DataSou
 		// bindings read `data` before the first response
 		initialData: [],
 		...getFetchTriggers(resource),
-		...helpers.getHooks(resource),
+		...getHooks(resource, helpers),
 	})
 }
 
@@ -40,11 +40,22 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 		method: resource.method,
 		params: () => params.value,
 		...getFetchTriggers(resource),
-		...helpers.getHooks(resource),
+		...getHooks(resource, helpers),
 	})
 	// Params sent with submit(params) stay in use until reset, and would hide a changed binding.
 	watch(params, () => call.reset())
 	return call
+}
+
+// A request can end after its page closed or its document was replaced. Its scripts must not run then.
+function getHooks(resource: Resource, helpers: DataSourceHelpers) {
+	const scope = getCurrentScope()!
+	const hooks = helpers.getHooks(resource)
+	for (const name of ["onSuccess", "onError"]) {
+		const hook = hooks[name]
+		if (hook) hooks[name] = (value: any) => scope.active && hook(value)
+	}
+	return hooks
 }
 
 // The data layer reads `data` from the response, and only API v2 sends it.
@@ -59,7 +70,7 @@ function getFetchTriggers(resource: Resource) {
 }
 
 export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
-	const { transform, onSuccess, onError } = helpers.getHooks(resource)
+	const { transform, onSuccess, onError } = getHooks(resource, helpers)
 	const doc = useDoc({
 		doctype: resource.document_type,
 		// a filter can give the name as a number, and useDoc accepts only a string
@@ -75,10 +86,7 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 				return transform(copy) ?? copy
 			}),
 	})
-	if (onSuccess) {
-		// A request that is pending when the document is replaced still ends, and must not run the script.
-		onScopeDispose(doc.onSuccess(onSuccess))
-	}
+	if (onSuccess) doc.onSuccess(onSuccess)
 	if (onError) {
 		watch(
 			() => doc.error,

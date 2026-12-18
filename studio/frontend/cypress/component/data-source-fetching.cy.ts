@@ -212,6 +212,21 @@ describe("data source fetching", () => {
 		})
 	})
 
+	it("does not run a success script after the page closed", () => {
+		const loaded: string[] = []
+		cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
+		cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [ADMINISTRATOR] }, delay: 300 }).as("slowList")
+		cy.intercept(/\/api\/v2\/method\/frappe\.ping/, { body: { data: "pong" }, delay: 300 }).as("slowPing")
+		const on_success = (name: string) => `function onSuccess() { window.recordLoaded("${name}") }`
+		const resources = [
+			listResource({ on_success: on_success("list") }),
+			{ resource_name: "ping", resource_type: "API Resource", url: "frappe.ping", method: "GET", auto: true, on_success: on_success("api") } as Resource,
+		]
+		cy.wrap(loadPage(resources)).then((pageScope: any) => pageScope.teardownPage())
+		cy.wait(["@slowList", "@slowPing"])
+		cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
+	})
+
 	describe("Document", () => {
 		it("fetches the saved document", () => {
 			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
