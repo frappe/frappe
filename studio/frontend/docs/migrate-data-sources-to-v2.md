@@ -54,6 +54,10 @@ at `source.<method>.submit(params)`.
 | `runDocMethod.submit({ method, name })` | Not available. Use `useDoctype(doctype).runDocMethod.submit({ name, method, params })` in the page script. |
 | `setValue` followed by `runDocMethod` with `submit` | `setValue.submit({ name, docstatus: 1 })` saves and submits in one request. |
 | A transform that returns something other than an array | The result is ignored. Return an array. |
+| `reload()` after `next()` loads all the loaded rows again | `reload()` adds the last page again, so rows repeat. A changed filter adds its rows to the old ones. Do not use `next()` on a list that reloads or has bound filters. |
+| `insert.submit(values)` always loads the list again | The list loads again only with **Auto fetch**. Without it, call `reload()` after the insert. |
+| A `like` filter is sent as saved | A `like` value without `%` gets `%` on both sides, so `Hi` matches as `%Hi%`. |
+| Filters go in the request body | Filters go in the URL. A very long filter, such as `in` with hundreds of names, can exceed the server's URL limit. |
 
 In v2, `setValue.isLoading(name)` and `delete.isLoading(name)` give the loading
 state of one row.
@@ -65,6 +69,9 @@ state of one row.
 | `save.submit()` | `setValue.submit(values)` |
 | `setValueDebounced.submit(values)` | `setValue.submit(values)` with your own debounce |
 | `get.loading` | `loading` |
+| A whitelisted method needs read permission on the document | It needs write permission. |
+| Filters can find a Single DocType | Set the document name to the DocType name. |
+| A document name can contain `#`, `?` or `%` | Do not use v2 for such a document. The name is not encoded in the URL, so a request for `test#2` goes to the document `test`. This includes `setValue`, `delete` and whitelisted methods. |
 | A whitelisted method named like a member of the object, such as `reload` or `delete` | The page fails to load. Call the method with `useCall` in the page script. |
 
 ### API Resource
@@ -79,4 +86,4 @@ state of one row.
 
 Without **Auto fetch**, a v2 data source loads only when a script calls
 `fetch()`, `reload()` or `submit()`, the same as v1. It does not load again when
-a bound filter or param changes.
+a bound filter or param changes, or after `insert.submit(values)`.
