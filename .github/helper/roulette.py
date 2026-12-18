@@ -51,8 +51,21 @@ def get_queue_files(repo, base, head):
 	if len(files) >= 300:
 		return None
 	return [
-		name for change in files for name in (change["filename"], change.get("previous_filename")) if name
+		name
+		for change in files
+		if not is_version_bump(change)
+		for name in (change["filename"], change.get("previous_filename"))
+		if name
 	]
+
+
+def is_version_bump(change):
+	lines = [line for line in change.get("patch", "").splitlines() if line.startswith(("+", "-"))]
+	return (
+		change["filename"] == "frappe/__init__.py"
+		and bool(lines)
+		and all(re.fullmatch(r'[+-]__version__ = "[^"]*"', line) for line in lines)
+	)
 
 
 def queue_runs(build_type, files):
@@ -122,6 +135,9 @@ def is_docs(file):
 def _selftest():
 	assert is_docs("frappe/locale/main.pot"), "translation template alone must skip tests"
 	assert not is_docs("frappe/locale/de.po"), "translations change output, must run tests"
+	bump = {"filename": "frappe/__init__.py", "patch": '@@ -55 +55 @@\n-__version__ = "16.67.0"\n+__version__ = "16.67.1"'}
+	assert is_version_bump(bump), "a version bump alone runs nothing"
+	assert not is_version_bump({**bump, "patch": bump["patch"] + "\n+import os"}), "other edits run tests"
 	assert not queue_runs("ui", ["frappe/model/document.py"]), "python alone skips the UI suite"
 	assert not queue_runs("server", ["frappe/public/js/frappe/form/form.js"]), (
 		"frontend alone skips the server suite"
