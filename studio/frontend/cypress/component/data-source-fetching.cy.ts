@@ -227,6 +227,20 @@ describe("data source fetching", () => {
 		cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
 	})
 
+	it("does not add the data sources of a page that closed while they loaded", () => {
+		cy.intercept("POST", "/api/method/frappe.client.get_list", { body: { message: [listResource()] }, delay: 300 }).as(
+			"savedResources",
+		)
+		const pageScope: any = usePageScope()
+		cy.then(() => {
+			pageScope.setPageResources(page)
+			pageScope.teardownPage()
+		})
+		cy.wait("@savedResources")
+		cy.wait(200)
+		cy.get("@getList.all").should("have.length", 0)
+	})
+
 	describe("Document", () => {
 		it("fetches the saved document", () => {
 			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {

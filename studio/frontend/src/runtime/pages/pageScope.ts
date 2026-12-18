@@ -53,44 +53,32 @@ export function createPageScope(
 	const pageSetup = shallowRef<Function | null>(null)
 	const pageScriptVersion = ref(0)
 	const pageScriptReady = ref(false)
-	// Owns the watchers of the page's resources, so leaving the page stops them.
+	// Owns the watchers of the page's resources, so leaving the page stops them. Each load gets a new
+	// scope, and a load whose scope has stopped must not change the page.
 	let resourceScope = effectScope(true)
 
 	// RESOURCES
-	let pendingResources: Record<string, any> | null = null
 	async function setPageResources(page: StudioPage, preloadedResources?: Resource[]) {
-		stopResourceEffects()
-		// Each load uses its own map, so old async updates cannot change the current page resources.
+		resourceScope.stop()
+		const scope = (resourceScope = effectScope(true))
 		const pageResources = reactive({}) as Record<string, any>
-		pendingResources = pageResources
 
 		let resourceRows = preloadedResources
 		if (!resourceRows) {
 			studioPageResources.filters = { parent: page.name }
 			await studioPageResources.reload()
-			if (pendingResources !== pageResources) return
+			if (!scope.active) return
 			resourceRows = studioPageResources.data as Resource[]
 		}
 
-		await Promise.all(
-			resourceRows.map((resource: Resource) => addPageResource(resource, pageResources)),
-		)
-
-		if (pendingResources === pageResources) {
-			resources.value = pageResources
-		}
-	}
-
-	async function addPageResource(resource: Resource, pageResources: Record<string, any>) {
 		const builders = usesDataSourceV2() ? dataSourcesV2 : dataSourcesV1
-		return resourceScope.run(() =>
-			addDataSource(resource, pageResources, builders, {
-				getEvaluatedFilters,
-				getAPIParams,
-				getHooks,
-				getWhitelistedMethods,
-			}),
+		const helpers = { getEvaluatedFilters, getAPIParams, getHooks, getWhitelistedMethods }
+		await Promise.all(
+			resourceRows.map((resource: Resource) =>
+				scope.run(() => addDataSource(resource, pageResources, builders, helpers)),
+			),
 		)
+		if (scope.active) resources.value = pageResources
 	}
 
 	const getEvaluatedFilters = (filters: Filters | null = null) => {
@@ -190,13 +178,8 @@ export function createPageScope(
 		return {}
 	}
 
-	function stopResourceEffects() {
-		resourceScope.stop()
-		resourceScope = effectScope(true)
-	}
-
 	function teardownPage() {
-		stopResourceEffects()
+		resourceScope.stop()
 		// Changing the setup version unmounts the host and cleans up the script's effects.
 		setPageSetup(null)
 		pageScriptLoaded = false
