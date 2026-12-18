@@ -80,7 +80,7 @@ class TestStudioEditorWatcher(UnitTestCase):
 
 
 class TestDeskModules(UnitTestCase):
-	def test_only_current_startup_files_are_cacheable(self):
+	def test_unknown_startup_files_are_rejected(self):
 		from werkzeug.wrappers import Request
 
 		from frappe.desk.native_modules import startup
@@ -102,6 +102,26 @@ class TestDeskModules(UnitTestCase):
 				self.assertIn("immutable", response.headers["Cache-Control"])
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
 				self.assertEqual(startup("current").status_code, 404)
+
+	def test_cold_worker_serves_only_the_requested_published_script(self):
+		from werkzeug.wrappers import Request
+
+		from frappe.desk.native_modules import _startup_payload, startup
+
+		payload = _startup_payload({}, {}, {})
+		with (
+			patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"),
+			patch("frappe.request", Request.from_values(headers={"Accept-Encoding": "gzip"})),
+			patch("frappe.cache") as cache,
+			patch("frappe.desk.native_modules.desk_modules", return_value={"startup": None}) as modules,
+		):
+			cache.get_value.return_value = payload
+			self.assertEqual(startup(payload["version"]).data, payload["body"])
+			modules.assert_not_called()
+			self.assertEqual(startup("0" * 16).status_code, 404)
+			cache.get_value.return_value = None
+			modules.return_value = {"startup": payload}
+			self.assertEqual(startup(payload["version"]).data, payload["body"])
 
 	def test_source_aliases_use_one_stable_url(self):
 		from frappe.desk.native_modules import JS, _module, _startup_payload

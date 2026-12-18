@@ -347,6 +347,10 @@ def desk_modules():
 	if cache is not None:
 		with suppress(RedisError):
 			cache.set_value(cache_key, modules, shared=True, expires_in_sec=86400)
+			# A different worker can receive the script request. The URL identifies
+			# the exact public bytes, including during a rolling restart.
+			payload = modules["startup"]
+			cache.set_value("desk-startup:" + payload["version"], payload, shared=True, expires_in_sec=86400)
 	return modules
 
 
@@ -357,6 +361,14 @@ def startup(v: str):
 
 	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1":
 		return Response(status=404)
+	# Never use the requested version to select the map for a new page.
+	# Only reuse a previously published script under its own content hash.
+	if re.fullmatch(r"[0-9a-f]{16}", v) and frappe.cache is not None:
+		with suppress(RedisError):
+			payload = frappe.cache.get_value("desk-startup:" + v, shared=True, expires=True)
+			if payload and payload["version"] == v:
+				return startup_response(payload)
+
 	payload = desk_modules()["startup"]
 	if not payload or payload["version"] != v:
 		return Response(status=404)
