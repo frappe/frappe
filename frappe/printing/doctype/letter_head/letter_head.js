@@ -99,6 +99,7 @@ async function select_latest_record(frm, dialog) {
 				limit: 1,
 		  })
 		: [];
+	if (dialog.get_value("preview_doctype") !== doctype) return;
 	const name = latest?.name || "";
 	if (dialog.get_value("preview_name") === name) {
 		render_letter_head_preview(frm, dialog);
