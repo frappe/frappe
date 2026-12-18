@@ -841,11 +841,7 @@
    "link_fieldname": "document_type"
   }
  ],
-<<<<<<< HEAD
- "modified": "2026-10-14 10:00:00.000000",
-=======
  "modified": "2026-12-10 17:18:53.644015",
->>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
  "modified_by": "Administrator",
  "module": "Core",
  "name": "DocType",

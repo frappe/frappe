@@ -985,7 +985,6 @@ frappe.ui.Combobox = class Combobox {
 		};
 		window.addEventListener("resize", this.onresize);
 		document.addEventListener("scroll", this.onreposition, { capture: true, passive: true });
-		document.addEventListener("animationend", this.onreposition, { capture: true });
 		window.visualViewport?.addEventListener("resize", this.onresize);
 		window.visualViewport?.addEventListener("scroll", this.onresize);
 
@@ -1151,7 +1150,6 @@ frappe.ui.Combobox = class Combobox {
 		document.removeEventListener("focusin", this.onfocusin);
 		window.removeEventListener("resize", this.onresize);
 		document.removeEventListener("scroll", this.onreposition, { capture: true });
-		document.removeEventListener("animationend", this.onreposition, { capture: true });
 		window.visualViewport?.removeEventListener("resize", this.onresize);
 		window.visualViewport?.removeEventListener("scroll", this.onresize);
 

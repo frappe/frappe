@@ -1053,6 +1053,7 @@ export default class GridRow {
 
 		$col.field_area = $('<div class="field-area"></div>').appendTo($col).toggle(false);
 		$col.static_area = $('<div class="static-area ellipsis"></div>').appendTo($col).html(txt);
+		this.fit_static_pills($col.static_area[0]);
 
 		// set title attribute to see full label for columns in the heading row
 		if (!this.doc) {
@@ -1509,11 +1510,16 @@ export default class GridRow {
 		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
 			this.fetch_missing_link_title(df, value);
 		}
+		// the combobox field shows pills while editing, so the other rows show them too
+		if (
+			["Table MultiSelect", "MultiSelectPills"].includes(df?.fieldtype) &&
+			frappe.ui.form.is_combobox_link_enabled()
+		) {
+			return this._static_pills(value, df);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
 	}
 
-<<<<<<< HEAD
-=======
 	_static_pills(value, df) {
 		let labels = value || [];
 		if (df.fieldtype === "Table MultiSelect") {
@@ -1554,7 +1560,6 @@ export default class GridRow {
 		this.pills_observer.observe(static_area);
 	}
 
->>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
 	fetch_missing_link_title(df, value) {
 		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
 		if (
@@ -1593,6 +1598,7 @@ export default class GridRow {
 		let column = this.columns[fieldname];
 		if (column) {
 			column.static_area.html(txt || "");
+			this.fit_static_pills(column.static_area[0]);
 			if (df && df.reqd) {
 				column.toggleClass(
 					"error",

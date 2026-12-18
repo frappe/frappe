@@ -35,11 +35,7 @@ test.describe("Control MultiSelect (combobox)", () => {
 	const field = (page, fieldname) =>
 		page.locator(`.frappe-control[data-fieldname=${fieldname}] .es-combobox`).first();
 	const panel = (page) => page.locator(".es-combobox__panel[data-state='open']");
-<<<<<<< HEAD
-	const search = (page) => panel(page).locator(".es-combobox__input");
-=======
 	const search = (page) => panel(page).locator("input.es-combobox__input:focus");
->>>>>>> 9e0873d (fix(combobox): polish multi-select, keyboard and RTL details)
 	const option = (page, text) =>
 		panel(page).locator(".es-combobox__list [role='option']", { hasText: text }).first();
 	const pills = (page, fieldname) =>
