@@ -206,6 +206,10 @@ class Workspace(DeskViews):
 		if item.get("link_type") == "DocType":
 			item["description"] = frappe.get_meta(item.link_to).description
 
+		# a link added to a standard workspace is saved as a customization, which skips `Workspace.validate`
+		if item.get("link_type") == "Report" and not item.is_query_report and not item.report_ref_doctype:
+			item["report_ref_doctype"] = self.allowed_reports.get(item.link_to, {}).get("ref_doctype")
+
 		# Translate label
 		item["label"] = _(item.label) if item.label else _(item.name)
 
@@ -301,6 +305,7 @@ class Workspace(DeskViews):
 						new_item["is_query_report"] = 1
 					else:
 						new_item["ref_doctype"] = report.get("ref_doctype")
+						new_item["report_ref_doctype"] = report.get("ref_doctype")
 
 				# Translate label
 				new_item["label"] = _(item.label) if item.label else _(item.link_to)
