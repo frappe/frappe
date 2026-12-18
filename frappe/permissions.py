@@ -470,31 +470,12 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None):
 					# to Company 'Restricted Company' in row 3, field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
-<<<<<<< HEAD
-					).format(
-						_(meta.name),
-						_(field.options),
-						d.get(field.fieldname) or _("empty"),
-						d.idx,
-						_(field.label, context=field.parent) if field.label else field.fieldname,
-					)
-=======
-					).format(_(d.doctype), _(field.options), link_value, d.idx, field_label)
->>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
+					).format(_(meta.name), _(field.options), link_value, d.idx, field_label)
 				else:
 					# "You are not allowed to access Company 'Restricted Company' in field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
-<<<<<<< HEAD
-					).format(
-						_(meta.name),
-						_(field.options),
-						d.get(field.fieldname) or _("empty"),
-						_(field.label, context=field.parent) if field.label else field.fieldname,
-					)
-=======
-					).format(_(d.doctype), _(field.options), link_value, field_label)
->>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
+					).format(_(meta.name), _(field.options), link_value, field_label)
 
 				push_perm_check_log(msg, debug=debug)
 

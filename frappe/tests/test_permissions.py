@@ -7,22 +7,12 @@ import frappe.defaults
 import frappe.model.meta
 import frappe.permissions
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-<<<<<<< HEAD
 from frappe.core.doctype.user_permission.user_permission import clear_user_permissions
 from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
-=======
-from frappe.core.page.permission_manager.permission_manager import (
-	add,
-	get_roles_and_doctypes,
-	remove,
-	reset,
-	update,
-)
 from frappe.custom.doctype.property_setter.property_setter import (
 	delete_property_setter,
 	make_property_setter,
 )
->>>>>>> ff498e4 (fix: explain empty link fields in user permission errors)
 from frappe.desk.form.load import getdoc
 from frappe.installer import _delete_doctypes
 from frappe.permissions import (
@@ -542,7 +532,7 @@ class TestPermissions(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		reset("Salutation")
 		reset("Contact")
-		add_user_permission("Salutation", "Mr", self.test3_user)
+		add_user_permission("Salutation", "Mr", "test3@example.com")
 		self.set_strict_user_permissions(1)
 		self.addCleanup(self.set_strict_user_permissions, 0)
 		self.addCleanup(clear_user_permissions_for_doctype, "Salutation")
