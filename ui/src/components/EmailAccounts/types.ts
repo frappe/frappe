@@ -70,8 +70,8 @@ export interface AccountForm {
   use_ssl_for_outgoing: boolean;
   enable_incoming: boolean;
   enable_outgoing: boolean;
-  /** The host's own Check fields (`extraFields`), by fieldname. */
-  extra: Record<string, boolean>;
+  /** The host's own Check fields (`extraFields`), by fieldname; null on a new account until set. */
+  extra: Record<string, boolean | null>;
 }
 
 export interface FieldError {

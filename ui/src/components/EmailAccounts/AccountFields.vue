@@ -139,7 +139,10 @@
 				:title="__(field.label)"
 				:description="field.description ? __(field.description) : undefined"
 			>
-				<Switch v-model="form.extra[field.fieldname]" />
+				<Switch
+					:model-value="form.extra[field.fieldname] ?? Boolean(Number(field.default))"
+					@update:model-value="(on: boolean) => (form.extra[field.fieldname] = on)"
+				/>
 			</SettingsRow>
 		</div>
 	</div>
@@ -176,7 +179,8 @@ const { meta } = useDoctypeMeta(() => (props.extraFields?.length ? "Email Accoun
 const extra = computed(() =>
 	(props.extraFields ?? []).flatMap((name) => {
 		const field = meta.value?.fields?.find((f) => f.fieldname === name);
-		return field?.fieldtype === "Check" ? [field as typeof field & { description?: string }] : [];
+		type CheckField = typeof field & { description?: string; default?: string | number };
+		return field?.fieldtype === "Check" ? [field as CheckField] : [];
 	})
 );
 const root = ref<HTMLElement>();
