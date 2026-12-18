@@ -70,6 +70,8 @@ export interface AccountForm {
   use_ssl_for_outgoing: boolean;
   enable_incoming: boolean;
   enable_outgoing: boolean;
+  /** The host's own Check fields (`extraFields`), by fieldname. */
+  extra: Record<string, boolean>;
 }
 
 export interface FieldError {
@@ -102,6 +104,8 @@ export interface SignInReturn {
 
 export interface EmailAccountsController {
   accounts: EmailAccount[];
+  /** The host's own Email Account Check fields the forms show. */
+  extraFields: string[];
   /**
    * The sign-in this page landed back from, or null. Reading it takes the result out of the URL;
    * a new mailbox becomes the default incoming and outgoing account where none is.

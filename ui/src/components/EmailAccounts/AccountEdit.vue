@@ -72,6 +72,7 @@
 						v-model:form="form"
 						:service="service"
 						:oauth="account.auth_method === 'OAuth'"
+						:extra-fields="controller.extraFields"
 						:error="invalid"
 						editing
 					/>
@@ -111,9 +112,12 @@ const oneClick = useOneClick();
 const reconnectable = computed(() => canReconnect(props.account, oneClick.data));
 const formId = useId();
 
-const form = ref(emptyForm(props.account));
+const form = ref(emptyForm(props.account, props.controller.extraFields));
 const changes = computed(() => {
-	const saved = credentials(service.value, emptyForm(props.account));
+	const saved = credentials(
+		service.value,
+		emptyForm(props.account, props.controller.extraFields)
+	);
 	return Object.fromEntries(
 		Object.entries(credentials(service.value, form.value)).filter(
 			([field, value]) => saved[field] !== value

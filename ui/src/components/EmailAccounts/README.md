@@ -31,6 +31,10 @@ const unsaved = ref(false);
 - **`providers`**: the Email Account `service` values to offer tiles for when adding an
   account, such as `["GMail", "Outlook.com", ""]`, where `""` is Custom email. All of them by
   default.
+- **`extraFields`**: the host app's own Check fields on Email Account, such as CRM's
+  `["create_lead_from_incoming_email"]`. Each shows as a switch under Receive and Send on the
+  add and edit forms, with the label and description from Email Account's Meta, and saves with
+  the account. Guided mode leaves them out, like Receive and Send.
 - **`created(service, account)`**: a mailbox was added, with a password or API key, or by one-click
   sign-in, for host side effects such as onboarding steps and telemetry. `account` is the new
   Email Account once the list holds it. A reconnect is not a new mailbox and does not emit it.

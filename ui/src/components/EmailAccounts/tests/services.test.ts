@@ -142,6 +142,15 @@ describe("emptyForm", () => {
     const account = doc({ password: "******", api_secret: "****" });
     expect(emptyForm(account)).toMatchObject({ password: "******", api_secret: "****" });
   });
+
+  it("reads the host's extra Check fields off a saved account, off when unset", () => {
+    const account = { ...doc(), create_lead_from_incoming_email: 1 } as EmailAccountDoc;
+    expect(emptyForm(account, ["create_lead_from_incoming_email", "skip_spam"]).extra).toEqual({
+      create_lead_from_incoming_email: true,
+      skip_spam: false,
+    });
+    expect(emptyForm().extra).toEqual({});
+  });
 });
 
 describe("credentials", () => {
@@ -152,6 +161,17 @@ describe("credentials", () => {
     expect(credentials(service("Frappe Mail"), form())).not.toHaveProperty(
       "api_secret",
     );
+  });
+
+  it("saves the host's extra fields as Check values, for every kind of account", () => {
+    const extra = { create_lead_from_incoming_email: true, skip_spam: false };
+    expect(credentials(service("GMail"), form({ extra }))).toMatchObject({
+      create_lead_from_incoming_email: 1,
+      skip_spam: 0,
+    });
+    expect(credentials(service("Frappe Mail"), form({ extra }))).toMatchObject({
+      create_lead_from_incoming_email: 1,
+    });
   });
 });
 

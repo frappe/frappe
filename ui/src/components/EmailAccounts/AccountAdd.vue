@@ -54,6 +54,7 @@
 							:service="selected"
 							:guided="guided"
 							:fixed-email="guided && emailFromGmail"
+							:extra-fields="controller.extraFields"
 							:error="invalid"
 						/>
 					</fieldset>
@@ -177,8 +178,8 @@ const connectError = ref<unknown>(null);
 const unavailable = ref(false);
 const headingId = useId();
 const formId = useId();
-const blank = JSON.stringify(emptyForm());
-const form = ref(emptyForm());
+const blank = JSON.stringify(emptyForm(undefined, props.controller.extraFields));
+const form = ref(emptyForm(undefined, props.controller.extraFields));
 const dirty = computed(() => JSON.stringify(form.value) !== blank);
 watch(dirty, (value) => emit("dirty", value));
 const invalid = ref<FieldError>();
@@ -275,7 +276,7 @@ async function back() {
 	const i = offered.value.indexOf(selected.value);
 	selected.value = null;
 	unavailable.value = false;
-	form.value = emptyForm();
+	form.value = emptyForm(undefined, props.controller.extraFields);
 	emailFromGmail.value = false;
 	await nextTick();
 	tiles.value?.querySelectorAll("button")[i]?.focus();

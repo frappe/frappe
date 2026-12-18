@@ -17,6 +17,16 @@ vi.mock("../useEmailAccounts", () => ({
   useOneClick: () => ({ data: oneClick.services }),
 }));
 
+// Email Account's Meta, for the host's extra fields
+const meta = vi.hoisted(() => ({ fields: [] as object[] }));
+vi.mock("../../../composables/useDoctypeMeta", async (importOriginal) => {
+  const { computed } = await import("vue");
+  return {
+    ...(await importOriginal<object>()),
+    useDoctypeMeta: () => ({ meta: computed(() => ({ fields: meta.fields })) }),
+  };
+});
+
 const reconnect = vi.fn();
 const pull = vi.fn();
 const update = vi.fn();
@@ -38,12 +48,12 @@ const account = {
 let app: App;
 let root: HTMLElement;
 
-function mount(overrides = {}) {
+function mount(overrides = {}, extraFields: string[] = []) {
   root = document.createElement("div");
   document.body.append(root);
   app = createApp(AccountEdit, {
     account: { ...account, ...overrides },
-    controller: { reconnect, pull, update },
+    controller: { reconnect, pull, update, extraFields },
     onBack,
   });
   app.mount(root);
@@ -237,4 +247,38 @@ it("asks before saving with receiving off on the default incoming account", asyn
 
   confirm.mock.calls[0][0].onConfirm({ close: vi.fn() });
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Support" }), { enable_incoming: 0 }, undefined);
+});
+
+it("shows the host's Check fields labelled from Meta, and saves a change to one", async () => {
+  meta.fields = [
+    {
+      fieldname: "create_lead_from_incoming_email",
+      fieldtype: "Check",
+      label: "Create Lead from Incoming Emails",
+      description: "Automatically create a lead when an incoming email is received",
+    },
+    { fieldname: "notes", fieldtype: "Data", label: "Notes" },
+  ];
+  update.mockResolvedValue(undefined);
+  mount(
+    { auth_method: "Basic", authKind: "password", status: "active" },
+    ["create_lead_from_incoming_email", "notes", "missing"],
+  );
+
+  expect(root.textContent).toContain("Create Lead from Incoming Emails");
+  expect(root.textContent).toContain("Automatically create a lead when an incoming email is received");
+  expect(root.textContent).not.toContain("Notes");
+  // Receive and Send come first, then the host's field
+  const switches = root.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+  expect(switches).toHaveLength(3);
+  switches[2].click();
+  await nextTick();
+
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await nextTick();
+  expect(update).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Support" }),
+    { create_lead_from_incoming_email: 1 },
+    undefined,
+  );
 });
