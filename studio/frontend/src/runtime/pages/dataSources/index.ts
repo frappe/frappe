@@ -57,25 +57,18 @@ async function addDocumentResource(
 	}
 
 	// A filter change means a new docname, so the entry is replaced with a resource for that document.
-	// loadDoc is the entry's only writer; latestRequest keeps only the newest lookup's result.
+	// Each lookup owns a scope. A newer lookup or the closed page stops it, and then its result is dropped.
 	const pageScope = getCurrentScope()!
-	let latestRequest = 0
 	let docScope: EffectScope | undefined
 	async function loadDoc(currentFilters: Partial<Filters>) {
-		const request = ++latestRequest
-		const docname = await resolveDocumentName(resource, currentFilters, builders)
-		// A lookup can end after the page closed. Its document does not belong to the next page.
-		if (request !== latestRequest || !pageScope.active) return
-		// The replaced document has watchers, and they keep it in memory until the page closes.
 		docScope?.stop()
-		if (!docname) {
-			pageResources[resource.resource_name] = undefined
-			return
-		}
-		docScope = pageScope.run(() => effectScope())!
-		pageResources[resource.resource_name] = docScope.run(() =>
-			builders.getDocumentResource(resource, helpers, docname),
-		)
+		const scope = pageScope.run(() => effectScope())
+		docScope = scope
+		const docname = await resolveDocumentName(resource, currentFilters, builders)
+		if (!scope?.active) return
+		pageResources[resource.resource_name] = docname
+			? scope.run(() => builders.getDocumentResource(resource, helpers, docname))
+			: undefined
 	}
 
 	const filters = computed(() => helpers.getEvaluatedFilters(resource.filters) || {})
