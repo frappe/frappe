@@ -244,6 +244,21 @@ describe("data source fetching", () => {
 			})
 		})
 
+		it("does not run the success script of a replaced document", () => {
+			const loaded: string[] = []
+			cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
+			cy.intercept(/\/api\/v2\/document\/User\/Guest$/, { body: { data: { name: "Guest" } }, delay: 500 })
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ name: "{{ userId }}" }),
+				on_success: "function onSuccess(doc) { window.recordLoaded(doc.name) }",
+			})
+			cy.wrap(loadPage([resource], [variable("userId", "String", '"Guest"')])).then((pageScope: any) => {
+				pageScope.setValueInVariable("userId", "Administrator")
+				cy.wait(1000).then(() => expect(loaded).to.deep.equal(["Administrator"]))
+			})
+		})
+
 		it("looks up the document name from other filters", () => {
 			const resource = documentResource({
 				fetch_document_using_filters: true,
