@@ -1,4 +1,4 @@
-import { useStore } from "./store.js";
+import { useStore } from "./store";
 
 export function create_layout(fields) {
 	let store = useStore();

@@ -5,19 +5,19 @@ import {
 	pluck,
 	serialize_layout,
 	typst_blockers_client,
-} from "../utils.js";
-import { fields, layout_nodes } from "../layout.js";
-import { useConditions } from "../composables/useConditions.js";
-import { useLayoutHistory } from "./useLayoutHistory.js";
-import { usePreviewDoc } from "../composables/usePreviewDoc.js";
-import { useSelection } from "../composables/useSelection.js";
-import { useLayoutMutations } from "../composables/useLayoutMutations.js";
-import { useClipboard } from "../composables/useClipboard.js";
-import { useSnippets } from "../composables/useSnippets.js";
-import { useTreeNavigation } from "../composables/useTreeNavigation.js";
+} from "../utils";
+import { fields, layout_nodes } from "../layout";
+import { useConditions } from "../composables/useConditions";
+import { useLayoutHistory } from "./useLayoutHistory";
+import { usePreviewDoc } from "../composables/usePreviewDoc";
+import { useSelection } from "../composables/useSelection";
+import { useLayoutMutations } from "../composables/useLayoutMutations";
+import { useClipboard } from "../composables/useClipboard";
+import { useSnippets } from "../composables/useSnippets";
+import { useTreeNavigation } from "../composables/useTreeNavigation";
 import { watch, ref, computed, nextTick } from "vue";
-import { useDraftSave } from "./useDraftSave.js";
-import { useVersions } from "./useVersions.js";
+import { useDraftSave } from "./useDraftSave";
+import { useVersions } from "./useVersions";
 
 export function getStore(print_format_name) {
 	// variables

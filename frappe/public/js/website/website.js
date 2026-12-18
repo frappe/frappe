@@ -37,7 +37,6 @@ $.extend(frappe, {
 		}
 		if (
 			link === "/assets/frappe/js/bottom_sheet.bundle.js" ||
-			link === "/assets/frappe/js/frappe/file_uploader/website.js" ||
 			link === "/assets/frappe/js/leaflet.bundle.js"
 		)
 			return import(link);

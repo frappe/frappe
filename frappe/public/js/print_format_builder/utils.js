@@ -1,5 +1,5 @@
-import { layout_nodes } from "./layout.js";
-import { is_printable_docfield } from "./fieldtypes.js";
+import { layout_nodes } from "./layout";
+import { is_printable_docfield } from "./fieldtypes";
 
 export function set_prop(target, key, value, fallback) {
 	if (!target) return;

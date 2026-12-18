@@ -50,35 +50,10 @@ SHARED_LIBRARIES = {
 }
 
 
-WORKFLOW_DEPENDENCIES = {
-	"flow": ("@vue-flow/core", "dist/vue-flow-core.mjs"),
-	"background": ("@vue-flow/background", "dist/vue-flow-background.mjs"),
-	"core": ("@vueuse/core", "index.mjs"),
-	"shared": ("@vueuse/shared", "index.mjs"),
-}
-
-
-@frappe.whitelist(methods=["GET"])
-def workflow_dependency(name: str):
-	"""Serve the workflow editor's fixed ES modules with a JavaScript MIME type."""
-	from werkzeug.wrappers import Response
-
-	if os.getenv("FRAPPE_DESK_SOURCE_MODULES") != "1" or name not in WORKFLOW_DEPENDENCIES:
-		return Response(status=404)
-
-	package, filename = WORKFLOW_DEPENDENCIES[name]
-	source = (Path(__file__).resolve().parents[2] / "node_modules" / package / filename).read_bytes()
-	if name == "flow":
-		# Vue Flow checks process.env.NODE_ENV in its warning handler.
-		source = b'const process = {env: {NODE_ENV: "production"}};\n' + source
-	return Response(source, mimetype="application/javascript")
-
-
 @cache
 def shared_assets():
 	"""Use the same public paths on Desk and website pages."""
 	assets = {name: JS + name for name in ("bottom_sheet.bundle.js", "leaflet.bundle.js")}
-	assets["file_uploader.bundle.js"] = JS + "frappe/file_uploader/website.js"
 	assets["print.bundle.js"] = JS + "print_barcode.js"
 	for name, (_, file, _) in SHARED_LIBRARIES.items():
 		assets[name] = VENDOR + file
@@ -164,14 +139,9 @@ def desk_modules():
 	app = root.parents[2]
 	imports = {
 		**HIGHLIGHT_IMPORTS,
-		"vue": VENDOR + "vue/dist/vue.runtime.esm-browser.prod.js",
 		"@sentry/browser": _module("export const init = window.Sentry.init;"),
 		"frappe-gantt/timeline": VENDOR + "frappe-gantt/dist/frappe-gantt-timeline.es.js",
-		"cropperjs": VENDOR + "cropperjs/dist/cropper.esm.js",
 		"photoswipe": VENDOR + "photoswipe/dist/photoswipe.esm.min.js",
-		"pinia": VENDOR + "pinia/dist/pinia.esm-browser.js",
-		"vue-demi": _module((app / "node_modules/vue-demi/lib/index.mjs").read_text()),
-		"@vue/devtools-api": VENDOR + "@vue/devtools-api/lib/esm/index.js",
 		"@fullcalendar/": VENDOR + "@fullcalendar/",
 		"preact": VENDOR + "preact/dist/preact.module.js",
 		"preact/compat": VENDOR + "preact/compat/dist/compat.module.js",
@@ -184,22 +154,6 @@ def desk_modules():
 		"frappe-charts/dist/frappe-charts.esm": VENDOR + "frappe-charts/dist/frappe-charts.esm.js",
 		"@framework/ui/island/host": _module((app / "ui/island/host.js").read_text()),
 	}
-	imports["@headlessui/vue"] = VENDOR + "@headlessui/vue/dist/components/combobox/combobox.js"
-	draggable = VENDOR + "vuedraggable/src/"
-	imports["vuedraggable"] = draggable + "vuedraggable.js"
-	for path in (
-		"util/htmlHelper",
-		"util/console",
-		"util/string",
-		"util/tags",
-		"core/componentBuilderHelper",
-		"core/renderHelper",
-		"core/sortableEvents",
-		"core/componentStructure",
-	):
-		imports[draggable + path] = draggable + path + ".js"
-	for name, (package, _) in WORKFLOW_DEPENDENCIES.items():
-		imports[package] = f"/api/method/frappe.desk.native_modules.workflow_dependency?name={name}"
 	for package in ("core", "daygrid", "list", "timegrid", "interaction"):
 		name = "@fullcalendar/" + package
 		imports[name] = VENDOR + name + "/index.js"
@@ -300,7 +254,7 @@ def desk_modules():
 		VENDOR + file if name in LAZY_GLOBALS else versioned_vendor(VENDOR + file)
 		for name, (file, _) in GLOBALS.items()
 	]
-	for name in ("vue", "socket.io-client", "@popperjs/core/browser", "frappe-charts/dist/frappe-charts.esm"):
+	for name in ("socket.io-client", "@popperjs/core/browser", "frappe-charts/dist/frappe-charts.esm"):
 		imports[name] = versioned_vendor(imports[name])
 
 	# Share only public, file-derived data. Recheck content after a restart,

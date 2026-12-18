@@ -1,7 +1,7 @@
 import { createApp, watchEffect } from "vue";
 import { createPinia } from "pinia";
-import { useStore } from "./store.js";
-import FormBuilderComponent from "./FormBuilder.js";
+import { useStore } from "./store";
+import FormBuilderComponent from "./FormBuilder.vue";
 import { registerGlobalComponents } from "./globals.js";
 
 class FormBuilder {
@@ -19,7 +19,6 @@ class FormBuilder {
 		force_read_only,
 		creates_fields,
 	}) {
-		frappe.require("/assets/frappe/js/form_builder/form_builder.css");
 		this.$wrapper = $(wrapper);
 		this.frm = frm;
 		this.page = frm.page;

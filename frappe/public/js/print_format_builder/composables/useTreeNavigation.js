@@ -1,5 +1,5 @@
 import { nextTick, ref, watch } from "vue";
-import { zone_of, zones } from "../layout.js";
+import { zone_of, zones } from "../layout";
 
 export function useTreeNavigation({ layout, letterhead, selection, scroll_target }) {
 	const {

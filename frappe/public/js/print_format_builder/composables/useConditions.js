@@ -1,5 +1,5 @@
 import { computed, ref, watch } from "vue";
-import { layout_nodes } from "../layout.js";
+import { layout_nodes } from "../layout";
 
 export function useConditions(layout, preview_doc) {
 	const results = ref({});

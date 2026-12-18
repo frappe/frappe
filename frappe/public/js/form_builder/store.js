@@ -4,7 +4,7 @@ import {
 	scrub_field_names,
 	load_doctype_model,
 	section_boilerplate,
-} from "./utils.js";
+} from "./utils";
 import { computed, nextTick, ref } from "vue";
 import { useDebouncedRefHistory, onKeyDown, useActiveElement } from "@vueuse/core";
 
@@ -156,7 +156,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		form.value.active_tab = (tabs[previous_index] ?? tabs[0])?.df.name ?? null;
 	}
 
-	// deferred to nextTick so it lands after the FormBuilder layout watcher sets dirty
+	// deferred to nextTick so it lands after FormBuilder.vue's layout watcher sets dirty
 	function finish_fetch() {
 		// Capture dirty state before nextTick so a concurrent frm.dirty() call
 		// (e.g. from sync_fields) is not erased by the post-fetch cleanup.
@@ -736,7 +736,7 @@ export const useStore = defineStore("form-builder-store", () => {
 	function add_new_tab(sections = [section_boilerplate()]) {
 		validate_web_form_page_limit();
 
-		// Tabs shows an unnamed page as "Page N"
+		// Tabs.vue shows an unnamed page as "Page N"
 		let label = is_web_form.value ? "" : "Tab " + (form.value.layout.tabs.length + 1);
 
 		let tab = {

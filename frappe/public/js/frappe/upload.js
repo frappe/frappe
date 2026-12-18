@@ -89,7 +89,6 @@ frappe.ui.FileUploader = class FileUploader {
 			allow_toggle_optimize,
 			allow_google_drive,
 			before_other_picker,
-			on_drive_cancel: () => frm?.attachments?.new_attachment(),
 			additional_upload_handlers: this.constructor.UploadOptions.map((k) => ({
 				...k,
 				wrappedAction: () =>
@@ -104,11 +103,10 @@ frappe.ui.FileUploader = class FileUploader {
 		};
 		const initial_files = Array.from(files || []);
 		const mount = () => {
-			const styles = frappe.ui.mount_file_uploader(this, props);
+			frappe.ui.mount_file_uploader(this, props);
 			if (initial_files.length) {
 				this.uploader.add_files(initial_files);
 			}
-			return styles;
 		};
 		this.ready = frappe.ui.mount_file_uploader
 			? Promise.resolve(mount())

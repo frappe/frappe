@@ -1,8 +1,8 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
-import { useStore } from "./store.js";
-import WorkflowBuilderComponent from "./WorkflowBuilder.js";
-import { registerGlobalComponents } from "../form_builder/components/controls/index.js";
+import { useStore } from "./store";
+import WorkflowBuilderComponent from "./WorkflowBuilder.vue";
+import { registerGlobalComponents } from "./globals.js";
 
 class WorkflowBuilder {
 	constructor({ wrapper, page, workflow }) {
@@ -20,7 +20,6 @@ class WorkflowBuilder {
 		this.page.set_title(__("Editing {0}", [this.workflow]));
 
 		this.setup_page_actions();
-		frappe.require("/assets/frappe/js/workflow_builder/workflow_builder.css");
 		this.setup_app();
 	}
 
@@ -61,13 +60,7 @@ class WorkflowBuilder {
 		registerGlobalComponents(app);
 
 		// mount the app
-		this.app = app;
 		this.$workflow_builder = app.mount(this.$wrapper.get(0));
-	}
-
-	destroy() {
-		this.app.unmount();
-		this.store.$dispose();
 	}
 }
 

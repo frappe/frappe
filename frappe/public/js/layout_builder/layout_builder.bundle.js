@@ -1,8 +1,16 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
-import { useLayoutBuilderStore } from "./store.js";
-import LayoutBuilderComponent from "./components/LayoutBuilder.js";
+import { useLayoutBuilderStore } from "./store";
+import LayoutBuilderComponent from "./components/LayoutBuilder.vue";
 
+/**
+ * DocType Layout visual builder.
+ *
+ * Usage (from doctype_layout.js):
+ *   frappe.require("layout_builder.bundle.js").then(() => {
+ *     frappe.layout_builder = new frappe.ui.LayoutBuilder({ wrapper, frm });
+ *   });
+ */
 class LayoutBuilder {
 	constructor({ wrapper, frm }) {
 		this.$wrapper = $(wrapper);
@@ -15,6 +23,11 @@ class LayoutBuilder {
 	_setup() {
 		const pinia = createPinia();
 		const app = createApp(LayoutBuilderComponent);
+		// expose frappe globals inside Vue (same pattern as FormBuilder)
+		app.config.globalProperties.__ = window.__;
+		app.config.globalProperties.frappe = window.frappe;
+		app.config.globalProperties.is_touch_screen_device = () =>
+			"ontouchstart" in window || navigator.maxTouchPoints > 0;
 		app.use(pinia);
 		this._app = app;
 		this.store = useLayoutBuilderStore();

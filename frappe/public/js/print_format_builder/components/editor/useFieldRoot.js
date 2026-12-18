@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { parse_inline_style } from "../../utils.js";
+import { parse_inline_style } from "../../utils";
 
 export function useFieldStyles(props) {
 	const custom_style = computed(() => parse_inline_style(props.df.custom_style));

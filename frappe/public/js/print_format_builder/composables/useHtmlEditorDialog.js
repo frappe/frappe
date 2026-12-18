@@ -1,4 +1,4 @@
-import { render_jinja_html, strip_unsafe_html } from "../utils.js";
+import { render_jinja_html, strip_unsafe_html } from "../utils";
 
 const PREVIEW_CSS = `
 	* { box-sizing: border-box; }

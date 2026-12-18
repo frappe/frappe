@@ -232,7 +232,10 @@ class TestDeskModules(UnitTestCase):
 		from frappe.desk.native_modules import SOURCE_MODULES
 		from frappe.utils import get_assets_json
 
-		compiled = {"barcode.bundle.js": "/assets/frappe/dist/js/barcode.bundle.ABC.js"}
+		compiled = {
+			"barcode.bundle.js": "/assets/frappe/dist/js/barcode.bundle.ABC.js",
+			"file_uploader.bundle.js": "/assets/frappe/dist/js/file_uploader.bundle.ABC.js",
+		}
 		with patch("frappe.conf") as conf, patch("frappe.client_cache") as cache:
 			conf.developer_mode = False
 			cache.get_value.return_value = compiled.copy()
@@ -241,10 +244,10 @@ class TestDeskModules(UnitTestCase):
 			with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
 				self.assertEqual(get_assets_json(), compiled)
 
+		self.assertEqual(assets["file_uploader.bundle.js"], compiled["file_uploader.bundle.js"])
 		for name, path in {
 			"barcode.bundle.js": "node_modules/jsbarcode/dist/JsBarcode.all.min.js",
 			"video_player.bundle.js": "node_modules/plyr/dist/plyr.polyfilled.min.js",
-			"file_uploader.bundle.js": "js/frappe/file_uploader/website.js",
 			"leaflet.bundle.js": "js/leaflet.bundle.js",
 			"print.bundle.js": "js/print_barcode.js",
 		}.items():
@@ -263,11 +266,9 @@ class TestDeskModules(UnitTestCase):
 			root = app / "frappe/public/js"
 			for file in [
 				"ui/island/host.js",
-				"node_modules/vue-demi/lib/index.mjs",
 				"node_modules/fast-deep-equal/index.js",
 				"node_modules/air-datepicker/locale/en.js",
 				"node_modules/jquery/dist/jquery.min.js",
-				"node_modules/vue/dist/vue.runtime.esm-browser.prod.js",
 				"frappe/public/html/print_template.html",
 				"frappe/public/js/example/index.js",
 			]:
@@ -298,8 +299,17 @@ class TestDeskModules(UnitTestCase):
 				self.assertEqual(imports[JS + "example"], imports[JS + "example/index.js"])
 				self.assertIn(r"Use \`code\`", unquote(imports[JS + "test.html"]))
 				self.assertIn("/assets/frappe/html/print_template.html", imports)
-				self.assertNotIn("bottom_bar.bundle.js", first["assets"])
-				self.assertIn("workflow_builder.bundle.js", first["assets"])
+				for bundle in (
+					"bottom_bar",
+					"build_events",
+					"file_uploader",
+					"form_builder",
+					"kanban_board",
+					"layout_builder",
+					"print_format_builder",
+					"workflow_builder",
+				):
+					self.assertNotIn(f"{bundle}.bundle.js", first["assets"])
 				self.assertEqual(len(first["assets"]), len(SOURCE_MODULES))
 				self.assertIn("@fullcalendar/", imports)
 				(root / "example/index.js").write_text("export default 1")
@@ -314,17 +324,3 @@ class TestDeskModules(UnitTestCase):
 				third = desk_modules()
 				self.assertNotEqual(second["scripts"], third["scripts"])
 				self.assertEqual(second["startup"]["version"], third["startup"]["version"])
-
-	def test_workflow_dependencies_are_limited_to_registered_packages(self):
-		from frappe.desk.native_modules import WORKFLOW_DEPENDENCIES, workflow_dependency
-
-		with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="0"):
-			self.assertEqual(workflow_dependency("flow").status_code, 404)
-		with patch.dict(os.environ, FRAPPE_DESK_SOURCE_MODULES="1"):
-			self.assertEqual(workflow_dependency("../package.json").status_code, 404)
-			with patch("pathlib.Path.read_bytes", return_value=b"export default 1;"):
-				for name in WORKFLOW_DEPENDENCIES:
-					response = workflow_dependency(name)
-					self.assertEqual(response.mimetype, "application/javascript")
-					self.assertTrue(response.data.endswith(b"export default 1;"))
-					self.assertEqual(b"const process" in response.data, name == "flow")

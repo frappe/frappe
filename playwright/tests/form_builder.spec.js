@@ -66,25 +66,6 @@ test.describe("Form Builder", () => {
 		await expect(page.locator(".form-builder-container")).toBeAttached();
 	});
 
-	test("Mount the field picker only while adding a field", async ({ page }) => {
-		await open_form_builder(page);
-
-		const picker = page.locator(".autocomplete-area .combo-box-options");
-		const fields = first_column(page).locator(".field");
-		await expect(fields).toHaveCount(2);
-		await expect(picker).toHaveCount(0);
-
-		await first_column(page).locator(".add-new-field-btn button").click();
-		await expect(picker).toHaveCount(1);
-		const search = picker.locator(".search-box > input");
-		await expect(search).toBeFocused();
-		await search.pressSequentially("data");
-		await search.press("Enter");
-
-		await expect(fields).toHaveCount(3);
-		await expect(picker).toHaveCount(0);
-	});
-
 	test("Save without change, check form dirty", async ({ page, desk }) => {
 		await open_form_builder(page);
 

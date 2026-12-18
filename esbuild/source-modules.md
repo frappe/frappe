@@ -1,8 +1,9 @@
 # Running Desk with browser modules
 
 Set `FRAPPE_DESK_SOURCE_MODULES=1` for both the build and the web workers.
-Install the locked dependencies and run the normal build for CSS, Studio,
-Flow and remaining islands. Deploy the static files with their matching
+Install the locked dependencies and run the normal build. Only the plain
+JavaScript entries in `frappe/desk/source_modules.json` skip esbuild. Vue
+components, page islands, CSS, Studio and Flow keep their normal builds. Deploy the static files with their matching
 Python code and restart all workers after changing JavaScript. To revert,
 unset the flag, rebuild and restart.
 

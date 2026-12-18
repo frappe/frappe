@@ -1,5 +1,5 @@
 import { computed, inject } from "vue";
-import { set_prop } from "../../utils.js";
+import { set_prop } from "../../utils";
 
 export function useSelectedField() {
 	const store = inject("$store");

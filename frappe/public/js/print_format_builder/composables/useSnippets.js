@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import { clone_plain, read_json } from "../utils.js";
+import { clone_plain, read_json } from "../utils";
 
 const DOCTYPE = "Print Format Snippet";
 const LEGACY_KEY = "pfb_section_snippets";

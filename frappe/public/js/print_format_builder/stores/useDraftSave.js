@@ -1,5 +1,5 @@
 import { computed, nextTick, ref } from "vue";
-import { zone_fields } from "../components/letterhead/zone_fields.js";
+import { zone_fields } from "../components/letterhead/zone_fields";
 
 const LETTERHEAD_EDITED_FIELDS = [
 	...Object.values(zone_fields("header")),
