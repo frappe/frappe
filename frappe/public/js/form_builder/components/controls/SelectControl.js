@@ -25,10 +25,10 @@ export default {
 			}
 
 			if (props.df.fieldname == "fieldtype") {
-				if (!in_list(frappe.model.layout_fields, props.modelValue)) {
+				if (!frappe.model.layout_fields.includes(props.modelValue)) {
 					options =
 						options &&
-						options.filter((opt) => !in_list(frappe.model.layout_fields, opt.value));
+						options.filter((opt) => !frappe.model.layout_fields.includes(opt.value));
 				} else {
 					options = [{ label: props.modelValue, value: props.modelValue }];
 				}

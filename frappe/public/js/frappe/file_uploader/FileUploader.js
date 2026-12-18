@@ -89,6 +89,9 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 			allow_google_drive: {
 				default: true,
 			},
+			on_drive_cancel: {
+				default: null,
+			},
 			before_other_picker: {
 				default: null,
 			},
@@ -601,7 +604,7 @@ export default function makeFileUploader(Vue, Cropper, createPopper) {
 						file_name: data.docs[0].name,
 					});
 				} else if (data.action == google.picker.Action.CANCEL) {
-					cur_frm.attachments.new_attachment();
+					props.on_drive_cancel?.();
 				}
 			}
 			function url_to_file(url, filename, mime_type) {

@@ -56,7 +56,7 @@ export default {
 					return false;
 				}
 
-				if (in_list(frappe.model.layout_fields, df.fieldtype) || df.hidden) {
+				if (frappe.model.layout_fields.includes(df.fieldtype) || df.hidden) {
 					return false;
 				}
 				if (
@@ -78,7 +78,7 @@ export default {
 
 				if (
 					["fetch_from", "fetch_if_empty"].includes(df.fieldname) &&
-					in_list(frappe.model.no_value_type, store.form.selected_field.fieldtype)
+					frappe.model.no_value_type.includes(store.form.selected_field.fieldtype)
 				) {
 					return false;
 				}

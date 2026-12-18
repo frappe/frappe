@@ -280,6 +280,9 @@ class TestDeskModules(UnitTestCase):
 			desk_modules.cache_clear()
 			self.addCleanup(desk_modules.cache_clear)
 			(root / "test.html").write_text("Use `code`")
+			for name in ("outside.js", "outside.html"):
+				(app / name).write_text("outside")
+				(root / name).symlink_to(app / name)
 			shared = {}
 			(root / "alias.js").write_text('import "#desk/example"')
 			with patch("frappe.get_app_path", return_value=str(root)), patch("frappe.cache") as cache:
@@ -290,6 +293,8 @@ class TestDeskModules(UnitTestCase):
 				self.assertIs(desk_modules(), first)
 				imports = first["map"]["imports"]
 				self.assertEqual(list(first["entries"]), app_include_js)
+				self.assertNotIn(JS + "outside.js", imports)
+				self.assertNotIn(JS + "outside.html", imports)
 				self.assertEqual(imports[JS + "example"], imports[JS + "example/index.js"])
 				self.assertIn(r"Use \`code\`", unquote(imports[JS + "test.html"]))
 				self.assertIn("/assets/frappe/html/print_template.html", imports)
