@@ -21,8 +21,9 @@ function to_option(entry) {
  * Everything ComboboxOpts takes, with these changes:
  * @property {Array} [value] Initial values, as plain values or { value, label } options.
  * @property {boolean} [one_line=false] Keep the pills on one line; the rest show as +N.
+ * @property {boolean} [as_text=false] Show the values as comma-separated text on one line, the rest as +N, instead of pills.
  * @property {function} [pill_href] Called with a value; its pill links there.
- * @property {function} [on_change] Called with (values, option, { added }).
+ * @property {function} [on_change] Called with (values, option, { added }); may return a promise for the field's write, which Ctrl+S waits for.
  */
 
 /**
@@ -40,6 +41,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		// Tab only leaves; the pills and Clear all replace the × button
 		super({
 			...opts,
+			one_line: opts.one_line || opts.as_text,
 			value: null,
 			value_input: true,
 			tab_selects: false,
@@ -58,6 +60,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const t = this.trigger_el;
 		t.classList.add("es-combobox--multi");
 		t.toggleAttribute("data-one-line", !!this.opts.one_line);
+		t.toggleAttribute("data-as-text", !!this.opts.as_text);
 
 		this.pills_el = document.createElement("span");
 		this.pills_el.className = "es-combobox__pills flex flex-1 min-w-0 items-center gap-1";
@@ -65,15 +68,36 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.value_el.classList.remove("truncate");
 		this.more_el_pill = frappe.ui.badge({
 			variant: "outline",
+			size: "lg",
 			css_class: "es-combobox__more",
 		})[0];
 		this.more_el_pill.hidden = true;
 		this.pills_el.append(this.more_el_pill, this.value_el);
+		if (this.opts.as_text) {
+			// screen readers get the values from values_text_el
+			this.text_el = document.createElement("span");
+			this.text_el.className = "es-combobox__text truncate";
+			this.text_el.setAttribute("aria-hidden", "true");
+			this.count_el = document.createElement("span");
+			this.count_el.className = "es-combobox__count";
+			this.count_el.setAttribute("aria-hidden", "true");
+			this.pills_el.prepend(this.text_el, this.count_el);
+		}
+		// screen readers are on the input, so it describes the picked values
+		this.values_text_el = document.createElement("span");
+		this.values_text_el.className = "sr-only";
+		this.values_text_el.id = `${this.id}-values`;
+		t.appendChild(this.values_text_el);
+		this.input_el.setAttribute("aria-describedby", this.values_text_el.id);
 
 		this.pills_el.addEventListener("pointerdown", (e) => {
+			this.pill_touch = e.pointerType === "touch";
 			// keep focus where it is, and don't count it as a press on the field
 			if (e.target.closest("[data-remove]")) e.preventDefault();
-			if (e.target.closest("[data-remove], a")) e.stopPropagation();
+			// a finger on a linked pill reaches the field and opens its list
+			if (e.target.closest("[data-remove]") || (e.target.closest("a") && !this.pill_touch)) {
+				e.stopPropagation();
+			}
 		});
 		this.pills_el.addEventListener("click", (e) => {
 			const remove = e.target.closest("[data-remove]");
@@ -82,7 +106,13 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 				e.stopPropagation();
 				if (!this.disabled) this.remove_value(this.values[Number(remove.dataset.remove)]);
 			} else if (e.target.closest("a")) {
+				// the desk's link handler must not get it
 				e.stopPropagation();
+				// a tap on a phone opens the list: the record would leave the unsaved form
+				if (this.pill_touch) {
+					e.preventDefault();
+					this.trigger_el.click();
+				}
 			}
 		});
 		// Backspace on the closed field removes the last pill
@@ -99,30 +129,24 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		);
 
 		if (this.opts.one_line) {
-			// a removed field stops being watched, so it can be freed
-			this.fit_observer = new ResizeObserver(() => {
-				if (t.isConnected) return this.fit_pills();
-				this.fit_observer.disconnect();
-				this.fit_watching = false;
-			});
-			this.watch_width();
+			// keeps watching while detached: filter rows and grid cells are moved, not only removed
+			this.fit_observer = new ResizeObserver(() => this.fit_pills());
+			this.fit_observer.observe(t);
 		}
-	}
-
-	watch_width() {
-		if (this.fit_watching) return;
-		this.fit_observer.observe(this.trigger_el);
-		this.fit_watching = true;
 	}
 
 	on_value_input(e) {
 		const typing = e.isComposing || e.inputType === "insertCompositionText";
-		if (!typing && e.inputType.startsWith("delete")) {
+		if (!typing && e.inputType.startsWith("delete") && !this.input_el.value) {
 			e.preventDefault();
 			if (!this.disabled && !this.is_open) this.remove_last();
 			return;
 		}
 		super.on_value_input(e);
+	}
+
+	get emptied() {
+		return false;
 	}
 
 	set_disabled(disabled) {
@@ -134,12 +158,17 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	set_display() {
 		if (!this.pills_el) return;
 		for (const el of this.pills_el.querySelectorAll(".es-combobox__pill")) el.remove();
-		this.more_el_pill.before(
-			...this.values.map((value, index) => this.make_pill(value, index))
-		);
-		this.input_el.value = "";
-		if (this.opts.placeholder != null) this.input_el.placeholder = this.opts.placeholder;
-		this.value_el.toggleAttribute("data-placeholder", !this.values.length);
+		if (!this.opts.as_text) {
+			this.more_el_pill.before(
+				...this.values.map((value, index) => this.make_pill(value, index))
+			);
+		}
+		this.values_text_el.textContent = this.labels().join(", ");
+		if (!this.typed) this.input_el.value = "";
+		if (this.opts.placeholder != null && !this.is_open) {
+			this.input_el.placeholder = this.opts.placeholder;
+		}
+		this.value_el.toggleAttribute("data-placeholder", !this.values.length && !this.typed);
 		this.trigger_el.toggleAttribute("data-has-values", !!this.values.length);
 		this.prefix_el.hidden = true;
 		this.fit_pills();
@@ -147,7 +176,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	make_pill(value, index) {
 		const option = this.picked.get(value) || to_option(value);
-		const pill = frappe.ui.badge({ variant: "outline", css_class: "es-combobox__pill" })[0];
+		const pill = frappe.ui.badge({
+			variant: "outline",
+			size: "lg",
+			css_class: "es-combobox__pill",
+		})[0];
 		pill.title = option.label;
 		const href = this.opts.pill_href && this.opts.pill_href(value);
 		const text = document.createElement(href ? "a" : "span");
@@ -171,21 +204,53 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return pill;
 	}
 
+	labels() {
+		return this.values.map((value) => (this.picked.get(value) || to_option(value)).label);
+	}
+
 	// one line: hide the pills that don't fit and count them on +N
 	fit_pills() {
 		if (!this.opts.one_line || !this.pills_el) return;
-		// drawn again after being removed: watch it again
-		if (this.trigger_el.isConnected) this.watch_width();
-		const pills = [...this.pills_el.querySelectorAll(".es-combobox__pill")];
+		if (this.opts.as_text) return this.fit_text();
+		MultiCombobox.fit_one_line(this.pills_el);
+	}
+
+	/** Hide the .es-combobox__pill children of box that don't fit on one line, counted on its .es-combobox__more. */
+	static fit_one_line(box) {
+		const pills = [...box.querySelectorAll(".es-combobox__pill")];
+		const more = box.querySelector(".es-combobox__more");
 		pills.forEach((pill) => (pill.hidden = false));
-		this.more_el_pill.hidden = true;
-		const overflows = () => this.pills_el.scrollWidth > this.pills_el.clientWidth + 1;
+		pills[0]?.removeAttribute("data-shrink");
+		more.hidden = true;
+		const overflows = () => box.scrollWidth > box.clientWidth + 1;
 		let hidden = 0;
 		for (let i = pills.length - 1; i > 0 && overflows(); i--) {
 			pills[i].hidden = true;
-			this.more_el_pill.hidden = false;
-			this.more_el_pill.textContent = `+${++hidden}`;
+			more.hidden = false;
+			more.textContent = `+${++hidden}`;
 		}
+		// only a pill left alone shrinks; sooner, it would shrink instead of hiding the others
+		pills[0]?.toggleAttribute("data-shrink", hidden === pills.length - 1);
+	}
+
+	// as many whole values as fit, the rest counted on +N
+	fit_text() {
+		const labels = this.labels();
+		const show = (count) => {
+			this.text_el.textContent = labels.slice(0, count).join(", ");
+			this.count_el.textContent = count < labels.length ? `+${labels.length - count}` : "";
+		};
+		const overflows = () => this.text_el.scrollWidth > this.text_el.clientWidth + 1;
+		this.text_el.title = labels.join(", ");
+		show(labels.length);
+		if (!overflows()) return;
+		let count = 1;
+		while (count < labels.length - 1) {
+			show(count + 1);
+			if (overflows()) break;
+			count++;
+		}
+		show(count);
 	}
 
 	// ---- value ----
@@ -222,7 +287,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		if (this.picked.has(option.value)) return;
 		this.values.push(option.value);
 		this.picked.set(option.value, option);
-		this.changed(option, true);
+		return this.changed(option, true);
 	}
 
 	remove_value(value) {
@@ -230,7 +295,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		if (!option) return;
 		this.values = this.values.filter((v) => v !== value);
 		this.picked.delete(value);
-		this.changed(option, false);
+		return this.changed(option, false);
 	}
 
 	remove_last() {
@@ -251,7 +316,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.sync_rows();
 		// the pills may have changed the field's height
 		this.reposition();
-		this.opts.on_change && this.opts.on_change(this.get_value(), option, { added });
+		return this.opts.on_change && this.opts.on_change(this.get_value(), option, { added });
 	}
 
 	// ---- panel ----
@@ -266,13 +331,19 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		this.status_el = document.createElement("div");
 		this.status_el.className =
 			"es-combobox__status flex items-center justify-between gap-2 shrink-0 ps-3 pe-1 py-1 border-t border-outline-gray-1 text-p-sm text-ink-gray-5";
+		// the list holds only rows; each row says if it is picked
+		this.status_el.setAttribute("aria-hidden", "true");
 		this.status_text = document.createElement("span");
 		this.status_clear = frappe.ui.button({
 			label: __("Clear all"),
 			variant: "ghost",
 			size: "xs",
 			attrs: { tabindex: "-1" },
-			onclick: () => this.clear(),
+			onclick: () => {
+				this.clear();
+				// typed text too, so leaving doesn't add it back
+				this.set_query("");
+			},
 		})[0];
 		// keep focus in the search box
 		this.status_clear.addEventListener("pointerdown", (e) => e.preventDefault());
@@ -296,8 +367,11 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	/** Replace the search text, e.g. after the typed text was added as a value. */
 	set_query(query) {
-		if (!this.input) return;
+		if (!this.input || !this.is_open) return;
 		this.input.value = query;
+		// after a pick nothing is highlighted, so a second Enter can't add a random row
+		this.unlit_after_pick = !query;
+		if (this.input === this.input_el) this.set_typed(!!query);
 		this.on_query(query);
 	}
 
@@ -344,20 +418,39 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		return [{ group: __("Selected"), options: selected }, ...this.unpinned(groups)];
 	}
 
-	// highlight the first row to add: Enter on a Selected row would remove it
 	render(empty_text) {
 		// an Enter pressed while loading waits until the highlight has moved
 		const pending_enter = this.pending_activate;
 		this.pending_activate = false;
 		super.render(empty_text);
-		let target = this.highlighted;
-		if (!this.query && this.pinned.length && !this.navigated) {
-			const pinned = new Set(this.pinned);
-			target = this.rows.find((r) => !pinned.has(r.option.value) && !r.option.disabled);
-			if (target) this.highlight(target, { scroll: false });
-		}
-		// every row already picked: a queued Enter is dropped rather than removing one
+		const target = this.highlighted;
 		if (pending_enter && target && target.option) this.activate(target);
+		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
+		else if (pending_enter && !target && !this.query && this.input_el) this.close("owner");
+	}
+
+	// highlight the first row to add: Enter on a Selected row would remove it
+	highlight_default() {
+		if (this.unlit_after_pick && !this.query) {
+			this.highlight(null);
+			return;
+		}
+		if (this.query || !this.pinned.length) {
+			super.highlight_default();
+			return;
+		}
+		const pinned = new Set(this.pinned);
+		const target = this.rows.find((r) => !pinned.has(r.option.value) && !r.option.disabled);
+		// every row already picked: nothing, so a queued Enter is dropped rather than removing one
+		this.highlight(target || null, { scroll: false });
+	}
+
+	// as the list shows them: Selected first, typeahead from the first row to add
+	late_pick_rows(groups) {
+		const options = this.view_groups(groups)
+			.flatMap((group) => group.options)
+			.filter((o) => !o.disabled);
+		return { options, start: options.findIndex((o) => !this.is_picked(o)) + 1 };
 	}
 
 	// a page loaded on scroll goes under All, without the values already under Selected
@@ -377,10 +470,21 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			.filter((group) => group.options.length);
 	}
 
-	// a tick or untick keeps the panel open
 	select(option) {
-		if (this.is_picked(option)) this.remove_value(option.value);
-		else this.add_value(option);
+		const written = this.is_picked(option)
+			? this.remove_value(option.value)
+			: this.add_value(option);
+		if (this.query) {
+			this.set_query("");
+		} else {
+			// nothing stays lit after a pick, so another Enter (a phone's Go) adds nothing
+			this.unlit_after_pick = true;
+			this.highlight(null);
+		}
+		this.step_from = option.value;
+		// the next letter starts a new jump, not one that finds the picked row again
+		this.typeahead_buffer = "";
+		return written;
 	}
 
 	// custom rows with keep_open (e.g. "Use …") leave the panel open
