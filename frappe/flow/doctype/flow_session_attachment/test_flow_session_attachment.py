@@ -528,6 +528,20 @@ class TestReadAttachment(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			read_attachment(self.session.name, private.name)
 
+	def test_a_file_sent_while_attached_elsewhere_stays_readable(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		theirs = _file(content="their notes", attached_to_doctype="ToDo", attached_to_name=todo.name)
+		frappe.set_user(self.user)
+		with self.assertRaises(frappe.PermissionError):
+			read_attachment(self.session.name, theirs.name)
+
+		self.session.append(
+			"attachments", {"file": theirs.name, "file_name": theirs.file_name, "file_size": theirs.file_size}
+		)
+		self.session.save(ignore_permissions=True)
+		self.assertEqual(read_attachment(self.session.name, theirs.name), "their notes\n[Lines 1-1 of 1.]")
+
 	def test_a_file_being_sent_is_readable_before_its_claim_commits(self):
 		loose = _file(content="first turn")
 		hold_sent_files(self.session.name, [loose.name])
