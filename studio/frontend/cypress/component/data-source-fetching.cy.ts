@@ -180,6 +180,26 @@ describe("data source fetching", () => {
 			})
 		})
 
+		it("loads for a changed binding after a script submitted other params", () => {
+			cy.intercept("/api/v2/method/frappe.client.get_count*").as("getCount")
+			const resource = {
+				resource_name: "userCount",
+				resource_type: "API Resource",
+				url: "frappe.client.get_count",
+				method: "GET",
+				params: JSON.stringify({ doctype: "{{ doctypeName }}" }),
+				auto: true,
+			} as Resource
+
+			cy.wrap(loadPage([resource], [variable("doctypeName", "String", '"User"')])).then((pageScope: any) => {
+				requestURL("@getCount").should("include", "doctype=User")
+				cy.then(() => pageScope.resources.userCount.submit({ doctype: "Role" }))
+				requestURL("@getCount").should("include", "doctype=Role")
+				cy.then(() => pageScope.setValueInVariable("doctypeName", "DocType"))
+				requestURL("@getCount").should("include", "doctype=DocType")
+			})
+		})
+
 		it("calls a URL with an origin as saved", () => {
 			const url = `${window.location.origin}/api/v2/method/frappe.ping`
 			cy.intercept(`${url}*`).as("ping")

@@ -37,7 +37,7 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 		if (JSON.stringify(evaluated) !== JSON.stringify(lastParams)) lastParams = evaluated
 		return lastParams
 	})
-	return useCall({
+	const call = useCall({
 		url: getAPIv2URL(resource.url),
 		method: resource.method,
 		params: () => params.value,
@@ -45,6 +45,9 @@ export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers
 		...helpers.getTransforms(resource),
 		...helpers.getSuccessErrorHandlers(resource),
 	})
+	// Params sent with submit(params) stay in use until reset, and would hide a changed binding.
+	watch(params, () => call.reset())
+	return call
 }
 
 // The data layer reads `data` from the response, and only API v2 sends it.
