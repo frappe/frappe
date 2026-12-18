@@ -47,13 +47,13 @@
 					{{ frappe.avatar(doc.owner, "avatar-medium") }}
 				</span>
 				<div>
-					{{ doc.user_full_name || frappe.user.full_name(doc.owner) }}
+					{{ frappe.utils.escape_html(doc.user_full_name || frappe.user.full_name(doc.owner)) }}
 					<span> · </span>
 					<span class="text-muted">
 						{{ comment_when(doc.communication_date || doc.creation) }}
 					</span>
 					{% if (doc.subject) { %}
-						<div class="text-muted my-1">{{doc.subject}}</div>
+						<div class="text-muted my-1">{{ frappe.utils.escape_html(frappe.utils.unescape_html(doc.subject)) }}</div>
 					{% } %}
 				</div>
 			{% } %}
