@@ -3,6 +3,11 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 	make_input() {
 		super.make_input();
 		this.make_picker();
+		this.$input[0].addEventListener(
+			"change",
+			(e) => this._suppress_change && e.stopImmediatePropagation(),
+			true
+		);
 	}
 	make_picker() {
 		this.set_date_options();
@@ -102,13 +107,11 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 		return this.get_now_date();
 	}
 
+	release_datepicker() {
+		release_datepicker.call(this);
+	}
 	set_datepicker() {
 		this.datepicker = new AirDatepicker(this.$input[0], this.datepicker_options);
-		this.$input[0].addEventListener(
-			"change",
-			(e) => this._suppress_change && e.stopImmediatePropagation(),
-			true
-		);
 	}
 	get_now_date() {
 		return frappe.datetime
@@ -303,6 +306,14 @@ frappe.ui.form.add_seconds_slider = (datepicker) => {
 	};
 	add_slider();
 };
+
+// AirDatepicker listens on window even when the input is detached.
+function release_datepicker() {
+	if (!this.datepicker) return;
+	if (positioned_datepicker?.$target === this.$input[0]) positioned_datepicker = null;
+	this.datepicker.destroy();
+	this.datepicker = null;
+}
 
 let positioned_datepicker;
 document.addEventListener(
@@ -572,6 +583,9 @@ frappe.ui.form.ControlDateRange = class ControlDateRange extends frappe.ui.form.
 			dateFormat: frappe.datetime.get_user_date_fmt().replace("mm", "MM"),
 			multipleDatesSeparator: to,
 		};
+	}
+	release_datepicker() {
+		release_datepicker.call(this);
 	}
 	set_datepicker() {
 		this.datepicker = new AirDatepicker(this.$input[0], this.datepicker_options);

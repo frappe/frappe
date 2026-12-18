@@ -167,7 +167,17 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		// Each Add creates a new dialog. Detach after the transition so a caller
 		// that retains this instance can still show it again with its handlers.
 		this.on("hidden", () => {
-			if (!this.display && !this.modal.is_shown && !this.sheet) this.$wrapper.detach();
+			if (this.display || this.modal.is_shown || this.sheet) return;
+			this.$wrapper.detach();
+			for (const field of this.fields_list) field.release_datepicker?.();
+		});
+		this.on("show", () => {
+			for (const field of this.fields_list) {
+				if (field.release_datepicker && field.datepicker === null && field.$input) {
+					field.set_datepicker();
+					field.refresh();
+				}
+			}
 		});
 
 		this.show();
