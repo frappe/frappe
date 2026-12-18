@@ -9,7 +9,6 @@ from frappe.website.utils import clear_cache
 
 
 # Guest access is intended: visitors can like published posts.
-# nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(key="reference_name", limit=get_like_limit, seconds=60 * 60)
 def like(reference_doctype: str, reference_name: str, like: bool, route: str = ""):
