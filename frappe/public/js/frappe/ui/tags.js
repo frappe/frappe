@@ -3,16 +3,11 @@
 
 frappe.provide("frappe.tags");
 
-const tint = (hue) => [
-	`--surface-${hue}-2`,
-	`--ink-${hue}-8`,
-	`--surface-${hue}-3`,
-	`--surface-${hue}-4`,
-];
-// Tag `color` option -> [fill, text, hover, pressed] tokens; Gray and Black match the badge's gray.
+const tint = (hue) => [`--surface-${hue}-2`, `--ink-${hue}-8`];
+// Tag `color` option -> [background, text] tokens; Gray and Black match the badge's gray.
 const TAG_COLOR_TOKENS = {
-	Gray: ["--surface-gray-2", "--ink-gray-6", "--surface-gray-3", "--surface-gray-4"],
-	Black: ["--surface-gray-10", "--ink-base", "--surface-gray-9", "--surface-gray-8"],
+	Gray: ["--surface-gray-2", "--ink-gray-6"],
+	Black: ["--surface-gray-10", "--ink-base"],
 	...Object.fromEntries(
 		[
 			"Blue",
@@ -29,7 +24,6 @@ const TAG_COLOR_TOKENS = {
 		].map((name) => [name, tint(name.toLowerCase())])
 	),
 };
-const TAG_COLOR_VARS = ["--tg-fill", "--tg-fg", "--tg-hover", "--tg-press"];
 
 Object.assign(frappe.tags, {
 	colors: {},
@@ -55,12 +49,10 @@ Object.assign(frappe.tags, {
 		return tokens ? `background-color: var(${tokens[0]}); color: var(${tokens[1]});` : "";
 	},
 
-	/** The same colour for a frappe.ui.tag, with its hover and pressed shades. */
-	tag_style(tag) {
-		const tokens = TAG_COLOR_TOKENS[frappe.tags.colors[tag]];
-		return tokens
-			? TAG_COLOR_VARS.map((name, i) => `${name}: var(${tokens[i]});`).join(" ")
-			: "";
+	/** The stored colour of a tag as a `data-tag-color` value (tags.scss), or null. */
+	tag_color(tag) {
+		const color = frappe.tags.colors[tag];
+		return TAG_COLOR_TOKENS[color] ? color.toLowerCase() : null;
 	},
 
 	/** The colour a tag shows until its stored one loads; desk_tag_color in tag.py stores the same. */
@@ -74,13 +66,13 @@ Object.assign(frappe.tags, {
 	},
 
 	tag_opts(tag, opts = {}) {
-		const style = frappe.tags.tag_style(tag);
+		const color = frappe.tags.tag_color(tag);
 		return {
 			label: tag,
 			title: tag,
-			theme: style ? undefined : frappe.tags.theme(tag),
+			theme: color ? undefined : frappe.tags.theme(tag),
 			...opts,
-			attrs: { "data-tag": tag, ...(style && { style }), ...opts.attrs },
+			attrs: { "data-tag": tag, ...(color && { "data-tag-color": color }), ...opts.attrs },
 		};
 	},
 
@@ -101,10 +93,10 @@ Object.assign(frappe.tags, {
 		if (!$tags.length) return;
 		frappe.tags.load_colors().then(() => {
 			$tags.each((_, el) => {
-				const style = frappe.tags.tag_style(el.dataset.tag);
-				if (!style) return;
+				const color = frappe.tags.tag_color(el.dataset.tag);
+				if (!color) return;
 				el.removeAttribute("data-theme");
-				el.setAttribute("style", style);
+				el.dataset.tagColor = color;
 			});
 		});
 	},
