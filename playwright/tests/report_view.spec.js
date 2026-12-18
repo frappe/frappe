@@ -46,6 +46,22 @@ test.describe("Report View", () => {
 		}
 	});
 
+	test("releases the old draggable header when refreshing the report", async ({ page }) => {
+		await page.goto(`/desk/List/${doctype_name}/Report`);
+		await expect(page.locator(".dt-row-0")).toBeVisible();
+
+		const headers = await page.evaluate(() => {
+			const previous = cur_list.datatable.columnmanager.sortable;
+			cur_list.render();
+			return {
+				released: previous.el === null,
+				connected: cur_list.datatable.columnmanager.sortable.el.isConnected,
+			};
+		});
+
+		expect(headers).toEqual({ released: true, connected: true });
+	});
+
 	test("drops a saved chart that has no Y axis", async ({ page, api, desk }) => {
 		const errors = [];
 		page.on("pageerror", (error) => errors.push(error.message));
