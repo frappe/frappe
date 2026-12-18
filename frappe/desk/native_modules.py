@@ -102,6 +102,8 @@ def _startup_payload(imports, inline, icons):
 
 # Search for literal candidates first. Applying the boundary checks at every
 # byte of every module is expensive when a worker starts.
+_IMPORT_TOKEN = re.compile(rb'import "|from "')
+_STATIC_IMPORT = re.compile(rb'(?:^import |\bfrom )"((?:#desk/|\.)[^"]+)"', re.M)
 _MODULE_TOKEN = re.compile(rb"eval|Function|import|from")
 _NEEDS_FILE_URL = re.compile(
 	rb"""(?<![.\w])(?:eval|Function)\s*\(|\bimport\s*[.(]|\b(?:import|from)\s*["']\."""
@@ -119,8 +121,11 @@ def _dependencies(imports, files, entries):
 		seen.add(url)
 		source = files[url]
 		if b'import "' in source or b'from "' in source:
-			for specifier in re.findall(rb'(?:^import |\bfrom )"((?:#desk/|\.)[^"]+)"', source, re.M):
-				path = specifier.decode()
+			for token in _IMPORT_TOKEN.finditer(source):
+				match = _STATIC_IMPORT.match(source, token.start())
+				if not match:
+					continue
+				path = match[1].decode()
 				if path.startswith("#desk/"):
 					path = JS + path.removeprefix("#desk/")
 				else:

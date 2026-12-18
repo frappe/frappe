@@ -37,7 +37,8 @@
 			{% if desk_modules and phone_page == "profile" %}
 			<script type="module" src="{{ desk_modules.map.imports[settings] }}"></script>
 			{% endif %}
-			{% if list_core %}
+			<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
+		{% if list_core %}
 			<script type="module" src="{{ list_core }}"></script>
 			{% endif %}
 			{% for src in quick_entry_modules or [] %}
@@ -48,17 +49,12 @@
 		{% set startup_url = "/api/method/frappe.desk.native_modules.startup?v=" ~ desk_modules.startup.version %}
 		<link rel="preload" as="script" fetchpriority="high" href="{{ startup_url | e }}">
 		<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/frappe/css/fonts/inter/InterVariable.woff2">
-		{% if preload_query %}
-		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
-		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
-		{% endif %}
 		{% for name, src in desk_modules.entries.items() if name in app_include_js %}
 		<link rel="preload" as="script" crossorigin href="{{ src }}">
 		{% endfor %}
 		{% for src in desk_scripts %}
 		<link rel="preload" as="script" href="{{ src }}">
 		{% endfor %}
-		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.translate.get_boot_translations?v={{ boot.translations_version }}&amp;lang={{ boot.lang }}">
 		{% if list_core %}
 		<link rel="preload" as="script" crossorigin href="{{ list_core }}">
 		{% endif %}
@@ -86,6 +82,11 @@
 				document.head.append(map);
 			}
 		</script>
+		{% if preload_query %}
+		<link rel="modulepreload" href="{{ desk_modules.assets['list_filter.bundle.js'] }}">
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.form.load.getdoctype?{{ preload_query }}&amp;with_parent=1">
+		<link rel="preload" as="fetch" crossorigin href="/api/method/frappe.desk.listview.get_list_settings?{{ preload_query }}">
+		{% endif %}
 		{% if early_modules %}
 		{% for src in desk_preloads %}
 		<link rel="modulepreload" href="{{ src }}">
