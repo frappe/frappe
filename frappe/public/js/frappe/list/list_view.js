@@ -1,5 +1,6 @@
 import BulkOperations from "./bulk_operations";
 import ListSettings from "./list_settings";
+import { TAG_COLUMN, with_tag_field } from "./tag_column";
 
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_SLOP_PX = 10;
@@ -698,7 +699,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (fields_override?.length) {
 			this.columns = this.build_columns_from_fields(fields_override);
 			this.columns = this.columns.slice(0, this.max_number_of_fields);
-			this.columns.splice(1, 0, { type: "Tag" });
 		} else {
 			const get_df = frappe.meta.get_docfield.bind(null, this.doctype);
 
@@ -751,11 +751,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 			this.columns = this.columns.slice(0, this.max_number_of_fields);
 
-			// 2nd column: tag - normally hidden doesn't count towards total_fields
-			this.columns.splice(1, 0, {
-				type: "Tag",
-			});
-
 			if (
 				!this.settings.hide_name_column &&
 				this.meta.title_field &&
@@ -770,6 +765,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				});
 			}
 		}
+
+		this.insert_tag_column(fields_override);
 
 		await this.ensure_column_fields_fetched();
 	}
@@ -847,6 +844,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const columns = [];
 
 		fields.forEach((field) => {
+			if (field.fieldname === TAG_COLUMN) return;
 			if (field.fieldname === "status_field") {
 				if (!frappe.has_indicator(this.doctype)) return;
 				const col = { type: "Status", df: { fieldname: "status_field" } };
@@ -867,6 +865,28 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		});
 
 		return columns;
+	}
+
+	/** Tags are not counted in max_number_of_fields; a saved Tag entry gives their place, else second. */
+	insert_tag_column(fields) {
+		if (!fields?.length && this.list_view_settings?.fields) {
+			fields = JSON.parse(this.list_view_settings.fields);
+		}
+		fields = fields || [];
+		const idx = fields.findIndex((f) => f.fieldname === TAG_COLUMN);
+		let at = 1;
+		if (idx > 0) {
+			const before = new Set(fields.slice(0, idx).map((f) => f.fieldname));
+			at = this.columns.filter((col) => before.has(this.get_column_fieldname(col))).length;
+		}
+		this.columns.splice(Math.max(at, 1), 0, {
+			type: "Tag",
+			df: { fieldname: TAG_COLUMN, label: __("Tag"), width: fields[idx]?.width || null },
+		});
+	}
+
+	get_column_fieldname(col) {
+		return col.type === "Status" ? "status_field" : col.df?.fieldname;
 	}
 
 	reorder_listview_fields(fields_override = null) {
@@ -1159,6 +1179,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					Math.min(400, startWidth + dir * (e.pageX - startX))
 				);
 				this.column_max_widths[fieldname] = newWidth;
+				const col = this.columns.find((c) => this.get_column_fieldname(c) === fieldname);
+				if (col?.df) col.df.width = newWidth;
 				this.save_column_width(fieldname, newWidth);
 				this.toggle_right_border();
 			}
@@ -1187,7 +1209,6 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		} else {
 			// No saved field order yet — build it from current columns
 			fields = this.columns
-				.filter((col) => col.type !== "Tag")
 				.map((col) => {
 					if (col.type === "Status") {
 						return { fieldname: "status_field", label: __("Status") };
@@ -1197,6 +1218,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				.filter((f) => f.fieldname);
 		}
 
+		fields = with_tag_field(fields);
 		const field = fields.find((f) => f.fieldname === fieldname);
 		if (field) {
 			field.width = width;
@@ -1251,6 +1273,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	// The rows do not wait for the colours: pills show the hashed colour, then the stored one.
 	paint_tag_colors() {
+		frappe.tags.paint(this.$result.find(".es-tag[data-tag]"));
 		const $pills = this.$result.find(".tag-pill");
 		if (!$pills.length) return;
 		frappe.tags.load_colors().then(() => {
@@ -1545,16 +1568,16 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				if (col.type === "Subject") {
 					html = subject_html;
 				} else {
-					const fieldname = col.type !== "Status" && col.df?.fieldname;
+					const fieldname = !["Status", "Tag"].includes(col.type) && col.df?.fieldname;
 					const label = __(col.df?.label || col.type, null, col.df?.parent);
 					const title = __("Click to sort by {0}", [label]);
 					const attrs = fieldname ? `data-sort-by="${fieldname}" title="${title}"` : "";
 					html = `<span ${attrs}>${label}</span>`;
 				}
 
-				const headerFieldname = col.type === "Status" ? "status_field" : col.df?.fieldname;
+				const headerFieldname = this.get_column_fieldname(col);
 				const resizeHandle =
-					can_resize && headerFieldname && col.type !== "Tag"
+					can_resize && headerFieldname
 						? `<div class="list-col-resize-handle"></div>`
 						: "";
 				return `<div class="${classes}" data-fieldname="${headerFieldname}">${html}${resizeHandle}</div>
@@ -1658,7 +1681,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	get_mobile_columns() {
 		const amount = this.get_mobile_amount_column();
 		if (!amount) {
-			return [this.columns[3], this.columns[4]].filter((col) => col?.type === "Field");
+			const columns = this.columns.filter((col) => col.type !== "Tag");
+			return [columns[2], columns[3]].filter((col) => col?.type === "Field");
 		}
 		const fields = this.columns.filter((col) => col.type === "Field" && col.df?.fieldname);
 		const id = fields.find((col) => col.df.fieldname === "name");
@@ -1709,7 +1733,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	get_column_html(col, doc, show_in_mobile) {
 		if (col.type === "Status" || col.df?.options == "Workflow State") {
-			const fieldname = col.type === "Status" ? "status_field" : col.df?.fieldname;
+			const fieldname = this.get_column_fieldname(col);
 			if (!frappe.is_mobile() && cint(col.df?.width)) {
 				this.column_max_widths[fieldname] = cint(col.df.width);
 			}
@@ -1724,10 +1748,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (col.type === "Tag") {
 			const tags_display_class = !this.tags_shown ? "hide" : "";
 			let tags_html = doc._user_tags
-				? this.get_tags_html(doc._user_tags, 2, true)
+				? this.get_tag_col_html(doc._user_tags)
 				: '<div class="tags-empty">-</div>';
+			if (!frappe.is_mobile() && cint(col.df?.width)) {
+				this.column_max_widths[TAG_COLUMN] = cint(col.df.width);
+			}
 			return `
-				<div class="list-row-col tag-col ${tags_display_class} hidden-xs ellipsis">
+				<div class="list-row-col tag-col ${tags_display_class} hidden-xs ellipsis" data-fieldname="${TAG_COLUMN}">
 					${tags_html}
 				</div>
 			`;
@@ -1964,6 +1991,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			user_tags = user_tags.slice(0, limit);
 		}
 		return user_tags.map(get_tag_html).join("");
+	}
+
+	get_tag_col_html(user_tags) {
+		return (user_tags || "")
+			.split(",")
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((tag) => frappe.tags.html(tag, { size: "sm" }))
+			.join("");
 	}
 
 	get_meta_html(doc) {
@@ -3467,7 +3503,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 							.filter((col) => {
 								// Include columns with df.fieldname, or Subject/Status types
 								return (
-									(col.df && col.df.fieldname) ||
+									(col.df?.fieldname && col.type !== "Tag") ||
 									col.type === "Subject" ||
 									col.type === "Status"
 								);

@@ -115,9 +115,9 @@ document.addEventListener(
 	{ capture: true, passive: true }
 );
 
-// the sticky page header covers the page below it; a dialog sits above the header
+// the sticky page header covers the page below it; a dialog or the sidebar drawer sits above it
 function visible_top(el, area) {
-	if (el.closest(".modal")) return area.top;
+	if (el.closest(".modal, .overlay-sidebar.opened")) return area.top;
 	const head = el.closest(".page-container")?.querySelector(".page-head");
 	return head ? Math.max(area.top, head.getBoundingClientRect().bottom) : area.top;
 }
@@ -978,6 +978,8 @@ frappe.ui.Combobox = class Combobox {
 			const style = getComputedStyle(el);
 			if (style.overflowX !== "visible" || style.overflowY !== "visible")
 				this.clip_parents.push(el);
+			// a fixed box (a sidebar drawer) is not clipped by its parents
+			if (style.position === "fixed") break;
 		}
 		// a shortcut that opens a dialog moves focus away; the panel would stay above it
 		this.onfocusin = (e) => {

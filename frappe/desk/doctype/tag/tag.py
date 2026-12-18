@@ -93,7 +93,7 @@ def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str |
 
 def desk_tag_color(tag: str) -> str:
 	"""The colour Desk drew the tag in before tags had colours, so new Desk tags keep that look.
-	Keep in step with `get_tag_theme` in frappe/public/js/frappe/ui/tags.js."""
+	Keep in step with `frappe.tags.theme` in frappe/public/js/frappe/ui/tags.js."""
 	tag_hash = 0
 	for char in tag:
 		tag_hash = (tag_hash * 31 + ord(char)) % 997
@@ -214,6 +214,12 @@ class DocTags:
 			# Tag names match case-insensitively; reuse the stored spelling.
 			tag = existing
 		else:
+			# validate_name keeps "New Tag..." names for unsaved documents
+			if tag.startswith("New Tag"):
+				frappe.throw(
+					_("A tag name cannot start with {0}").format(frappe.bold("New Tag")),
+					title=_("Invalid Tag Name"),
+				)
 			# MariaDB 11.6+ (snapshot isolation) still rolls back a request that loses this race with 1020.
 			frappe.get_doc({"doctype": "Tag", "name": tag, "color": color or "Gray"}).insert(
 				ignore_permissions=True, ignore_if_duplicate=True
