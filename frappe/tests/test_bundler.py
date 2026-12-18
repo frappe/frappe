@@ -266,6 +266,8 @@ class TestDeskModules(UnitTestCase):
 				"node_modules/vue-demi/lib/index.mjs",
 				"node_modules/fast-deep-equal/index.js",
 				"node_modules/air-datepicker/locale/en.js",
+				"node_modules/jquery/dist/jquery.min.js",
+				"node_modules/vue/dist/vue.runtime.esm-browser.prod.js",
 				"frappe/public/html/print_template.html",
 				"frappe/public/js/example/index.js",
 			]:
@@ -301,6 +303,18 @@ class TestDeskModules(UnitTestCase):
 				self.assertNotEqual(imports[JS + "example"], second["map"]["imports"][JS + "example"])
 				self.assertEqual(first["entries"], second["entries"])
 				self.assertNotEqual(first["startup"]["version"], second["startup"]["version"])
+
+				(app / "node_modules/jquery/dist/jquery.min.js").write_text("/* update */")
+				desk_modules.cache_clear()
+				third = desk_modules()
+				self.assertNotEqual(second["scripts"], third["scripts"])
+				self.assertEqual(second["startup"]["version"], third["startup"]["version"])
+
+				(app / "node_modules/vue/dist/vue.runtime.esm-browser.prod.js").write_text("/* update */")
+				desk_modules.cache_clear()
+				fourth = desk_modules()
+				self.assertNotEqual(third["phone"][0], fourth["phone"][0])
+				self.assertEqual(fourth["map"]["imports"]["vue"], fourth["phone"][0])
 
 	def test_workflow_dependencies_are_limited_to_registered_packages(self):
 		from frappe.desk.native_modules import WORKFLOW_DEPENDENCIES, workflow_dependency

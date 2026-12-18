@@ -85,8 +85,8 @@ def shared_assets():
 	return assets
 
 
-def _module(source):
-	return "data:text/javascript;charset=utf-8," + quote(source, safe="")
+def _module(source, *, safe=""):
+	return "data:text/javascript;charset=utf-8," + quote(source, safe=safe)
 
 
 def _startup_payload(imports, inline, icons):
@@ -287,13 +287,29 @@ def desk_modules():
 		if file.is_file():
 			icons[path] = file.read_text()
 
+	# Use the same content versions for third-party startup files and their preloads.
+	def versioned_vendor(url):
+		file = app / "node_modules" / url.removeprefix(VENDOR)
+		if not file.is_file():
+			return url
+		return f"{url}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:16]}"
+
+	scripts = [
+		VENDOR + file if name in LAZY_GLOBALS else versioned_vendor(VENDOR + file)
+		for name, (file, _) in GLOBALS.items()
+	]
+	for name in ("vue", "socket.io-client", "@popperjs/core/browser", "frappe-charts/dist/frappe-charts.esm"):
+		imports[name] = versioned_vendor(imports[name])
+
 	# Share only public, file-derived data. Recheck content after a restart,
 	# including on deployments that preserve old modification timestamps.
 	cache = frappe.cache if getattr(frappe.local, "cache", None) is not None else None
 	if cache is not None:
 		digest = hashlib.sha256(Path(__file__).read_bytes())
 		digest.update(
-			orjson.dumps([imports, icons, app_include_js, SOURCE_MODULES], option=orjson.OPT_SORT_KEYS)
+			orjson.dumps(
+				[imports, icons, app_include_js, SOURCE_MODULES, scripts], option=orjson.OPT_SORT_KEYS
+			)
 		)
 		cache_key = "desk-modules:" + digest.hexdigest()
 		with suppress(RedisError):
@@ -310,8 +326,11 @@ def desk_modules():
 	lists = ["list_core.js", "list_filter.bundle.js"]
 	# Small leaf modules travel with the cached map. Keep relative imports and
 	# large files at their versioned HTTP URLs so they can be cached separately.
-	sources = _startup_sources(imports, files, common + lists, max_size=4500)
-	inline = {url: _module(source + "\n//# sourceURL=" + url) for url, source in sources.items()}
+	sources = _startup_sources(imports, files, common + lists, max_size=5_000)
+	inline = {
+		url: _module(source + "\n//# sourceURL=" + url, safe="!$&'()*+,-./:;=@_~[]{}|^")
+		for url, source in sources.items()
+	}
 
 	def preload(entries):
 		dependencies = _dependencies(imports, files, entries)
@@ -335,7 +354,7 @@ def desk_modules():
 				if JS + file in imports
 			),
 		],
-		"scripts": [VENDOR + file for file, _ in GLOBALS.values()],
+		"scripts": scripts,
 		"entries": {name: entries[name] for name in app_include_js if name in entries},
 		"assets": entries,
 		"map": {"imports": imports},
