@@ -29,7 +29,6 @@ frappe.ui.GroupBy = class {
 			})
 		);
 
-<<<<<<< HEAD
 		this.group_by_button.popover({
 			content: group_by_template,
 			template: `
@@ -80,47 +79,6 @@ frappe.ui.GroupBy = class {
 		frappe.router.on("change", () => {
 			this.group_by_button.popover("hide");
 		});
-=======
-		this.$group_by_area.find(".group-by-field-select").each((i, parent) => {
-			const idx = cint($(parent).closest("[data-idx]").attr("data-idx"));
-			const { doctype, fieldname } = group_bys[idx];
-			this.make_field_select(parent, this.get_group_by_select_fields(), {
-				doctype,
-				fieldname,
-				placeholder: __("Select Group By..."),
-				label: __("Group By"),
-				select: (doctype, fieldname) => this.set_group_by_field(idx, doctype, fieldname),
-			});
-		});
-
-		this.$group_by_area.find(".aggregate-on-field-select").each((i, parent) => {
-			const idx = cint($(parent).closest("[data-idx]").attr("data-idx"));
-			const aggregate = this.aggregates[idx];
-			const fields = this.get_aggregate_on_select_fields(aggregate.aggregate_function);
-			this.make_field_select(parent, fields, {
-				doctype: aggregate.aggregate_on_doctype,
-				fieldname: aggregate.aggregate_on_field,
-				placeholder: __("Select Field..."),
-				label: __("Aggregate On"),
-				select: (doctype, fieldname) =>
-					this.set_aggregate_on_field(idx, doctype, fieldname),
-			});
-		});
-	}
-
-	make_field_select(parent, fields, { doctype, fieldname, placeholder, label, select }) {
-		const field_select = new frappe.ui.FieldSelect({
-			parent,
-			doctype: this.doctype,
-			filter_fields: fields,
-			input_class: "input-xs",
-			placeholder,
-			label,
-			select,
-		});
-		field_select.set_value(doctype, fieldname);
-		$(parent).data("field_select", field_select);
->>>>>>> adbc7a4 (feat: type to search in combobox fields)
 	}
 
 	setup_group_by_area() {
@@ -138,26 +96,6 @@ frappe.ui.GroupBy = class {
 			this.aggregate_function_select.val("count");
 			this.aggregate_function = "count";
 		}
-<<<<<<< HEAD
-=======
-		// the aggregate field options depend on the group by doctypes
-		if (!was_grouped || doctype !== previous_doctype) {
-			// a Tab out of the popover has already moved focus on
-			const had_focus = this.$group_by_area[0].contains(document.activeElement);
-			this.render_group_by_area();
-			// re-rendering drops focus, move it on like Tab would
-			if (had_focus) {
-				this.$group_by_area
-					.find(".group-by-field-select")
-					.eq(idx)
-					.closest(".group-by-row")
-					.find(".remove-group-by-row")
-					.trigger("focus");
-			}
-		}
-		this.apply_group_by_and_refresh();
-	}
->>>>>>> 9ec33ce (fix: keep combobox Enter, Home, End and Tab picks steady while rows load)
 
 		this.toggle_aggregate_on_field();
 		this.aggregate_on && this.aggregate_on_select.val(this.aggregate_on_field);

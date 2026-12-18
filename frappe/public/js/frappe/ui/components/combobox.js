@@ -915,11 +915,7 @@ frappe.ui.Combobox = class Combobox {
 		document.addEventListener("pointerdown", this.onoutside, { capture: true });
 		window.addEventListener("resize", this.onreposition);
 		document.addEventListener("scroll", this.onreposition, { capture: true, passive: true });
-<<<<<<< HEAD
-=======
-		document.addEventListener("animationend", this.onreposition, { capture: true });
 		window.visualViewport?.addEventListener("resize", this.onreposition);
->>>>>>> adbc7a4 (feat: type to search in combobox fields)
 
 		this.load();
 		this.reposition();
@@ -1057,11 +1053,7 @@ frappe.ui.Combobox = class Combobox {
 		document.removeEventListener("pointerdown", this.onoutside, { capture: true });
 		window.removeEventListener("resize", this.onreposition);
 		document.removeEventListener("scroll", this.onreposition, { capture: true });
-<<<<<<< HEAD
-=======
-		document.removeEventListener("animationend", this.onreposition, { capture: true });
 		window.visualViewport?.removeEventListener("resize", this.onreposition);
->>>>>>> adbc7a4 (feat: type to search in combobox fields)
 
 		this.aria_el.setAttribute("aria-expanded", "false");
 		this.aria_el.removeAttribute("aria-controls");
