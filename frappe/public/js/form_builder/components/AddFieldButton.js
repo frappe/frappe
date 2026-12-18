@@ -51,7 +51,7 @@ export default {
 				: frappe.model.all_fieldtypes;
 			let fields = fieldtypes
 				.filter((df) => {
-					if (in_list(frappe.model.layout_fields, df)) {
+					if (frappe.model.layout_fields.includes(df)) {
 						return false;
 					}
 					return true;

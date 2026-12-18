@@ -89,6 +89,7 @@ frappe.ui.FileUploader = class FileUploader {
 			allow_toggle_optimize,
 			allow_google_drive,
 			before_other_picker,
+			on_drive_cancel: () => frm?.attachments?.new_attachment(),
 			additional_upload_handlers: this.constructor.UploadOptions.map((k) => ({
 				...k,
 				wrappedAction: () =>

@@ -237,17 +237,18 @@ def desk_modules():
 	# Version transitive imports too. Release archives can preserve old file timestamps.
 	files = {}
 	templates = []
-	prefix = os.path.join(root, "")
 	for directory, _, names in os.walk(root):
 		for name in names:
-			if name.endswith(".html"):
-				templates.append(Path(directory, name))
-			if not name.endswith(".js"):
+			if not name.endswith((".js", ".html")):
 				continue
-			path = os.path.join(directory, name)
-			url = JS + path.removeprefix(prefix).replace(os.sep, "/")
-			with open(path, "rb") as file:
-				source = file.read()
+			path = Path(directory, name)
+			if path.is_symlink() and not path.resolve().is_relative_to(root.resolve()):
+				continue
+			if name.endswith(".html"):
+				templates.append(path)
+				continue
+			url = JS + path.relative_to(root).as_posix()
+			source = path.read_bytes()
 			if len(source) <= 128_000:
 				files[url] = source
 			versioned = f"{url}?v={hashlib.sha256(source).hexdigest()[:16]}"
