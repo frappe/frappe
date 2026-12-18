@@ -64,7 +64,8 @@ function getFetchTriggers(resource: Resource) {
 export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
 	const doc = useDoc({
 		doctype: resource.document_type,
-		name: name || "",
+		// a filter can give the name as a number, and useDoc accepts only a string
+		name: String(name ?? ""),
 		immediate: Boolean(resource.auto),
 		methods: helpers.getWhitelistedMethods(resource),
 		transform: getDocumentTransform(resource, helpers),

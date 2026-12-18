@@ -233,6 +233,17 @@ describe("data source fetching", () => {
 			})
 		})
 
+		it("accepts a number in a name filter", () => {
+			cy.intercept(/\/api\/v2\/document\/User\/5$/, { body: { data: { name: 5, full_name: "Five" } } })
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ name: ["=", "{{ userId }}"] }),
+			})
+			cy.wrap(loadPage([resource], [variable("userId", "Number", 5)])).then((pageScope: any) => {
+				cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
+			})
+		})
+
 		it("looks up the document name from other filters", () => {
 			const resource = documentResource({
 				fetch_document_using_filters: true,
@@ -250,6 +261,18 @@ describe("data source fetching", () => {
 				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
 				cy.then(() => pageScope.resources.user.reload())
 				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
+			})
+		})
+
+		it("loads a document whose looked-up name is a number", () => {
+			cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [{ name: 5 }] } }).as("lookup")
+			cy.intercept(/\/api\/v2\/document\/User\/5$/, { body: { data: { name: 5, full_name: "Five" } } })
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ user_type: "System User" }),
+			})
+			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+				cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
 			})
 		})
 
