@@ -1,7 +1,8 @@
-import { computed, watch } from "vue"
+import { computed, effectScope, watch } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
 import type {
+	Filters,
 	Resource,
 	DocumentResource,
 	DocumentListResource,
@@ -75,4 +76,20 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		)
 	}
 	return doc
+}
+
+export async function findDocumentName(doctype: string, filters: Partial<Filters>) {
+	const scope = effectScope(true)
+	try {
+		const matches = scope.run(() =>
+			useCall({
+				url: `/api/v2/document/${doctype}`,
+				params: { fields: ["name"], filters, limit: 1 },
+				immediate: false,
+			}),
+		)!
+		return (await matches.execute())?.[0]?.name
+	} finally {
+		scope.stop()
+	}
 }

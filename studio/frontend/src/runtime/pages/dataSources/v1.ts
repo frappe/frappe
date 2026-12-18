@@ -1,7 +1,7 @@
 import { watch } from "vue"
-import { createDocumentResource, createListResource, createResource } from "frappe-ui"
+import { call, createDocumentResource, createListResource, createResource } from "frappe-ui"
 import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
-import type { DocumentResource, DocumentListResource, APIResource } from "@/runtime/types/Studio/StudioResource"
+import type { Filters, DocumentResource, DocumentListResource, APIResource } from "@/runtime/types/Studio/StudioResource"
 
 // Data sources of an app that has "Data Source Version" set to v1. These resources call the
 // frappe.client methods, which Frappe removes in version 18. Remove this file with that option.
@@ -69,4 +69,9 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 		...helpers.getTransforms(resource),
 		...helpers.getSuccessErrorHandlers(resource),
 	})
+}
+
+export async function findDocumentName(doctype: string, filters: Partial<Filters>): Promise<string | undefined> {
+	const doc = await call("frappe.client.get_value", { doctype, fieldname: "name", filters })
+	return doc?.name
 }

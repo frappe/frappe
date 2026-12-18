@@ -14,7 +14,6 @@ export type DataSourceHelpers = {
 	getTransforms: (resource: Resource) => Record<string, any>
 	getSuccessErrorHandlers: (resource: Resource) => Record<string, any>
 	getWhitelistedMethods: (resource: DocumentResource) => Record<string, string>
-	resolveDocnameFromFilters: (resource: DocumentResource, filters: Partial<Filters>) => Promise<string | undefined>
 	handleSuccess: (script: string, data: DataResult) => unknown
 	handleError: (script: string, error: unknown) => unknown
 	runInResourceScope: <T>(createResource: () => T) => T
@@ -25,6 +24,7 @@ export type DataSourceBuilders = {
 	getListResource: (resource: DocumentListResource, helpers: DataSourceHelpers) => Record<string, any>
 	getAPIResource: (resource: APIResource, helpers: DataSourceHelpers) => Record<string, any>
 	getDocumentResource: (resource: DocumentResource, helpers: DataSourceHelpers, name?: string) => Record<string, any>
+	findDocumentName: (doctype: string, filters: Partial<Filters>) => Promise<string | undefined>
 }
 
 // Call it inside the page's effect scope, which owns the watchers.
@@ -63,7 +63,7 @@ async function addDocumentResource(
 	let docScope: EffectScope | undefined
 	async function loadDoc(currentFilters: Partial<Filters>) {
 		const request = ++latestRequest
-		const docname = await helpers.resolveDocnameFromFilters(resource, currentFilters)
+		const docname = await resolveDocumentName(resource, currentFilters, builders)
 		if (request !== latestRequest) return
 		// The replaced document has watchers, and they keep it in memory until the page closes.
 		docScope?.stop()
@@ -88,6 +88,22 @@ async function addDocumentResource(
 		() => loadDoc(filters.value),
 	)
 	await loadDoc(filters.value)
+}
+
+async function resolveDocumentName(
+	resource: DocumentResource,
+	filters: Partial<Filters>,
+	builders: DataSourceBuilders,
+) {
+	// the common `name = {{ route.params.id }}` case resolves to the docname itself — no server lookup needed
+	const keys = Object.keys(filters)
+	if (keys.length === 1 && keys[0] === "name") {
+		const name = filters.name as unknown
+		if (typeof name === "string") return name
+		if (Array.isArray(name) && name[0] === "=") return name[1]
+	}
+	// other filters (e.g. category = tech) need a lookup for one matching doc's name
+	return builders.findDocumentName(resource.document_type, filters)
 }
 
 export function getFields(resource: DocumentListResource): string[] {
