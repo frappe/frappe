@@ -806,9 +806,34 @@ class TestLinkedWith(IntegrationTestCase):
 		add_permission("Parent DocType", "All")
 		add_permission("Child DocType1", "All")
 
-		# a fresh user with no roles beyond the defaults, since fixture users
-		# accumulate roles on long-lived sites
-		restricted_user = frappe.get_doc(
+		with self.as_restricted_user():
+			docs = linked_with.get_linked_docs_to_delete(parent.doctype, parent.name)["docs"]
+
+		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name}])
+
+	def test_get_submitted_linked_docs_excludes_unreadable_docs(self):
+		"""Linked documents the user cannot read must stay hidden from the listing."""
+		from frappe.permissions import add_permission
+
+		parent = frappe.get_doc({"doctype": "Parent DocType"}).insert().submit()
+		child1 = (
+			frappe.get_doc({"doctype": "Child DocType1", "parent_doctype": parent.name}).insert().submit()
+		)
+		frappe.get_doc({"doctype": "Child DocType2", "parent_doctype": parent.name}).insert().submit()
+
+		add_permission("Parent DocType", "All")
+		add_permission("Child DocType1", "All")
+
+		with self.as_restricted_user():
+			docs = linked_with.get_submitted_linked_docs(parent.doctype, parent.name)["docs"]
+
+		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name, "docstatus": 1}])
+
+	@contextmanager
+	def as_restricted_user(self):
+		"""Run as a fresh user with only the default roles, since fixture users
+		accumulate roles on long-lived sites."""
+		user = frappe.get_doc(
 			{
 				"doctype": "User",
 				"email": f"restricted-{frappe.generate_hash(length=8)}@example.com",
@@ -818,10 +843,17 @@ class TestLinkedWith(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 
+<<<<<<< HEAD
 		with self.set_user(restricted_user.name):
 			docs = linked_with.get_linked_docs_to_delete(parent.doctype, parent.name)["docs"]
 
 		self.assertEqual(docs, [{"doctype": "Child DocType1", "name": child1.name}])
+=======
+		with self.set_user(user.name):
+			yield
+		delete_contact(user.name)
+		frappe.delete_doc("User", user.name)
+>>>>>>> 3c45287 (test: unreadable linked documents stay hidden from the cancel all listing)
 
 	def test_get_linked_docs_to_delete_truncates_large_graphs(self):
 		"""A graph larger than the cap returns no documents marked truncated, so
