@@ -12,6 +12,24 @@ test.describe("List View", () => {
 		await admin.remove_doc("Workflow", "Test ToDo", true);
 	});
 
+	test("renders a workflow indicator before the state styles arrive", async ({ page, desk }) => {
+		await desk.go_to_list("ToDo");
+		const colors = await page.evaluate(() => {
+			const field = frappe.workflow.get_state_fieldname("ToDo");
+			const doc = { doctype: "ToDo", [field]: "Open" };
+			const previous = locals["Workflow State"];
+			try {
+				delete locals["Workflow State"];
+				const fallback = frappe.get_indicator(doc, "ToDo", true)[1];
+				locals["Workflow State"] = { Open: { style: "Success" } };
+				return [fallback, frappe.get_indicator(doc, "ToDo", true)[1]];
+			} finally {
+				locals["Workflow State"] = previous;
+			}
+		});
+		expect(colors).toEqual(["gray", "green"]);
+	});
+
 	test("Keep checkbox checked after Refresh", async ({ page, desk }) => {
 		await desk.go_to_list("ToDo");
 		await desk.clear_filters();

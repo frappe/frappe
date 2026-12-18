@@ -18,11 +18,15 @@ frappe.pages["workflow-builder"].on_page_show = function (wrapper) {
 
 function load_workflow_builder(wrapper) {
 	let route = frappe.get_route();
+	const generation = (wrapper.workflow_generation = (wrapper.workflow_generation || 0) + 1);
+	frappe.workflow_builder?.destroy();
+	frappe.workflow_builder = null;
 	let $parent = $(wrapper).find(".layout-main-section");
 	$parent.empty();
 
 	if (route.length > 1) {
 		frappe.require("workflow_builder.bundle.js").then(() => {
+			if (wrapper.workflow_generation !== generation) return;
 			frappe.workflow_builder = new frappe.ui.WorkflowBuilder({
 				wrapper: $parent,
 				page: wrapper.page,

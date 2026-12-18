@@ -61,7 +61,13 @@ class WorkflowBuilder {
 		registerGlobalComponents(app);
 
 		// mount the app
+		this.app = app;
 		this.$workflow_builder = app.mount(this.$wrapper.get(0));
+	}
+
+	destroy() {
+		this.app.unmount();
+		this.store.$dispose();
 	}
 }
 

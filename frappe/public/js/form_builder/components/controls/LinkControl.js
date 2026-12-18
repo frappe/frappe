@@ -1,4 +1,4 @@
-import { h, onMounted, ref, computed, watch } from "vue";
+import { h, onBeforeUnmount, onMounted, ref, computed, watch } from "vue";
 import { preview } from "./shared.js";
 
 export default {
@@ -8,11 +8,14 @@ export default {
 		let link = ref(null);
 		let update_control = ref(true);
 
+		let control;
+		onBeforeUnmount(() => control?.awesomplete?.destroy());
 		let link_control = computed(() => {
 			if (!link.value) return;
+			control?.awesomplete?.destroy();
 			link.value.innerHTML = "";
 
-			return frappe.ui.form.make_control({
+			control = frappe.ui.form.make_control({
 				parent: link.value,
 				df: {
 					...props.df,
@@ -29,6 +32,7 @@ export default {
 				render_input: true,
 				only_input: Boolean(slots.label),
 			});
+			return control;
 		});
 
 		let content = computed({
