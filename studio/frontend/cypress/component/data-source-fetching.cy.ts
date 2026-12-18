@@ -224,6 +224,11 @@ describe("data source fetching", () => {
 			requestURL("@getDoc").should("match", /\/User\/Guest$/)
 		})
 
+		it("reports a failed lookup", () => {
+			cy.intercept(/\/api\/v2\/document\/User\?/, { statusCode: 403, body: { errors: [{ type: "PermissionError" }] } })
+			expectLookupFailure()
+		})
+
 		it("leaves the resource empty when no document matches the filters", () => {
 			const resource = documentResource({
 				fetch_document_using_filters: true,
