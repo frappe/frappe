@@ -82,6 +82,7 @@ function preview_letter_head(frm) {
 				background-color: var(--white);
 				color: var(--gray-900);
 			}
+			.letter-head-page img { max-width: 100%; }
 			.letter-head-footer { margin-top: auto; }
 		</style>
 	</head>
