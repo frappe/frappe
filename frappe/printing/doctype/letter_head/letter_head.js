@@ -45,24 +45,82 @@ frappe.ui.form.on("Letter Head", {
 	},
 });
 
-function preview_letter_head(frm) {
+async function preview_letter_head(frm) {
 	if (frm.is_dirty()) {
 		frappe.msgprint(__("Save the Letter Head to preview your changes."));
 		return;
 	}
+	const is_html = frm.doc.source === "HTML" || frm.doc.footer_source === "HTML";
+	const doctypes = is_html
+		? await frappe.xcall(
+				"frappe.printing.doctype.letter_head.letter_head.get_preview_doctypes"
+		  )
+		: [];
+	const dialog = new frappe.ui.Dialog({
+		title: __("Preview"),
+		size: "extra-large",
+		fields: [
+			{
+				fieldtype: "Select",
+				fieldname: "preview_doctype",
+				label: __("Preview with"),
+				options: doctypes,
+				default: doctypes[0],
+				hidden: !doctypes.length,
+				change: () => select_latest_record(frm, dialog),
+			},
+			{ fieldtype: "Column Break" },
+			{
+				fieldtype: "Dynamic Link",
+				fieldname: "preview_name",
+				label: __("Record"),
+				get_options: () => dialog.get_value("preview_doctype"),
+				hidden: !doctypes.length,
+				change: () => render_letter_head_preview(frm, dialog),
+			},
+			{ fieldtype: "Section Break" },
+			{ fieldtype: "HTML", fieldname: "preview" },
+		],
+	});
+	dialog.show();
+	if (doctypes.length) {
+		select_latest_record(frm, dialog);
+	} else {
+		render_letter_head_preview(frm, dialog);
+	}
+}
+
+async function select_latest_record(frm, dialog) {
+	const doctype = dialog.get_value("preview_doctype");
+	const [latest] = doctype
+		? await frappe.db.get_list(doctype, {
+				fields: ["name"],
+				order_by: "creation desc",
+				limit: 1,
+		  })
+		: [];
+	const name = latest?.name || "";
+	if (dialog.get_value("preview_name") === name) {
+		render_letter_head_preview(frm, dialog);
+	} else {
+		dialog.set_value("preview_name", name);
+	}
+}
+
+function render_letter_head_preview(frm, dialog) {
+	const name = dialog.get_value("preview_name");
 	frappe.call({
 		method: "frappe.utils.print_format.render_letterhead_for_print",
-		args: { letterhead: frm.doc.name },
+		args: {
+			letterhead: frm.doc.name,
+			doctype: name ? dialog.get_value("preview_doctype") : null,
+			name: name || null,
+		},
 		callback: ({ message }) => {
 			const { header = "", footer = "" } = message || {};
 			const is_rtl = frappe.utils.is_rtl();
 			const print_css = frappe.assets.bundled_asset("print.bundle.css", is_rtl);
 			const print_style = (frappe.boot.print_css || "").replace(/<\//g, "<\\/");
-			const dialog = new frappe.ui.Dialog({
-				title: __("Preview"),
-				size: "extra-large",
-				fields: [{ fieldtype: "HTML", fieldname: "preview" }],
-			});
 			const $iframe = $(`<iframe class="letter-head-preview" sandbox=""></iframe>`);
 			$iframe[0].srcdoc = `<!DOCTYPE html>
 <html lang="${frappe.boot.lang}" dir="${is_rtl ? "rtl" : "ltr"}">
@@ -81,8 +139,7 @@ function preview_letter_head(frm) {
 		</div>
 	</body>
 </html>`;
-			dialog.fields_dict.preview.$wrapper.append($iframe);
-			dialog.show();
+			dialog.fields_dict.preview.$wrapper.html($iframe);
 		},
 	});
 }
