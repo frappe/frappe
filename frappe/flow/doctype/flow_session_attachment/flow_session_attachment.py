@@ -395,8 +395,7 @@ def read_attachment(session: str, file: str | None, offset: int = 1, limit: int 
 	if not frappe.db.exists("File", file):  # the model may name the file as the user does
 		file = _session_file_named(session, held, file) or file
 	file_doc = _readable_file(file)
-	attached = (file_doc.attached_to_doctype, file_doc.attached_to_name) == (ATTACHMENT_DOCTYPE, session)
-	if not attached and file not in held:
+	if file not in _session_files(session, held):
 		frappe.throw(_("{0} is not attached to this chat.").format(file), frappe.PermissionError)
 	rows = _table_rows(file_doc)
 	if rows is not None:
@@ -437,11 +436,15 @@ def _session_file_named(session: str, held: list[str], file_name: str) -> str | 
 
 
 def _session_files(session: str, held: list[str]) -> list[str]:
-	"""The Files attached to `session`, and those of its turn being sent."""
+	"""The Files attached to `session`, those sent to it while attached elsewhere, and those of
+	its turn being sent."""
 	attached = frappe.get_all(
 		"File", filters={"attached_to_doctype": ATTACHMENT_DOCTYPE, "attached_to_name": session}, pluck="name"
 	)
-	return [*attached, *held] or [""]
+	sent = frappe.get_all(
+		"Flow Session Attachment", filters={"parenttype": ATTACHMENT_DOCTYPE, "parent": session}, pluck="file"
+	)
+	return list(dict.fromkeys([*attached, *sent, *held])) or [""]
 
 
 def hold_sent_files(session: str, files: list[str]) -> None:
