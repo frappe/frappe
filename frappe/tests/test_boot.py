@@ -7,7 +7,7 @@ from frappe.desk.doctype.dashboard.dashboard import get_permitted_cards
 from frappe.desk.doctype.note.note import get_unseen_notes, mark_as_seen
 from frappe.desk.doctype.sidebar.test_sidebar import developer_mode
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import get_user_by_email, set_request
 from frappe.utils.logging import get_log_db
 
 
@@ -29,7 +29,7 @@ class TestBootData(IntegrationTestCase):
 		with patch.object(frappe.local, "request", None, create=True), patch.object(frappe.db, "commit"):
 			set_request(path="/")
 			frappe.local.cookie_manager = CookieManager()
-			LoginManager().login_as("test@example.com")
+			LoginManager().login_as(get_user_by_email("test@example.com"))
 
 		unseen_notes = [d.title for d in get_unseen_notes()]
 		self.assertListEqual(unseen_notes, ["Test Note"])
