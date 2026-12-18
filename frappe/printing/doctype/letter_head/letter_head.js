@@ -108,15 +108,22 @@ async function select_latest_record(frm, dialog) {
 }
 
 function render_letter_head_preview(frm, dialog) {
+	const doctype = dialog.get_value("preview_doctype");
 	const name = dialog.get_value("preview_name");
 	frappe.call({
 		method: "frappe.utils.print_format.render_letterhead_for_print",
 		args: {
 			letterhead: frm.doc.name,
-			doctype: name ? dialog.get_value("preview_doctype") : null,
+			doctype: name ? doctype : null,
 			name: name || null,
 		},
 		callback: ({ message }) => {
+			if (
+				dialog.get_value("preview_doctype") !== doctype ||
+				dialog.get_value("preview_name") !== name
+			) {
+				return;
+			}
 			const { header = "", footer = "" } = message || {};
 			const is_rtl = frappe.utils.is_rtl();
 			const print_css = frappe.assets.bundled_asset("print.bundle.css", is_rtl);
