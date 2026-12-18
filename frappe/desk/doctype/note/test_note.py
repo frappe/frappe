@@ -8,7 +8,7 @@ from frappe.auth import CookieManager, LoginManager
 from frappe.sessions import hash_sid
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import FrappeAPITestCase
-from frappe.utils import set_request
+from frappe.utils import get_user_by_email, set_request
 
 
 class TestNote(IntegrationTestCase):
@@ -116,7 +116,8 @@ class TestMarkAsSeen(FrappeAPITestCase):
 		self.addCleanup(frappe.delete_doc, "Note", note.name, force=True)
 		self.addCleanup(frappe.set_user, "Administrator")
 
-		sid = self.login("test@example.com")
+		user = get_user_by_email("test@example.com")
+		sid = self.login(user)
 		session_data = self.stored_session_data(sid)
 		self.assertTrue(session_data.csrf_token)
 
@@ -125,4 +126,4 @@ class TestMarkAsSeen(FrappeAPITestCase):
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(self.stored_session_data(sid), session_data)
-		self.assertEqual(frappe.get_doc("Note", note.name).seen_by[0].user, "test@example.com")
+		self.assertEqual(frappe.get_doc("Note", note.name).seen_by[0].user, user)
