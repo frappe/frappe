@@ -259,6 +259,25 @@ describe("data source fetching", () => {
 			})
 		})
 
+		it("does not run the success script of a document while its replacement is looked up", () => {
+			const loaded: string[] = []
+			cy.window().then((win: any) => (win.recordLoaded = (name: string) => loaded.push(name)))
+			cy.intercept(/\/api\/v2\/document\/User\?/, (request) => {
+				const slow = request.url.includes("Guest")
+				request.reply({ body: { data: [{ name: slow ? "Guest" : "Administrator" }] }, delay: slow ? 600 : 0 })
+			})
+			cy.intercept(/\/api\/v2\/document\/User\/Administrator$/, { body: { data: { name: "Administrator" } }, delay: 300 })
+			const resource = documentResource({
+				fetch_document_using_filters: true,
+				filters: JSON.stringify({ first_name: "{{ firstName }}" }),
+				on_success: "function onSuccess(doc) { window.recordLoaded(doc.name) }",
+			})
+			cy.wrap(loadPage([resource], [variable("firstName", "String", '"Administrator"')])).then((pageScope: any) => {
+				pageScope.setValueInVariable("firstName", "Guest")
+				cy.wait(1200).then(() => expect(loaded).to.deep.equal(["Guest"]))
+			})
+		})
+
 		it("drops a lookup that ends after the page closed", () => {
 			cy.intercept(/\/api\/v2\/document\/User\?/, { body: { data: [{ name: "Administrator" }] }, delay: 300 }).as("lookup")
 			const resource = documentResource({
