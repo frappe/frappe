@@ -250,6 +250,37 @@ class PrintViewTest(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Note", note.name, "title"), title)
 
+	def test_print_format_template_cannot_change_the_document(self):
+		templates = {
+			"add_comment": '{{ doc.add_comment("Comment", "from template") }}',
+			"queue_action": '{{ doc.queue_action("db_set", enqueue_after_commit=False, fieldname="title", value="changed") }}',
+			"deferred_insert": "{{ doc.deferred_insert() }}",
+		}
+		queued_notes = frappe.cache.llen("insert_queue_for_Note")
+		for method, html in templates.items():
+			with self.subTest(method=method):
+				title = frappe.generate_hash()
+				note = frappe.get_doc(doctype="Note", title=title, public=1).insert()
+				print_format = frappe.get_doc(
+					doctype="Print Format",
+					name=frappe.generate_hash(),
+					doc_type="Note",
+					custom_format=1,
+					print_format_type="Jinja",
+					html=html,
+				).insert()
+
+				with self.set_user("test@example.com"), self.assertRaises(frappe.PrintFormatError):
+					get_html_and_style(
+						doc="Note", name=note.name, print_format=print_format.name, no_letterhead=1
+					)
+
+				self.assertEqual(frappe.db.get_value("Note", note.name, "title"), title)
+				self.assertFalse(
+					frappe.db.exists("Comment", {"reference_name": note.name, "comment_type": "Comment"})
+				)
+				self.assertEqual(frappe.cache.llen("insert_queue_for_Note"), queued_notes)
+
 	def test_preview_sheet_uses_the_format_paper_size(self):
 		from frappe.www.printview import get_preview_page_css
 
