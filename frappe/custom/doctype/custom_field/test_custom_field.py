@@ -194,6 +194,8 @@ class TestCustomField(IntegrationTestCase):
 		self.assertEqual(field_names, ["tab1", "field1", "field2", "custom_tab", "tab2"])
 
 	def test_failed_type_change_keeps_the_field(self):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite keeps long text in Data columns")
 		doctype = self.make_doctype()
 		field = create_custom_field(doctype, {"fieldname": "notes", "fieldtype": "Text"})
 		frappe.get_doc(doctype=doctype, notes="x" * 200).insert()

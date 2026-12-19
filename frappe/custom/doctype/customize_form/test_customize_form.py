@@ -211,6 +211,8 @@ class TestCustomizeForm(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Custom Field", "Event-custom_test_new_field"))
 
 	def test_failed_update_keeps_the_customizations(self):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite keeps long text in Data columns")
 		field = create_custom_field(
 			"Event",
 			{"fieldname": "custom_test_text", "label": "Test Text", "fieldtype": "Text"},
