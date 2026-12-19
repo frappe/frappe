@@ -279,6 +279,9 @@ class CustomizeForm(Document):
 				frappe.db.updatedb(self.doc_type)
 			except Exception as e:
 				frappe.db.rollback()
+				removed = {row.name for row in previous["Custom Field"]} - set(
+					frappe.get_all("Custom Field", {"dt": self.doc_type}, pluck="name")
+				)
 				for doctype, filters in customizations.items():
 					frappe.db.delete(doctype, filters)
 					for row in previous[doctype]:
@@ -287,7 +290,7 @@ class CustomizeForm(Document):
 					"Deleted Document",
 					{
 						"deleted_doctype": "Custom Field",
-						"deleted_name": ("like", f"{self.doc_type}-%"),
+						"deleted_name": ("in", list(removed)),
 						"creation": (">=", started),
 					},
 				)
