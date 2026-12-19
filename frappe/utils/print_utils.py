@@ -69,9 +69,12 @@ def resolve_pdf_generator(print_format=None, pdf_generator: str | None = None) -
 
 
 def _run_print_pdf_hooks(doctype, name, print_format):
-	for hook in frappe.get_hooks("on_print_pdf"):
-		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
-		frappe.call(hook, doctype=doctype, name=name, print_format=print_format)
+	from frappe.printing.doctype.stored_print.stored_print import printing_document
+
+	with printing_document(doctype, name):
+		for hook in frappe.get_hooks("on_print_pdf"):
+			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+			frappe.call(hook, doctype=doctype, name=name, print_format=print_format)
 
 
 def get_print(
@@ -246,6 +249,7 @@ def attach_print(
 	letterhead=None,
 	settings=None,
 ):
+	from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
 	from frappe.translate import print_language
 	from frappe.utils import scrub_urls
 	from frappe.utils.pdf import get_pdf
@@ -276,8 +280,20 @@ def attach_print(
 			content = ""
 			if cint(print_settings.send_print_as_pdf):
 				ext = ".pdf"
+				stored_pdf = not (html or doc) and print_stored_pdf(
+					doctype,
+					name,
+					print_format,
+					no_letterhead=not print_letterhead,
+					letterhead=letterhead,
+					style=style,
+					settings=settings,
+					password=password,
+				)
 				if html:
 					content = get_pdf(html, options={"password": password} if password else None)
+				elif stored_pdf:
+					content = stored_pdf
 				elif render_via_generator:
 					from frappe.core.doctype.access_log.access_log import make_access_log
 					from frappe.www.printview import validate_print_for_docstatus

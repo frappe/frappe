@@ -18,6 +18,7 @@
   "disabled",
   "pdf_generator",
   "pdf_standard",
+  "store_pdf_on_submit",
   "paper_size",
   "paper_width",
   "paper_height",
@@ -416,12 +417,21 @@
    "fieldtype": "Select",
    "label": "PDF Standard",
    "options": "\nPDF/A-2b\nPDF/A-3b"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.store_pdf_on_submit || (doc.print_format_for == \"DocType\" && !doc.raw_printing)",
+   "description": "Reprints use it; readers can open it.",
+   "fieldname": "store_pdf_on_submit",
+   "fieldtype": "Check",
+   "label": "Store PDF on Submit",
+   "no_copy": 1
   }
  ],
  "icon": "printer",
  "idx": 1,
  "links": [],
- "modified": "2026-11-22 20:28:18.722645",
+ "modified": "2026-11-30 22:13:08.556591",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",
