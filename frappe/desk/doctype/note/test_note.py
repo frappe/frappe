@@ -1,8 +1,14 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors and Contributors
 # License: MIT. See LICENSE
 
+from unittest.mock import patch
+
 import frappe
+from frappe.auth import CookieManager, LoginManager
+from frappe.sessions import hash_sid
 from frappe.tests import IntegrationTestCase
+from frappe.tests.test_api import FrappeAPITestCase
+from frappe.utils import get_user_by_email, set_request
 
 
 class TestNote(IntegrationTestCase):
@@ -85,3 +91,39 @@ class TestNote(IntegrationTestCase):
 		self.assertTrue(
 			frappe.db.exists("File", {"attached_to_doctype": "Note", "attached_to_name": note.name})
 		)
+
+
+class TestMarkAsSeen(FrappeAPITestCase):
+	def login(self, user: str) -> str:
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
+			frappe.local.cookie_manager = CookieManager()
+			frappe.local.login_manager = LoginManager()
+			frappe.local.login_manager.login_as(user)
+			return frappe.session.sid
+
+	def stored_session_data(self, sid: str) -> dict:
+		frappe.db.rollback()  # see what the request committed
+		stored = frappe.db.get_value("Sessions", {"sid": hash_sid(sid)}, "sessiondata", order_by=None)
+		session_data = frappe.parse_json(stored)
+		session_data.pop("last_updated")
+		return session_data
+
+	def test_mark_as_seen_keeps_the_session(self):
+		note = frappe.get_doc(doctype="Note", title="session note", public=1).insert()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Note", note.name, force=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		user = get_user_by_email("test@example.com")
+		sid = self.login(user)
+		session_data = self.stored_session_data(sid)
+		self.assertTrue(session_data.csrf_token)
+
+		path = self.method("frappe.desk.doctype.note.note.mark_as_seen")
+		response = self.post(path, {"note": note.name, "sid": sid})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(self.stored_session_data(sid), session_data)
+		self.assertEqual(frappe.get_doc("Note", note.name).seen_by[0].user, user)

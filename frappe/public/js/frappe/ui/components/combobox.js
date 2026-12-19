@@ -62,6 +62,7 @@ frappe.provide("frappe.ui");
  * @property {function} [on_open]
  * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden". An Enter still waiting for rows sends "select" at once, and the real reason again if its pick finds no row. May return a promise that Ctrl+S waits for.
  * @property {function} [target] Returns what the field edits (its document); a pick that waits for rows after the close is dropped when this changes.
+ * @property {function} [loading_shape] Returns { avatar, description }: the shape of the rows a load will bring, for the placeholder rows.
  */
 
 const EXIT_MS = 140; // keep in sync with es-menu-out in menu.css
@@ -114,9 +115,9 @@ document.addEventListener(
 	{ capture: true, passive: true }
 );
 
-// the sticky page header covers the page below it; a dialog sits above the header
+// the sticky page header covers the page below it; a dialog or the sidebar drawer sits above it
 function visible_top(el, area) {
-	if (el.closest(".modal")) return area.top;
+	if (el.closest(".modal, .overlay-sidebar.opened")) return area.top;
 	const head = el.closest(".page-container")?.querySelector(".page-head");
 	return head ? Math.max(area.top, head.getBoundingClientRect().bottom) : area.top;
 }
@@ -195,7 +196,12 @@ function matches(option, query) {
 
 function prefix_html(option, size) {
 	if (option.image || option.avatar) {
-		return frappe.ui.avatar.html({ image: option.image, label: option.label, size });
+		return frappe.ui.avatar.html({
+			image: option.image,
+			label: option.label,
+			size,
+			theme: "shade",
+		});
 	}
 	if (option.icon) return icon_html(option.icon, "", COMPONENT);
 	return "";
@@ -213,6 +219,15 @@ function typeahead_match(rows, label_of, text, start = 0) {
 
 function needs_icon_space(options) {
 	return options.some((o) => o.icon || o.image || o.avatar);
+}
+
+function has_description(groups) {
+	return groups.some((group) => group.options.some((o) => o.description));
+}
+
+// a row with a subtitle is taller, so its avatar is too
+function avatar_size(described) {
+	return described ? "lg" : "md";
 }
 
 /**
@@ -911,6 +926,7 @@ frappe.ui.Combobox = class Combobox {
 		// expand filters without taking focus from search
 		this.filters_expanded = false;
 		this.filters_el.addEventListener("pointerdown", (e) => e.preventDefault());
+		this.light_on_pointer(this.filters_el, () => this.filters_row);
 		this.filters_el.addEventListener("click", () => this.toggle_filters());
 		panel.appendChild(this.filters_el);
 		this.render_filters();
@@ -962,6 +978,8 @@ frappe.ui.Combobox = class Combobox {
 			const style = getComputedStyle(el);
 			if (style.overflowX !== "visible" || style.overflowY !== "visible")
 				this.clip_parents.push(el);
+			// a fixed box (a sidebar drawer) is not clipped by its parents
+			if (style.position === "fixed") break;
 		}
 		// a shortcut that opens a dialog moves focus away; the panel would stay above it
 		this.onfocusin = (e) => {
@@ -1471,6 +1489,13 @@ frappe.ui.Combobox = class Combobox {
 		const from = this.panel.getBoundingClientRect();
 		// remove the empty message when later rows arrive
 		if (groups.length) this.list_el.querySelector(".es-menu__empty")?.remove();
+		const size = avatar_size(has_description(groups));
+		if (size !== this.avatar_size && size === avatar_size(true)) {
+			this.avatar_size = size;
+			for (const avatar of this.list_el.querySelectorAll(".es-menu__item > .es-avatar")) {
+				avatar.dataset.size = size;
+			}
+		}
 		for (const group of groups) {
 			const last = this.group_els[this.group_els.length - 1];
 			let group_el = group.group
@@ -1541,20 +1566,43 @@ frappe.ui.Combobox = class Combobox {
 		this.panel.setAttribute("aria-busy", loading ? "true" : "false");
 		if (this.spinner) this.spinner.hidden = !loading || !this.rows.length;
 		if (loading && !this.rows.length) {
-			const rows = ["55%", "70%", "45%"]
-				.map(
-					(width) =>
-						`<div class="flex items-center px-2 py-1.5">${frappe.ui.skeleton.html({
-							width,
-							height: "12px",
-						})}</div>`
-				)
+			const shape = (this.opts.loading_shape && this.opts.loading_shape()) || {};
+			const rows = [
+				["55%", "30%"],
+				["70%", "24%"],
+				["45%", "36%"],
+			]
+				.map(([title, line]) => this.skeleton_row(shape, title, line))
 				.join("");
 			const from =
 				this.panel.hasAttribute("data-side") && this.panel.getBoundingClientRect();
-			this.list_el.innerHTML = `<div class="es-menu__group">${rows}</div>`;
+			this.list_el.innerHTML = `<div class="es-menu__group pointer-events-none">${this.skeleton_label()}${rows}</div>`;
 			this.reposition(from);
 		}
+	}
+
+	// shaped like the rows the load is expected to bring
+	skeleton_row(shape, title_width, line_width) {
+		const bar = (width, css_class) => frappe.ui.skeleton.html({ width, css_class });
+		const size = avatar_size(shape.description);
+		const prefix = shape.avatar
+			? `<span class="es-avatar" data-size="${size}">${bar()}</span>`
+			: "";
+		const line = shape.description
+			? `<span class="es-menu__description">${bar(line_width, "es-combobox__bar")}</span>`
+			: "";
+		return `<div class="es-menu__item" aria-hidden="true">${this.skeleton_check()}${prefix}<span class="es-menu__label">${bar(
+			title_width,
+			"es-combobox__bar"
+		)}${line}</span></div>`;
+	}
+
+	skeleton_check() {
+		return "";
+	}
+
+	skeleton_label() {
+		return "";
 	}
 
 	render_filters() {
@@ -1584,6 +1632,7 @@ frappe.ui.Combobox = class Combobox {
 		this.filters_el.replaceChildren();
 		this.filters_el.hidden = !this.has_filters;
 		const reachable = Array.isArray(filters) && items.length > 1;
+		this.filters_el.toggleAttribute("data-skipped", !reachable);
 		this.filters_row = reachable ? this.filters_row || { el: this.filters_el } : null;
 		if (!this.filters_row && this.highlighted?.el === this.filters_el) this.highlight(null);
 		if (!this.has_filters) return;
@@ -1608,21 +1657,21 @@ frappe.ui.Combobox = class Combobox {
 			const shown = expanded ? items : items.slice(0, 1);
 			for (const item of shown) {
 				// chip text can be cut; the title shows it in full
-				const chip = frappe.ui.badge({
+				const chip = frappe.ui.tag({
 					label: String(item),
 					size: "sm",
+					variant: "outline",
 					title: expanded ? undefined : String(item),
 				});
 				body.appendChild(chip[0]);
 			}
 			if (!expanded && items.length > 1) {
-				const more = frappe.ui.badge({
-					label: `+${items.length - 1}`,
-					size: "sm",
-					variant: "outline",
-					css_class: "es-combobox__filters-more",
-				});
-				body.appendChild(more[0]);
+				const more = document.createElement("span");
+				more.className = "es-combobox__filters-more";
+				// "+2" has no letters to set its direction, so an RTL page would show "2+"
+				more.dir = "ltr";
+				more.textContent = `+${items.length - 1}`;
+				body.appendChild(more);
 			}
 		}
 	}
@@ -1645,7 +1694,10 @@ frappe.ui.Combobox = class Combobox {
 		this.list_el.replaceChildren();
 		this.list_el.classList.remove("pointer-events-none");
 		this.live_el.textContent = this.notice || "";
-		for (const group of this.view_groups(groups)) {
+		const view = this.view_groups(groups);
+		// one avatar size for the whole list, so the names line up
+		this.avatar_size = avatar_size(has_description(view));
+		for (const group of view) {
 			// a group's name finds its rows too
 			const group_hit = this.filterable && matches({ label: group.group }, query);
 			const options = group_hit ? group.options : group.options.filter(filter);
@@ -1759,7 +1811,7 @@ frappe.ui.Combobox = class Combobox {
 		const selected = !!row.option && this.is_picked(option);
 		el.setAttribute("aria-selected", selected ? "true" : "false");
 
-		const prefix = prefix_html(option, "sm");
+		const prefix = prefix_html(option, this.avatar_size);
 		if (prefix) {
 			el.insertAdjacentHTML("beforeend", prefix);
 			// the avatar's letter repeats the label
@@ -1798,17 +1850,23 @@ frappe.ui.Combobox = class Combobox {
 
 		// keep focus in the search box on mousedown
 		el.addEventListener("pointerdown", (e) => e.preventDefault());
-		el.addEventListener("pointermove", (e) => {
-			// a finger scrolling the list doesn't light rows
-			if (e.pointerType === "touch") return;
-			this.pointer_highlight = true;
-			this.highlight(row, { scroll: false });
-		});
+		this.light_on_pointer(el, () => row);
 		el.addEventListener("click", () => this.activate(row));
 
 		row.el = el;
 		(row.option ? this.rows : this.footer_rows).push(row);
 		return el;
+	}
+
+	// the pointer lights what it moves over, so only one row is ever lit
+	light_on_pointer(el, row_of) {
+		el.addEventListener("pointermove", (e) => {
+			const row = row_of();
+			// a finger scrolling the list doesn't light rows; a band the keys skip isn't a row
+			if (e.pointerType === "touch" || !row) return;
+			this.pointer_highlight = true;
+			this.highlight(row, { scroll: false });
+		});
 	}
 
 	is_picked(option) {

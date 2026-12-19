@@ -10,6 +10,7 @@ import "./frappe/ui/messages.js";
 
 import "./frappe/ui/components/button.js";
 import "./frappe/ui/components/badge.js";
+import "./frappe/ui/components/tag.js";
 import "./frappe/ui/components/skeleton.js";
 import "./frappe/ui/components/divider.js";
 import "./frappe/ui/components/avatar.js";
@@ -44,6 +45,7 @@ import "./frappe/ui/sidebar/sidebar_item.html";
 import "./frappe/ui/sidebar/sidebar.js";
 import "./frappe/ui/sidebar/card.html";
 import "./frappe/ui/sidebar/card.js";
+import "./frappe/ui/cloud_settings.js";
 import "./frappe/ui/link_preview.js";
 
 import "./frappe/request.js";

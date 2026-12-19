@@ -99,7 +99,9 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 			filterable: false, // search_link does the filtering
 			options: (query, { start }) => this.fetch_options(query, start),
 			filters: () => this.get_filter_chips(),
+			loading_shape: () => this.loading_shape(),
 			pill_href: (value) => this.pill_href(value),
+			pill_avatar: () => this.pill_avatars(),
 			before_open: () => this.before_open(),
 			on_open: () => (this.autocomplete_open = true),
 			// Ctrl+S waits for the typed text lookup and the picks still being saved
@@ -174,6 +176,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 		const values = this.row_values(value);
 		this.combobox.set_value(values.map((v) => this.value_option(v)));
 		this.load_titles(values);
+		this.load_pill_images(values);
 	}
 
 	row_values(rows) {
@@ -183,7 +186,38 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 
 	// a value keeps its row from the list, so Selected shows it as All does
 	value_option(value) {
-		return this.picked_rows?.get(value) || { value, label: this.pill_label(value) };
+		return (
+			this.picked_rows?.get(value) || {
+				value,
+				label: this.pill_label(value),
+				avatar: this.show_image(),
+				image: this.pill_images?.get(value),
+			}
+		);
+	}
+
+	// the list shows these records with an avatar, so their pills do too
+	pill_avatars() {
+		return this.show_image() && !this.in_cell();
+	}
+
+	refresh_pills() {
+		if (!this.combobox || this.sync_pending) return;
+		this.combobox.set_value(this.combobox.get_value().map((v) => this.value_option(v)));
+	}
+
+	load_pill_images(values) {
+		if (!this.pill_avatars()) return;
+		this.pill_images ||= new Map();
+		const missing = values.filter(
+			(v) => !this.pill_images.has(v) && !this.picked_rows?.has(v)
+		);
+		if (!missing.length) return;
+		missing.forEach((v) => this.pill_images.set(v, null));
+		this.get_images(missing).then((images) => {
+			missing.forEach((v, i) => this.pill_images.set(v, images[i]));
+			if (images.some(Boolean)) this.refresh_pills();
+		});
 	}
 
 	// the first page without a search also loads the picked rows the list has not shown yet
@@ -229,11 +263,7 @@ frappe.ui.form.ControlTableMultiSelectCombobox = class ControlTableMultiSelectCo
 	}
 
 	load_titles(values) {
-		load_missing_titles(this.get_options(), values, () => {
-			if (!this.combobox || this.sync_pending) return;
-			const current = this.combobox.get_value();
-			this.combobox.set_value(current.map((v) => this.value_option(v)));
-		});
+		load_missing_titles(this.get_options(), values, () => this.refresh_pills());
 	}
 
 	// in a grid cell or a dialog a click on a pill opens the list; leaving would drop the dialog
