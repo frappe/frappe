@@ -25,6 +25,7 @@ class ListViewSettings(Document):
 		disable_count: DF.Check
 		disable_scrolling: DF.Check
 		fields: DF.Code | None
+		layout_order: DF.JSON | None
 		show_tags: DF.Check
 	# end: auto-generated types
 
