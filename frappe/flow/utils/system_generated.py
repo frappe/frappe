@@ -12,14 +12,18 @@ rename_doc never propagates ignore_permissions to the doc.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
 import click
 
 import frappe
 from frappe import _
 
+if TYPE_CHECKING:
+	from frappe.model.document import Document
 
-def validate_immutable(doc, fields: tuple[str, ...] = ()) -> None:
+
+def validate_immutable(doc: Document, fields: tuple[str, ...] = ()) -> None:
 	"""Call from validate. Blocks changing the flag and edits to `fields` (columns, or Table
 	MultiSelect fields compared by their rows' links), against DB values so tampering with the
 	flag can't disarm the other guards."""
@@ -53,7 +57,7 @@ def validate_immutable(doc, fields: tuple[str, ...] = ()) -> None:
 			)
 
 
-def _table_links(doc, fieldname: str) -> tuple[list, list]:
+def _table_links(doc: Document, fieldname: str) -> tuple[list, list]:
 	"""The saved and the current link values of a Table MultiSelect field, in row order."""
 	df = doc.meta.get_field(fieldname)
 	link = next(f.fieldname for f in frappe.get_meta(df.options).fields if f.fieldtype == "Link")
@@ -63,7 +67,7 @@ def _table_links(doc, fieldname: str) -> tuple[list, list]:
 	return saved, [row.get(link) for row in doc.get(fieldname)]
 
 
-def block_delete(doc, always: bool = False) -> None:
+def block_delete(doc: Document, always: bool = False) -> None:
 	"""Call from on_trash. The owning app deletes with ignore_permissions, e.g. in a patch
 	after a rename; `always=True` blocks even that, for Flow's own builtin agent and tools."""
 	if doc.is_system_generated and (always or not doc.flags.ignore_permissions):
@@ -73,7 +77,7 @@ def block_delete(doc, always: bool = False) -> None:
 		)
 
 
-def block_rename(doc, old: str) -> None:
+def block_rename(doc: Document, old: str) -> None:
 	"""Call from before_rename."""
 	if doc.is_system_generated:
 		frappe.throw(
@@ -82,21 +86,21 @@ def block_rename(doc, old: str) -> None:
 		)
 
 
-def block_insert(doc) -> None:
+def block_insert(doc: Document) -> None:
 	"""Call from before_insert: only the owning app creates system-generated rows, passing
 	ignore_permissions."""
 	if doc.is_system_generated and not doc.flags.ignore_permissions:
 		_refuse_standard(doc)
 
 
-def _refuse_standard(doc) -> None:
+def _refuse_standard(doc: Document) -> None:
 	frappe.throw(
 		_("Only an app can create a standard {0}.").format(_(doc.doctype)),
 		title=_("Protected"),
 	)
 
 
-def validate_app(doc) -> None:
+def validate_app(doc: Document) -> None:
 	"""Call from validate, for doctypes with an `app`. Checked only when it changes, so a record
 	outlives its app."""
 	if doc.flags.ignore_permissions or not doc.app or not doc.has_value_changed("app"):
@@ -105,7 +109,7 @@ def validate_app(doc) -> None:
 		frappe.throw(_("App {0} is not installed").format(doc.app), title=_("App Not Installed"))
 
 
-def block_slash_in_name(doc, name: str | None = None) -> None:
+def block_slash_in_name(doc: Document, name: str | None = None) -> None:
 	"""Call from validate, and from before_rename with the new name: the site's own rows cannot
 	take a `/`, which marks the rows apps ship."""
 	if not doc.is_system_generated and "/" in (name or doc.name):

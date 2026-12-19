@@ -72,7 +72,7 @@ class TestSiteRecordsOfAnApp(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
-	def refused(self, message: str):
+	def refused(self, message):
 		return self.assertRaisesRegex(frappe.ValidationError, message)
 
 	def test_the_site_makes_records_of_an_app_but_never_standard_ones(self):
