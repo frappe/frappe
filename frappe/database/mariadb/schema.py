@@ -221,7 +221,7 @@ class MariaDBTable(DBTable):
 					).format(fieldname, self.table_name)
 				)
 
-			if frappe.db.is_data_truncated(e):
+			if frappe.db.is_data_truncated(e) or frappe.db.is_data_too_long(e):
 				if frappe.flags.in_migrate and coerce_blanks and self.set_blank_values_to_default():
 					self.run_alter(query_parts, coerce_blanks=False)
 					return
