@@ -590,9 +590,9 @@ class DocType(Document):
 		except Exception as e:
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
 			# updatedb commits the new rows before it alters the table, so put the previous version back
+			frappe.db.rollback()
 			previous = self.get_doc_before_save()
 			if previous or not frappe.db.table_exists(self.name, cached=False):
-				frappe.db.rollback()
 				frappe.db.delete(self.doctype, self.name)
 				for df in self.meta.get_table_fields():
 					frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
