@@ -9,8 +9,17 @@ from frappe import _, msgprint
 from frappe.app_state import is_module_disabled
 from frappe.core.doctype.custom_docperm.custom_docperm import update_custom_docperm
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
+from frappe.permission_trace import (
+	adopt_last,
+	record,
+	record_doc_sharing,
+	record_hooks,
+	record_role_rules,
+	right_label,
+	tracing,
+)
 from frappe.query_builder import DocType
-from frappe.utils import cint, cstr, get_user_display_id
+from frappe.utils import cint, cstr, get_fullname, get_user_display_id, strip_html
 
 std_rights = (
 	"select",
@@ -69,19 +78,6 @@ def print_has_permission_check_logs(func):
 	return inner
 
 
-def _debug_log(log: str, data: dict | list | None = None):
-	if not hasattr(frappe.local, "permission_debug_log"):
-		frappe.local.permission_debug_log = []
-	frappe.local.permission_debug_log.append(frappe._dict(message=log, data=data))
-
-
-def _pop_debug_log() -> list[frappe._dict]:
-	if log := getattr(frappe.local, "permission_debug_log", None):
-		del frappe.local.permission_debug_log
-		return log
-	return []
-
-
 @print_has_permission_check_logs
 def has_permission(
 	doctype,
@@ -105,23 +101,41 @@ def has_permission(
 	                which explains why the permission check failed.
 	:param parent_doctype:
 	        Required when checking permission for a child DocType (unless doc is specified)
+	:param debug: Record each check. `frappe.permission_trace.pop()` returns them.
 	"""
 
 	if not user:
 		user = frappe.session.user
 
-	if user == "Administrator":
-		debug and _debug_log("Allowed everything because user is Administrator")
-		return True
-
-	if ptype == "share" and frappe.get_system_settings("disable_document_sharing"):
-		debug and _debug_log("User can't share because sharing is disabled globally from system settings")
-		return False
-
 	if not doc and hasattr(doctype, "doctype"):
 		# first argument can be doc or doctype
 		doc = doctype
 		doctype = doc.doctype
+
+	options = dict(
+		parent_doctype=parent_doctype,
+		print_logs=print_logs,
+		debug=debug,
+		ignore_share_permissions=ignore_share_permissions,
+	)
+	if not debug:
+		return _has_permission(doctype, ptype, doc, user, **options)
+
+	with tracing(doctype, ptype, doc, user) as trace:
+		trace.allowed = _has_permission(doctype, ptype, doc, user, **options)
+	return trace.allowed
+
+
+def _has_permission(
+	doctype, ptype, doc, user, *, parent_doctype, print_logs, debug, ignore_share_permissions
+) -> bool:
+	if user == "Administrator":
+		debug and record("administrator", "grant", _("Always allowed"))
+		return True
+
+	if ptype == "share" and frappe.get_system_settings("disable_document_sharing"):
+		debug and record("sharing_disabled", "deny", _("Sharing is turned off in System Settings"))
+		return False
 
 	if frappe.is_table(doctype):
 		return has_child_permission(
@@ -137,7 +151,7 @@ def has_permission(
 	meta = frappe.get_meta(doctype)
 
 	if is_module_disabled(meta.module):
-		debug and _debug_log(f"Not allowed because {meta.module} belongs to a disabled app")
+		debug and record("module_disabled", "deny", _("{0} belongs to a disabled app").format(_(meta.module)))
 		return False
 
 	# docname == doctype for single doctypes
@@ -149,41 +163,35 @@ def has_permission(
 			# perf: Avoid loading child tables for perm checks
 			doc = frappe.get_lazy_doc(meta.name, doc)
 		perm = get_doc_permissions(doc, user=user, ptype=ptype, debug=debug).get(ptype)
-		if not perm:
-			debug and _debug_log(
-				"Permission check failed from role permission system. Check if user's role grant them permission to the document."
+		if not perm and not frappe.flags.get("has_permission_check_logs"):
+			msg = _("User {0} does not have access to this document").format(
+				frappe.bold(get_user_display_id(user))
 			)
-			if not frappe.flags.get("has_permission_check_logs"):
-				msg = _("User {0} does not have access to this document").format(
-					frappe.bold(get_user_display_id(user))
-				)
-				if meta.issingle:
-					msg += f": {_(doc.doctype)}"
-				elif has_permission(doc.doctype, print_logs=False):
-					msg += f": {_(doc.doctype)} - {doc.name}"
-				push_perm_check_log(msg, debug=debug)
+			if meta.issingle:
+				msg += f": {_(doc.doctype)}"
+			elif has_permission(doc.doctype, print_logs=False):
+				msg += f": {_(doc.doctype)} - {doc.name}"
+			push_perm_check_log(msg)
 	else:
-		if ptype == "submit" and not cint(meta.is_submittable):
-			push_perm_check_log(_("Document Type is not submittable"), debug=debug)
+		debug and record("hooks", "skip", _("No document"))
+		debug and record("user_permissions", "skip", _("No document"))
+
+		if not is_right_applicable(meta, ptype):
+			if ptype == "import":
+				push_perm_check_log(_("Document Type is not importable"))
+			else:
+				push_perm_check_log(_("Document Type is not submittable"))
+			debug and record_role_rules(meta, user, ptype, doc=None, granted=False, applies=False)
 			return False
 
-		if ptype == "import" and not cint(meta.allow_import):
-			push_perm_check_log(_("Document Type is not importable"), debug=debug)
-			return False
-
-		role_permissions = get_role_permissions(meta, user=user, debug=debug)
-		debug and _debug_log(
-			"User has following permissions using role permission system", copy.deepcopy(role_permissions)
-		)
-
-		perm = role_permissions.get(ptype)
+		perm = get_role_permissions(meta, user=user).get(ptype)
+		debug and record_role_rules(meta, user, ptype, doc=None, granted=perm, applies=True)
 
 		if not perm:
 			push_perm_check_log(
 				_("User {0} does not have doctype access via role permission for document {1}").format(
 					frappe.bold(get_user_display_id(user)), frappe.bold(_(doctype))
 				),
-				debug=debug,
 			)
 
 	def false_if_not_shared():
@@ -191,7 +199,7 @@ def has_permission(
 		custom_rights = get_doctype_ptype_map().get(doctype, [])
 
 		if ptype not in share_rights + custom_rights:
-			debug and _debug_log(f"Permission type {ptype} can not be shared")
+			debug and record("sharing", "miss", _("Can't be shared"))
 			return False
 
 		rights = ["read" if ptype in ("email", "print") else ptype]
@@ -205,24 +213,31 @@ def has_permission(
 				filters=[["share_name", "=", doc_name]],
 				limit=1,
 			)
-			debug and _debug_log(f"Document is shared with user for {ptype}? {bool(shared)}")
+			debug and record_doc_sharing(doctype, doc_name, user, rights[0], bool(shared))
 			return bool(shared)
 
 		elif frappe.share.get_shared(doctype, user, rights=rights, limit=1):
 			# if atleast one shared doc of that type, then return True
 			# this is used in db_query to check if permission on DocType
-			debug and _debug_log(f"At least one document is shared with user with perm: {rights}")
+			reason = _("Some records are shared for {0}").format(right_label(rights[0]))
+			debug and record("sharing", "grant", reason)
 			return True
 
+		debug and record("sharing", "miss", _("Not shared"))
 		return False
 
-	if not perm and not ignore_share_permissions:
-		debug and _debug_log("Checking if document/doctype is explicitly shared with user")
+	if perm:
+		debug and record("sharing", "skip", _("Not needed"))
+	elif ignore_share_permissions:
+		debug and record("sharing", "skip", _("Not checked for this call"))
+	else:
+		# runs even when a controller hook said no
 		perm = false_if_not_shared()
 
 	# select permission is implied by read permission
-	if not perm and ptype == "select":
-		debug and _debug_log("Checking read permission, because read permission gives select permission")
+	if ptype == "select" and perm:
+		debug and record("read", "skip", _("Not needed"))
+	elif ptype == "select":
 		perm = has_permission(
 			doctype,
 			ptype="read",
@@ -233,6 +248,8 @@ def has_permission(
 			debug=debug,
 			ignore_share_permissions=ignore_share_permissions,
 		)
+		reason = _("Allowed, so Select is too") if perm else _("Not allowed either")
+		debug and record("read", "grant" if perm else "miss", reason)
 
 	return bool(perm)
 
@@ -248,20 +265,10 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 		return (doc.get("owner") or "").lower() == user.lower()
 
 	if not has_controller_permissions(doc, ptype, user=user, debug=debug):
-		push_perm_check_log(_("Not allowed via controller permission check"), debug=debug)
+		push_perm_check_log(_("Not allowed via controller permission check"))
 		return {ptype: 0}
 
-	permissions = copy.deepcopy(get_role_permissions(meta, user=user, is_owner=is_user_owner(), debug=debug))
-
-	debug and _debug_log(
-		"User has following permissions using role permission system", copy.deepcopy(permissions)
-	)
-
-	if not cint(meta.is_submittable):
-		permissions["submit"] = 0
-
-	if not cint(meta.allow_import):
-		permissions["import"] = 0
+	permissions = copy.deepcopy(get_role_permissions(meta, user=user, is_owner=is_user_owner()))
 
 	# Override with `if_owner` perms irrespective of user
 	if permissions.get("has_if_owner_enabled"):
@@ -269,9 +276,14 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 		# some access might be only for the owner
 		# eg. everyone might have read access but only owner can delete
 		permissions.update(permissions.get("if_owner", {}))
-		debug and _debug_log(
-			"User is owner of document, so permissions are updated to", copy.deepcopy(permissions)
-		)
+
+	for right in ("submit", "cancel", "amend", "import"):
+		if not is_right_applicable(meta, right):
+			permissions[right] = 0
+
+	if debug and ptype:
+		applies = is_right_applicable(meta, ptype)
+		record_role_rules(meta, user, ptype, doc=doc, granted=bool(permissions.get(ptype)), applies=applies)
 
 	if not has_user_permission(doc, user, debug=debug, ptype=ptype):
 		if is_user_owner():
@@ -279,14 +291,12 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 			permissions = permissions.get("if_owner", {})
 			# if_owner does not come with create rights...
 			permissions["create"] = 0
-			debug and _debug_log("User has only 'If owner' permissions because of User Permissions")
+			if debug and permissions.get(ptype):
+				reason = _("{0} created it, so creator rules still apply").format(get_fullname(user))
+				record("owner", "grant", reason)
 		else:
-			debug and _debug_log("User has no permissions because of User Permissions")
 			permissions = {}
 
-	debug and _debug_log(
-		"Final applicable permissions after evaluating user permissions", copy.deepcopy(permissions)
-	)
 	return permissions
 
 
@@ -303,6 +313,8 @@ def get_role_permissions(doctype_meta, user=None, is_owner=None, debug=False):
 	                                "write": 0
 	                        }
 	        }
+
+	`debug` is unused: `has_permission(..., debug=True)` records the roles in its trace.
 	"""
 	if isinstance(doctype_meta, str):
 		doctype_meta = frappe.get_meta(doctype_meta)  # assuming doctype name was passed
@@ -313,14 +325,12 @@ def get_role_permissions(doctype_meta, user=None, is_owner=None, debug=False):
 	cache_key = (doctype_meta.name, user, bool(is_owner))
 
 	if user == "Administrator":
-		debug and _debug_log("all permissions granted because user is Administrator")
 		return allow_everything(doctype_meta.name)
 
-	if not frappe.local.role_permissions.get(cache_key) or debug:
+	if not frappe.local.role_permissions.get(cache_key):
 		perms = frappe._dict(if_owner={})
 
 		roles = frappe.get_roles(user)
-		debug and _debug_log("User has following roles", roles)
 
 		def is_perm_applicable(perm):
 			return perm.role in roles and cint(perm.permlevel) == 0
@@ -386,7 +396,7 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 	if not user_permissions:
 		# no user permission rules specified for this doctype
-		debug and _debug_log("User is not affected by any user permissions")
+		debug and record("user_permissions", "pass", _("None set"))
 		return True
 
 	doctype = doc.get("doctype")
@@ -396,9 +406,6 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 	apply_strict_user_permissions = strict and (
 		False if doc.meta.issingle else frappe.get_system_settings("apply_strict_user_permissions")
 	)
-	if apply_strict_user_permissions:
-		debug and _debug_log("Strict user permissions will be applied")
-
 	if (
 		apply_strict_user_permissions
 		and doc.get("__islocal")
@@ -406,10 +413,10 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 		and (not docname or (docname and not frappe.db.exists(doctype, docname, cache=True)))
 	):
 		apply_strict_user_permissions = False
-		debug and _debug_log("Strict permissions will be skipped on local document")
 
 	# STEP 1: ---------------------
 	# check user permissions on self
+	allowed_count = 0
 	if doctype in user_permissions:
 		doctype_up = user_permissions.get(doctype, [])
 		allowed_docs = get_allowed_docs_for_doctype(doctype_up, doctype)
@@ -431,14 +438,12 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 			if not_permitted:
 				# no user permissions for this doc specified
-				debug and _debug_log(
-					"User doesn't have access to this document because of User Permissions, allowed documents",
-					list(allowed_docs),
-				)
-				push_perm_check_log(_("Not allowed for {0}: {1}").format(_(doctype), docname), debug=debug)
+				allowed_count = len(allowed_docs)
+				reason = _("Not one of the {0} allowed").format(allowed_count)
+				debug and record("user_permissions", "deny", reason, doctype=doctype, allowed=allowed_count)
+				push_perm_check_log(_("Not allowed for {0}: {1}").format(_(doctype), docname))
 				return False
-
-		debug and _debug_log(f"User Has access to {docname} via User Permissions.")
+			allowed_count = len(allowed_docs)
 
 	# STEP 2: ---------------------------------
 	# check user permissions in all link fields
@@ -494,8 +499,8 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
 					).format(_(d.doctype), _(field.options), link_value, field_label)
 
-				push_perm_check_log(msg, debug=debug)
-
+				push_perm_check_log(msg)
+				debug and record("user_permissions", "deny", msg, doctype=field.options)
 				return False
 
 		return True
@@ -514,6 +519,14 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 			if not check_user_permission_on_link_fields(d, link_fields):
 				return False
 
+	if debug:
+		if allowed_count:
+			reason = _("One of the {0} allowed").format(allowed_count)
+		elif apply_strict_user_permissions:
+			reason = _("None on {0} (strict)").format(_(doctype))
+		else:
+			reason = _("None on {0}").format(_(doctype))
+		record("user_permissions", "pass", reason, doctype=doctype, allowed=allowed_count)
 	return True
 
 
@@ -537,12 +550,15 @@ def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
 	hooks = frappe.get_hooks("has_permission")
 	methods = hooks.get(doc.doctype, []) + hooks.get("*", [])
 
+	checked = []
 	for method in reversed(methods):
 		controller_permission = frappe.call(method, doc=doc, ptype=ptype, user=user, debug=debug)
-		debug and _debug_log(f"Controller permission check from {method}: {controller_permission}")
+		debug and checked.append({"method": method, "allowed": bool(controller_permission)})
 		if not controller_permission:
+			debug and record_hooks(checked)
 			return bool(controller_permission)
 
+	debug and record_hooks(checked)
 	return True
 
 
@@ -932,6 +948,21 @@ def get_rights(doctype=None):
 	return list(std_rights) + custom_rights
 
 
+def is_right_applicable(meta, ptype) -> bool:
+	"""Submit, Cancel and Amend only apply to submittable DocTypes, Import to importable ones."""
+	if ptype in ("submit", "cancel", "amend"):
+		return bool(cint(meta.is_submittable))
+	if ptype == "import":
+		return bool(cint(meta.allow_import))
+	return True
+
+
+def get_applicable_rights(doctype) -> list[str]:
+	"""The rights of `doctype` that apply to it, custom Permission Types included."""
+	meta = frappe.get_meta(doctype)
+	return [ptype for ptype in get_rights(doctype) if is_right_applicable(meta, ptype)]
+
+
 def allow_everything(doctype=None):
 	"""Return a dict with access to everything, eg. {"read": 1, "write": 1, ...}."""
 	return {ptype: 1 for ptype in get_rights(doctype)}
@@ -957,7 +988,7 @@ def filter_allowed_docs_for_doctype(user_permissions, doctype, with_default_doc=
 
 
 def push_perm_check_log(log, debug=False):
-	debug and _debug_log(log)
+	"""Add `log` to the messages shown when the check fails. `debug` is unused; the trace records why."""
 	if frappe.flags.get("has_permission_check_logs") is None:
 		return
 
@@ -974,7 +1005,6 @@ def has_child_permission(
 	debug=False,
 	print_logs=True,
 ) -> bool:
-	debug and _debug_log("This doctype is a child table, permissions will be checked on parent.")
 	if isinstance(child_doc, str):
 		child_doc = frappe.db.get_value(
 			child_doctype,
@@ -987,11 +1017,10 @@ def has_child_permission(
 		parent_doctype = child_doc.parenttype
 
 	if not parent_doctype:
-		push_perm_check_log(
+		return _deny_child_check(
 			_("Please specify a valid parent DocType for {0}").format(frappe.bold(child_doctype)),
-			debug=debug,
+			debug,
 		)
-		return False
 
 	parent_meta = frappe.get_meta(parent_doctype)
 
@@ -1002,33 +1031,30 @@ def has_child_permission(
 			if df.options == child_doctype
 		]
 	):
-		push_perm_check_log(
+		return _deny_child_check(
 			_("{0} is not a valid parent DocType for {1}").format(
 				frappe.bold(parent_doctype), frappe.bold(child_doctype)
 			),
-			debug=debug,
+			debug,
 		)
-		return False
 
 	if child_doc:
 		parentfield = child_doc.parentfield
 		if not parentfield:
-			push_perm_check_log(
+			return _deny_child_check(
 				_("Parentfield not specified in {0}: {1}").format(
 					frappe.bold(child_doctype), frappe.bold(child_doc.name)
 				),
-				debug=debug,
+				debug,
 			)
-			return False
 
 		if parentfield not in valid_parentfields:
-			push_perm_check_log(
+			return _deny_child_check(
 				_("{0} is not a valid parentfield for {1}").format(
 					frappe.bold(parentfield), frappe.bold(child_doctype)
 				),
-				debug=debug,
+				debug,
 			)
-			return False
 
 		permlevel = parent_meta.get_field(parentfield).permlevel
 		# checking for select == checking for "select or read"
@@ -1037,13 +1063,9 @@ def has_child_permission(
 			"read" if ptype == "select" else ptype, user=user
 		)
 		if permlevel > 0 and permlevel not in accessible_permlevels:
-			push_perm_check_log(
-				_("Insufficient Permission Level for {0}").format(frappe.bold(parent_doctype)), debug=debug
+			return _deny_child_check(
+				_("Insufficient Permission Level for {0}").format(frappe.bold(parent_doctype)), debug
 			)
-			debug and _debug_log(
-				f"This table is perm level {permlevel} but user only has access to {accessible_permlevels}"
-			)
-			return False
 
 		parent_doc = child_doc.parent_doc if hasattr(child_doc, "parent_doc") else None
 		if parent_doc is None:
@@ -1051,7 +1073,7 @@ def has_child_permission(
 	else:
 		parent_doc = None
 
-	return has_permission(
+	allowed = has_permission(
 		parent_doctype,
 		ptype=ptype,
 		doc=parent_doc,
@@ -1059,6 +1081,14 @@ def has_child_permission(
 		print_logs=print_logs,
 		debug=debug,
 	)
+	debug and adopt_last()
+	return allowed
+
+
+def _deny_child_check(message, debug) -> bool:
+	push_perm_check_log(message)
+	debug and record("child_table", "deny", strip_html(message))
+	return False
 
 
 def is_system_user(user: str | None = None) -> bool:
