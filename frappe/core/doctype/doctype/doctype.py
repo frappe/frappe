@@ -35,7 +35,7 @@ from frappe.model import (
 	table_fields,
 )
 from frappe.model.docfield import supports_translation
-from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
+from frappe.model.document import RESERVED_KEYWORDS, Document, db_insert_children, get_controller
 from frappe.model.meta import Meta
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
@@ -47,7 +47,16 @@ from frappe.permissions import (
 	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
-from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils import (
+	cint,
+	cstr,
+	flt,
+	get_datetime,
+	get_timedelta,
+	getdate,
+	is_a_property,
+	random_string,
+)
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -588,6 +597,16 @@ class DocType(Document):
 			frappe.db.updatedb(self.name, Meta(self))
 		except Exception as e:
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
+			# updatedb commits the new rows before it alters the table, so put the previous version back
+			if previous := self.get_doc_before_save():
+				frappe.db.rollback()
+				frappe.db.delete(self.doctype, self.name)
+				for df in self.meta.get_table_fields():
+					frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
+				previous.db_insert()
+				db_insert_children(previous)
+				frappe.db.updatedb(self.name)
+				frappe.db.commit()
 			raise e
 
 		if not self.flags.ignore_validate:
@@ -1652,6 +1671,22 @@ def validate_fields(meta: Meta):
 						frappe.bold(d.fieldname)
 					)
 				)
+
+		fixed_default = (
+			d.default and d.default not in frappe.db.DEFAULT_SHORTCUTS and not cstr(d.default).startswith(":")
+		)
+		if d.fieldtype in ("Date", "Datetime") and fixed_default:
+			getdate(d.default)
+		elif d.fieldtype == "Time" and fixed_default and get_timedelta(d.default) is None:
+			frappe.throw(
+				_("{0} is not a valid time string.").format(frappe.bold(d.default)), title=_("Invalid Time")
+			)
+		if d.not_nullable and d.fieldtype in ("Date", "Datetime", "Time", "JSON") and not fixed_default:
+			frappe.throw(
+				_("Not Nullable field {0} must have a fixed default value.").format(
+					frappe.bold(d.label or d.fieldname)
+				)
+			)
 
 	def check_precision(d):
 		if (

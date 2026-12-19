@@ -85,8 +85,9 @@ def get_meta(doctype: "str | DocType", cached: bool = True) -> "_Meta":
 
 	meta = Meta(doctype)
 
-	key = f"doctype_meta::{meta.name}"
-	frappe.client_cache.set_value(key, meta)
+	if cached:
+		key = f"doctype_meta::{meta.name}"
+		frappe.client_cache.set_value(key, meta)
 	return meta
 
 

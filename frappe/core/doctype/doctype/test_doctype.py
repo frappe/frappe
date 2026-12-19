@@ -179,6 +179,22 @@ class TestDocType(IntegrationTestCase):
 		dt.fields[0].fieldtype = "Int"
 		self.assertRaises(frappe.ValidationError, dt.save)
 		frappe.db.rollback()
+		self.assertEqual(frappe.db.get_value("DocField", {"parent": dt.name}, "fieldtype"), "Data")
+
+	def test_failed_save_keeps_the_unique_index(self):
+		dt = new_doctype(
+			fields=[
+				{"fieldname": "code", "fieldtype": "Data", "unique": 1},
+				{"fieldname": "amount", "fieldtype": "Data"},
+			]
+		).insert()
+		frappe.get_doc(doctype=dt.name, code="A-1", amount="not a number").insert()
+		dt.get("fields", {"fieldname": "code"})[0].unique = 0
+		dt.get("fields", {"fieldname": "amount"})[0].fieldtype = "Int"
+
+		self.assertRaisesRegex(frappe.ValidationError, "cannot be converted", dt.save)
+		frappe.db.rollback()
+		self.assertTrue(frappe.db.get_column_index(f"tab{dt.name}", "code", unique=True))
 
 	def test_validate_search_fields(self):
 		doc = new_doctype("Test Search Fields")
