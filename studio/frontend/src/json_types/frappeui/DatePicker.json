@@ -5,6 +5,18 @@
     "DatePickerProps": {
       "type": "object",
       "properties": {
+        "weekStart": {
+          "type": "string",
+          "enum": [
+            "sunday",
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday"
+          ]
+        },
         "label": {
           "type": "string"
         },
@@ -115,6 +127,9 @@
           "type": "boolean"
         },
         "typeable": {
+          "type": "boolean"
+        },
+        "naturalLanguage": {
           "type": "boolean"
         },
         "disabled": {

@@ -155,7 +155,7 @@
                     "type": "string"
                   },
                   "submenu": {
-                    "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5318"
+                    "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5425"
                   }
                 },
                 "required": [
@@ -325,7 +325,7 @@
                               "type": "string"
                             },
                             "submenu": {
-                              "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5318"
+                              "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5425"
                             }
                           },
                           "required": [
@@ -367,7 +367,7 @@
       },
       "additionalProperties": false
     },
-    "alias-385972183-3269-3311-385972183-0-5318": {
+    "alias-385972183-3269-3311-385972183-0-5425": {
       "type": "array",
       "items": {
         "anyOf": [
@@ -517,7 +517,7 @@
                 "type": "string"
               },
               "submenu": {
-                "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5318"
+                "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5425"
               }
             },
             "required": [
@@ -687,7 +687,7 @@
                           "type": "string"
                         },
                         "submenu": {
-                          "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5318"
+                          "$ref": "#/definitions/alias-385972183-3269-3311-385972183-0-5425"
                         }
                       },
                       "required": [

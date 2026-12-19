@@ -7,6 +7,7 @@
 			<Tooltip v-for="tab in sidebarMenu" :key="tab.label" side="right" :text="tab.label">
 				<Button
 					:icon="tab.icon"
+					:label="tab.label"
 					size="md"
 					:variant="store.studioLayout.leftPanelActiveTab === tab.label ? 'subtle' : 'ghost'"
 					:class="{

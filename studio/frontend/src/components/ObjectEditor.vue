@@ -16,6 +16,7 @@
 				class="flex-shrink-0 text-xs"
 				variant="subtle"
 				icon="lucide-x"
+				label="Remove"
 				@click="deleteObjectKey(key as string)"
 			></Button>
 		</div>

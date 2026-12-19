@@ -19,7 +19,7 @@
 						align="end"
 					>
 						<template #trigger>
-							<Button size="sm" variant="ghost" icon="lucide-plus" />
+							<Button size="sm" variant="ghost" icon="lucide-plus" label="Add slot" />
 						</template>
 						<template #item-add-slot="{ query }">Add "{{ query.trim() }}"</template>
 					</Combobox>
@@ -56,7 +56,13 @@
 							>
 								{{ getSlotSummary(slotName) }}
 							</Badge>
-							<Button variant="ghost" size="sm" icon="lucide-x" @click.stop="removeSlot(slotName)" />
+							<Button
+								variant="ghost"
+								size="sm"
+								icon="lucide-x"
+								label="Remove slot"
+								@click.stop="removeSlot(slotName)"
+							/>
 						</div>
 					</div>
 				</div>

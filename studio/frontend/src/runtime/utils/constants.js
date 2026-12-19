@@ -72,7 +72,7 @@ export const FRAPPE_UI_MOLECULES = [
 	"ListGroup",
 ]
 // frappe-ui/experimental: families parked outside the stable root export
-export const FRAPPE_UI_EXPERIMENTAL_COMPONENTS = ["Calendar", "ListView", "TextEditor"]
+export const FRAPPE_UI_EXPERIMENTAL_COMPONENTS = ["Calendar", "ListView"]
 
 // frappe-ui/charts
 export const FRAPPE_UI_CHARTS = [
@@ -110,7 +110,15 @@ export const FRAMEWORK_UI_COMPONENTS = [
 	"AttachmentsList",
 	"UploadTray",
 ]
-export const STUDIO_COMPONENTS = ["Container", "Repeater", "HTML", "ImageView", "TextBlock", "Variants"]
+export const STUDIO_COMPONENTS = [
+	"Container",
+	"Repeater",
+	"HTML",
+	"ImageView",
+	"TextBlock",
+	"TextEditor",
+	"Variants",
+]
 
 // Matches strings that are entirely wrapped in double curly braces, e.g., "{{ expression }}" (allows whitespace inside)
 export const DYNAMIC_EXPRESSION_REGEX = /^\{\{[\s\S]*\}\}$/
