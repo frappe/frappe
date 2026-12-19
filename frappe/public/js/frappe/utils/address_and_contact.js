@@ -221,7 +221,11 @@ class AddressContactController {
 				after_insert: () => frm.reload_doc(),
 			}).show();
 		} else {
-			frappe.new_doc(doctype, null, (quick_entry) => (quick_entry.source_frm = frm));
+			frappe.new_doc(doctype, null, (entry) => {
+				if (entry instanceof frappe.ui.form.QuickEntryForm) {
+					entry.source_frm = frm;
+				}
+			});
 		}
 	}
 
