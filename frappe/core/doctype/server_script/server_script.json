@@ -19,6 +19,7 @@
   "column_break_3",
   "module",
   "disabled",
+  "script_source",
   "section_break_8",
   "script",
   "variables_section",
@@ -44,8 +45,8 @@
    "fieldname": "script",
    "fieldtype": "Code",
    "label": "Script",
-   "options": "Python",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.script_source !== \"File\"",
+   "options": "Python"
   },
   {
    "depends_on": "eval:['DocType Event', 'Permission Query'].includes(doc.script_type)",
@@ -174,6 +175,13 @@
    "fieldname": "allow_website_user",
    "fieldtype": "Check",
    "label": "Allow Website User"
+  },
+  {
+   "default": "Database",
+   "fieldname": "script_source",
+   "fieldtype": "Select",
+   "label": "Script Source",
+   "options": "Database\nFile"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -183,7 +191,7 @@
    "link_fieldname": "server_script"
   }
  ],
- "modified": "2026-12-14 15:57:07.000000",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Server Script",

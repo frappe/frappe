@@ -210,6 +210,7 @@ def safe_exec_flags():
 		frappe.flags.in_safe_exec = 0
 
 	frappe.flags.in_safe_exec += 1
+	frappe.local.has_run_sandboxed_code = True
 
 	try:
 		yield
