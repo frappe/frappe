@@ -890,7 +890,11 @@ frappe.ui.form.Layout = class Layout {
 			try {
 				out = frappe.utils.eval(expression.substr(5), { doc, parent });
 			} catch (e) {
-				frappe.throw(__('Invalid "depends_on" expression'));
+				frappe.throw(
+					__('Invalid "depends_on" expression: {0}', [
+						frappe.utils.escape_html(expression),
+					])
+				);
 			}
 		} else if (expression.substr(0, 3) == "fn:" && this.frm) {
 			out = this.frm.script_manager.trigger(
