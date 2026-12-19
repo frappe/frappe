@@ -247,6 +247,7 @@ class CustomField(Document):
 					previous.db_update()
 				else:
 					frappe.db.delete(self.doctype, self.name)
+				frappe.db.updatedb(self.dt)
 				frappe.db.commit()
 				raise
 

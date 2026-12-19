@@ -276,6 +276,7 @@ class CustomizeForm(Document):
 					frappe.db.delete(doctype, filters)
 					for row in previous[doctype]:
 						frappe.get_doc(doctype=doctype, **row).db_insert()
+				frappe.db.updatedb(self.doc_type)
 				frappe.db.commit()
 				frappe.translate.clear_cache()
 				if frappe.db.is_db_table_size_limit(e):
