@@ -168,30 +168,13 @@ def resolve_handler(tool: Tool) -> Callable[..., Any]:
 		return tool.handler
 
 	target = overrides[-1]
-	if not isinstance(target, str) or not target.strip():
-		frappe.logger("mcp").error(
-			"Invalid override_mcp_tools target for %s: expected dotted path string, got %r",
-			tool.name,
-			target,
-		)
-		raise McpError(INTERNAL_ERROR, "Internal error", status=500)
-
 	try:
 		handler = frappe.get_attr(target)
-	except (AttributeError, ImportError, ValueError, frappe.AppNotInstalledError):
-		frappe.logger("mcp").exception(
-			"Failed to resolve override_mcp_tools target %r for %s", target, tool.name
-		)
+		if not callable(handler):
+			raise TypeError(f"{target} is not callable")
+	except (AttributeError, ImportError, TypeError, ValueError, frappe.AppNotInstalledError):
+		frappe.logger("mcp").exception("Invalid override_mcp_tools target %r for %s", target, tool.name)
 		raise McpError(INTERNAL_ERROR, "Internal error", status=500) from None
-
-	if not callable(handler):
-		frappe.logger("mcp").error(
-			"Invalid override_mcp_tools target %r for %s: resolved object is not callable",
-			target,
-			tool.name,
-		)
-		raise McpError(INTERNAL_ERROR, "Internal error", status=500)
-
 	return handler
 
 
