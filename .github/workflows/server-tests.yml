@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
       - name: Restore test timings
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
@@ -160,7 +160,7 @@ jobs:
               cache-local-path: ${{ env.UV_CACHE_DIR }}
           - id: uv-cache
             name: Restore uv cache
-            uses: actions/cache/restore@v4
+            uses: actions/cache/restore@v6
             with:
               path: ${{ env.UV_CACHE_DIR }}
               key: uv-${{ runner.os }}-py3.14-${{ github.run_id }}
@@ -241,7 +241,7 @@ jobs:
       - id: yarn-cache
         name: Restore yarn cache
         background: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.runner.outputs.yarn-cache-dir }}
           key: yarn-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'studio/frontend/yarn.lock', 'flow/yarn.lock') }}
@@ -346,7 +346,7 @@ jobs:
       # toolchain on every push to develop, so this job only restores them.
       - name: Restore built assets
         id: built-assets-restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -359,7 +359,7 @@ jobs:
           key: ${{ steps.runner.outputs.built-assets-key }}
 
       - name: Restore island toolchain
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
           key: island-toolchain-${{ runner.os }}-node24-${{ hashFiles('island-toolchain/yarn.lock') }}
@@ -395,7 +395,7 @@ jobs:
 
       - name: Save yarn cache
         if: ${{ github.ref == 'refs/heads/develop' && steps.yarn-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.runner.outputs.yarn-cache-dir }}
           key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
@@ -408,7 +408,7 @@ jobs:
 
       - name: Save uv cache
         if: ${{ github.ref == 'refs/heads/develop' && steps.uv-cache.outputs.cache-matched-key != steps.runner.outputs.uv-cache-key }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.UV_CACHE_DIR }}
           key: ${{ steps.runner.outputs.uv-cache-key }}
@@ -690,7 +690,7 @@ jobs:
 
       - name: Save test timings cache
         if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
