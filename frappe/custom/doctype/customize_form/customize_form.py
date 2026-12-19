@@ -19,7 +19,10 @@ from frappe.core.doctype.doctype.doctype import (
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
+	validate_fetch_sources_kept,
 	validate_fields_for_doctype,
+	validate_naming_expression,
+	validate_select_options_in_use,
 	validate_series,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
@@ -241,9 +244,16 @@ class CustomizeForm(Document):
 			return
 
 		validate_series(self, self.autoname, self.doc_type)
+		validate_naming_expression(self, self.autoname, self.doc_type)
 		validate_autoincrement_autoname(self)
 		fieldnames = [df.fieldname for df in self.fields]
 		meta_fieldnames = [df.fieldname for df in frappe.get_meta(self.doc_type).fields]
+		removed = {
+			df.fieldname
+			for df in frappe.get_meta(self.doc_type).fields
+			if df.fieldname not in fieldnames and not is_standard_or_system_generated_field(df)
+		}
+		validate_fetch_sources_kept(self.doc_type, removed, self.fields)
 		self.flags.field_order_unchanged = [f for f in fieldnames if f in meta_fieldnames] == [
 			f for f in meta_fieldnames if f in fieldnames
 		]
@@ -532,6 +542,7 @@ class CustomizeForm(Document):
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
 		validate_decimal_length(df, custom_field)
+		validate_select_options_in_use(self.doc_type, df, custom_field)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):

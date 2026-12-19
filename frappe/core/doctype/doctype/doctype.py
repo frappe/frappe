@@ -241,10 +241,12 @@ class DocType(Document):
 		self.set_default_in_list_view()
 		self.set_default_translatable()
 		validate_series(self)
+		validate_naming_expression(self, self.autoname, self.name)
 		self.set("can_change_name_type", validate_autoincrement_autoname(self))
 		self.validate_document_type()
 		validate_fields(self)
 		self.validate_decimal_lengths()
+		self.validate_fields_in_use()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
 		if not self.istable:
@@ -1009,6 +1011,18 @@ class DocType(Document):
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
 
+	def validate_fields_in_use(self):
+		previous = self.get_doc_before_save()
+		if not previous:
+			return
+
+		old_fields = {df.fieldname: df for df in previous.fields}
+		for df in self.fields:
+			validate_select_options_in_use(self.name, df, old_fields.get(df.fieldname))
+
+		if removed := old_fields.keys() - {df.fieldname for df in self.fields}:
+			validate_fetch_sources_kept(self.name, removed, Meta(self).fields)
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -1336,6 +1350,36 @@ def validate_series(dt, autoname=None, name=None):
 	validate_empty_name(dt, autoname)
 
 
+def validate_naming_expression(dt, autoname, name):
+	"""Refuse an Expression without a series (#): every record would get a random name."""
+	if not autoname or "#" in autoname or dt.get("istable") or dt.get("issingle") or is_system_change():
+		return
+
+	lowered = autoname.lower()
+	if lowered in ("hash", "uuid", "autoincrement") or lowered.startswith(
+		("field:", "naming_series:", "prompt", "format:")
+	):
+		return
+
+	previous = dt.get_doc_before_save() if dt.doctype == "DocType" else frappe.get_meta(name)
+	if previous and previous.autoname == autoname:
+		return
+
+	try:
+		controller = get_controller(name)
+	except (ImportError, frappe.DoesNotExistError):
+		controller = None
+
+	doc_hooks = frappe.get_doc_hooks()
+	if hasattr(controller, "autoname") or any(doc_hooks.get(key, {}).get("autoname") for key in (name, "*")):
+		return
+
+	frappe.throw(
+		_("Invalid naming expression {0}: series (#) missing").format(frappe.bold(autoname)),
+		title=_("Not Allowed"),
+	)
+
+
 def validate_empty_name(dt, autoname):
 	if dt.doctype == "Customize Form":
 		return
@@ -1485,6 +1529,106 @@ def validate_decimal_length(df, old_df=None):
 			),
 			title=_("Invalid Length"),
 		)
+
+
+def is_system_change():
+	flags = frappe.flags
+	return (
+		flags.in_install
+		or flags.in_migrate
+		or flags.in_patch
+		or flags.in_fixtures
+		or flags.in_import
+		or flags.in_uninstall
+	)
+
+
+def validate_select_options_in_use(doctype, df, old_df=None):
+	if not old_df or df.fieldtype != "Select" or old_df.fieldtype != "Select":
+		return
+
+	options = (df.options or "").split("\n")
+	removed = set((old_df.options or "").split("\n")) - set(options) - {""}
+	if not removed or not any(options) or df.fieldname == "naming_series":
+		return
+
+	if df.get("is_virtual") or is_system_change():
+		return
+
+	if frappe.db.get_value("DocType", doctype, "issingle"):
+		table = frappe.qb.DocType("Singles")
+		column = table.value
+		query = (
+			frappe.qb.from_(table)
+			.select(column)
+			.where((table["doctype"] == doctype) & (table["field"] == df.fieldname))
+		)
+	elif frappe.db.table_exists(doctype) and frappe.db.has_column(doctype, df.fieldname):
+		table = frappe.qb.DocType(doctype)
+		column = table[df.fieldname]
+		query = frappe.qb.from_(table).select(column).distinct()
+	else:
+		return
+
+	values = query.where(column.isin(list(removed))).run(pluck=True)
+	used = sorted({cstr(value).strip() for value in values} - set(options))
+	if used:
+		frappe.throw(
+			_("{0} in {1} is used in existing records").format(
+				", ".join(frappe.bold(value) for value in used[:5]), frappe.bold(df.label or df.fieldname)
+			),
+			title=_("Not Allowed"),
+		)
+
+
+def validate_fetch_sources_kept(doctype, removed, own_fields=None):
+	"""Refuse removing fields of `doctype` that a Fetch From still reads.
+
+	`own_fields` are checked in place of the saved fields of `doctype` itself."""
+	if not removed or is_system_change():
+		return
+
+	patterns = [f"%.{fieldname}" for fieldname in removed]
+	parents = {
+		*frappe.get_all(
+			"DocField",
+			or_filters=[["fetch_from", "like", p] for p in patterns],
+			pluck="parent",
+			distinct=True,
+		),
+		*frappe.get_all(
+			"Custom Field",
+			or_filters=[["fetch_from", "like", p] for p in patterns],
+			pluck="dt",
+			distinct=True,
+		),
+		*frappe.get_all(
+			"Property Setter",
+			filters={"property": "fetch_from"},
+			or_filters=[["value", "like", p] for p in patterns],
+			pluck="doc_type",
+			distinct=True,
+		),
+	}
+
+	for parent in sorted(parents):
+		if parent == doctype and own_fields is not None:
+			parent_fields = own_fields
+		elif frappe.db.exists("DocType", parent):
+			parent_fields = frappe.get_meta(parent).fields
+		else:
+			continue
+
+		links = {df.fieldname for df in parent_fields if df.fieldtype == "Link" and df.options == doctype}
+		for df in parent_fields:
+			link_fieldname, _sep, source = (df.get("fetch_from") or "").partition(".")
+			if link_fieldname in links and source in removed:
+				frappe.throw(
+					_("{0} is fetched by {1} in {2}").format(
+						frappe.bold(source), frappe.bold(df.label or df.fieldname), frappe.bold(parent)
+					),
+					title=_("Not Allowed"),
+				)
 
 
 # this is separate because it is also called via custom field
