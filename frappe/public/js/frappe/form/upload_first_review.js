@@ -65,12 +65,201 @@ frappe.ui.form.upload_first_review.open = function (frm, entry) {
 	// such as having closed the file
 	const running = frm.upload_first_review;
 	if (!running || running.docname !== frm.docname || running.entry.name !== entry.name) {
+		if (running) stop_waiting(running);
 		frm.upload_first_review = { entry, file_url, docname: frm.docname, closed: false };
 	}
 
 	open_pane(frm);
 	keep_open_across_refreshes(frm);
+	fill_from_file(frm);
 };
+
+/**
+ * Put the values Flow read out of the file into the form. Read back from the entry rather
+ * than carried on it, since the reading may have finished after the queue was listed.
+ */
+function fill_from_file(frm) {
+	const review = frm.upload_first_review;
+	if (!review || review.filled) return;
+	// the form as the review opened it, so an edit made while the file is read can be told apart
+	review.opened_with ??= { ...frm.doc };
+
+	frappe.db
+		.get_value(QUEUE_DOCTYPE, review.entry.name, ["extracted_values", "extraction_error"])
+		.then(({ message }) => {
+			if (!message || !is_current(frm, review)) return;
+
+			if (message.extracted_values) {
+				stop_waiting(review);
+				return apply_values(frm, frappe.utils.parse_json(message.extracted_values));
+			}
+			// the DocType does not ask for extraction, so the form is filled in by hand
+			if (!frappe.get_meta(frm.doctype).enable_flow_extraction) return;
+
+			// never read, or read and failed: either way, read it now
+			if (!review.requested) return read_file(frm, message.extraction_error);
+			if (message.extraction_error) {
+				stop_waiting(review);
+				report_failure(frm, message.extraction_error);
+			}
+		});
+}
+
+/**
+ * Have Flow read the file, or say why it could not. Opening the review is the moment to
+ * read a file that was never offered to Flow, and to try again after a failed read, whose
+ * cause usually lies outside the file. Read once per review, so a file Flow cannot read
+ * reports that instead of being sent again on every render.
+ */
+function read_file(frm, error) {
+	const review = frm.upload_first_review;
+	review.requested = true;
+
+	frappe
+		.xcall("frappe.core.doctype.attachment_queue.extraction.read_now", {
+			entry: review.entry.name,
+		})
+		.then((status) => {
+			if (!is_current(frm, review)) return;
+			if (status === "Started") return wait_for_file(frm);
+			if (status === "Completed") fill_from_file(frm);
+		})
+		.catch(() => is_current(frm, review) && error && report_failure(frm, error));
+}
+
+/**
+ * Say that the file could not be read, and why. The form is filled in by hand from here,
+ * so an empty form with no explanation reads as the review being broken.
+ */
+function report_failure(frm, error) {
+	const review = frm.upload_first_review;
+	// reported once per document, so a render does not put the message back
+	if (review.reported) return;
+	review.reported = true;
+
+	frappe.msgprint({
+		title: __("Could Not Read This File"),
+		message: [
+			frappe.utils.escape_html(error),
+			__("Fill in {0} from the file yourself.", [__(frm.doctype)]),
+		].join("<br><br>"),
+		indicator: "orange",
+	});
+}
+
+/**
+ * Whether `review` is still the one open on this document. The form is shared by every
+ * document of its DocType, so another document in it, or a closed review, is left alone.
+ */
+function is_current(frm, review) {
+	return frm.upload_first_review === review && !review.closed && frm.docname === review.docname;
+}
+
+/**
+ * The reading is still running, so wait for it instead of leaving the form empty. Every
+ * change to the DocType's queue reads the entry back, until it is no longer being read.
+ */
+function wait_for_file(frm) {
+	const review = frm.upload_first_review;
+	if (review.waiting) return;
+
+	const document_type = review.entry.document_type;
+	review.waiting = (data) => {
+		if (data?.document_type === document_type) fill_from_file(frm);
+	};
+	frappe.realtime.doctype_subscribe(document_type);
+	frappe.realtime.on("attachment_queue_update", review.waiting);
+
+	frappe.show_alert({
+		message: __("Reading {0}. The form fills in once it is read.", [
+			queued_file_name(review.entry.source_file),
+		]),
+		indicator: "blue",
+	});
+}
+
+function stop_waiting(review) {
+	if (!review.waiting) return;
+	frappe.realtime.off("attachment_queue_update", review.waiting);
+	frappe.realtime.doctype_unsubscribe(review.entry.document_type);
+	review.waiting = null;
+}
+
+/**
+ * Fill in the fields the file states, leaving alone any the reader has already answered.
+ * A field still holding the value every new document starts with is not an answer.
+ * Only an unsaved document is filled: once saved, its values are the reader's.
+ */
+function apply_values(frm, values) {
+	if (!frm.doc.__islocal) return;
+
+	const opened_with = frm.upload_first_review.opened_with || {};
+	// cleared, unticked or set to zero by the reader is an answer too
+	const emptied = (fieldname) => !frm.doc[fieldname] && !!opened_with[fieldname];
+
+	const filled = {};
+	for (const [fieldname, value] of Object.entries(values)) {
+		const field = frm.get_field(fieldname);
+		if (field && !answered(field.df, frm.doc) && !emptied(fieldname))
+			filled[fieldname] = value;
+	}
+
+	const fieldnames = Object.keys(filled);
+	if (!fieldnames.length) return;
+
+	// filled once, so a later render cannot put a value back over an edit
+	frm.upload_first_review.filled = true;
+
+	set_values(frm, filled, !!values.doctype).then(() => {
+		frappe.show_alert({
+			message: __("{0} fields filled in from the file. Check them before saving.", [
+				fieldnames.length,
+			]),
+			indicator: "blue",
+		});
+	});
+}
+
+/**
+ * Put `values` into the form. A whole document built on the server goes in as it is: its fields
+ * already agree with each other, and their change handlers would fetch some of them again.
+ */
+function set_values(frm, values, is_document) {
+	if (!is_document) return frm.set_value(values);
+
+	const tables = {};
+	for (const [fieldname, value] of Object.entries(values)) {
+		if (frappe.model.table_fields.includes(frm.get_field(fieldname).df.fieldtype)) {
+			tables[fieldname] = value;
+		} else {
+			frm.doc[fieldname] = value;
+		}
+	}
+	// set_value takes a table's rows as they are, without change handlers
+	return frm.set_value(tables).then(() => {
+		frm.refresh_fields();
+		frm.dirty();
+	});
+}
+
+/**
+ * Whether the reader has answered `df` on `doc`. A value every new document starts with is not
+ * an answer. A table is answered once any row holds an answer in a field the reader can edit,
+ * since filling the table in replaces every row.
+ */
+function answered(df, doc) {
+	const current = doc[df.fieldname];
+	if (!frappe.model.table_fields.includes(df.fieldtype)) {
+		return !!current && current != frappe.model.get_default_value(df, doc);
+	}
+
+	return (current || []).some((row) =>
+		Object.keys(row).some((fieldname) => {
+			const row_df = frappe.meta.get_docfield(df.options, fieldname, row.name);
+			return row_df && !row_df.hidden && !row_df.read_only && answered(row_df, row);
+		})
+	);
+}
 
 function open_pane(frm) {
 	const review = frm.upload_first_review;
@@ -126,7 +315,10 @@ function keep_open_across_refreshes(frm) {
 /** Close the split screen and leave the form as it would be without a review. */
 function end_review(frm) {
 	const review = frm.upload_first_review;
-	if (review) review.closed = true;
+	if (review) {
+		review.closed = true;
+		stop_waiting(review);
+	}
 
 	$(document).off("form-refresh.upload_first_review");
 	$(document).off("keydown.upload_first_review");

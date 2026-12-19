@@ -40,6 +40,7 @@
   "force_private_attachments",
   "protect_attached_files",
   "enable_upload_first_workflow",
+  "enable_flow_extraction",
   "view_settings_section",
   "title_field",
   "show_title_field_in_link",
@@ -471,6 +472,14 @@
    "fieldname": "enable_upload_first_workflow",
    "fieldtype": "Check",
    "label": "Enable Upload First Workflow"
+  },
+  {
+   "default": "0",
+   "depends_on": "enable_upload_first_workflow",
+   "description": "Flow reads each uploaded file and fills in the document it is written into.",
+   "fieldname": "enable_flow_extraction",
+   "fieldtype": "Check",
+   "label": "Fill in the document from the uploaded file"
   },
   {
    "depends_on": "email_append_to",

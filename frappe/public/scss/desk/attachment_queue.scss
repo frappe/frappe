@@ -12,6 +12,26 @@
 		overflow: visible;
 	}
 
+	// a long file name is cut short instead of widening the list
+	.embedded-list-table {
+		table-layout: fixed;
+
+		th:last-child:not(:first-child) {
+			width: calc(var(--spacing) * 20);
+		}
+	}
+
+	.embedded-list-actions .es-button {
+		opacity: 0;
+	}
+
+	tbody tr:hover,
+	tbody tr:focus-within {
+		.embedded-list-actions .es-button {
+			opacity: 1;
+		}
+	}
+
 	tbody tr.selected,
 	tbody tr.selected:hover {
 		background: var(--highlight-color);

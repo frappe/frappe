@@ -62,6 +62,7 @@
   "make_attachments_public",
   "enable_upload_first_workflow",
   "force_private_attachments",
+  "enable_flow_extraction",
   "view_settings",
   "show_title_field_in_link",
   "translated_doctype",
@@ -638,6 +639,14 @@
    "fieldname": "force_private_attachments",
    "fieldtype": "Check",
    "label": "Force Private Attachments"
+  },
+  {
+   "default": "0",
+   "depends_on": "enable_upload_first_workflow",
+   "description": "Flow reads each uploaded file and fills in the document it is written into.",
+   "fieldname": "enable_flow_extraction",
+   "fieldtype": "Check",
+   "label": "Fill in the document from the uploaded file"
   },
   {
    "default": "0",

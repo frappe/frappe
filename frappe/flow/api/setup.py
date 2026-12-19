@@ -386,10 +386,10 @@ def _refusal_in(text: str, provider: str, model: str) -> dict[str, Any]:
 		return _refused("no_credit", _("This {0} account is out of credit.").format(_label(provider)))
 	if any(sign in lowered for sign in NO_MODEL):
 		return _refused("not_offered", _("{0} has no model called {1}.").format(_label(provider), model))
-	return _refused("failed", _reason(text))
+	return _refused("failed", service_message(text))
 
 
-def _reason(text: str) -> str:
+def service_message(text: str) -> str:
 	"""A service's own message: the `message` of its JSON or dict, else the text."""
 	for found in re.finditer(r"""["']message["']\s*:\s*(["'])((?:\\.|(?!\1).)*)\1""", text):
 		if found.group(2):
