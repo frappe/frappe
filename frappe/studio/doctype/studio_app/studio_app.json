@@ -14,6 +14,7 @@
   "app_home",
   "favicon",
   "show_on_desktop",
+  "data_source_version",
   "export_section",
   "is_standard",
   "frappe_app",
@@ -88,6 +89,14 @@
    "is_virtual": 1,
    "label": "Folder Name",
    "read_only": 1
+  },
+  {
+   "default": "v2",
+   "description": "Frappe UI data sources:<br>v1: createResource, createListResource and createDocumentResource that call frappe.client (removed in Frappe 18)<br>v2: useCall, useList and useDoc objects that call API v2",
+   "fieldname": "data_source_version",
+   "fieldtype": "Select",
+   "label": "Data Source Version",
+   "options": "v1\nv2"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -101,7 +110,7 @@
    "link_fieldname": "studio_app"
   }
  ],
- "modified": "2026-11-23 15:50:12.772511",
+ "modified": "2026-12-16 14:47:02.014778",
  "modified_by": "Administrator",
  "module": "Studio",
  "name": "Studio App",

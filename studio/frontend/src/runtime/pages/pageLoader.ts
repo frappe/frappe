@@ -31,10 +31,10 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	if (!page) return redirectToNotFound(router, to)
 
 	const pageRoute = shallowRef(to)
-	const scope = createPageScope(pageRoute, shallowRef(router))
+	const scope = createPageScope(pageRoute, shallowRef(router), () => page.data_source_version === "v2")
 	try {
 		await scope.setPageVariables(page, page.variables)
-		await scope.setPageResources(page, false, page.resources)
+		await scope.setPageResources(page, page.resources)
 		if (navigation !== latestNavigation) return scope.teardownPage()
 		await scope.loadPageScript(page)
 		if (navigation !== latestNavigation) return scope.teardownPage()

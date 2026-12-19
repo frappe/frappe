@@ -8,7 +8,9 @@ import { createPageScope, type PageScope } from "@/runtime/pages/pageScope"
 const useCodeStore = defineStore("codeStore", () => {
 	const routeObject = ref<ComputedRef>()
 	const routerObject = ref<Router | Readonly<Router>>()
-	const pageScope = shallowRef(createPageScope(routeObject, routerObject))
+	// the editor sets this from the open app's "Data Source Version" setting
+	const usesDataSourceV2 = ref(true)
+	const pageScope = shallowRef(createPageScope(routeObject, routerObject, () => usesDataSourceV2.value))
 
 	onPageScriptHotUpdate((pageName, setup) => pageScope.value.applyPageScriptHotUpdate(pageName, setup))
 
@@ -17,6 +19,7 @@ const useCodeStore = defineStore("codeStore", () => {
 		setRouterObject: (router: Router | Readonly<Router>) => (routerObject.value = router),
 		routeObject,
 		routerObject,
+		usesDataSourceV2,
 		pageScope,
 	}
 })
