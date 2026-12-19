@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date
 from unittest.mock import Mock, patch
@@ -201,3 +202,162 @@ class TestToolExecution(McpTestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.json["result"]["structuredContent"], {"ok": True})
 		self.assertEqual(response.json["result"]["resultType"], "complete")
+
+
+NON_CALLABLE_OVERRIDE = "not callable"
+
+
+def override_search_doctypes(query=None, limit=50):
+	return {"overridden": True, "query": query, "limit": limit}
+
+
+def override_search_doctypes_second(query=None, limit=50):
+	return {"overridden": "second", "query": query, "limit": limit}
+
+
+def wrapping_search_doctypes(query=None, limit=50):
+	from frappe.mcp.tools.discover import search_doctypes
+
+	return {"wrapped": True, "doctypes": search_doctypes(query=query, limit=limit)}
+
+
+def override_call_method(method, args):
+	return {"overridden_method": method, "args": args}
+
+
+class TestToolOverrides(McpTestCase):
+	@contextmanager
+	def override_mcp_tools(self, mapping):
+		original_get_hooks = frappe.get_hooks
+
+		def get_hooks(hook=None, *args, **kwargs):
+			if hook == "override_mcp_tools":
+				return mapping
+			return original_get_hooks(hook, *args, **kwargs)
+
+		with patch("frappe.get_hooks", get_hooks):
+			yield
+
+	def call_tool(self, name, arguments=None, *, headers=None):
+		return self.request(
+			{
+				"jsonrpc": "2.0",
+				"id": 1,
+				"method": "tools/call",
+				"params": {"name": name, "arguments": arguments or {}},
+			},
+			headers=headers,
+		)
+
+	def test_override_replaces_builtin_handler(self):
+		target = f"{__name__}.override_search_doctypes"
+		with self.override_mcp_tools({"search_doctypes": [target]}):
+			list_response = self.request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+			self.assertEqual(list_response.status_code, 200)
+			listed_names = [tool["name"] for tool in list_response.json["result"]["tools"]]
+			self.assertIn("search_doctypes", listed_names)
+
+			response = self.call_tool("search_doctypes", {"query": "ToDo", "limit": 5})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.json["result"]["isError"])
+		self.assertEqual(
+			response.json["result"]["structuredContent"],
+			{"overridden": True, "query": "ToDo", "limit": 5},
+		)
+
+	def test_override_can_wrap_original_handler(self):
+		target = f"{__name__}.wrapping_search_doctypes"
+		with self.override_mcp_tools({"search_doctypes": [target]}):
+			response = self.call_tool("search_doctypes", {"query": "ToDo"})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.json["result"]["isError"])
+		content = response.json["result"]["structuredContent"]
+		self.assertTrue(content["wrapped"])
+		self.assertIn("ToDo", content["doctypes"])
+
+	def test_last_override_wins(self):
+		first = f"{__name__}.override_search_doctypes"
+		second = f"{__name__}.override_search_doctypes_second"
+		with self.override_mcp_tools({"search_doctypes": [first, second]}):
+			response = self.call_tool("search_doctypes", {"query": "ToDo"})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(
+			response.json["result"]["structuredContent"],
+			{"overridden": "second", "query": "ToDo", "limit": 50},
+		)
+
+	def test_unknown_tool_key_is_ignored(self):
+		target = f"{__name__}.override_search_doctypes"
+		with self.override_mcp_tools({"nonexistent_tool": [target]}):
+			list_response = self.request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+			listed_names = {tool["name"] for tool in list_response.json["result"]["tools"]}
+			self.assertNotIn("nonexistent_tool", listed_names)
+
+			call_response = self.call_tool("nonexistent_tool")
+			self.assertEqual(call_response.status_code, 404)
+			self.assertEqual(call_response.json["error"]["code"], protocol.METHOD_NOT_FOUND)
+
+	def test_invalid_override_is_lazy_and_returns_internal_error(self):
+		cases = (
+			("missing_module", "frappe.mcp.nonexistent_override_module.handler"),
+			("missing_attr", f"{__name__}.nonexistent_handler"),
+			("no_dot", "frappe"),
+			("uninstalled_app", "not_an_installed_app.mcp.handler"),
+			("non_callable", f"{__name__}.NON_CALLABLE_OVERRIDE"),
+			("none_target", None),
+			("empty_string", "   "),
+		)
+		for label, bad_target in cases:
+			with self.subTest(case=label), self.override_mcp_tools({"get_document": [bad_target]}):
+				list_response = self.request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+				self.assertEqual(list_response.status_code, 200)
+
+				unrelated = self.call_tool("search_doctypes", {"query": "ToDo", "limit": 1})
+				self.assertEqual(unrelated.status_code, 200)
+				self.assertFalse(unrelated.json["result"]["isError"])
+
+				invalid_args = self.call_tool("get_document", {})
+				self.assertEqual(invalid_args.status_code, 200)
+				self.assertTrue(invalid_args.json["result"]["isError"])
+
+				response = self.call_tool("get_document", {"doctype": "ToDo", "name": "missing"})
+				self.assertEqual(response.status_code, 500)
+				self.assertEqual(
+					response.json["error"],
+					{"code": protocol.INTERNAL_ERROR, "message": "Internal error"},
+				)
+
+	def test_website_user_cannot_call_overridden_method_tool(self):
+		_, website_auth = self.create_user("MCP Website Override", desk_access=False)
+		doc = frappe.get_doc("System Settings")
+		original_roles = [{"role": row.role} for row in doc.additional_mcp_roles]
+		try:
+			doc.update({"additional_mcp_roles": [{"role": "MCP Website Tester"}]})
+			doc.save()
+			frappe.db.commit()  # nosemgrep
+
+			target = f"{__name__}.override_call_method"
+			with self.override_mcp_tools({"call_method": [target]}):
+				website_response = self.call_tool(
+					"call_method",
+					{"method": "frappe.ping"},
+					headers={"Authorization": website_auth},
+				)
+				self.assertEqual(website_response.status_code, 404)
+				self.assertEqual(website_response.json["error"]["code"], protocol.METHOD_NOT_FOUND)
+
+				desk_response = self.call_tool("call_method", {"method": "frappe.ping"})
+				self.assertEqual(desk_response.status_code, 200)
+				self.assertEqual(
+					desk_response.json["result"]["structuredContent"],
+					{"overridden_method": "frappe.ping", "args": {}},
+				)
+		finally:
+			frappe.set_user("Administrator")
+			doc = frappe.get_doc("System Settings")
+			doc.update({"additional_mcp_roles": original_roles})
+			doc.save()
+			frappe.db.commit()  # nosemgrep
