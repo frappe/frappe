@@ -42,6 +42,8 @@
   "value_color",
   "page_number",
   "show_label_colon",
+  "copies_section",
+  "copies",
   "access_section",
   "roles",
   "css_section",
@@ -416,12 +418,26 @@
    "fieldtype": "Select",
    "label": "PDF Standard",
    "options": "\nPDF/A-2b\nPDF/A-3b"
+  },
+  {
+   "depends_on": "eval:doc.print_format_for != \"Report\" && !doc.raw_printing",
+   "fieldname": "copies_section",
+   "fieldtype": "Section Break",
+   "label": "Copies"
+  },
+  {
+   "description": "Prints one copy per row, with its label available as copy_label",
+   "fieldname": "copies",
+   "fieldtype": "Table",
+   "label": "Copies",
+   "options": "Print Format Copy"
   }
  ],
  "icon": "printer",
  "idx": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-22 20:28:18.722645",
+ "modified": "2026-11-30 17:01:27.714656",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",

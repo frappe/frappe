@@ -61,7 +61,8 @@ def global_variables_context(template: str | None, doc) -> dict:
 		frappe.throw(_("Illegal template"))
 	try:
 		with safe_render_flags():
-			module = get_jenv().from_string(template).make_module({"doc": doc})
+			context = {"doc": doc, "copy_label": cstr(doc.flags.copy_label)}
+			module = get_jenv().from_string(template).make_module(context)
 	except Exception as e:
 		frappe.throw(
 			_("The global variables of this print format could not be set: {0}").format(str(e)),
@@ -145,6 +146,7 @@ def get_typst_pdf(print_format, html, options, output, pdf_generator=None):
 			settings=frappe.parse_json(fd.get("settings")) if fd.get("settings") else None,
 			no_letterhead=fd.get("no_letterhead"),
 		)
+		return generator.render_pdf((options or {}).get("password"), pdf_generator)
 	return generator.render_typst_pdf(password=(options or {}).get("password"))
 
 
@@ -394,6 +396,7 @@ def get_html(
 	no_letterhead=None,
 	doc=None,
 	print_filename=None,
+	copy_index=0,
 ):
 	from frappe.www.printview import validate_print
 
@@ -402,7 +405,13 @@ def get_html(
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print(doc)
 	generator = PrintFormatGenerator(
-		print_format, doc, letterhead, style=style, settings=settings, no_letterhead=no_letterhead
+		print_format,
+		doc,
+		letterhead,
+		style=style,
+		settings=settings,
+		no_letterhead=no_letterhead,
+		copy_index=copy_index,
 	)
 	generator.context.print_filename = print_filename
 	return generator.get_html_preview(action_banner=action_banner, trigger_print=trigger_print)
@@ -505,7 +514,11 @@ def check_conditions(doctype: str, name: str, conditions: list[str] | str):
 
 
 def condition_locals(doc, print_settings) -> dict:
-	return {"doc": doc.as_dict(), "print_settings": print_settings.as_dict()}
+	return {
+		"doc": doc.as_dict(),
+		"print_settings": print_settings.as_dict(),
+		"copy_label": cstr(doc.flags.copy_label),
+	}
 
 
 class PrintFormatGenerator:
@@ -530,7 +543,11 @@ class PrintFormatGenerator:
 		settings=None,
 		no_letterhead=None,
 		ignore_pdf_standard=False,
+		copy_index=0,
 	):
+		from frappe.printing.doctype.print_format.print_format import get_copy_labels
+		from frappe.utils.print_utils import copy_print_doc
+
 		self.print_format = (
 			print_format
 			if not isinstance(print_format, str)
@@ -546,7 +563,10 @@ class PrintFormatGenerator:
 		self.letterhead = None
 		self.apply_classic_margin_defaults()
 
+		self.copy_labels = get_copy_labels(self.print_format)
+		self.doc.flags.copy_label = self.copy_labels[copy_index] if self.copy_labels else None
 		self.build_context()
+		self.prepared_doc = copy_print_doc(self.doc) if len(self.copy_labels) > 1 else None
 		self.layout = self.get_layout(self.print_format)
 		self.context.layout = self.layout
 		self.letterhead = self.get_letterhead(letterhead, no_letterhead)
@@ -713,7 +733,37 @@ class PrintFormatGenerator:
 	# ----- PDF (Chrome) --------------------------------------------------
 
 	def render_pdf(self, password=None, pdf_generator=None):
-		"""Return PDF bytes using the format's renderer.
+		"""Return PDF bytes using the format's renderer, with one copy per row of the format's Copies."""
+		if len(self.copy_labels) < 2:
+			return self._render_pdf(password, pdf_generator)
+
+		from frappe.printing.doctype.print_format.print_format import throw_pdf_standard_with_copies
+		from frappe.utils.pdf_generator.pdf_merge import merge_copies
+		from frappe.utils.print_utils import copy_print_doc, resolve_pdf_generator
+
+		if (
+			self.print_format.get("pdf_standard")
+			and not self.ignore_pdf_standard
+			and resolve_pdf_generator(self.print_format, pdf_generator) == "Typst"
+		):
+			throw_pdf_standard_with_copies()
+
+		copies = [self._render_pdf(pdf_generator=pdf_generator)]
+		first_doc, first_layout = self.doc, self.layout
+		try:
+			for label in self.copy_labels[1:]:
+				doc = copy_print_doc(self.prepared_doc)
+				doc.flags.copy_label = label
+				self.doc = self.context.doc = doc
+				self.layout = self.context.layout = self.get_layout(self.print_format)
+				copies.append(self._render_pdf(pdf_generator=pdf_generator))
+		finally:
+			self.doc = self.context.doc = first_doc
+			self.layout = self.context.layout = first_layout
+		return merge_copies(copies, password)
+
+	def _render_pdf(self, password=None, pdf_generator=None):
+		"""Return the PDF of one copy.
 
 		Renderers other than the built-in Chromium are resolved through the
 		`pdf_generator` hook, so an app can register its own the same way the
@@ -1019,7 +1069,7 @@ class PrintFormatGenerator:
 			return None
 
 		page_no_html = self._page_number_html(page_pos) if wants_page_no else None
-		ctx = {"doc": self.context.doc}
+		ctx = {"doc": self.context.doc, "copy_label": cstr(self.doc.flags.copy_label)}
 
 		parts = []
 		body_parts = []
@@ -1365,6 +1415,7 @@ class PrintFormatGenerator:
 	def set_field_renderers(self, layout):
 		eval_locals = condition_locals(self.doc, self.print_settings)
 		self.jinja_context = {
+			"copy_label": cstr(self.doc.flags.copy_label),
 			**global_variables_context(layout.get("global_variables"), self.doc),
 			"doc": self.doc,
 			"get_qr_code": get_qr_code,
@@ -1522,6 +1573,8 @@ class PrintFormatGenerator:
 			fieldtype = target_df.fieldtype
 		else:
 			field = self.doc.meta.get_field(path)
+			if not field and path == "copy_label":
+				return cstr(self.doc.flags.copy_label)
 			if (not field and path != "name") or (field and field.fieldtype == "Table"):
 				return match.group(0)
 			if field and not self.has_field_access(self.doc, self.doc.meta, path):
