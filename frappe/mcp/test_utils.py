@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+from contextlib import contextmanager
 
 import frappe
 from frappe.core.doctype.user.user import generate_keys
@@ -63,3 +64,21 @@ class McpTestCase(IntegrationTestCase):
 
 	def ping(self, **kwargs):
 		return self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"}, **kwargs)
+
+	@contextmanager
+	def settings(self, **values):
+		doc = frappe.get_doc("System Settings")
+		original = {field: doc.get(field) for field in values}
+		if "additional_mcp_roles" in original:
+			original["additional_mcp_roles"] = [{"role": row.role} for row in doc.additional_mcp_roles]
+		try:
+			doc.update(values)
+			doc.save()
+			frappe.db.commit()  # nosemgrep
+			yield
+		finally:
+			frappe.set_user("Administrator")
+			doc = frappe.get_doc("System Settings")
+			doc.update(original)
+			doc.save()
+			frappe.db.commit()  # nosemgrep
