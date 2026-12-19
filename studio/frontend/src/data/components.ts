@@ -668,6 +668,7 @@ export const COMPONENTS: FrappeUIComponents = {
 				},
 			],
 		},
+		expandArrayProps: true,
 	},
 	Textarea: {
 		name: "Textarea",
