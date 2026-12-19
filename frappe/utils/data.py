@@ -2363,6 +2363,7 @@ def compare(val1: Any, condition: str, val2: Any, fieldtype: str | None = None) 
 			if val1 is not None:
 				val1 = cast(fieldtype, val1)
 			if fieldtype == "Datetime":
+				val1 = convert_type_for_between_filters(val1, set_time=datetime.time())
 				val2 = [
 					convert_type_for_between_filters(val2[0], set_time=datetime.time()),
 					convert_type_for_between_filters(val2[1], set_time=datetime.time(23, 59, 59, 999999)),
