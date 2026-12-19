@@ -125,7 +125,7 @@ def _dispatch(
 		return {"prompt": confirm_prompt(tool, args), **({"needs_user": True} if tool.needs_user else {})}
 	# the job itself passes no token
 	if result_token and (tool.background(args) if callable(tool.background) else tool.background):
-		return _enqueue(session_id, agent, name, args, result_token)
+		return _enqueue(session_id, agent, name, args, result_token, tool.queue)
 	ctx = ToolContext(session_id=session_id, agent=agent, user=frappe.session.user, result_token=result_token)
 	result = tool(**args, ctx=ctx)
 	if isinstance(result, Pending):
@@ -133,11 +133,11 @@ def _dispatch(
 	return {"content": _text(result), "is_error": False}
 
 
-def _enqueue(session_id: str, agent: str, tool: str, args: dict, result_token: str) -> dict:
+def _enqueue(session_id: str, agent: str, tool: str, args: dict, result_token: str, queue: str) -> dict:
 	timeout = frappe.conf.flow_background_tool_timeout or JOB_TIMEOUT
 	frappe.enqueue(
 		"frappe.flow.daemon.callback.run_background_tool",
-		queue="long",
+		queue=queue,
 		timeout=timeout,
 		session_id=session_id,
 		tool=tool,
