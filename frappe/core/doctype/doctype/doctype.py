@@ -49,6 +49,7 @@ from frappe.permissions import (
 	sync_custom_perms_with_standard,
 )
 from frappe.utils import cint, cstr, flt, get_datetime, get_timedelta, is_a_property, random_string
+from frappe.utils.data import DATE_FORMAT, DATETIME_FORMAT
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -1670,9 +1671,16 @@ def validate_fields(meta: Meta):
 			d.default and d.default not in frappe.db.DEFAULT_SHORTCUTS and not cstr(d.default).startswith(":")
 		)
 		if d.fieldtype in ("Date", "Datetime") and fixed_default:
-			try:
-				datetime.datetime.fromisoformat(d.default)
-			except ValueError:
+			formats = [DATE_FORMAT]
+			if d.fieldtype == "Datetime":
+				formats += [f"{DATE_FORMAT} %H:%M", f"{DATE_FORMAT} %H:%M:%S", DATETIME_FORMAT]
+			for date_format in formats:
+				try:
+					datetime.datetime.strptime(d.default, date_format)
+					break
+				except ValueError:
+					pass
+			else:
 				frappe.throw(
 					_("{0} is not a valid date string.").format(frappe.bold(d.default)),
 					title=_("Invalid Date"),
