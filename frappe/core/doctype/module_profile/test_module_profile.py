@@ -2,7 +2,8 @@
 # License: MIT. See LICENSE
 import frappe
 from frappe.core.doctype.user.test_user import test_user
-from frappe.core.doctype.user.user import get_module_profile
+from frappe.core.doctype.user.user import get_modules_blocked_by_profiles
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email
 
@@ -33,7 +34,7 @@ class TestModuleProfile(IntegrationTestCase):
 
 		self.assertEqual(new_user.block_modules[0].module, "Core")
 
-	def test_get_module_profile_requires_read_permission(self):
+	def test_deprecated_module_profile_field_requires_permlevel_access(self):
 		frappe.get_doc(
 			doctype="Module Profile",
 			module_profile_name="_Test Module Profile",
@@ -41,10 +42,13 @@ class TestModuleProfile(IntegrationTestCase):
 		).insert()
 
 		with test_user(roles=["Desk User"]) as user, self.set_user(user.name):
-			self.assertRaises(frappe.PermissionError, get_module_profile, "_Test Module Profile")
+			doc = frappe.get_doc("User", user.name)
+			doc.module_profile = "_Test Module Profile"
+			doc.save()
 
-		blocked = get_module_profile("_Test Module Profile")
-		self.assertEqual([row.module for row in blocked], ["Core"])
+			self.assertIsNone(doc.module_profile)
+			self.assertEqual(doc.module_profiles, [])
+			self.assertEqual(doc.block_modules, [])
 
 	def test_multiple_block_modules(self):
 		"""Assign multiple blocked modules from profile to user"""
@@ -223,3 +227,127 @@ class TestModuleProfile(IntegrationTestCase):
 			getdoc("Module Profile", profile.name)
 			self.assertNotIn("all_modules", frappe.response.docs[0].get("__onload"))
 			self.assertFalse(frappe.message_log)
+
+	def test_multiple_module_profiles_block_only_common_modules(self):
+		"""A module stays blocked only when every selected profile blocks it"""
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile",
+			block_modules=[{"module": "Core"}, {"module": "Desk"}],
+		).insert()
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile 2",
+			block_modules=[{"module": "Desk"}, {"module": "Website"}],
+		).insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[
+				{"module_profile": "_Test Module Profile"},
+				{"module_profile": "_Test Module Profile 2"},
+			],
+		).insert()
+
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk"])
+		self.assertEqual(user.module_profile, "_Test Module Profile")
+
+		user.module_profiles = user.module_profiles[1:]
+		user.save()
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk", "Website"])
+		self.assertEqual(user.module_profile, "_Test Module Profile 2")
+
+	def test_update_reaches_users_of_profile_without_blocked_modules(self):
+		module_profile = frappe.get_doc(
+			doctype="Module Profile", module_profile_name="_Test Module Profile"
+		).insert()
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[{"module_profile": module_profile.name}],
+		).insert()
+		self.assertEqual(user.block_modules, [])
+
+		module_profile.append("block_modules", {"module": "Core"})
+		module_profile.save()
+
+		user.reload()
+		self.assertEqual([bm.module for bm in user.block_modules], ["Core"])
+
+	def test_deprecated_module_profile_field(self):
+		"""Setting the old field replaces the profiles, clearing it removes them and keeps manual modules"""
+		for name, module in (("_Test Module Profile", "Core"), ("_Test Module Profile 2", "Website")):
+			frappe.get_doc(
+				doctype="Module Profile", module_profile_name=name, block_modules=[{"module": module}]
+			).insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test-module-user1@example.com",
+			first_name="Test User",
+			module_profiles=[
+				{"module_profile": "_Test Module Profile"},
+				{"module_profile": "_Test Module Profile 2"},
+			],
+		).insert()
+
+		user.module_profile = "_Test Module Profile 2"
+		user.save()
+		self.assertEqual([p.module_profile for p in user.module_profiles], ["_Test Module Profile 2"])
+		self.assertEqual([bm.module for bm in user.block_modules], ["Website"])
+
+		user.module_profile = None
+		user.set("block_modules", [{"module": "Desk"}])
+		user.save()
+		self.assertEqual(user.module_profiles, [])
+		self.assertEqual([bm.module for bm in user.block_modules], ["Desk"])
+
+	def test_get_modules_blocked_by_profiles(self):
+		self.make_two_profiles()
+
+		self.assertEqual(
+			get_modules_blocked_by_profiles('["_Test Module Profile", "_Test Module Profile 2"]'), ["Desk"]
+		)
+		self.assertEqual(get_modules_blocked_by_profiles(["_Test Module Profile"]), ["Core", "Desk"])
+		self.assertRaises(frappe.ValidationError, get_modules_blocked_by_profiles, "[]")
+
+	def test_get_modules_blocked_by_profiles_requires_read_permission(self):
+		self.make_two_profiles()
+		profiles = ["_Test Module Profile"]
+
+		with test_user(roles=["Desk User"]) as user:
+			frappe.db.set_value("Module Profile", "_Test Module Profile", "owner", user.name)
+			add_user_permission("Module Profile", "_Test Module Profile", user.name)
+			with self.set_user(user.name):
+				self.assertRaises(frappe.PermissionError, get_modules_blocked_by_profiles, profiles)
+
+		with self.set_user("Guest"):
+			self.assertRaises(frappe.PermissionError, get_modules_blocked_by_profiles, profiles)
+
+	def test_get_modules_blocked_by_profiles_checks_each_profile(self):
+		self.make_two_profiles()
+
+		with test_user(roles=["Desk User"]) as user:
+			frappe.share.add("Module Profile", "_Test Module Profile", user.name, read=1)
+			with self.set_user(user.name):
+				self.assertEqual(get_modules_blocked_by_profiles(["_Test Module Profile"]), ["Core", "Desk"])
+				self.assertRaises(
+					frappe.PermissionError,
+					get_modules_blocked_by_profiles,
+					["_Test Module Profile", "_Test Module Profile 2"],
+				)
+
+	def make_two_profiles(self):
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile",
+			block_modules=[{"module": "Core"}, {"module": "Desk"}],
+		).insert()
+		frappe.get_doc(
+			doctype="Module Profile",
+			module_profile_name="_Test Module Profile 2",
+			block_modules=[{"module": "Desk"}, {"module": "Website"}],
+		).insert()

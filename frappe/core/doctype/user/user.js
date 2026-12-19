@@ -37,32 +37,6 @@ frappe.ui.form.on("User", {
 		}
 	},
 
-	module_profile: function (frm) {
-		if (frm.doc.module_profile) {
-			frappe.call({
-				method: "frappe.core.doctype.user.user.get_module_profile",
-				args: {
-					module_profile: frm.doc.module_profile,
-				},
-				type: "GET",
-				callback: function (data) {
-					frm.set_value("block_modules", []);
-					$.each(data.message || [], function (i, v) {
-						let d = frm.add_child("block_modules");
-						d.module = v.module;
-					});
-
-					// if I am able to edit module profile,
-					// module editor should always be available, but just in case
-					if (frm.module_editor) {
-						frm.module_editor.disable = 1;
-						frm.module_editor.show();
-					}
-				},
-			});
-		}
-	},
-
 	onload: function (frm) {
 		frm.can_edit_roles = has_access_to_edit_user();
 
@@ -93,7 +67,7 @@ frappe.ui.form.on("User", {
 					frm.module_editor = new frappe.ModuleEditor(
 						frm,
 						module_area,
-						frm.doc.module_profile ? 1 : 0
+						frm.doc.module_profiles && frm.doc.module_profiles.length ? 1 : 0
 					);
 				}
 			} else {
@@ -275,7 +249,8 @@ frappe.ui.form.on("User", {
 			}
 
 			if (frm.module_editor) {
-				frm.module_editor.disable = frm.doc.module_profile ? 1 : 0;
+				frm.module_editor.disable =
+					frm.doc.module_profiles && frm.doc.module_profiles.length ? 1 : 0;
 				frm.module_editor.show();
 			}
 
@@ -618,6 +593,39 @@ frappe.ui.form.on("User Role Profile", {
 		}
 	},
 });
+
+frappe.ui.form.on("User Module Profile", {
+	module_profiles_add: function (frm) {
+		populate_module_profile_modules(frm);
+	},
+	module_profiles_remove: function (frm) {
+		populate_module_profile_modules(frm);
+	},
+});
+
+function populate_module_profile_modules(frm) {
+	const profiles = frm.doc.module_profiles.map((row) => row.module_profile);
+	if (frm.module_editor) {
+		frm.module_editor.disable = profiles.length ? 1 : 0;
+	}
+	if (!profiles.length) {
+		frm.module_editor?.show();
+		return;
+	}
+	frappe
+		.xcall(
+			"frappe.core.doctype.user.user.get_modules_blocked_by_profiles",
+			{ module_profiles: profiles },
+			"GET"
+		)
+		.then((modules) => {
+			const current = frm.doc.module_profiles.map((row) => row.module_profile);
+			if (current.join() !== profiles.join()) return;
+			frm.clear_table("block_modules");
+			modules.forEach((module) => frm.add_child("block_modules", { module }));
+			frm.module_editor?.show();
+		});
+}
 
 function has_access_to_edit_user() {
 	return has_common(frappe.user_roles, get_roles_for_editing_user());

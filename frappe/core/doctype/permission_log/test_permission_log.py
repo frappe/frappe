@@ -34,7 +34,7 @@ class TestPermissionLog(IntegrationTestCase):
 			doctype="Module Profile", module_profile_name="Perm Log Profile"
 		).insert()
 		user = frappe.get_doc(doctype="User", email="perm-log-mp@example.com", first_name="Perm Log").insert()
-		user.module_profile = module_profile.name
+		user.append("module_profiles", {"module_profile": module_profile.name})
 		user.save()
 
 		content = self.get_timeline_text(user.name)
