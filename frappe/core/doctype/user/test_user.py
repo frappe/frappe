@@ -1630,6 +1630,38 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 			self.assertFalse(frappe.db.get_value("User", user.name, "reset_password_key"))
 
+	def test_email_change_by_someone_else_is_mailed_to_the_old_email(self):
+		def change_email(user, new_email):
+			"""Change the email; returns whether a mail went to the old email."""
+			user.reload()
+			old_email = user.email
+			user.email = new_email
+			with patch("frappe.sendmail") as sendmail:
+				user.save(ignore_permissions=True)
+			return any(call.kwargs.get("recipients") == [old_email] for call in sendmail.call_args_list)
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertTrue(change_email(user, "_test_changed_by_admin@example.com"))
+			self.assertTrue(
+				frappe.db.exists(
+					"Notification Log",
+					{"for_user": user.name, "subject": ("like", "Your email was changed%")},
+				)
+			)
+
+			with self.set_user(user.name):
+				self.assertFalse(change_email(user, "_test_changed_myself@example.com"))
+
+			frappe.flags.in_import = True
+			try:
+				self.assertFalse(change_email(user, "_test_changed_by_import@example.com"))
+			finally:
+				frappe.flags.in_import = False
+
+			user.enabled = 0
+			user.save()
+			self.assertFalse(change_email(user, "_test_changed_while_disabled@example.com"))
+
 	def test_email_cant_be_another_users_id(self):
 		with (
 			test_user(roles=[], email="_test_old_id@example.com") as old,

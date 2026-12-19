@@ -37,6 +37,7 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
+	get_email_address,
 	get_fullname,
 	get_mail_sender,
 	get_user_by_email,
@@ -388,6 +389,9 @@ class User(Document):
 		frappe.clear_cache(user=self.name)
 		self.send_password_notification(self.__new_password)
 		self.__new_password = None
+		if old_email:
+			self.notify_email_change(old_email)
+
 		if sync_contact:
 			frappe.enqueue(
 				"frappe.core.doctype.user.user.create_contact",
@@ -499,6 +503,43 @@ class User(Document):
 					subject=_("Security Alert: Your password has been changed."),
 					content=email_message,
 				)
+
+	def notify_email_change(self, old_email: str) -> None:
+		"""Alert the user, and mail the old email, when someone else changed their email.
+
+		Not sent for imports, patches, installs and migrations, or to disabled users."""
+		if (
+			frappe.session.user == self.name
+			or not self.enabled
+			or frappe.flags.in_import
+			or frappe.flags.in_patch
+			or frappe.flags.in_install
+			or frappe.flags.in_migrate
+		):
+			return
+
+		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+		changed_by = get_fullname(frappe.session.user)
+		enqueue_create_notification(
+			[self.name],
+			{
+				"type": "Alert",
+				"document_type": "User",
+				"document_name": self.name,
+				"from_user": frappe.session.user,
+				"subject": _("Your email was changed by {0}").format(changed_by),
+			},
+		)
+
+		if _can_send_email():
+			frappe.sendmail(
+				recipients=[old_email],
+				subject=_("Security Alert: Your email has been changed."),
+				content=_(
+					"The email of your account was changed by {0} ({1}), so this address won't get its emails anymore.<br>If you didn't expect this, please contact the Administrator."
+				).format(escape_html(changed_by), get_email_address()),
+			)
 
 	def set_system_user(self):
 		"""For the standard users like admin and guest, the user type is fixed."""
