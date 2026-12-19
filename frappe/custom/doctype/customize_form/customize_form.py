@@ -257,7 +257,14 @@ class CustomizeForm(Document):
 			"DocType Action": {"parent": self.doc_type, "custom": 1},
 			"DocType State": {"parent": self.doc_type, "custom": 1},
 			"Translation": {"source_text": self.doc_type},
+			"DocType Layout Field": {
+				"parent": (
+					"in",
+					frappe.get_all("DocType Layout", {"document_type": self.doc_type}, pluck="name"),
+				)
+			},
 		}
+		started = frappe.utils.now_datetime()
 		previous = {
 			doctype: frappe.get_all(doctype, filters, "*") for doctype, filters in customizations.items()
 		}
@@ -276,6 +283,14 @@ class CustomizeForm(Document):
 					frappe.db.delete(doctype, filters)
 					for row in previous[doctype]:
 						frappe.get_doc(doctype=doctype, **row).db_insert()
+				frappe.db.delete(
+					"Deleted Document",
+					{
+						"deleted_doctype": "Custom Field",
+						"deleted_name": ("like", f"{self.doc_type}-%"),
+						"creation": (">=", started),
+					},
+				)
 				frappe.db.updatedb(self.doc_type)
 				frappe.db.commit()
 				frappe.translate.clear_cache()
