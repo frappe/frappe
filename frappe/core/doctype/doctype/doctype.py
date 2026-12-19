@@ -1680,6 +1680,12 @@ def validate_fields(meta: Meta):
 			frappe.throw(
 				_("{0} is not a valid time string.").format(frappe.bold(d.default)), title=_("Invalid Time")
 			)
+		if d.not_nullable and d.fieldtype in ("Date", "Datetime", "Time", "JSON") and not fixed_default:
+			frappe.throw(
+				_("Not Nullable field {0} must have a fixed default value.").format(
+					frappe.bold(d.label or d.fieldname)
+				)
+			)
 
 	def check_precision(d):
 		if (
