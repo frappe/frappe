@@ -665,6 +665,11 @@ def get_filecontent_from_path(path):
 		full_path = os.path.abspath(frappe.get_site_path("public", path))
 	elif path.startswith("private/files/"):
 		# private file
+		from frappe.core.doctype.file.utils import find_file_by_url
+
+		if not find_file_by_url(f"/{path}"):
+			return None
+
 		base_path = os.path.abspath(frappe.get_site_path("private", "files"))
 		full_path = os.path.abspath(frappe.get_site_path(path))
 	else:
