@@ -66,6 +66,7 @@ frappe.ui.form.on("Customize Form", {
 							localStorage.removeItem("customize_doctype");
 						} else {
 							localStorage["customize_doctype"] = frm.doc.doc_type;
+							delete frm.doc.__unsaved;
 							frm.refresh();
 							frm.trigger("add_customize_child_table_button");
 							frm.trigger("setup_default_views");
@@ -84,6 +85,10 @@ frappe.ui.form.on("Customize Form", {
 
 	is_calendar_and_gantt: function (frm) {
 		frm.trigger("setup_default_views");
+	},
+
+	on_tab_change(frm) {
+		frappe.form_builder?.store?.sync_with_fields_grid(frm);
 	},
 
 	add_customize_child_table_button: function (frm) {
@@ -519,15 +524,21 @@ frappe.customize_form.clear_locals_and_refresh = function (frm) {
 };
 
 function render_form_builder(frm) {
-	if (frappe.form_builder && frappe.form_builder.doctype === frm.doc.doc_type) {
+	if (
+		frappe.form_builder &&
+		frappe.form_builder.frm === frm &&
+		frappe.form_builder.doctype === frm.doc.doc_type
+	) {
 		frappe.form_builder.setup_page_actions();
 		frappe.form_builder.store.fetch();
 		return;
 	}
 
 	if (frappe.form_builder) {
-		frappe.form_builder.wrapper = $(frm.fields_dict["form_builder"].wrapper);
+		frappe.form_builder.store.park_layout();
+		frappe.form_builder.$wrapper = $(frm.fields_dict["form_builder"].wrapper);
 		frappe.form_builder.frm = frm;
+		frappe.form_builder.page = frm.page;
 		frappe.form_builder.doctype = frm.doc.doc_type;
 		frappe.form_builder.customize = true;
 		frappe.form_builder.init(true);

@@ -186,7 +186,7 @@ onMounted(() => selected.value && label_input.value.focus_on_label());
 
 <template>
 	<div
-		:class="['field', selected ? 'selected' : hovered ? 'hovered' : '']"
+		:class="['field', selected ? 'selected' : '', hovered ? 'hovered' : '']"
 		:title="field.df.fieldname"
 		@click.stop="store.form.selected_field = field.df"
 		@mouseover.stop="hovered = true"
