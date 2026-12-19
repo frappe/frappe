@@ -118,6 +118,20 @@ class TestLoadAttachment(IntegrationTestCase):
 		data, _file_doc = load_attachment(own.name)
 		self.assertEqual(data["extracted_text"], "my own notes")
 
+	def test_another_users_file_is_attached_only_when_it_belongs_to_a_document(self):
+		user = _ensure_user("attach-other@example.com")
+		frappe.set_user(user)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		theirs = _file(content="their notes", attached_to_doctype="ToDo", attached_to_name=todo.name)
+		loose = _file(content="public notes", is_private=0)
+		frappe.set_user(user)
+
+		data, _file_doc = load_attachment(theirs.name)
+		self.assertEqual(data["extracted_text"], "their notes")
+		with self.assertRaisesRegex(frappe.PermissionError, "only attach files you uploaded"):
+			load_attachment(loose.name)
+
 
 class TestStageAttachment(IntegrationTestCase):
 	def setUp(self):
@@ -513,6 +527,20 @@ class TestReadAttachment(IntegrationTestCase):
 		frappe.set_user(self.user)
 		with self.assertRaises(frappe.PermissionError):
 			read_attachment(self.session.name, private.name)
+
+	def test_a_file_sent_while_attached_elsewhere_stays_readable(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		theirs = _file(content="their notes", attached_to_doctype="ToDo", attached_to_name=todo.name)
+		frappe.set_user(self.user)
+		with self.assertRaises(frappe.PermissionError):
+			read_attachment(self.session.name, theirs.name)
+
+		self.session.append(
+			"attachments", {"file": theirs.name, "file_name": theirs.file_name, "file_size": theirs.file_size}
+		)
+		self.session.save(ignore_permissions=True)
+		self.assertEqual(read_attachment(self.session.name, theirs.name), "their notes\n[Lines 1-1 of 1.]")
 
 	def test_a_file_being_sent_is_readable_before_its_claim_commits(self):
 		loose = _file(content="first turn")
