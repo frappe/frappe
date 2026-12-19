@@ -193,6 +193,17 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.delete_doc("Custom Field", custom_field_name)
 		self.assertEqual(frappe.db.get_value("Custom Field", custom_field_name), None)
 
+	def test_failed_update_does_not_add_the_new_field(self):
+		d = self.get_customize_form("Event")
+		d.append("fields", {"label": "Test New Field", "fieldtype": "Data", "is_custom_field": 1})
+		d.append(
+			"fields",
+			{"label": "Bad Link", "fieldtype": "Link", "options": "No Such DocType", "is_custom_field": 1},
+		)
+		self.assertRaisesRegex(frappe.ValidationError, "valid DocType", d.run_method, "save_customization")
+		frappe.db.rollback()
+		self.assertFalse(frappe.db.exists("Custom Field", "Event-custom_test_new_field"))
+
 	def test_save_customization_remove_field(self):
 		d = self.get_customize_form("Event")
 		custom_field = d.get("fields", {"fieldname": self.field.fieldname})[0]
