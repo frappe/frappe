@@ -309,6 +309,10 @@ class TestFilters(IntegrationTestCase):
 			self.assertTrue(compare("2024-12-31 11:00:00", "between", offset_bounds, "Datetime"))
 			self.assertFalse(compare("2024-12-31 12:00:01", "between", offset_bounds, "Datetime"))
 
+			utc_offset_bounds = ["2024-12-31 11:00:00+00:00", "2024-12-31 12:00:00+00:00"]
+			self.assertTrue(compare("2024-12-31 11:30:00+00:00", "between", utc_offset_bounds, "Datetime"))
+			self.assertFalse(compare("2024-12-31 12:00:01+00:00", "between", utc_offset_bounds, "Datetime"))
+
 	def test_is_operator(self):
 		"""Test 'is' operator for checking if values are set or not set."""
 		# Test "is set" with different fieldtypes and values
