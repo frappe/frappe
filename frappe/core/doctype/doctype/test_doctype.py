@@ -196,6 +196,17 @@ class TestDocType(IntegrationTestCase):
 		frappe.db.rollback()
 		self.assertTrue(frappe.db.get_column_index(f"tab{dt.name}", "code", unique=True))
 
+	def test_failed_create_does_not_keep_the_doctype(self):
+		if frappe.db.db_type != "mariadb":
+			self.skipTest("Row size limit is MariaDB only")
+		dt = new_doctype(
+			fields=[{"fieldname": f"f{i}", "fieldtype": "Data", "length": 1000} for i in range(70)]
+		)
+
+		self.assertRaisesRegex(Exception, "Row size too large", dt.insert)
+		frappe.db.rollback()
+		self.assertFalse(frappe.db.exists("DocType", dt.name))
+
 	def test_validate_search_fields(self):
 		doc = new_doctype("Test Search Fields")
 		doc.search_fields = "some_fieldname"
