@@ -600,6 +600,8 @@ class DocType(Document):
 				if previous:
 					previous.db_insert()
 					db_insert_children(previous)
+					if self.get("can_change_name_type"):
+						previous.setup_autoincrement_and_sequence()
 					frappe.db.updatedb(self.name)
 				frappe.db.commit()
 			raise e
