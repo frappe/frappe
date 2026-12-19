@@ -43,7 +43,7 @@ frappe.doctype_settings.register("notifications", function (panel, doctype) {
 		},
 		columns: [
 			{
-				label: __("Event"),
+				label: __("Event", null, "Notification"),
 				badge: (r) => (r.event ? { label: __(r.event), color: "gray" } : null),
 			},
 			{

@@ -1458,12 +1458,13 @@ export default class Grid {
 					this.frm && this.frm.dirty();
 					this.refresh();
 					dialog.hide();
-					const row_label = selected_children.length === 1 ? __("row") : __("rows");
+					// Whole sentences: a separately translated "row"/"rows" breaks other languages
 					frappe.show_alert(
-						__("Updated {0} selected {1}. Save the form to keep changes.", [
-							selected_children.length,
-							row_label,
-						])
+						selected_children.length === 1
+							? __("Updated 1 selected row. Save the form to keep changes.")
+							: __("Updated {0} selected rows. Save the form to keep changes.", [
+									selected_children.length,
+							  ])
 					);
 				});
 			},

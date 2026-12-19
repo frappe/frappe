@@ -687,7 +687,7 @@ frappe.request.report_error = function (xhr, request_opts) {
 		}
 
 		if (error_report_email) {
-			frappe.error_dialog.set_primary_action(__("Report"), () => {
+			frappe.error_dialog.set_primary_action(__("Report", null, "Send error report"), () => {
 				show_communication();
 				frappe.error_dialog.hide();
 			});

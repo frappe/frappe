@@ -24,8 +24,6 @@ frappe.ui.form.SidebarUsers = class {
 		let new_users = [];
 		let current_users = [];
 
-		const message = type == "viewers" ? "viewing this document" : "composing an email";
-
 		users.current.forEach((username) => {
 			if (username === frappe.session.user) {
 				// current user
@@ -38,7 +36,10 @@ frappe.ui.form.SidebarUsers = class {
 				fullname: user_info.fullname,
 				abbr: user_info.abbr,
 				color: user_info.color,
-				title: __("{0} is currently {1}", [user_info.fullname, message]),
+				title:
+					type == "viewers"
+						? __("{0} is currently viewing this document", [user_info.fullname])
+						: __("{0} is currently composing an email", [user_info.fullname]),
 			});
 
 			if (users.new.indexOf(username) !== -1) {
@@ -60,18 +61,25 @@ frappe.ui.form.SidebarUsers = class {
 		// For typers always show the alert
 		// For viewers show the alert to new user viewing this document
 		const alert_users = type == "viewers" ? new_users : current_users;
-		show_alert && this.show_alert(alert_users, message);
+		show_alert && this.show_alert(alert_users, type);
 	}
 
-	show_alert(users, message) {
-		if (users.length) {
-			if (users.length === 1) {
-				frappe.show_alert(__("{0} is currently {1}", [users[0], message]));
-			} else {
-				frappe.show_alert(
-					__("{0} are currently {1}", [frappe.utils.comma_and(users), message])
-				);
-			}
+	show_alert(users, type) {
+		// Whole sentences, so that translations can be grammatically correct
+		const viewing = type == "viewers";
+		if (users.length === 1) {
+			frappe.show_alert(
+				viewing
+					? __("{0} is currently viewing this document", [users[0]])
+					: __("{0} is currently composing an email", [users[0]])
+			);
+		} else if (users.length) {
+			const names = frappe.utils.comma_and(users);
+			frappe.show_alert(
+				viewing
+					? __("{0} are currently viewing this document", [names])
+					: __("{0} are currently composing an email", [names])
+			);
 		}
 	}
 };
