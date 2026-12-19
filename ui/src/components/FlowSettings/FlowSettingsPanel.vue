@@ -145,7 +145,8 @@ const props = defineProps<{
 	panel: FlowSettingsPanelName;
 	/** Replaces the panel's heading. */
 	title?: string;
-	/** Agents, Skills and Triggers list only these apps' records and the site's own. */
+	/** Agents, Skills and Triggers list only these apps' records and those with no app. A new one
+	 * belongs to the first. */
 	app?: string | string[];
 }>();
 /** True while a record's form in the panel has unsaved edits. */

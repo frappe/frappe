@@ -13,6 +13,7 @@ from frappe.flow.utils.system_generated import (
 	block_insert,
 	block_rename,
 	block_slash_in_name,
+	validate_app,
 	validate_immutable,
 )
 from frappe.model.document import Document
@@ -56,7 +57,7 @@ class FlowAgent(Document):
 		from frappe.types import DF
 
 		additional_instructions: DF.LongText | None
-		app: DF.Data | None
+		app: DF.Autocomplete | None
 		description: DF.SmallText | None
 		enabled: DF.Check
 		instructions: DF.LongText
@@ -118,6 +119,7 @@ class FlowAgent(Document):
 		from frappe.flow.assistant.assistant import ASSISTANT_AGENT_NAME
 
 		block_slash_in_name(self)
+		validate_app(self)
 		self._validate_max_iterations()
 		self._validate_token_budget()
 		self._validate_session_retention_days()
@@ -128,6 +130,7 @@ class FlowAgent(Document):
 		validate_immutable(
 			self,
 			(
+				"app",
 				"description",
 				"instructions",
 				"max_iterations",

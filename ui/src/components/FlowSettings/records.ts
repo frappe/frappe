@@ -39,8 +39,7 @@ export function useRecordList(
 	const hasMore = ref(false);
 	let request = 0;
 
-	// Frappe's `in` reads a null app as "": a record made on the site has none, so it stays in an
-	// app's list after its save
+	// Frappe's `in` reads a null app as "": a record with no app shows in every app's list
 	const allFilters = () => {
 		const own = spec.byApp && app();
 		return own ? { ...filters(), app: ["in", [...[own].flat(), ""]] } : filters();
@@ -152,9 +151,10 @@ export function confirmTurnOff(title: string, message?: string) {
 // One document of `props.spec`'s doctype: loaded by `props.name` (or the single), or a blank new
 // one. Multi-link fields are edited as name lists and written back as child rows. It reports
 // to `emit` as "saved" and "deleted"; Cmd+S / Ctrl+S saves, as in the Desk, where `form` (the
-// form element) sits: a page's record doesn't save under a dialog's.
+// form element) sits: a page's record doesn't save under a dialog's. A new record belongs to
+// `props.app`, the first when a host names several.
 export function useRecord(
-	props: { spec: Spec; name?: string | null },
+	props: { spec: Spec; name?: string | null; app?: string | string[] },
 	emit: (event: "saved" | "deleted", doc?: FlowDoc) => void,
 ) {
 	const page = useFlowSettingsHost();
@@ -220,7 +220,10 @@ export function useRecord(
 						name: props.name,
 					}),
 				);
-			else adopt(newDoc(props.spec));
+			else {
+				const [app] = [props.app ?? []].flat();
+				adopt({ ...newDoc(props.spec), ...(props.spec.byApp && app ? { app } : {}) });
+			}
 		} catch (err) {
 			error.value = (err as Error).message;
 		}

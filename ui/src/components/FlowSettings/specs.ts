@@ -58,7 +58,7 @@ export interface Spec {
 	titleField?: string;
 	listFields?: string[];
 	searchFields?: string[];
-	/** The doctype has an `app` field: an app's list shows its own rows and the site's. */
+	/** The doctype has an `app` field: an app's list shows its own rows and those with no app. */
 	byApp?: boolean;
 	orderBy?: string;
 	subtitle?: (doc: FlowDoc, boot: FlowBoot) => unknown;
