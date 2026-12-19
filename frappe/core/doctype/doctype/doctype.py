@@ -47,7 +47,16 @@ from frappe.permissions import (
 	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
-from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils import (
+	cint,
+	cstr,
+	flt,
+	get_datetime,
+	get_timedelta,
+	getdate,
+	is_a_property,
+	random_string,
+)
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -1661,6 +1670,16 @@ def validate_fields(meta: Meta):
 						frappe.bold(d.fieldname)
 					)
 				)
+
+		fixed_default = (
+			d.default and d.default not in frappe.db.DEFAULT_SHORTCUTS and not cstr(d.default).startswith(":")
+		)
+		if d.fieldtype in ("Date", "Datetime") and fixed_default:
+			getdate(d.default)
+		elif d.fieldtype == "Time" and fixed_default and get_timedelta(d.default) is None:
+			frappe.throw(
+				_("{0} is not a valid time string.").format(frappe.bold(d.default)), title=_("Invalid Time")
+			)
 
 	def check_precision(d):
 		if (
