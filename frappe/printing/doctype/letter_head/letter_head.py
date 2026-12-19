@@ -176,3 +176,12 @@ class LetterHead(Document):
 
 			if not self.module:
 				frappe.throw(_("Module is required when Standard is set to 'Yes'"))
+
+
+@frappe.whitelist()
+def get_preview_doctypes() -> list[str]:
+	return [
+		doctype
+		for doctype in dict.fromkeys(frappe.get_hooks("letter_head_preview_doctypes"))
+		if frappe.db.exists("DocType", doctype) and frappe.has_permission(doctype, "read")
+	]

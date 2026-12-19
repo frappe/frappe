@@ -577,7 +577,12 @@ def report_to_pdf(html: str, orientation: str = "Landscape", print_format: str |
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str | None = None) -> dict:
+def render_letterhead_for_print(
+	letterhead: str | None = None,
+	doc: dict | str | None = None,
+	doctype: str | None = None,
+	name: str | None = None,
+) -> dict:
 	"""Render letterhead HTML (header/footer) with Jinja for report printing."""
 
 	if not frappe.has_permission("Letter Head", "read"):
@@ -602,6 +607,8 @@ def render_letterhead_for_print(letterhead: str | None = None, doc: dict | str |
 	from bs4 import BeautifulSoup
 
 	context_doc = frappe._dict(doc or {})
+	if doctype and name:
+		context_doc = frappe.read_doc(doctype, name)
 	rendered = {}
 
 	# Jinja branches can leave a tag open; unbalanced, the PDF parser folds the report body into the header.
