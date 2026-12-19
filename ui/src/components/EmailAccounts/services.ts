@@ -135,7 +135,11 @@ const SERVERS: Record<string, Partial<EmailAccountDoc>> = {
   },
 };
 
-export function emptyForm(account?: Partial<EmailAccountDoc>): AccountForm {
+export function emptyForm(
+  account?: Partial<EmailAccountDoc>,
+  extraFields: string[] = [],
+): AccountForm {
+  const saved = account as Record<string, unknown> | undefined;
   return {
     email_account_name: account?.email_account_name ?? "",
     email_id: account?.email_id ?? "",
@@ -154,6 +158,8 @@ export function emptyForm(account?: Partial<EmailAccountDoc>): AccountForm {
     use_ssl_for_outgoing: Boolean(account?.use_ssl_for_outgoing),
     enable_incoming: account ? Boolean(account.enable_incoming) : true,
     enable_outgoing: account ? Boolean(account.enable_outgoing) : true,
+    // a new account leaves them unset, so the server applies each field's default
+    extra: Object.fromEntries(extraFields.map((f) => [f, saved ? Boolean(saved[f]) : null])),
   };
 }
 
@@ -179,6 +185,8 @@ export function credentials(
     enable_incoming: service.outgoingOnly ? 0 : Number(form.enable_incoming),
     enable_outgoing: Number(form.enable_outgoing),
   };
+  for (const [field, on] of Object.entries(form.extra))
+    if (on !== null) values[field] = Number(on);
   if (service.kind === "frappe-mail") {
     values.frappe_mail_site = form.frappe_mail_site;
     values.api_key = form.api_key;

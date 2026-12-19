@@ -16,6 +16,16 @@ vi.mock("frappe-ui", async (importOriginal) => {
   return { ...ui, toast: { success: vi.fn(), error: vi.fn() } };
 });
 
+// Email Account's Meta, for the host's extra fields
+const meta = vi.hoisted(() => ({ fields: [] as object[] }));
+vi.mock("../../../composables/useDoctypeMeta", async (importOriginal) => {
+  const { computed } = await import("vue");
+  return {
+    ...(await importOriginal<object>()),
+    useDoctypeMeta: () => ({ meta: computed(() => ({ fields: meta.fields })) }),
+  };
+});
+
 const OUTLOOK = { label: "Outlook", client_id: null };
 
 let app: App;
@@ -471,4 +481,59 @@ it("guided: shows the admin's steps in place after Google blocked the sign-in", 
     "Your Google Workspace admin must allow Frappe first",
   );
   expect(root.textContent).toContain(GMAIL.client_id);
+});
+
+it("starts a host's extra field at its Meta default, and sends it only once it is changed", async () => {
+  meta.fields = [
+    { fieldname: "create_lead_from_incoming_email", fieldtype: "Check", label: "Create leads", default: "1" },
+  ];
+  const create = vi.fn().mockResolvedValue({ name: "Support", service: "GMail" });
+  root = document.createElement("div");
+  document.body.append(root);
+  app = createApp(AccountAdd, {
+    controller: { create, extraFields: ["create_lead_from_incoming_email"] },
+  });
+  app.mount(root);
+  await new Promise((resolve) => setTimeout(resolve));
+
+  button("Gmail").click();
+  await nextTick();
+  fill("Account name", "Support");
+  fill("Email address", "support@example.com");
+  fill("App password", "secret");
+  await nextTick();
+  // Receive and Send come first, then the host's field, on by its default
+  const extra = root.querySelectorAll('[role="switch"]')[2];
+  expect(extra.getAttribute("aria-checked")).toBe("true");
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await nextTick();
+  expect(create.mock.calls[0][1].extra).toEqual({ create_lead_from_incoming_email: null });
+  await new Promise((resolve) => setTimeout(resolve));
+});
+
+it("sends a host's extra field once it is turned off", async () => {
+  meta.fields = [
+    { fieldname: "create_lead_from_incoming_email", fieldtype: "Check", label: "Create leads", default: "1" },
+  ];
+  const create = vi.fn().mockResolvedValue({ name: "Support", service: "GMail" });
+  root = document.createElement("div");
+  document.body.append(root);
+  app = createApp(AccountAdd, {
+    controller: { create, extraFields: ["create_lead_from_incoming_email"] },
+  });
+  app.mount(root);
+  await new Promise((resolve) => setTimeout(resolve));
+
+  button("Gmail").click();
+  await nextTick();
+  fill("Account name", "Support");
+  fill("Email address", "support@example.com");
+  fill("App password", "secret");
+  await nextTick();
+  root.querySelectorAll<HTMLButtonElement>('[role="switch"]')[2].click();
+  await nextTick();
+  root.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await nextTick();
+  expect(create.mock.calls[0][1].extra).toEqual({ create_lead_from_incoming_email: false });
+  await new Promise((resolve) => setTimeout(resolve));
 });
