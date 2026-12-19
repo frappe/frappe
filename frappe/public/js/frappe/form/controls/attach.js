@@ -162,7 +162,8 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 				this.save_form();
 			}
 		}
-		this.set_value(attachment.file_url);
+		// with as_dataurl nothing is uploaded, so the value is the FILENAME,DATA_URL format set_input reads
+		this.set_value(attachment.file_url ?? `${attachment.name},${attachment.dataurl}`);
 	}
 
 	save_form(callback) {

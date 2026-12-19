@@ -61,8 +61,8 @@ frappe.ui.form.on("Web Form", {
 
 		frm.trigger("set_doctype_controls");
 		frm.trigger("set_fields");
-		frm.trigger("add_website_button");
 		frm.trigger("add_get_fields_button");
+		frm.trigger("add_preview_button");
 		frm.trigger("add_publish_button");
 		render_form_builder(frm);
 		sync_form_sidebar(frm);
@@ -73,6 +73,10 @@ frappe.ui.form.on("Web Form", {
 			show_created_doctype_deleted(frm);
 		}
 	},
+
+	banner_image: sync_builder_page_header,
+
+	introduction_text: sync_builder_page_header,
 
 	on_tab_change: function (frm) {
 		// the builder is a full-bleed canvas, so the desk chrome steps aside
@@ -124,25 +128,61 @@ frappe.ui.form.on("Web Form", {
 		validate_page_limit(count_pages(frm));
 	},
 
-	add_website_button(frm) {
-		if (!frm.doc.published || frm.is_new()) return;
-
-		// the sidebar's own link is hidden on the builder tab
-		const label = __("See on Website");
-		frm.add_custom_button(label, () => window.open(`/${frm.doc.route}`, "_blank", "noopener"))
-			.attr({ "data-icon-button": "true", "aria-label": label, title: label })
-			.html(frappe.utils.icon("external-link", "sm"));
+	add_preview_button(frm) {
+		frm.add_custom_button(__("Preview"), () => open_page_preview(frm));
 	},
 
 	add_publish_button(frm) {
-		frm.add_custom_button(frm.doc.published ? __("Unpublish") : __("Publish"), () => {
-			frm.set_value("published", !frm.doc.published);
-			frm.save();
+		frm.publish_button?.destroy();
+		frm.publish_button?.$wrapper.remove();
+		frm.publish_button = null;
+
+		const set_published = (published) => {
+			frm.set_value("published", published);
+			// save() resolves even when the server rejects the save
+			frm.save(null, (r) => !r.exc && frm.doc.published && show_live_alert(frm));
+		};
+
+		if (!frm.doc.published) {
+			frm.add_custom_button(__("Publish"), () => set_published(1));
+			return;
+		}
+
+		// a form without its DocType has no live page to open
+		if (frm.is_new() || frm.doc.__onload?.created_doctype_deleted) {
+			frm.add_custom_button(__("Unpublish"), () => set_published(0));
+			return;
+		}
+
+		const url = frappe.urllib.get_full_url(frm.doc.route);
+		const open_website = () => window.open(url, "_blank", "noopener");
+		const options = [
+			{
+				label: __("Copy Link"),
+				onclick: () => frappe.utils.copy_to_clipboard(url, __("Link copied")),
+			},
+			{ label: __("Unpublish"), onclick: () => set_published(0) },
+		];
+
+		// add_custom_button has no segmented form, so it is mounted and torn down here
+		frm.publish_button = new frappe.ui.SegmentedButton({
+			label: __("See on Website"),
+			onclick: open_website,
+			options,
 		});
+		frm.page.custom_actions.removeClass("hide").append(frm.publish_button.$wrapper);
+
+		// the toolbar is hidden on mobile, where custom buttons show in the menu
+		for (const { label, onclick } of [
+			{ label: __("See on Website"), onclick: open_website },
+			...options,
+		]) {
+			frm.page.add_menu_item(label, onclick).parent().addClass("hidden-xl");
+		}
 	},
 
 	add_get_fields_button(frm) {
-		frm.add_custom_button(__("Get Fields"), () => {
+		frm.page.add_menu_item(__("Get Fields"), () => {
 			if (!frm.doc.doc_type) {
 				frappe.show_alert({
 					message: __("Select an existing DocType to fetch its fields"),
@@ -150,14 +190,29 @@ frappe.ui.form.on("Web Form", {
 				});
 				return;
 			}
-
-			// flush first, or fields only on the canvas show unticked and get added twice
-			flush_form_builder(frm);
-
-			get_fields_for_doctype(frm.doc.doc_type).then(
-				(fields) => new GetFieldsDialog(frm, fields)
-			);
+			open_get_fields_dialog(frm);
 		});
+	},
+
+	use_existing_doc_type(frm) {
+		frappe.prompt(
+			{
+				label: __("DocType"),
+				fieldname: "doc_type",
+				fieldtype: "Link",
+				options: "DocType",
+				only_select: 1,
+				reqd: 1,
+				description: __(
+					"Its fields are added to this form, and responses are stored in it."
+				),
+			},
+			({ doc_type }) => {
+				frm.set_value("doc_type", doc_type).then(() => open_get_fields_dialog(frm));
+			},
+			__("Use an existing DocType"),
+			__("Next")
+		);
 	},
 
 	set_fields(frm) {
@@ -220,6 +275,7 @@ frappe.ui.form.on("Web Form", {
 			var page_name = frm.doc.title.toLowerCase().replace(/ /g, "-");
 			frm.set_value("route", page_name);
 		}
+		sync_builder_page_header(frm);
 	},
 
 	doc_type: function (frm) {
@@ -261,6 +317,19 @@ frappe.ui.form.on("Web Form", {
 		frm.set_value("condition_json", JSON.stringify(static_filters));
 		frm.trigger("render_condition_table");
 		frm.trigger("render_dynamic_filters_table");
+	},
+
+	after_save(frm) {
+		// keyed by name, since one frm is reused for every Web Form opened
+		const cleared = frm.cleared_banners?.[frm.docname];
+		if (!cleared) return;
+		delete frm.cleared_banners[frm.docname];
+		const in_use = Object.values(frm.doc);
+		for (const file_url of new Set(cleared)) {
+			if (!in_use.includes(file_url)) {
+				frm.attachments.remove_attachment_by_filename(file_url);
+			}
+		}
 	},
 
 	render_condition_table: function (frm) {
@@ -1007,6 +1076,30 @@ function apply_doc_type(frm) {
 	render_form_builder(frm);
 }
 
+function open_get_fields_dialog(frm) {
+	// flush first, or fields only on the canvas show unticked and get added twice
+	flush_form_builder(frm);
+
+	get_fields_for_doctype(frm.doc.doc_type).then((fields) => new GetFieldsDialog(frm, fields));
+}
+
+function show_live_alert(frm) {
+	const url = `${window.location.host}/${frm.doc.route}`;
+	frappe.show_alert(
+		{
+			message: __("Live at {0}. {1}", [
+				`<a href="/${encodeURI(
+					frm.doc.route
+				)}" target="_blank" rel="noopener">${frappe.utils.escape_html(url)}</a>`,
+				`<a data-action="change_route">${__("Change")}</a>`,
+			]),
+			indicator: "green",
+		},
+		10,
+		{ change_route: () => frm.scroll_to_field("route") }
+	);
+}
+
 function has_value_fields(frm) {
 	return (frm.doc.web_form_fields || []).some((d) => !is_layout_field(d));
 }
@@ -1090,6 +1183,35 @@ function sync_form_sidebar(frm) {
 	const on_builder_tab = frm.get_active_tab()?.df?.fieldname === "form_builder_tab";
 	// is_new() is undefined on a saved doc, and toggleClass flips on an undefined state
 	frm.page.sidebar.toggleClass("hide-sidebar", on_builder_tab || Boolean(frm.is_new()));
+}
+
+// ?preview=1 serves an unpublished form to its editors; the tab shows the saved form
+function open_page_preview(frm) {
+	const url = () => `/${frm.doc.route}/new?preview=1`;
+	// an unpublished form gets no route on save, so the preview would be a 404
+	if (!frm.doc.route) {
+		frappe.msgprint(__("Set a Route in Settings to preview this web form."));
+		return;
+	}
+	if (!frm.is_new() && !frm.is_dirty()) {
+		window.open(url(), "_blank");
+		return;
+	}
+	// save() calls neither callback when this check fails, so the tab would stay blank
+	if (!frappe.ui.form.check_mandatory(frm)) return;
+	// opened before the save, since browsers block tabs opened after an await
+	const tab = window.open("", "_blank");
+	// on_error runs for both client and server failures; save() itself never rejects
+	frm.save(
+		null,
+		(r) => !r.exc && (tab.location = url()),
+		null,
+		() => tab.close()
+	);
+}
+
+function sync_builder_page_header(frm) {
+	get_form_builder(frm)?.store.sync_page_header();
 }
 
 // the builder is a singleton, and Web Forms share one frm, so check the document too
