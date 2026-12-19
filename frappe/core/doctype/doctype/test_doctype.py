@@ -179,6 +179,7 @@ class TestDocType(IntegrationTestCase):
 		dt.fields[0].fieldtype = "Int"
 		self.assertRaises(frappe.ValidationError, dt.save)
 		frappe.db.rollback()
+		self.assertEqual(frappe.db.get_value("DocField", {"parent": dt.name}, "fieldtype"), "Data")
 
 	def test_validate_search_fields(self):
 		doc = new_doctype("Test Search Fields")

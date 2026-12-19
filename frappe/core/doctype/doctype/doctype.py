@@ -35,7 +35,7 @@ from frappe.model import (
 	table_fields,
 )
 from frappe.model.docfield import supports_translation
-from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
+from frappe.model.document import RESERVED_KEYWORDS, Document, db_insert_children, get_controller
 from frappe.model.meta import Meta
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
@@ -588,6 +588,15 @@ class DocType(Document):
 			frappe.db.updatedb(self.name, Meta(self))
 		except Exception as e:
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
+			# updatedb commits the new rows before it alters the table, so put the previous ones back
+			if previous := self.get_doc_before_save():
+				frappe.db.rollback()
+				frappe.db.delete(self.doctype, self.name)
+				for df in self.meta.get_table_fields():
+					frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
+				previous.db_insert()
+				db_insert_children(previous)
+				frappe.db.commit()
 			raise e
 
 		if not self.flags.ignore_validate:
