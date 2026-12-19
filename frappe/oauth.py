@@ -306,6 +306,13 @@ class OAuthWebRequestValidator(RequestValidator):
 				return False
 			if not frappe.get_cached_doc("OAuth Client", otoken.client).user_has_allowed_role(otoken.user):
 				return False
+		if set(otoken.scopes.split()) <= {"openid", "profile", "email"}:
+			from frappe.integrations.oauth2 import ENDPOINTS
+
+			userinfo_path = ENDPOINTS["userinfo_endpoint"].removeprefix("/api")
+			userinfo_paths = {f"/api{version}{userinfo_path}" for version in ("", "/v1", "/v2")}
+			if frappe.request.path.removesuffix("/") not in userinfo_paths:
+				return False
 		is_token_valid = (
 			now_datetime() < otoken.expiration_time
 			and otoken.status != "Revoked"
