@@ -10,8 +10,10 @@ from frappe.database import savepoint
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
+from frappe.model.utils import is_virtual_doctype
 from frappe.query_builder import Field, functions
 from frappe.utils import cstr, random_string
+from frappe.utils.password import rename_password_field
 
 
 class CustomField(Document):
@@ -215,6 +217,12 @@ class CustomField(Document):
 		if not self.fieldname:
 			frappe.throw(_("Fieldname not set for Custom Field"))
 
+		if self.insert_after == self.fieldname:
+			frappe.throw(
+				_("Insert After cannot be set as {0}").format(frappe.bold(self.label or self.fieldname)),
+				title=_("Invalid Insert After"),
+			)
+
 		if self.get("translatable", 0) and not supports_translation(self.fieldtype):
 			self.translatable = 0
 
@@ -242,7 +250,7 @@ class CustomField(Document):
 
 	def on_trash(self):
 		# check if Admin owned field
-		if self.owner == "Administrator" and frappe.session.user != "Administrator":
+		if only_administrator_can_delete(self):
 			frappe.throw(
 				_(
 					"Custom Field {0} is created by the Administrator and can only be deleted through the Administrator account."
@@ -251,6 +259,8 @@ class CustomField(Document):
 
 		# delete property setter entries
 		delete_property_setter(self.dt, field_name=self.fieldname)
+
+		self.move_fields_placed_after()
 
 		# update doctype layouts
 		doctype_layouts = frappe.get_all("DocType Layout", filters={"document_type": self.dt}, pluck="name")
@@ -265,18 +275,42 @@ class CustomField(Document):
 
 		frappe.clear_cache(doctype=self.dt)
 
-	def validate_insert_after(self, meta):
-		if not meta.get_field(self.insert_after):
-			frappe.throw(
-				_(
-					"Insert After field '{0}' mentioned in Custom Field '{1}', with label '{2}', does not exist"
-				).format(self.insert_after, self.name, self.label),
-				frappe.DoesNotExistError,
+	def move_fields_placed_after(self):
+		filters = {"insert_after": self.fieldname, "dt": self.dt}
+		to_sort = frappe.get_all("Custom Field", filters, pluck="fieldname")
+		if not to_sort:
+			return
+
+		fieldnames = []
+		if frappe.db.exists("DocType", self.dt):
+			fieldnames = [df.fieldname for df in frappe.get_meta(self.dt, cached=False).fields]
+
+		insert_after = self.insert_after
+		if self.fieldname in fieldnames:
+			fields_before = fieldnames[: fieldnames.index(self.fieldname)]
+			insert_after = next((f for f in reversed(fields_before) if f not in to_sort), None)
+
+		frappe.db.set_value("Custom Field", filters, "insert_after", insert_after)
+
+		# fields with the same Insert After show the highest idx first, fields at the top the lowest
+		if insert_after:
+			start = self.idx + 1
+			fieldnames.reverse()
+		else:
+			start = 0
+			to_sort = frappe.get_all(
+				"Custom Field",
+				{"insert_after": ("is", "not set"), "dt": self.dt, "name": ("!=", self.name)},
+				pluck="fieldname",
 			)
 
-		if self.fieldname == self.insert_after:
-			frappe.throw(
-				_("Insert After cannot be set as {0}").format(meta.get_translated_label(self.insert_after))
+		for idx, fieldname in enumerate((f for f in fieldnames if f in to_sort), start):
+			frappe.db.set_value(
+				"Custom Field",
+				{"fieldname": fieldname, "dt": self.dt},
+				"idx",
+				idx,
+				update_modified=False,
 			)
 
 	def get_permission_log_options(self, event=None):
@@ -293,6 +327,10 @@ class CustomField(Document):
 			}
 
 		self._no_perm_log = True
+
+
+def only_administrator_can_delete(field):
+	return field.owner == "Administrator" and frappe.session.user != "Administrator"
 
 
 @frappe.whitelist(methods=["GET", "POST"])
@@ -437,6 +475,12 @@ def rename_fieldname(custom_field: str, fieldname: str):
 	if old_fieldname == new_fieldname:
 		frappe.msgprint(_("Old and new fieldnames are same."), alert=True)
 		return
+	if frappe.get_meta(parent_doctype, cached=False).has_field(new_fieldname):
+		frappe.throw(
+			_("A field with the name {0} already exists in {1}").format(
+				frappe.bold(new_fieldname), parent_doctype
+			)
+		)
 
 	if frappe.db.has_column(field.dt, old_fieldname):
 		frappe.db.rename_column(parent_doctype, old_fieldname, new_fieldname)
@@ -452,12 +496,13 @@ def rename_fieldname(custom_field: str, fieldname: str):
 
 
 def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fieldname: str) -> None:
-	# Passwords are stored in auth table, so column name needs to be updated there.
-	if field.fieldtype == "Password":
-		Auth = frappe.qb.Table("__Auth")
-		frappe.qb.update(Auth).set(Auth.fieldname, new_fieldname).where(
-			(Auth.doctype == field.dt) & (Auth.fieldname == old_fieldname)
+	if field.fieldtype in frappe.model.table_fields and not is_virtual_doctype(field.options):
+		child = frappe.qb.DocType(field.options)
+		frappe.qb.update(child).set(child.parentfield, new_fieldname).where(
+			(child.parenttype == field.dt) & (child.parentfield == old_fieldname)
 		).run()
+	elif field.fieldtype == "Password":
+		rename_password_field(field.dt, old_fieldname, new_fieldname)
 
 	# Update ordering reference.
 	frappe.db.set_value(
@@ -466,6 +511,21 @@ def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fie
 		"insert_after",
 		new_fieldname,
 	)
+
+	if layouts := frappe.get_all("DocType Layout", filters={"document_type": field.dt}, pluck="name"):
+		frappe.db.set_value(
+			"DocType Layout Field",
+			{"parent": ("in", layouts), "fieldname": old_fieldname},
+			"fieldname",
+			new_fieldname,
+		)
+
+	field_order = frappe.db.get_value(
+		"Property Setter", {"doc_type": field.dt, "property": "field_order"}, ["name", "value"], as_dict=True
+	)
+	if field_order and old_fieldname in (order := json.loads(field_order.value)):
+		order = [new_fieldname if name == old_fieldname else name for name in order if name != new_fieldname]
+		frappe.db.set_value("Property Setter", field_order.name, "value", json.dumps(order))
 
 
 def delete_custom_fields(custom_fields: dict, bypass_hooks: bool = False):

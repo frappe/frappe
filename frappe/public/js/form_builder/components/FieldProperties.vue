@@ -65,6 +65,15 @@ let docfield_df = computed(() => {
 			return false;
 		}
 
+		if (df.read_only_depends_on) {
+			df.read_only = evaluate_depends_on_value(
+				df.read_only_depends_on,
+				store.form.selected_field
+			)
+				? 1
+				: 0;
+		}
+
 		if (df.fieldname === "fetch_from") {
 			df.fieldtype = "Fetch From";
 		}
@@ -153,7 +162,7 @@ let docfield_df = computed(() => {
 					:is="df.fieldtype.replaceAll(' ', '') + 'Control'"
 					:args="args"
 					:df="df"
-					:read_only="store.read_only"
+					:read_only="store.read_only || df.read_only"
 					:value="store.form.selected_field[df.fieldname]"
 					v-model="store.form.selected_field[df.fieldname]"
 					:data-fieldname="df.fieldname"

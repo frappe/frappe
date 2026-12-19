@@ -22,7 +22,10 @@ from frappe.core.doctype.doctype.doctype import (
 	validate_fields_for_doctype,
 	validate_series,
 )
-from frappe.custom.doctype.custom_field.custom_field import create_custom_field
+from frappe.custom.doctype.custom_field.custom_field import (
+	create_custom_field,
+	only_administrator_can_delete,
+)
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
@@ -151,15 +154,7 @@ class CustomizeForm(Document):
 			self.set(prop, meta.get(prop))
 
 		for d in meta.get("fields"):
-			new_d = {
-				"fieldname": d.fieldname,
-				"is_custom_field": d.get("is_custom_field"),
-				"is_system_generated": d.get("is_system_generated"),
-				"name": d.name,
-			}
-			for prop in docfield_properties:
-				new_d[prop] = d.get(prop)
-			self.append("fields", new_d)
+			self.append("fields", get_field_row(d))
 
 		for fieldname in ("links", "actions", "states"):
 			for d in meta.get(fieldname):
@@ -563,8 +558,22 @@ class CustomizeForm(Document):
 		}
 		for fieldname in fields_to_remove:
 			df = meta.get("fields", {"fieldname": fieldname})[0]
-			if not is_standard_or_system_generated_field(df):
-				frappe.delete_doc("Custom Field", df.name)
+			if is_standard_or_system_generated_field(df):
+				continue
+
+			if only_administrator_can_delete(df):
+				keep_administrator_field(df.label)
+				self.put_back_field(df, meta)
+				continue
+
+			frappe.delete_doc("Custom Field", df.name)
+
+	def put_back_field(self, df, meta):
+		shown_before = [d.fieldname for d in meta.fields[: meta.fields.index(df)]]
+		fieldnames = [d.fieldname for d in self.fields]
+		previous = next((fieldname for fieldname in reversed(shown_before) if fieldname in fieldnames), None)
+		self.append("fields", get_field_row(df))
+		self.fields.insert(fieldnames.index(previous) + 1 if previous else 0, self.fields.pop())
 
 	def make_property_setter(self, prop, value, property_type, fieldname=None, apply_on=None, row_name=None):
 		if not apply_on:
@@ -722,13 +731,38 @@ def reset_customization(doctype):
 		frappe.delete_doc("Property Setter", setter)
 
 	custom_fields = frappe.get_all(
-		"Custom Field", filters={"dt": doctype, "is_system_generated": False}, pluck="name"
+		"Custom Field",
+		filters={"dt": doctype, "is_system_generated": False},
+		fields=["name", "owner", "label"],
 	)
 
 	for field in custom_fields:
-		frappe.delete_doc("Custom Field", field)
+		if only_administrator_can_delete(field):
+			keep_administrator_field(field.label)
+		else:
+			frappe.delete_doc("Custom Field", field.name)
 
 	frappe.clear_cache(doctype=doctype)
+
+
+def get_field_row(df):
+	row = {
+		"fieldname": df.fieldname,
+		"is_custom_field": df.get("is_custom_field"),
+		"is_system_generated": df.get("is_system_generated"),
+		"name": df.name,
+	}
+	for prop in docfield_properties:
+		row[prop] = df.get(prop)
+	return row
+
+
+def keep_administrator_field(label):
+	frappe.msgprint(
+		_(
+			"Custom Field {0} is created by the Administrator and can only be deleted through the Administrator account."
+		).format(frappe.bold(label))
+	)
 
 
 def is_standard_or_system_generated_field(df):
