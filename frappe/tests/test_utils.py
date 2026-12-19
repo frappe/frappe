@@ -287,6 +287,29 @@ class TestFilters(IntegrationTestCase):
 		self.assertTrue(evaluate_filters(doc, [("birth_date", "Between", ["2024-01-01", "2024-12-31"])]))
 		self.assertFalse(evaluate_filters(doc, [("birth_date", "between", ["2025-01-01", "2025-12-31"])]))
 
+	def test_between_iso_datetime_bounds(self):
+		bounds = ["2024-12-31T11:00:00", "2024-12-31T12:00:00"]
+		self.assertFalse(compare("2024-12-31 10:59:59", "between", bounds, "Datetime"))
+		self.assertTrue(compare("2024-12-31 11:00:00", "between", bounds, "Datetime"))
+		self.assertTrue(compare("2024-12-31 12:00:00", "between", bounds, "Datetime"))
+		self.assertFalse(compare("2024-12-31 12:00:01", "between", bounds, "Datetime"))
+
+	def test_between_datetime_bounds_with_timezone_offset(self):
+		with self.change_settings("System Settings", time_zone="Asia/Kolkata"):
+			utc_bounds = ["2024-12-31T11:00:00.000Z", "2024-12-31T12:00:00.000Z"]
+			self.assertFalse(compare("2024-12-31 11:00:00", "between", utc_bounds, "Datetime"))
+			self.assertTrue(compare("2024-12-31 16:30:00", "between", utc_bounds, "Datetime"))
+			self.assertTrue(compare("2024-12-31 17:30:00", "between", utc_bounds, "Datetime"))
+			self.assertFalse(compare("2024-12-31 17:30:01", "between", utc_bounds, "Datetime"))
+
+			offset_bounds = ["2024-12-31 11:00:00+05:30", "2024-12-31 12:00:00+05:30"]
+			self.assertTrue(compare("2024-12-31 11:00:00", "between", offset_bounds, "Datetime"))
+			self.assertFalse(compare("2024-12-31 12:00:01", "between", offset_bounds, "Datetime"))
+
+			utc_offset_bounds = ["2024-12-31 11:00:00+00:00", "2024-12-31 12:00:00+00:00"]
+			self.assertTrue(compare("2024-12-31 11:30:00+00:00", "between", utc_offset_bounds, "Datetime"))
+			self.assertFalse(compare("2024-12-31 12:00:01+00:00", "between", utc_offset_bounds, "Datetime"))
+
 	def test_is_operator(self):
 		"""Test 'is' operator for checking if values are set or not set."""
 		# Test "is set" with different fieldtypes and values

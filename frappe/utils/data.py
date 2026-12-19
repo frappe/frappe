@@ -2286,14 +2286,16 @@ def filter_operator_timespan(value: str, pattern: str) -> bool:
 
 
 def convert_type_for_between_filters(value: DateTimeLikeObject, set_time: datetime.time) -> datetime.datetime:
-	"""Expand a date-only bound to a datetime using set_time; leave datetimes as-is."""
+	"""Expand a date-only bound to a datetime using set_time; return datetimes as naive system time."""
 	if isinstance(value, str):
-		if " " in value.strip():
+		if " " in value.strip() or re.search(r"\d[Tt]\d", value):
 			value = get_datetime(value)
 		else:
 			value = getdate(value)
 
 	if isinstance(value, datetime.datetime):
+		if value.tzinfo:
+			value = convert_utc_to_system_timezone(value).replace(tzinfo=None)
 		return value
 	elif isinstance(value, datetime.date):
 		return datetime.datetime.combine(value, set_time)
@@ -2385,6 +2387,7 @@ def compare(val1: Any, condition: str, val2: Any, fieldtype: str | None = None) 
 			if val1 is not None:
 				val1 = cast(fieldtype, val1)
 			if fieldtype == "Datetime":
+				val1 = convert_type_for_between_filters(val1, set_time=datetime.time())
 				val2 = [
 					convert_type_for_between_filters(val2[0], set_time=datetime.time()),
 					convert_type_for_between_filters(val2[1], set_time=datetime.time(23, 59, 59, 999999)),
