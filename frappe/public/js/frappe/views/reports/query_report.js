@@ -173,6 +173,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		this.page_title = __(this.report_name);
 		this.show_save = false;
 		this.menu_items = this.get_menu_items();
+		frappe.utils.datatable.destroy(this.datatable);
 		this.datatable = null;
 		this.export_dialog = null;
 
@@ -1218,7 +1219,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			);
 
 			if (this.datatable) {
-				this.datatable.destroy();
+				frappe.utils.datatable.destroy(this.datatable);
 				this.datatable = null;
 			}
 
@@ -1238,6 +1239,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			this.datatable.options.showTotalRow === this.raw_data.add_total_row
 		) {
 			this.datatable.options.treeView = this.tree_report;
+			frappe.utils.datatable.release_header(this.datatable);
 			this.datatable.refresh(data, columns);
 		} else {
 			let datatable_options = {
@@ -1260,6 +1262,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			if (this.report_settings.get_datatable_options) {
 				datatable_options = this.report_settings.get_datatable_options(datatable_options);
 			}
+			frappe.utils.datatable.destroy(this.datatable);
 			this.datatable = new window.DataTable(this.$report[0], datatable_options);
 		}
 
