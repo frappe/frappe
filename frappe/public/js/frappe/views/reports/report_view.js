@@ -315,20 +315,13 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		});
 	}
 
-	// DataTable replaces the header on refresh. Sortable retains the old row until destroyed.
-	release_header() {
-		const sortable = this.datatable?.columnmanager?.sortable;
-		if (sortable?.el) sortable.destroy();
-	}
-
 	refresh_datatable(columns) {
-		this.release_header();
+		frappe.utils.datatable.release_header(this.datatable);
 		this.datatable.refresh(this.get_data(this.data), columns);
 	}
 
 	destroy_datatable() {
-		this.release_header();
-		this.datatable?.destroy();
+		frappe.utils.datatable.destroy(this.datatable);
 		this.datatable = null;
 	}
 
