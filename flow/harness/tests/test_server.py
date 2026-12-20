@@ -1,5 +1,7 @@
 import asyncio
+import base64
 import difflib
+import io
 import json
 import os
 import shlex
@@ -10,6 +12,7 @@ import httpx
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from flow_harness.events import AssistantMessage, ToolCall, Usage
 from flow_harness.model import Model, ModelRequest
@@ -836,6 +839,12 @@ async def test_stream_catches_up_from_a_cursor_and_follows_across_runs(tmp_path,
 		await asyncio.wait_for(serve_task, timeout=5)
 
 
+def _png() -> bytes:
+	output = io.BytesIO()
+	Image.new("RGB", (8, 6), "red").save(output, format="PNG")
+	return output.getvalue()
+
+
 async def test_a_posted_tool_result_reaches_the_client_tool_waiting_on_it(tmp_path, monkeypatch):
 	tokens: asyncio.Queue[str] = asyncio.Queue()
 
@@ -879,14 +888,18 @@ async def test_a_posted_tool_result_reaches_the_client_tool_waiting_on_it(tmp_pa
 		assert (await client.post("/sessions/nope/tool_result", json={"token": token})).status_code == 404
 		wrong = await client.post(f"/sessions/{sid}/tool_result", json={"token": "wrong"})
 		assert wrong.json() == {"delivered": False}
-		posted = await client.post(f"/sessions/{sid}/tool_result", json={"token": token, "content": "ready"})
+		image = {"name": "chart.png", "data": base64.b64encode(_png()).decode()}
+		result = {"token": token, "content": "ready", "images": [image]}
+		posted = await client.post(f"/sessions/{sid}/tool_result", json=result)
 		assert posted.json() == {"delivered": True}
 		waiting = await client.post(f"/sessions/{sid}/tool_waiting", json={"token": token})
 		assert waiting.json() == {"waiting": False}
 
 		assert (await asyncio.wait_for(run, timeout=5)).json()["reason"] == "done"
 		entries = (await client.get(f"/sessions/{sid}/entries")).json()["entries"]
-		assert [row["content"] for row in entries if row["type"] == "tool_result"] == ["ready"]
+		[row] = [row for row in entries if row["type"] == "tool_result"]
+		assert row["content"] == "ready\n[Image: chart.png (image/png, 8x6)]"
+		assert [attachment["name"] for attachment in row["attachments"]] == ["chart.png"]
 
 
 def test_rewind_branches_the_conversation_over_http(tmp_path):
