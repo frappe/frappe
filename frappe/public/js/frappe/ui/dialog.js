@@ -13,7 +13,6 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 		super();
 		this.display = false;
 		this.is_dialog = true;
-		this.last_focus = null;
 
 		$.extend(
 			this,
@@ -128,11 +127,6 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 			me.on_hide && me.on_hide();
 		})
 			.on("hidden", function () {
-				if (me.restore_focus) {
-					$(document).off("escape", me.restore_focus);
-					me.restore_focus = null;
-					me.last_focus = null;
-				}
 				me.$wrapper.css("z-index", "");
 			})
 			.on("shown", function () {
@@ -366,11 +360,6 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 		if (this.sheet_on_mobile && !this.static && !this.minimizable && frappe.is_mobile())
 			return this.show_as_sheet();
 
-		// show it
-		if (window.location.pathname.startsWith("/desk")) {
-			this.handle_focus();
-		}
-
 		if (this.animate) {
 			this.$wrapper.addClass("fade");
 		} else {
@@ -455,16 +444,6 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 		const top = Math.max(...below.map((d) => cint(d.$wrapper.css("z-index"))));
 		this.$wrapper.css("z-index", Math.max(top + 2, cint(this.$wrapper.css("z-index"))));
 		$(this.modal.backdrop).css("z-index", top + 1);
-	}
-
-	handle_focus() {
-		if (frappe.get_route?.()?.[0] !== "Form" || this.restore_focus) return;
-		this.last_focus = document.activeElement;
-		this.restore_focus = () => {
-			this.last_focus?.focus();
-			this.last_focus = null;
-		};
-		$(document).on("escape", this.restore_focus);
 	}
 
 	get_close_btn() {
