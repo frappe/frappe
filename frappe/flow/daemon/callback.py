@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import time
 from hmac import compare_digest
@@ -15,7 +16,7 @@ from frappe import _
 from frappe.auth import set_agent
 from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.lib.session import call_on_complete, sync_with_retry
-from frappe.flow.lib.tool import Pending, ToolContext
+from frappe.flow.lib.tool import Pending, ToolContext, ToolImage
 
 if TYPE_CHECKING:
 	from frappe.flow.lib.tool import Tool
@@ -130,7 +131,7 @@ def _dispatch(
 	result = tool(**args, ctx=ctx)
 	if isinstance(result, Pending):
 		return {"pending": True, "timeout": result.timeout}
-	return {"content": _text(result), "is_error": False}
+	return {**_answer(result), "is_error": False}
 
 
 def _enqueue(session_id: str, agent: str, tool: str, args: dict, result_token: str) -> dict:
@@ -179,6 +180,19 @@ def _deliver(daemon: DaemonClient, session_id: str, result_token: str, result: d
 
 def _error(message: str) -> dict:
 	return {"content": message[:ERROR_LIMIT], "is_error": True}
+
+
+def _answer(result: Any) -> dict:
+	"""A result as the flow server takes it: text, or images as base64."""
+	images = [result] if isinstance(result, ToolImage) else result
+	if not (isinstance(images, list) and images and all(isinstance(image, ToolImage) for image in images)):
+		return {"content": _text(result)}
+	return {
+		"content": "",
+		"images": [
+			{"name": image.name, "data": base64.b64encode(image.content).decode()} for image in images
+		],
+	}
 
 
 def _text(result: Any) -> str:

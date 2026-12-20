@@ -41,7 +41,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from flow_harness.agent.auto_review import REVIEW_FAILED, Verdict, review_call
-from flow_harness.agent.client_tools import call_client
+from flow_harness.agent.client_tools import call_client, client_images
 from flow_harness.agent.compaction import (
 	KEEP_RECENT_TOKENS,
 	CompactionPlan,
@@ -719,7 +719,10 @@ async def _dispatch(
 			)
 		if inputs.config.callback_url:
 			response = await call_client(inputs.config, inputs.session_id, call, mode="execute")
-			return _result(call, response.get("content", ""), is_error=bool(response.get("is_error", False)))
+			content, attachments = await client_images(response, ctx.store_image)
+			return _result(
+				call, content, is_error=bool(response.get("is_error", False)), attachments=attachments
+			)
 		return _result(call, f"[unknown tool: {call.name}]", is_error=True)
 	except Exception as error:  # tool errors go back to the model, not the floor
 		return _result(call, f"[tool error: {error}]", is_error=True)
