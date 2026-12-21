@@ -138,14 +138,9 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			},
 			custom_popup_html: (task) => {
 				var item = me.get_item(task.id);
-<<<<<<< HEAD
 
-				var html = `<div class="title">${task.name}</div>
-					<div class="subtitle">${moment(task._start).format("MMM D")} - ${moment(task._end).format(
-=======
 				var html = `<div class="title">${frappe.utils.escape_html(task.name)}</div>
-					<div class="subtitle">${moment(task.start).format("MMM D")} - ${moment(task.end).format(
->>>>>>> b2e2127 (fix(gantt): show the task title in the popup as plain text)
+					<div class="subtitle">${moment(task._start).format("MMM D")} - ${moment(task._end).format(
 					"MMM D"
 				)}</div>`;
 
