@@ -628,6 +628,14 @@ class TestNames(AnonymousPulse):
 		self.assertEqual(public_name("pages", "setup-wizard"), "setup-wizard")
 		self.assertEqual(public_name("apps", "frappe"), "frappe")
 
+	def test_the_public_apps_that_send_events_are_public(self):
+		# every app of the frappe organisation that calls `capture` today, by the name it passes
+		for app in (
+			"erpnext hrms crm helpdesk lms insights builder gameplan wiki raven lending "
+			"india_payroll taxjar_integration"
+		).split():
+			self.assertTrue(names.is_public_app(app), app)
+
 	def test_user_made_records_are_custom(self):
 		self.assertEqual(public_name("doctypes", self.DOCTYPE), CUSTOM)
 		self.assertEqual(public_name("reports", self.REPORT), CUSTOM)

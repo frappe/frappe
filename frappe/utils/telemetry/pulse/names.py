@@ -35,6 +35,10 @@ PUBLIC_APPS = frozenset(
 		"blog",
 		"newsletter",
 		"pulse",
+		"india_payroll",
+		"taxjar_integration",
+		"telephony",
+		"education",
 	}
 )
 
