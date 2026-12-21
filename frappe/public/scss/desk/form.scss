@@ -630,9 +630,12 @@ body.full-width {
 	}
 }
 
-// with no tab bar to line up with, the overview lines up with the fields under it
-.form-page:not(:has(> .form-tabs-list)) > .form-mobile-overview {
-	padding-inline: calc(var(--padding-md) * 2);
+// one left edge on a phone: the title, the tabs, section headings and fields
+@media (max-width: 767px) {
+	.std-form-layout .form-section,
+	.std-form-layout .form-dashboard-section {
+		padding-inline: 0;
+	}
 }
 
 .form-mobile-overview__head {
