@@ -1,10 +1,15 @@
 import hashlib
+import hmac
 import re
+import secrets
 from datetime import UTC, datetime
 
 import frappe
+from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 DEFAULT_PULSE_HOST = "https://pulse.m.frappe.cloud"
+
+_site_secrets: dict[str, str] = {}
 
 
 def pulse_host() -> str:
@@ -14,28 +19,45 @@ def pulse_host() -> str:
 	return ensure_http(frappe.conf.get("pulse_host") or DEFAULT_PULSE_HOST).rstrip("/")
 
 
+def site_id() -> str:
+	"""The ID this site is known by in Pulse. It says nothing about which site it is."""
+	return f"site_{_keyed_hash('site')}"
+
+
 def anonymize_user(user):
-	"""
-	Create consistent anonymous ID from user email.
-	Same email always produces same anonymous ID.
-	"""
+	"""The ID `user` is known by in Pulse: stable on this site, different on every other."""
 	if not user or user in frappe.STANDARD_USERS:
 		return user
 
 	# if already anonymized, return as-is
-	pattern = r"^user_[a-f0-9]{12}$"
-	if re.match(pattern, user):
+	if re.match(r"^user_[a-f0-9]{16}$", user):
 		return user
 
-	# Use site-specific salt for additional security
-	site_salt = frappe.local.site or "default"
+	return f"user_{_keyed_hash(f'user:{user}')}"
 
-	# Create deterministic hash
-	hash_input = f"{user}:{site_salt}".encode()
-	user_hash = hashlib.sha256(hash_input).hexdigest()
 
-	# Return first 12 characters for readability
-	return f"user_{user_hash[:12]}"
+def _keyed_hash(message: str) -> str:
+	return hmac.new(_site_secret().encode(), message.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def _site_secret() -> str:
+	# Not in site config: Frappe Cloud keeps a copy of that next to the site's team.
+	site = frappe.local.site
+	if secret := _site_secrets.get(site):
+		return secret
+
+	key = ("System Settings", "System Settings")
+	secret = get_decrypted_password(*key, fieldname="pulse_secret", raise_exception=False)
+	if not secret:
+		secret = secrets.token_hex(32)
+		set_encrypted_password(*key, secret, fieldname="pulse_secret")
+		# GET requests, such as the desk's first load, roll back otherwise
+		frappe.local.flags.commit = True
+		frappe.local.flags.new_pulse_secret = True
+	elif not frappe.local.flags.new_pulse_secret:
+		# only a committed secret is safe to keep: a rollback drops a new one
+		_site_secrets[site] = secret
+	return secret
 
 
 def parse_interval(interval):

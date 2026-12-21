@@ -34,7 +34,7 @@ class PulseHTTP:
 
 		Non-2xx and connection errors are logged. With ``raise_on_error`` (used by
 		the queue drain so it can retry) the error propagates; otherwise it's
-		swallowed (used by identify/alias, which never raise to the caller).
+		swallowed.
 		"""
 		label = label or endpoint
 		try:

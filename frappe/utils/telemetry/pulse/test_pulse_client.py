@@ -3,15 +3,18 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils.password import remove_encrypted_password
+from frappe.utils.telemetry import capture_doc
+from frappe.utils.telemetry.pulse import utils as pulse_utils
+from frappe.utils.telemetry.pulse.app_heartbeat_event import capture_app_heartbeat
 from frappe.utils.telemetry.pulse.client import (
 	EventQueue,
-	alias,
 	boot_config,
 	capture,
-	identify,
 	is_enabled,
+	send_queued_events,
 )
-from frappe.utils.telemetry.pulse.utils import anonymize_user, parse_interval
+from frappe.utils.telemetry.pulse.utils import anonymize_user, parse_interval, site_id
 
 
 class TestPulseClient(IntegrationTestCase):
@@ -317,7 +320,6 @@ class TestTelemetryGate(TestPulseClient):
 
 		self.assertEqual(cfg["key"], "k")
 		self.assertEqual(cfg["client_url"], "https://pulse.example.com/assets/pulse/js/pulse_client.js")
-		self.assertIsNone(cfg["team"])
 
 	def test_force_enabled_overrides(self):
 		# Escape hatch: on despite dev mode / telemetry off, but still requires an ingest key.
@@ -336,10 +338,13 @@ class TestTelemetryGate(TestPulseClient):
 			with patch.dict(frappe.session, {"user": "priya@example.com"}):
 				self.assertEqual(boot_config()["user"], anonymize_user("priya@example.com"))
 
-	def test_boot_config_team_from_site_config(self):
-		# The site's fc_team is handed to the browser, so its events carry the team.
-		with self._conf(fc_team="team_x"), patch("frappe.get_system_settings", return_value=True):
-			self.assertEqual(boot_config()["team"], "team_x")
+	def test_read_only_site_hands_out_nothing(self):
+		with (
+			self._conf(),
+			patch("frappe.get_system_settings", return_value=True),
+			patch.dict(frappe.flags, {"read_only": True}),
+		):
+			self.assertEqual(boot_config(), {"enabled": False})
 
 	def test_boot_config_includes_site_age(self):
 		# Exposed so frappe-ui apps can gate onboarding-only tracking the way desk does.
@@ -380,13 +385,7 @@ class TestCapture(TestPulseClient):
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
-		capture(
-			"test_event",
-			app="frappe",
-			user="fc_priya",
-			team="team_test",
-			properties={"key": "value"},
-		)
+		capture("test_event", app="frappe", properties={"key": "value"})
 
 		self.assertEqual(eq.length, 1)
 		events = eq.collect(batch_size=1)
@@ -394,129 +393,144 @@ class TestCapture(TestPulseClient):
 		self.assertEqual(events[0]["properties"]["key"], "value")
 
 	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_capture_user_and_team_group(self, mock_enabled):
-		"""On events, team is the identity subject and user is a per-actor dimension"""
+	def test_capture_anonymizes_the_user_passed(self, mock_enabled):
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
-		capture("test_event", user="fc_priya", team="team_priya")
+		capture("test_event", user="fc_priya")
 
 		events = eq.collect(batch_size=1)
-		# user is always anonymized (the privacy gate); team is the raw group id
 		self.assertEqual(events[0]["user"], anonymize_user("fc_priya"))
-		self.assertEqual(events[0]["team"], "team_priya")
+		self.assertNotIn("fc_priya", frappe.as_json(events))
 
 	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_capture_defaults_user_and_leaves_team_empty(self, mock_enabled):
-		"""user defaults to the anon site user; team is null when the site has no
-		fc_team configured (e.g. a marketing site)"""
+	def test_capture_defaults_user(self, mock_enabled):
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
 		capture("test_event")
 
 		events = eq.collect(batch_size=1)
-		# user defaults to the (anonymized) session user
 		self.assertEqual(events[0]["user"], anonymize_user(frappe.session.user))
-		# no fc_team in conf → team stays null
-		self.assertIsNone(events[0]["team"])
 
 	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_capture_defaults_team_from_site_config(self, mock_enabled):
-		"""A site with fc_team set stamps it on events without the caller passing it."""
+	def test_capture_ignores_team_and_site(self, mock_enabled):
+		"""Callers in other apps may still pass them; neither may leave the site."""
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
 		with patch.dict(frappe.conf, {"fc_team": "team_x"}):
-			capture("test_event")
+			capture("test_event", team="team_priya", site="other.localhost")
 
 		events = eq.collect(batch_size=1)
-		self.assertEqual(events[0]["team"], "team_x")
-
-	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_capture_explicit_site_overrides_local(self, mock_enabled):
-		"""site defaults to frappe.local.site but an explicit site= wins (the simulator
-		emits for many sites from one process)."""
-		mock_enabled.return_value = True
-		eq = EventQueue()
-
-		capture("test_event", site="other.localhost")
-
-		events = eq.collect(batch_size=1)
-		self.assertEqual(events[0]["site"], "other.localhost")
+		self.assertEqual(events[0]["site"], site_id())
+		self.assertNotIn("team", events[0])
 
 
-class TestIdentify(TestPulseClient):
-	@patch("frappe.utils.telemetry.pulse.transport.PulseHTTP._session")
-	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_identify_noop_when_disabled(self, mock_enabled, mock_session):
-		"""identify does nothing (and posts nothing) when telemetry is disabled"""
-		mock_enabled.return_value = False
+class TestAnonymity(TestPulseClient):
+	"""No event can say who sent it: see what is queued and what goes over the wire."""
 
-		identify({"plan": "pro"})
+	EMAIL = "pulse-anonymity@example.com"
+	TEAM = "TEAM-PULSE-00001"
+	DOCNAME = "ACME-SECRET-0001"
 
-		mock_session.assert_not_called()
+	def setUp(self):
+		super().setUp()
+		if not frappe.db.exists("User", self.EMAIL):
+			frappe.get_doc({"doctype": "User", "email": self.EMAIL, "first_name": "Priya"}).insert(
+				ignore_permissions=True
+			)
+		frappe.set_user(self.EMAIL)
+		# the session's user ID, which need not be the email
+		self.user = frappe.session.user
+		conf = patch.dict(frappe.conf, {"pulse_api_key": "k", "pulse_force_enabled": 1, "fc_team": self.TEAM})
+		conf.start()
+		self.addCleanup(conf.stop)
+		for target, value in (
+			("frappe.utils.telemetry.site_age", 1),
+			("frappe.utils.telemetry.pulse.app_heartbeat_event.get_app_version", "1.0.0"),
+		):
+			patcher = patch(target, return_value=value)
+			patcher.start()
+			self.addCleanup(patcher.stop)
 
-	@patch("frappe.utils.telemetry.pulse.transport.PulseHTTP._session")
-	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_identify_swallows_bad_json(self, mock_enabled, mock_session):
-		"""A malformed properties string is logged, not raised — and nothing is posted."""
-		mock_enabled.return_value = True
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		super().tearDown()
 
-		with patch.dict(frappe.conf, {"fc_team": "team_test"}):
-			identify("{not valid json")  # must not raise
+	def _capture_everything(self):
+		"""Every server path to Pulse; returns the queued events and the bodies posted."""
+		capture("test_event", app="frappe", properties={"doctype": "ToDo"})
+		capture("test_event_for", app="frappe", user=self.EMAIL)
+		capture_doc(frappe.get_doc({"doctype": "ToDo", "name": self.DOCNAME}), "Submit")
+		capture_app_heartbeat("test_app")
 
-		mock_session.assert_not_called()
+		queued = EventQueue().get_events()
+		bodies = []
 
-	@patch("frappe.utils.telemetry.pulse.transport.PulseHTTP._session")
-	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_identify_posts_profile(self, mock_enabled, mock_session):
-		"""identify posts the team + properties to the identify endpoint"""
-		mock_enabled.return_value = True
+		def post(url, data=None, timeout=None):
+			bodies.append(data)
+			return frappe._dict(status_code=200)
 
-		posted = {}
+		with patch("frappe.utils.telemetry.pulse.transport.PulseHTTP._session") as session:
+			session.return_value.post = post
+			send_queued_events()
 
-		class _Resp:
-			status_code = 200
+		return queued, bodies
 
-		def _fake_post(url, data=None, timeout=None):
-			posted["url"] = url
-			posted["data"] = frappe.parse_json(data)
-			return _Resp()
+	def _assert_names_nobody(self, payload):
+		for secret in (frappe.local.site, self.EMAIL, self.user, self.TEAM, self.DOCNAME, "Priya"):
+			self.assertNotIn(secret, payload)
 
-		mock_session.return_value = type("_Session", (), {"post": staticmethod(_fake_post)})()
+	def test_nothing_sent_names_the_site_user_team_or_document(self):
+		queued, bodies = self._capture_everything()
 
-		with patch.dict(frappe.conf, {"fc_team": "team_x"}):
-			identify({"persona": "founder"})
+		self.assertCountEqual(
+			[e["event_name"] for e in queued],
+			["test_event", "test_event_for", "document_modified", "app_heartbeat"],
+		)
+		self.assertTrue(bodies)
+		for payload in (frappe.as_json(queued), *bodies, frappe.as_json(boot_config())):
+			self._assert_names_nobody(payload)
 
-		self.assertEqual(posted["data"]["team"], "team_x")
-		self.assertEqual(posted["data"]["properties"]["persona"], "founder")
-		self.assertTrue(posted["url"].endswith("/api/method/pulse.api.identify"))
+		sent = {e["event_name"]: e for e in frappe.parse_json(bodies[0])["events"]}
+		self.assertEqual({e["site"] for e in sent.values()}, {site_id()})
+		self.assertEqual(sent.pop("test_event_for")["user"], anonymize_user(self.EMAIL))
+		self.assertEqual({e["user"] for e in sent.values()}, {anonymize_user(self.user)})
 
-	@patch("frappe.utils.telemetry.pulse.transport.PulseHTTP._session")
-	@patch("frappe.utils.telemetry.pulse.client.is_enabled")
-	def test_alias_posts_mapping(self, mock_enabled, mock_session):
-		"""alias posts the previous_id → team mapping to the alias endpoint"""
-		mock_enabled.return_value = True
+	def test_ids_are_stable_on_a_site_and_different_on_another(self):
+		site, user = site_id(), anonymize_user(self.user)
 
-		posted = {}
+		# a new worker reads the same secret back
+		pulse_utils._site_secrets.clear()
+		self.assertEqual((site_id(), anonymize_user(self.user)), (site, user))
+		self.assertEqual(boot_config()["site"], site)
+		self.assertEqual(boot_config()["user"], user)
 
-		class _Resp:
-			status_code = 200
+		# another site has its own secret; the rollback after this class restores ours
+		remove_encrypted_password("System Settings", "System Settings", "pulse_secret")
+		pulse_utils._site_secrets.clear()
+		self.addCleanup(pulse_utils._site_secrets.clear)
+		self.assertNotEqual(site_id(), site)
+		self.assertNotEqual(anonymize_user(self.user), user)
 
-		def _fake_post(url, data=None, timeout=None):
-			posted["url"] = url
-			posted["data"] = frappe.parse_json(data)
-			return _Resp()
+	def test_guest_gets_no_site_id(self):
+		frappe.set_user("Guest")
 
-		mock_session.return_value = type("_Session", (), {"post": staticmethod(_fake_post)})()
+		cfg = boot_config()
 
-		with patch.dict(frappe.conf, {"fc_team": "team_x"}):
-			alias("anon_8f2c")
+		self.assertEqual(cfg["site"], "guest")
+		self.assertIsNone(cfg["user"])
 
-		self.assertEqual(posted["data"]["previous_id"], "anon_8f2c")
-		self.assertEqual(posted["data"]["team"], "team_x")
-		self.assertTrue(posted["url"].endswith("/api/method/pulse.api.alias"))
+	def test_new_secret_is_not_cached_before_it_is_committed(self):
+		remove_encrypted_password("System Settings", "System Settings", "pulse_secret")
+		pulse_utils._site_secrets.clear()
+		self.addCleanup(frappe.local.flags.pop, "new_pulse_secret", None)
+
+		first = site_id()
+
+		self.assertEqual(site_id(), first)
+		self.assertNotIn(frappe.local.site, pulse_utils._site_secrets)
 
 
 class TestUtils(TestPulseClient):
@@ -543,8 +557,10 @@ class TestUtils(TestPulseClient):
 
 		# Should be anonymized and consistent
 		self.assertNotEqual(anon_user, user)
-		self.assertTrue(anon_user.startswith("user_"))
+		self.assertRegex(anon_user, r"^user_[a-f0-9]{16}$")
 		self.assertEqual(anonymize_user(user), anon_user)
+		# already anonymized ids pass through
+		self.assertEqual(anonymize_user(anon_user), anon_user)
 
 		# Standard users not anonymized
 		for standard_user in frappe.STANDARD_USERS:

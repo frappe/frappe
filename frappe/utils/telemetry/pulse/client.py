@@ -1,10 +1,11 @@
 from typing import Any
 
 import frappe
+from frappe.deprecation_dumpster import deprecation_warning
 
 from .queue import EventQueue
 from .transport import PulseHTTP
-from .utils import anonymize_user, pulse_host, utc_iso
+from .utils import anonymize_user, pulse_host, site_id, utc_iso
 
 
 def is_enabled() -> bool:
@@ -31,12 +32,12 @@ def boot_config() -> dict:
 	out nothing.
 
 	The key is a public, write-only ingest key — shipping it to the browser is by
-	design. `team` is the Frappe Cloud team from the site's `fc_team` config (null
-	where unset, e.g. a marketing site). `user` is the site-salted anonymized
-	authenticated user, or null for a guest — the browser client then mints its own
-	per-browser `anon_` id. Never the FC account.
+	design. `site` and `user` are IDs only this site can make; `user` is null for a
+	guest, and the browser client then mints its own per-browser `anon_` id. A guest
+	gets no site ID: anyone who knows the site's address could ask for it.
 	"""
-	if not is_enabled():
+	# a read-only site (maintenance mode) may not be able to make its ID yet
+	if not is_enabled() or frappe.flags.read_only:
 		return {"enabled": False}
 
 	# Local import: telemetry/__init__ imports this module, so a top-level import
@@ -56,9 +57,8 @@ def boot_config() -> dict:
 		"host": host,
 		"client_url": f"{host}/assets/pulse/js/pulse_client.js",
 		"key": frappe.conf.get("pulse_api_key"),
-		"site": frappe.local.site,
+		"site": "guest" if frappe.session.user == "Guest" else site_id(),
 		"user": anonymize_user(session_user),
-		"team": frappe.conf.get("fc_team"),
 		"site_age": site_age(),
 	}
 
@@ -74,11 +74,12 @@ def capture(
 	*,
 	site: str | None = None,
 ):
+	"""Queue an event under this site's and user's Pulse IDs."""
 	if not is_enabled():
 		return
 
-	user = user or frappe.session.user
-	team = team or frappe.conf.get("fc_team")
+	if team or site:
+		deprecation_warning("2026-12-21", "v18", "Pulse events are anonymous: `team` and `site` are ignored.")
 
 	try:
 		eq = EventQueue()
@@ -87,57 +88,14 @@ def capture(
 				"event_name": event_name,
 				"captured_at": captured_at or utc_iso(),
 				"app": app,
-				"site": site or frappe.local.site,
-				"user": anonymize_user(user),
-				"team": team,
+				"site": site_id(),
+				"user": anonymize_user(user or frappe.session.user),
 				"properties": properties or {},
 			},
 			interval=interval,
 		)
 	except Exception as e:
 		frappe.logger("pulse").error(f"pulse-client - capture failed: {e!s}")
-
-
-def identify(properties: str | dict[str, Any] | None = None):
-	"""Attach attributes to the account team — upserts its Pulse profile.
-
-	The identity subject is always this site's Frappe Cloud team (`fc_team`): a site
-	belongs to exactly one team, so it's implicit and can't be mistyped — a setup
-	wizard just passes properties. Server-side only (not whitelisted): posted directly
-	rather than queued — it's low-frequency, and a missed call self-heals on the next
-	change. Telemetry never raises to the caller.
-	"""
-	team = frappe.conf.get("fc_team")
-	if not is_enabled() or not team:
-		return
-
-	if isinstance(properties, str):
-		try:
-			properties = frappe.parse_json(properties)
-		except Exception as e:
-			# Bad json from the caller must not break their flow — log and skip,
-			# same as any other delivery failure.
-			frappe.logger("pulse").error(f"pulse-client - identify: invalid properties json: {e!s}")
-			return
-
-	endpoint = frappe.conf.get("pulse_identify_endpoint") or "/api/method/pulse.api.identify"
-	PulseHTTP().post(endpoint, {"team": team, "properties": properties or {}}, label="identify")
-
-
-def alias(previous_id: str):
-	"""Link a previous (anonymous) id to this site's account team (`fc_team`).
-
-	The alias target is always the site's team — implicit, single-tenant. Server-side
-	only (not whitelisted): identity merges must be press-controlled — a
-	browser-callable alias would let anyone re-point ids and poison the graph. Same
-	delivery semantics as identify.
-	"""
-	team = frappe.conf.get("fc_team")
-	if not is_enabled() or not previous_id or not team:
-		return
-
-	endpoint = frappe.conf.get("pulse_alias_endpoint") or "/api/method/pulse.api.alias"
-	PulseHTTP().post(endpoint, {"previous_id": previous_id, "team": team}, label="alias")
 
 
 def send_queued_events():

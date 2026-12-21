@@ -40,7 +40,7 @@ class EventQueue:
 		return False
 
 	def _get_event_key(self, event):
-		return f"{event.get('event_name')}:{event.get('user')}:{event.get('team')}:{event.get('site')}:{event.get('app')}"
+		return f"{event.get('event_name')}:{event.get('user')}:{event.get('site')}:{event.get('app')}"
 
 	def _update_ratelimit(self, event, interval):
 		if not interval:
