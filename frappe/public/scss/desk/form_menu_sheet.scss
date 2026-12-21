@@ -25,12 +25,16 @@
 }
 
 .form-menu-sheet__tabs {
+	position: sticky;
+	top: 0;
+	z-index: 1;
 	justify-content: space-between;
 	gap: calc(var(--spacing) * 3);
 	overflow-x: auto;
 	margin-inline: calc(var(--spacing) * -2);
 	padding-inline: calc(var(--spacing) * 4);
 	border-bottom: 1px solid var(--outline-gray-1);
+	background: var(--surface-elevation-2);
 	scrollbar-width: none;
 }
 
@@ -56,17 +60,34 @@
 	}
 }
 
-// one height for every tab, so the sheet doesn't resize between them; a longer tab scrolls
+// one height for every tab, so the sheet doesn't resize between them. The tabs stretch to
+// fill it rather than being sized to match, so only a longer tab scrolls the sheet
+.es-bottom-sheet:has(.form-menu-sheet__tab-panels) {
+	height: min(42rem, calc(90vh - var(--es-sheet-keyboard, 0px)));
+	height: min(42rem, calc(90dvh - var(--es-sheet-keyboard, 0px)));
+
+	.es-bottom-sheet__body {
+		display: flex;
+		flex-direction: column;
+
+		> * {
+			flex: 1 0 auto;
+		}
+	}
+}
+
+.form-menu-sheet,
 .form-menu-sheet__tab-panels {
-	height: min(34rem, calc(90dvh - 8rem));
-	margin-inline: calc(var(--spacing) * -2);
-	padding-inline: calc(var(--spacing) * 2);
-	overflow-y: auto;
-	overscroll-behavior: contain;
+	flex: 1 0 auto;
+}
+
+.form-menu-sheet__tab-panels {
+	display: flex;
+	flex-direction: column;
 }
 
 .form-menu-sheet__tab-panel {
-	min-height: 100%;
+	flex: 1;
 	padding-top: calc(var(--spacing) * 2);
 }
 
