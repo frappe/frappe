@@ -7,7 +7,7 @@ frappe.ui.form.ControlDynamicLink = class ControlDynamicLink extends frappe.ui.f
 			//for dialog box
 			options = cur_dialog.get_value(this.df.options);
 		} else if (!cur_frm) {
-			if (cur_list) {
+			if (cur_list && cur_list.parent === cur_page?.page) {
 				// for list page
 				options = cur_list.page.fields_dict[this.df.options].get_input_value();
 			} else if (cur_page) {
