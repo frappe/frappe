@@ -46,13 +46,13 @@ def retrieve_attachments(query: str, *, session: str, limit: int = DEFAULT_LIMIT
 	search_type = frappe.get_cached_value("Flow Knowledge Settings", "Flow Knowledge Settings", "search_type")
 	text = query if search_type != "Vector" else None
 
+	readable = _readable_files(set(attachment_store.attachments(session)))
+	if not readable:
+		return []
 	(vector,) = embed_texts([query])
-	# filtered before the limit, so a file the user lost cannot crowd out one they may read
-	hits = attachment_store.search(
-		vector, session=session, text=text, limit=attachment_store.MAX_SEARCH_LIMIT
+	return attachment_store.search(
+		vector, session=session, text=text, limit=limit, attachments=sorted(readable)
 	)
-	readable = _readable_files({hit["attachment"] for hit in hits})
-	return [hit for hit in hits if hit["attachment"] in readable][:limit]
 
 
 def _readable_files(files: set[str]) -> set[str]:
