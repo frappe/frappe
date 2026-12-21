@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:11\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Indonesian\n"
 "MIME-Version: 1.0\n"
@@ -6713,7 +6713,7 @@ msgstr "Label Kustom"
 #. Label of a Table field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:47
 msgid "Custom Menu Items"
-msgstr "Item Menu Kustom"
+msgstr ""
 
 #. Label of a Code field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:228
@@ -6747,7 +6747,7 @@ msgstr "SCSS Kustom"
 #. Label of a Section Break field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:42
 msgid "Custom Sidebar Menu"
-msgstr "Menu Sidebar Kustom"
+msgstr ""
 
 #. Label of a Link in the Build Workspace
 #: frappe/core/workspace/build/build.json:48
@@ -7339,7 +7339,7 @@ msgstr "Standar Outgoing"
 #. Label of a Data field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:54
 msgid "Default Portal Home"
-msgstr "Beranda Portal Bawaan"
+msgstr ""
 
 #. Label of a Data field in DocType 'DocType'
 #. Label of a Link field in DocType 'Customize Form'
@@ -7361,7 +7361,7 @@ msgstr "URI Pengalihan Bawaan"
 #. Label of a Link field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:19
 msgid "Default Role at Time of Signup"
-msgstr "Peran Bawaan saat Pendaftaran"
+msgstr ""
 
 #: frappe/email/doctype/email_account/email_account_list.js:16
 msgid "Default Sending"
@@ -7944,7 +7944,7 @@ msgstr "Nonaktifkan autentikasi server SMTP"
 #. Label of a Check field in DocType 'List View Settings'
 #: frappe/desk/doctype/list_view_settings/list_view_settings.json:30
 msgid "Disable Sidebar Stats"
-msgstr "Nonaktifkan statistik bilah sisi"
+msgstr ""
 
 #: frappe/website/doctype/website_settings/website_settings.js:146
 msgid "Disable Signup for your site"
@@ -10232,7 +10232,7 @@ msgstr "Contoh"
 #. Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:51
 msgid "Example: \"/desk\""
-msgstr "Contoh: \"/desk\""
+msgstr ""
 
 #. Description of the 'Path' (Data) field in DocType 'Onboarding Step'
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:149
@@ -12924,7 +12924,7 @@ msgstr "Sembunyikan Bilah Sisi, Menu, dan Komentar"
 #. Label of a Check field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:31
 msgid "Hide Standard Menu"
-msgstr "Sembunyikan Menu Standar"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
@@ -20968,12 +20968,12 @@ msgstr "Portal"
 #. Label of a Table field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:36
 msgid "Portal Menu"
-msgstr "Menu Portal"
+msgstr ""
 
 #. Name of a DocType
 #: frappe/website/doctype/portal_menu_item/portal_menu_item.json:68
 msgid "Portal Menu Item"
-msgstr "Item Menu Portal"
+msgstr ""
 
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
@@ -23377,7 +23377,7 @@ msgstr "Batasi ke Domain"
 #. Description of the 'Restrict IP' (Small Text) field in DocType 'User'
 #: frappe/core/doctype/user/user.json:516
 msgid "Restrict user from this IP address only. Multiple IP addresses can be added by separating with commas. Also accepts partial IP addresses like (111.111.111)"
-msgstr "Batasi pengguna hanya dari alamat IP ini. Beberapa alamat IP dapat ditambahkan dengan memisahkan menggunakan koma. Juga menerima alamat IP parsial seperti (111.111.111)"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:199
 msgctxt "Title of message showing restrictions in list view"
@@ -26539,7 +26539,7 @@ msgstr "Laporan Standar tidak dapat diubah"
 #. Label of a Section Break field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:25
 msgid "Standard Sidebar Menu"
-msgstr "Menu bilah sisi standar"
+msgstr ""
 
 #: frappe/website/doctype/web_form/web_form.js:40
 msgid "Standard Web Forms can not be modified, duplicate the Web Form instead."

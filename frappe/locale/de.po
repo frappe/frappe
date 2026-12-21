@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:11\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: German\n"
 "MIME-Version: 1.0\n"
@@ -33077,7 +33077,7 @@ msgstr "E-Mail-Eingang"
 #: frappe/permissions.py:424 frappe/permissions.py:435
 #: frappe/public/js/frappe/form/controls/link.js:568
 msgid "empty"
-msgstr "leeren"
+msgstr "leer"
 
 #. Option for the 'Icon' (Select) field in DocType 'Workflow State'
 #: frappe/workflow/doctype/workflow_state/workflow_state.json:30

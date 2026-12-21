@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:11\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Hungarian\n"
 "MIME-Version: 1.0\n"
@@ -1389,7 +1389,7 @@ msgstr "Indexek Hozzáadása"
 
 #: frappe/public/js/frappe/form/grid.js:101
 msgid "Add Multiple"
-msgstr "Többszörös Hozzáadás"
+msgstr "Több hozzáadása"
 
 #: frappe/public/js/frappe/widgets/quick_list_widget.js:32
 msgid "Add New"
@@ -1418,7 +1418,7 @@ msgstr "Szerepkörök Hozzáadása"
 
 #: frappe/public/js/frappe/form/grid.js:98
 msgid "Add Row"
-msgstr "Sor Hozzáadása"
+msgstr "Sor hozzáadása"
 
 #. Label of a Check field in DocType 'Email Account'
 #: frappe/email/doctype/email_account/email_account.json:408
@@ -1452,7 +1452,7 @@ msgstr "Címkék Hozzáadása"
 
 #: frappe/public/js/frappe/views/communication.js:437
 msgid "Add Template"
-msgstr "Sablon Hozzáadása"
+msgstr "Sablon hozzáadása"
 
 #. Label of a Check field in DocType 'Report'
 #: frappe/core/doctype/report/report.json:81
@@ -9666,7 +9666,7 @@ msgstr "Nyers Nyomtatás Engedélyezése"
 
 #: frappe/core/doctype/report/report.js:36
 msgid "Enable Report"
-msgstr "Riportok Engedélyezése"
+msgstr "Jelentések engedélyezése"
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:224
@@ -21209,7 +21209,7 @@ msgstr "Elsődleges"
 
 #: frappe/public/js/frappe/form/templates/address_list.html:21
 msgid "Primary Address"
-msgstr "Elsődleges Cím"
+msgstr "Elsődleges cím"
 
 #. Label of a Link field in DocType 'Website Theme'
 #: frappe/website/doctype/website_theme/website_theme.json:103
@@ -21218,7 +21218,7 @@ msgstr "Elsődleges Szín"
 
 #: frappe/public/js/frappe/form/templates/contact_list.html:17
 msgid "Primary Contact"
-msgstr "Elsődleges Kapcsolattartó"
+msgstr "Elsődleges kapcsolattartó"
 
 #: frappe/public/js/frappe/form/templates/contact_list.html:63
 msgid "Primary Email"
@@ -26598,7 +26598,7 @@ msgstr "Kezdő Dátum Mező"
 
 #: frappe/core/doctype/data_import/data_import.js:110
 msgid "Start Import"
-msgstr "Importálás Indítása"
+msgstr "Importálás indítása"
 
 #: frappe/core/doctype/recorder/recorder_list.js:201
 msgid "Start Recording"
@@ -31007,7 +31007,7 @@ msgstr "Oktatóanyag Megtekintése"
 #. Option for the 'Action' (Select) field in DocType 'Onboarding Step'
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:64
 msgid "Watch Video"
-msgstr "Videó Megnézése"
+msgstr "Videó megtekintése"
 
 #: frappe/desk/doctype/workspace/workspace.js:36
 msgid "We do not allow editing of this document. Simply click the Edit button on the workspace page to make your workspace editable and customize it as you wish"
@@ -32347,7 +32347,7 @@ msgstr "Még nem adott hozzá műszerfal-diagramokat vagy számkártyákat."
 #: frappe/public/js/frappe/list/list_view.js:511
 #, python-brace-format
 msgid "You haven't created a {0} yet"
-msgstr "Még nem hoztál létre {0}"
+msgstr "{0} még nem lett hozva"
 
 #: frappe/rate_limiter.py:161
 msgid "You hit the rate limit because of too many requests. Please try after sometime."

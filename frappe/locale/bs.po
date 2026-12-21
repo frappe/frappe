@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:11\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Bosnian\n"
 "MIME-Version: 1.0\n"
@@ -296,7 +296,7 @@ msgstr "<div class=\"ql-editor read-mode\"><p>Zatražite datoteku koja sadrži v
 #. Introduction text of the request-to-delete-data Web Form
 #: frappe/website/web_form/request_to_delete_data/request_to_delete_data.json:18
 msgid "<div class=\"ql-editor read-mode\"><p>Send a request to delete your account and personally identifiable information (PII) that is stored on our system. You will receive an email to verify your request. Once the request is verified we will take care of deleting your PII. If you just want to check what PII we have stored, you can <a href=\"/request-data\" rel=\"noopener noreferrer\">request your data</a>.</p></div>"
-msgstr "<div class=\"ql-editor read-mode\"><p>Pošalji zahtjev za brisanje vašeg računa i ličnih podataka (PII) koji su spremljeni u našem sistemu. Primit ćete e-poštu za potvrdu vašeg zahtjeva. Nakon što zahtjev bude potvrđen, mi ćemo se pobrinuti za brisanje vaših PII podataka. Ako samo želite provjeriti koje smo PII podatke pohranili, možete <a href=\"/request-data\" rel=\"noopener noreferrer\">zatražiti svoje podatke</a>.</p></div>"
+msgstr "<div class=\"ql-editor read-mode\"><p>Pošalji zahtjev za brisanje vašeg računa i ličnih podataka (PII) koji su spremljeni u našem sistemu. Primit ćete e-poštu za potvrdu vašeg zahtjeva. Nakon što zahtjev bude potvrđen, mi ćemo se pobrinuti za brisanje vaših PII podataka. Ako samo želite provjeriti koje smo PII podatke pohranili, možete <a href=\"/request-data\" rel=\"noopener noreferrer\">zatražiti podatke</a>.</p></div>"
 
 #. Content of the 'Help HTML' (HTML) field in DocType 'Document Naming
 #. Settings'
@@ -2372,7 +2372,7 @@ msgstr "Ažurirana su pravila za imenovanje dopuna."
 #. Success message of the request-to-delete-data Web Form
 #: frappe/website/web_form/request_to_delete_data/request_to_delete_data.json:35
 msgid "An email to verify your request has been sent to your email address. Please verify your request to complete the process."
-msgstr "E-pošta za potvrdu vašeg zahtjeva poslana je na vašu adresu e-pošte. Molimo vas da potvrdite svoj zahtjev kako biste dovršili proces."
+msgstr "E-pošta za potvrdu vašeg zahtjeva poslana je na vašu adresu e-pošte. Molimo vas da potvrdite zahtjev kako biste dovršili proces."
 
 #: frappe/public/js/frappe/ui/toolbar/toolbar.js:312
 msgid "An error occurred while setting Session Defaults"
@@ -2434,7 +2434,7 @@ msgstr "Još jedan {0} s imenom {1} postoji, odaberi drugo ime"
 #. Description of the 'Raw Commands' (Code) field in DocType 'Print Format'
 #: frappe/printing/doctype/print_format/print_format.json:126
 msgid "Any string-based printer languages can be used. Writing raw commands requires knowledge of the printer's native language provided by the printer manufacturer. Please refer to the developer manual provided by the printer manufacturer on how to write their native commands. These commands are rendered on the server side using the Jinja Templating Language."
-msgstr "Mogu se koristiti bilo koji jezici pisača zasnovani na nizovima. Pisanje neobrađenih naredbi zahtijeva poznavanje izvornog jezika pisača koji obezbjeđuje proizvođač pisača. Molimo pogledajte priručnik za programere koji ste dobili od proizvođača pisača o tome kako napisati svoje izvorne komande. Ove komande se prikazuju na strani servera koristeći Jinja Template Language."
+msgstr "Mogu se koristiti bilo koji jezici pisača zasnovani na nizovima. Pisanje neobrađenih naredbi zahtijeva poznavanje izvornog jezika pisača koji obezbjeđuje proizvođač pisača. Molimo pogledaj priručnik za programere koji ste dobili od proizvođača pisača o tome kako napisati izvorne komande. Ove komande se prikazuju na strani servera koristeći Jinja Template Language."
 
 #: frappe/core/page/permission_manager/permission_manager_help.html:103
 msgid "Apart from System Manager, roles with Set User Permissions right can set permissions for other users for that Document Type."
@@ -4548,7 +4548,7 @@ msgstr "Ne možete otkazati prije podnošenja prilikom tranzicije iz <b>{0} stan
 #: frappe/workflow/doctype/workflow/workflow.py:112
 #, python-brace-format
 msgid "Cannot cancel before submitting. See Transition {0}"
-msgstr "Nije moguće otkazati prije podnošenja. Pogledajte Tranzicija {0}"
+msgstr "Nije moguće otkazati prije podnošenja. Pogledaj Tranzicija {0}"
 
 #: frappe/public/js/frappe/list/bulk_operations.js:315
 #, python-brace-format
@@ -5169,7 +5169,7 @@ msgstr "Brisanje datuma završetka jer ne može biti u prošlosti za objavljene 
 
 #: frappe/public/js/frappe/views/dashboard/dashboard_view.js:195
 msgid "Click On Customize to add your first widget"
-msgstr "Kliknite Prilagodi kako biste dodali svoj prvi widget"
+msgstr "Kliknite Prilagodi kako biste dodali prvi widget"
 
 #: frappe/templates/emails/user_invitation.html:8
 msgid "Click below to get started:"
@@ -5214,7 +5214,7 @@ msgstr "Kliknite na poveznicu u nastavku za preuzimanje vaših podataka"
 
 #: frappe/templates/emails/delete_data_confirmation.html:4
 msgid "Click on the link below to verify your request"
-msgstr "Kliknite poveznicu ispod kako biste potvrdili svoj zahtjev"
+msgstr "Kliknite poveznicu ispod kako biste potvrdili zahtjev"
 
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:118
 #: frappe/integrations/doctype/google_contacts/google_contacts.py:41
@@ -8804,7 +8804,7 @@ msgstr "Preuzmi Nacrt"
 #: frappe/website/doctype/personal_data_download_request/personal_data_download_request.py:87
 #: frappe/website/doctype/personal_data_download_request/test_personal_data_download_request.py:53
 msgid "Download Your Data"
-msgstr "Preuzmite svoje podatke"
+msgstr "Preuzmite podatke"
 
 #: frappe/core/doctype/prepared_report/prepared_report.js:49
 msgid "Download as CSV"
@@ -9166,11 +9166,11 @@ msgstr "Uredite da dodate sadržaj"
 #: frappe/public/js/frappe/web_form/web_form.js:481
 msgctxt "Button in web form"
 msgid "Edit your response"
-msgstr "Uredite svoj odgovor"
+msgstr "Uredite odgovor"
 
 #: frappe/workflow/doctype/workflow/workflow.js:18
 msgid "Edit your workflow visually using the Workflow Builder."
-msgstr "Uredi svoj radni tok vizuelno koristeći Alat za izradu radnog toka."
+msgstr "Uredi radni tok vizuelno koristeći Alat za izradu radnog toka."
 
 #: frappe/public/js/frappe/views/reports/report_view.js:725
 #, python-brace-format
@@ -10128,7 +10128,7 @@ msgstr "Greška prilikom povezivanja na nalog e-pošte {0}"
 #: frappe/email/doctype/notification/notification.py:576
 #, python-brace-format
 msgid "Error while evaluating Notification {0}. Please fix your template."
-msgstr "Greška prilikom evaluacije Obavještenja {0}. Molimo popravite svoj predložak."
+msgstr "Greška prilikom evaluacije Obavještenja {0}. Molimo popravite predložak."
 
 #: frappe/model/document.py:2511
 #, python-brace-format
@@ -12080,7 +12080,7 @@ msgstr "Preuzmi obavještenje kada primite e-poštu o bilo kojem od dokumenata k
 #. Description of the 'User Image' (Attach Image) field in DocType 'User'
 #: frappe/core/doctype/user/user.json:214
 msgid "Get your globally recognized avatar from Gravatar.com"
-msgstr "Nabavite svoj globalno priznati avatar sa Gravatar.com"
+msgstr "Nabavite globalno priznati avatar sa Gravatar.com"
 
 #. Label of a Data field in DocType 'Installed Application'
 #: frappe/core/doctype/installed_application/installed_application.json:19
@@ -13338,7 +13338,7 @@ msgstr "Ako korisnik ima provjerenu bilo koju ulogu, tada korisnik postaje \"Kor
 
 #: frappe/core/page/permission_manager/permission_manager_help.html:105
 msgid "If these instructions where not helpful, please add in your suggestions on GitHub Issues."
-msgstr "Ako vam ove upute nisu pomogle, dodaj svoje prijedloge o GitHub problemima."
+msgstr "Ako vam ove upute nisu pomogle, dodaj prijedloge o GitHub problemima."
 
 #. Success message of the request-data Web Form
 #: frappe/website/web_form/request_data/request_data.json:33
@@ -13684,7 +13684,7 @@ msgstr "U danima"
 #. Description of the Onboarding Step 'Setup Limited Access for a User'
 #: frappe/custom/onboarding_step/role_permissions/role_permissions.json:4
 msgid "In ERPNext, you can add your Employees as Users, and give them restricted access. Tools like Role Permission and User Permission allow you to define rules which give restricted access to the user to masters and transactions."
-msgstr "U Sistemu možete dodati svoje zaposlenike kao korisnike i dati im ograničen pristup. Alati kao što su Dozvola za ulogu i Dozvola korisnika omogućavaju vam da definišete pravila koja daju ograničen pristup korisniku masterima i transakcijama."
+msgstr "U Sistemu možete dodati osoblje kao korisnike i dati im ograničen pristup. Alati kao što su Dozvola za ulogu i Dozvola korisnika omogućavaju vam da definišete pravila koja daju ograničen pristup korisniku masterima i transakcijama."
 
 #. Label of a Check field in DocType 'DocField'
 #. Label of a Check field in DocType 'Customize Form Field'
@@ -20515,7 +20515,7 @@ msgstr "Ažuriraj postavke za SMS"
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.py:623
 msgid "Please add a subject to your email"
-msgstr "Dodaj predmet svojoj e-pošti"
+msgstr "Dodaj predmet e-pošti"
 
 #: frappe/templates/includes/comments/comments.html:172
 msgid "Please add a valid comment."
@@ -20557,7 +20557,7 @@ msgstr "Provjeri svoju e-poštu za potvrdu"
 
 #: frappe/email/smtp.py:136
 msgid "Please check your email login credentials."
-msgstr "Provjeri svoje akreditive za prijavu putem e-pošte."
+msgstr "Provjeri akreditive za prijavu putem e-pošte."
 
 #: frappe/twofactor.py:241
 msgid "Please check your registered email address for instructions on how to proceed. Do not close this window as you will have to return to it."
@@ -20893,7 +20893,7 @@ msgstr "Molimo pokušajte ponovo"
 
 #: frappe/templates/emails/security_txt_expiry_alert.html:19
 msgid "Please update your security settings from desk."
-msgstr "Molimo ažuriraj svoje sigurnosne postavke s radnog mjesta."
+msgstr "Molimo ažuriraj sigurnosne postavke s radnog mjesta."
 
 #: frappe/integrations/google_oauth.py:80
 #, python-brace-format
@@ -23296,7 +23296,7 @@ msgstr "Resetuj sortiranje"
 
 #: frappe/www/me.html:36
 msgid "Reset the password for your account"
-msgstr "Resetuj lozinku za svoj nalog"
+msgstr "Resetuj lozinku za nalog"
 
 #: frappe/public/js/frappe/form/grid_row.js:419
 msgid "Reset to default"
@@ -24543,7 +24543,7 @@ msgstr "Vidi na web stranici"
 #: frappe/website/doctype/web_form/templates/web_form.html:159
 msgctxt "Button in web form"
 msgid "See previous responses"
-msgstr "Pogledajte prethodne odgovore"
+msgstr "Pogledaj prethodne odgovore"
 
 #: frappe/integrations/doctype/slack_webhook_url/slack_webhook_url.py:48
 #, python-brace-format
@@ -25380,7 +25380,7 @@ msgstr "Postavi filtere za {0}"
 #. DocType 'Document Naming Settings'
 #: frappe/core/doctype/document_naming_settings/document_naming_settings.json:30
 msgid "Set Naming Series options on your transactions."
-msgstr "Postavi opcije serije imenovanja za svoje transakcije."
+msgstr "Postavi opcije serije imenovanja za transakcije."
 
 #. Label of a Password field in DocType 'User'
 #: frappe/core/doctype/user/user.json:332
@@ -26345,7 +26345,7 @@ msgstr "Neki poštanski sandučići zahtijevaju drugačije ime poslane mape, npr
 
 #: frappe/public/js/frappe/desk.js:20
 msgid "Some of the features might not work in your browser. Please update your browser to the latest version."
-msgstr "Neke od funkcija možda neće raditi u vašem pretraživaču. Molimo ažuriraj svoj pretraživač na najnoviju verziju."
+msgstr "Neke od funkcija možda neće raditi u vašem pretraživaču. Molimo ažuriraj pretraživač na najnoviju verziju."
 
 #: frappe/public/js/frappe/views/translation_manager.js:101
 msgid "Something went wrong"
@@ -27836,7 +27836,7 @@ msgstr "Hvala vam što ste nas kontaktirali. Javit ćemo vam se u najkraćem mog
 
 #: frappe/website/doctype/web_form/templates/web_form.html:146
 msgid "Thank you for spending your valuable time to fill this form"
-msgstr "Hvala vam što ste potrošili svoje dragocjeno vrijeme da ispunite ovaj obrazac"
+msgstr "Hvala vam što ste potrošili dragocjeno vrijeme da ispunite ovaj obrazac"
 
 #: frappe/templates/emails/auto_reply.html:1
 msgid "Thank you for your email"
@@ -29561,7 +29561,7 @@ msgstr "Unesi naslov"
 
 #: frappe/templates/discussions/discussions.js:341
 msgid "Type your reply here..."
-msgstr "Upišite svoj odgovor ovdje..."
+msgstr "Upišite odgovor ovdje..."
 
 #: frappe/core/doctype/data_export/exporter.py:144
 msgid "Type:"
@@ -30002,7 +30002,7 @@ msgstr "Plan Ažuriranja"
 
 #: frappe/public/js/frappe/list/list_sidebar.js:308
 msgid "Upgrade your support experience with Frappe Helpdesk"
-msgstr "Nadogradi svoje iskustvo podrške uz Frappe Helpdesk"
+msgstr "Nadogradi iskustvo podrške uz Frappe Helpdesk"
 
 #: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:132
 #: frappe/public/js/frappe/file_uploader/file_uploader.bundle.js:133
@@ -30897,12 +30897,12 @@ msgstr "Pregledajte izvještaj u vašem pretraživaču"
 
 #: frappe/templates/emails/print_link.html:2
 msgid "View this in your browser"
-msgstr "Pogledajte ovo u svom pretraživaču"
+msgstr "Pogledaj ovo u svom pretraživaču"
 
 #: frappe/public/js/frappe/web_form/web_form.js:489
 msgctxt "Button in web form"
 msgid "View your response"
-msgstr "Pogledaj svoj odgovor"
+msgstr "Pogledaj odgovor"
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.js:44
 #: frappe/desk/doctype/calendar_view/calendar_view_list.js:10
@@ -31005,7 +31005,7 @@ msgstr "Je li ovaj članak bio od pomoći?"
 
 #: frappe/public/js/frappe/widgets/onboarding_widget.js:127
 msgid "Watch Tutorial"
-msgstr "Pogledajte vodič"
+msgstr "Pogledaj vodič"
 
 #. Option for the 'Action' (Select) field in DocType 'Onboarding Step'
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:64
@@ -31014,7 +31014,7 @@ msgstr "Pogledaj Video"
 
 #: frappe/desk/doctype/workspace/workspace.js:36
 msgid "We do not allow editing of this document. Simply click the Edit button on the workspace page to make your workspace editable and customize it as you wish"
-msgstr "Ne dozvoljeno uređivanje ovog dokumenta. Jednostavno kliknite dugme Uredi na stranici radnog prostora kako biste svoj radni prostor mogli uređivati i prilagoditi ga po želji"
+msgstr "Ne dozvoljeno uređivanje ovog dokumenta. Jednostavno kliknite dugme Uredi na stranici radnog prostora kako biste radni prostor mogli uređivati i prilagoditi ga po želji"
 
 #: frappe/templates/emails/delete_data_confirmation.html:2
 #, python-brace-format
@@ -32035,7 +32035,7 @@ msgstr "Također možete pristupiti wkhtmltopdf varijablama (važe samo u PDF is
 
 #: frappe/templates/emails/new_user.html:22
 msgid "You can also copy-paste following link in your browser"
-msgstr "Takođ možete kopirati i zalijepiti sljedeću vezu u svoj preglednik"
+msgstr "Takođ možete kopirati i zalijepiti sljedeću vezu u preglednik"
 
 #: frappe/templates/emails/download_data.html:9
 msgid "You can also copy-paste this "
@@ -32044,11 +32044,11 @@ msgstr "Ovo također možete kopirati i zalijepiti "
 #: frappe/templates/emails/delete_data_confirmation.html:11
 #, python-brace-format
 msgid "You can also copy-paste this {0} to your browser"
-msgstr "Također možete kopirati i zalijepiti ovo {0} u svoj pretraživač"
+msgstr "Također možete kopirati i zalijepiti ovo {0} u pretraživač"
 
 #: frappe/templates/emails/user_invitation_expired.html:8
 msgid "You can ask your team to resend the invitation if you'd still like to join."
-msgstr "Možete zamoliti svoj tim da ponovo pošalje pozivnicu ako se i dalje želite pridružiti."
+msgstr "Možete zamoliti tim da ponovo pošalje pozivnicu ako se i dalje želite pridružiti."
 
 #: frappe/public/js/frappe/logtypes.js:21
 #, python-brace-format
@@ -32070,7 +32070,7 @@ msgstr "Ograničenje možete povećati u Postavkama Sistema."
 
 #: frappe/desk/doctype/workspace/workspace.py:114
 msgid "You can only edit your own private workspace."
-msgstr "Možete uređivati samo svoj privatni radni prostor."
+msgstr "Možete uređivati samo privatni radni prostor."
 
 #: frappe/website/doctype/discussion_topic/discussion_topic.py:36
 msgid "You can only edit your own replies."
@@ -32479,7 +32479,7 @@ msgstr "Izgleda da ste spremni!"
 
 #: frappe/templates/includes/contact.js:20
 msgid "You seem to have written your name instead of your email. Please enter a valid email address so that we can get back."
-msgstr "Čini se da ste napisali svoje ime umjesto e-pošte. Unesi ispravnu adresu e-pošte kako bismo vas mogli informisati."
+msgstr "Čini se da ste napisali ime umjesto e-pošte. Unesi ispravnu adresu e-pošte kako bismo vas mogli informisati."
 
 #: frappe/public/js/frappe/list/bulk_operations.js:31
 msgid "You selected Draft or Cancelled documents"
@@ -34729,7 +34729,7 @@ msgstr "{0} nije ispravan broj telefona"
 #: frappe/model/workflow.py:198
 #, python-brace-format
 msgid "{0} is not a valid Workflow State. Please update your Workflow and try again."
-msgstr "{0} nije važeće stanje radnog toka. Molimo ažuriraj svoj radni tok i pokušajte ponovo."
+msgstr "{0} nije važeće stanje radnog toka. Molimo ažuriraj radni tok i pokušajte ponovo."
 
 #: frappe/permissions.py:815
 #, python-brace-format

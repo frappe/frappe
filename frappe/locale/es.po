@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:12\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Spanish\n"
 "MIME-Version: 1.0\n"
@@ -9949,7 +9949,7 @@ msgstr "Ingrese el ID del cliente y el secreto del cliente en la configuración 
 
 #: frappe/templates/includes/login/login.js:349
 msgid "Enter Code displayed in OTP App."
-msgstr "Ingrese el código que se muestra en la aplicación OTP."
+msgstr ""
 
 #: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
@@ -16304,7 +16304,7 @@ msgstr "Inicio de sesión con nombre de usuario y contraseña no está permitido
 #: frappe/www/login.html:99
 #, python-brace-format
 msgid "Login with {0}"
-msgstr "Iniciar sesión con {0}"
+msgstr ""
 
 #: frappe/utils/oauth.py:181
 #, python-brace-format
