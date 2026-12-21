@@ -9,13 +9,11 @@ test.describe("Form menu sheet", () => {
 		todo = await api.insert_doc("ToDo", { description: `Menu sheet ${Date.now()}` });
 	});
 
-	const open_section = async (page, label) => {
+	const open_tab = async (page, label) => {
 		await page.locator(".menu-more-button:visible").click();
-		const toggle = page.locator(".form-menu-sheet__toggle").filter({
-			has: page.locator(".form-menu-sheet__label", { hasText: new RegExp(`^${label}$`) }),
-		});
-		await toggle.click();
-		return toggle;
+		const tab = page.getByRole("tab", { name: label, exact: true });
+		await tab.click();
+		return page.getByRole("tabpanel", { name: label });
 	};
 
 	test("removing an attachment keeps another with the same name", async ({ page, api }) => {
@@ -29,7 +27,7 @@ test.describe("Form menu sheet", () => {
 			});
 		}
 		await page.goto(`/desk/todo/${todo.name}`);
-		await open_section(page, "Attachments");
+		await open_tab(page, "Files");
 		const remove = page.getByRole("button", { name: `Remove ${file_name}`, exact: true });
 		await expect(remove).toHaveCount(2);
 		await remove.first().click();
@@ -42,29 +40,40 @@ test.describe("Form menu sheet", () => {
 		await expect
 			.poll(() => page.evaluate(() => cur_frm.attachments.get_attachments().length))
 			.toBe(1);
-		await open_section(page, "Attachments");
+		await open_tab(page, "Files");
 		await expect(remove).toHaveCount(1);
 	});
 
-	test("tags show as text, four until more are asked for", async ({ page, api }) => {
-		const tags = ["One", "Two", "Three", "Four", "Five", "Six"].map(
-			(word) => `${word} ${Date.now()}`
-		);
-		for (const tag of tags) {
-			await api.call("frappe.desk.doctype.tag.tag.add_tag", {
-				tag,
-				dt: "ToDo",
-				dn: todo.name,
-			});
-		}
+	test("tags of other records are a tap away, with how many records carry them", async ({
+		page,
+		api,
+	}) => {
+		const [mine, theirs] = ["Mine", "Theirs"].map((word) => `${word} ${Date.now()}`);
+		const other = await api.insert_doc("ToDo", { description: `Other ${Date.now()}` });
+		await api.call("frappe.desk.doctype.tag.tag.add_tag", {
+			tag: mine,
+			dt: "ToDo",
+			dn: todo.name,
+		});
+		await api.call("frappe.desk.doctype.tag.tag.add_tag", {
+			tag: theirs,
+			dt: "ToDo",
+			dn: other.name,
+		});
 		await page.goto(`/desk/todo/${todo.name}`);
-		const toggle = await open_section(page, "Tags");
-		await expect(toggle).toContainText("6 tags");
-		const text = page.locator(".form-menu-sheet__tag-text");
-		await expect(text).toContainText(tags.slice(0, 4).join(", "));
-		await expect(text).not.toContainText(tags[4]);
-		await text.getByRole("button", { name: "2 more" }).click();
-		await expect(text).toContainText(tags.join(", "));
+		const panel = await open_tab(page, "Tags");
+		await expect(panel.locator(".form-menu-sheet__tag", { hasText: mine })).toContainText("1");
+		const suggested = panel.getByRole("button", { name: `Add ${theirs}`, exact: true });
+		await expect(suggested).toContainText("1");
+
+		await suggested.click();
+		await expect
+			.poll(() => page.evaluate(() => cur_frm.doc._user_tags.split(",").filter(Boolean)))
+			.toEqual([mine, theirs]);
+		await expect(panel.locator(".form-menu-sheet__tag", { hasText: theirs })).toContainText(
+			"2"
+		);
+		await expect(suggested).toHaveCount(0);
 	});
 
 	test("a share with everyone is shown and can be removed", async ({ page, api }) => {
@@ -75,9 +84,30 @@ test.describe("Form menu sheet", () => {
 			read: 1,
 		});
 		await page.goto(`/desk/todo/${todo.name}`);
-		const toggle = await open_section(page, "Shared With");
-		await expect(toggle).toContainText("Everyone");
+		const panel = await open_tab(page, "Shared");
+		await expect(panel.locator(".form-menu-sheet__summary")).toHaveText("Everyone");
 		await page.getByRole("button", { name: "Remove Everyone", exact: true }).click();
 		await expect(page.getByText("Only people with the role can see this.")).toBeVisible();
+	});
+
+	test("a search opens on top of the menu, which steps back until it closes", async ({
+		page,
+	}) => {
+		await page.goto(`/desk/todo/${todo.name}`);
+		const panel = await open_tab(page, "Assigned");
+		const menu = page.locator(".es-bottom-sheet", { has: panel });
+		await panel.getByRole("button", { name: "Assign", exact: true }).click();
+
+		const search = page.getByRole("dialog", { name: "Assign To" });
+		await expect(search).toBeVisible();
+		await expect(menu).toHaveAttribute("data-behind", "");
+
+		await page.keyboard.press("Escape");
+		await expect(search).toHaveCount(0);
+		await expect(menu).not.toHaveAttribute("data-behind");
+		await expect(page.getByRole("tab", { name: "Assigned" })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		);
 	});
 });
