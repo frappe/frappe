@@ -98,14 +98,6 @@ def capture(
 		frappe.logger("pulse").error(f"pulse-client - capture failed: {e!s}")
 
 
-def identify(properties: str | dict[str, Any] | None = None) -> None:
-	deprecation_warning("2026-12-21", "v18", "`identify` does nothing: Pulse events are anonymous.")
-
-
-def alias(previous_id: str) -> None:
-	deprecation_warning("2026-12-21", "v18", "`alias` does nothing: Pulse events are anonymous.")
-
-
 def send_queued_events():
 	# Consent gates capture, not delivery: events queued while telemetry was on
 	# (e.g. setup wizard events, before an opt-out lands at wizard completion)
