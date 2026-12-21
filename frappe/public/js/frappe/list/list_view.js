@@ -885,7 +885,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				(col, i) => i === 0 || before.has(this.get_column_fieldname(col))
 			).length;
 		}
-		this.columns.splice(Math.max(at, 1), 0, {
+		this.columns.splice(at, 0, {
 			type: "Tag",
 			df: { fieldname: TAG_COLUMN, label: __("Tag"), width: fields[idx]?.width || null },
 		});
