@@ -122,11 +122,9 @@ def is_bulk_load() -> bool:
 def get_formats_to_store(doctype: str) -> list[str]:
 	"""Formats that store their PDF, disabled ones too: their stored PDFs still go stale."""
 	# the column is missing between a deploy and its migrate
-	if not frappe.get_meta("Print Format").has_field("store_pdf_on_submit"):
+	if not frappe.get_meta("Print Format").has_field("save_pdf_on_submit"):
 		return []
-	formats = get_doctype_map(
-		"Print Format", doctype, filters={"doc_type": doctype, "store_pdf_on_submit": 1}
-	)
+	formats = get_doctype_map("Print Format", doctype, filters={"doc_type": doctype, "save_pdf_on_submit": 1})
 	return [row.name for row in formats]
 
 
@@ -311,7 +309,7 @@ def prints_from_store(doc: Document, print_format: "PrintFormat") -> bool:
 	"""Whether the document's PDF comes from the store when the print options match."""
 	return bool(
 		doc.docstatus == 1
-		and print_format.get("store_pdf_on_submit")
+		and print_format.get("save_pdf_on_submit")
 		and not print_format.get("disabled")
 		and print_format.doc_type == doc.doctype
 	)
@@ -331,7 +329,7 @@ def print_stored_pdf(
 ) -> bytes | None:
 	"""The document's stored PDF, or None when this print has to be rendered."""
 	print_format_doc = _print_format_doc_or_none(print_format, doctype)
-	if not print_format_doc or not print_format_doc.get("store_pdf_on_submit"):
+	if not print_format_doc or not print_format_doc.get("save_pdf_on_submit"):
 		return None
 	if style or (settings and frappe.parse_json(settings)) or (password and print_format_doc.pdf_standard):
 		return None

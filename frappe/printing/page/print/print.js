@@ -1175,7 +1175,7 @@ frappe.ui.form.PrintView = class {
 	prints_from_store() {
 		const print_format = this.get_print_format();
 		return (
-			cint(print_format.store_pdf_on_submit) &&
+			cint(print_format.save_pdf_on_submit) &&
 			!cint(print_format.disabled) &&
 			this.frm.doc.docstatus === 1
 		);

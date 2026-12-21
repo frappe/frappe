@@ -75,7 +75,7 @@ class TestStoredPrint(IntegrationTestCase):
 				"custom_format": 1,
 				"print_format_type": "Jinja",
 				"html": "{{ doc.name }}",
-				"store_pdf_on_submit": 1,
+				"save_pdf_on_submit": 1,
 				**kwargs,
 			}
 		).insert()
@@ -149,8 +149,8 @@ class TestStoredPrint(IntegrationTestCase):
 		self.assertEqual([job["stored_print"] for job in jobs], [self.get_stored_print(doc).name])
 
 	def test_unflagged_format_is_not_queued(self):
-		self.edit_format(store_pdf_on_submit=0)
-		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
+		self.edit_format(save_pdf_on_submit=0)
+		self.addCleanup(self.edit_format, save_pdf_on_submit=1)
 		self.assertEqual(self.submit()[1], [])
 
 	def test_import_is_not_stored(self):
@@ -302,7 +302,7 @@ class TestStoredPrint(IntegrationTestCase):
 			},
 		}
 		for case, values in refused.items():
-			with self.subTest(case), self.assertRaisesRegex(frappe.ValidationError, "Store PDF on Submit"):
+			with self.subTest(case), self.assertRaisesRegex(frappe.ValidationError, "Save PDF on Submit"):
 				self.make_format("_Test Refused Format", **values)
 
 	def test_prints_use_the_stored_pdf(self):
@@ -570,8 +570,8 @@ class TestStoredPrint(IntegrationTestCase):
 	def test_unticked_format_keeps_its_stored_files(self):
 		doc = self.submit_and_store()
 		file = self.get_stored_print(doc).file
-		self.edit_format(store_pdf_on_submit=0)
-		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
+		self.edit_format(save_pdf_on_submit=0)
+		self.addCleanup(self.edit_format, save_pdf_on_submit=1)
 		self.assertEqual(get_stored_files(DOCTYPE, doc.name), [file])
 
 	def test_merged_format_ends_its_stored_prints(self):
@@ -645,20 +645,20 @@ class TestStoredPrint(IntegrationTestCase):
 	def test_reimported_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
 		frappe.delete_doc("Print Format", self.print_format.name, for_reload=True)
-		self.make_format(self.print_format.name, store_pdf_on_submit=0)
-		self.addCleanup(self.edit_format, store_pdf_on_submit=1)
+		self.make_format(self.print_format.name, save_pdf_on_submit=0)
+		self.addCleanup(self.edit_format, save_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
 	def test_unticked_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
-		self.edit_format(store_pdf_on_submit=0)
-		self.edit_format(store_pdf_on_submit=1)
+		self.edit_format(save_pdf_on_submit=0)
+		self.edit_format(save_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
 	def test_ticked_again_format_ends_its_stored_prints(self):
 		doc = self.submit_and_store()
-		frappe.db.set_value("Print Format", self.print_format.name, "store_pdf_on_submit", 0)
-		self.edit_format(store_pdf_on_submit=1)
+		frappe.db.set_value("Print Format", self.print_format.name, "save_pdf_on_submit", 0)
+		self.edit_format(save_pdf_on_submit=1)
 		self.assertIsNone(self.get_stored_print(doc))
 
 	def test_deleted_format_ends_its_stored_prints(self):

@@ -94,10 +94,10 @@ class PrintFormat(Document):
 		raw_printing: DF.Check
 		report: DF.Link | None
 		roles: DF.TableMultiSelect[HasRole]
+		save_pdf_on_submit: DF.Check
 		show_label_colon: DF.Check
 		show_section_headings: DF.Check
 		standard: DF.Literal["No", "Yes"]
-		store_pdf_on_submit: DF.Check
 		value_color: DF.Color | None
 	# end: auto-generated types
 
@@ -194,26 +194,26 @@ class PrintFormat(Document):
 		self.validate_conditions()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
-		self.validate_store_pdf_on_submit()
+		self.validate_save_pdf_on_submit()
 
-	def validate_store_pdf_on_submit(self):
-		if not self.get("store_pdf_on_submit") or self.disabled:
+	def validate_save_pdf_on_submit(self):
+		if not self.get("save_pdf_on_submit") or self.disabled:
 			return
 
-		label = frappe.bold(self.meta.get_translated_label("store_pdf_on_submit"))
+		label = frappe.bold(self.meta.get_translated_label("save_pdf_on_submit"))
 		if self.print_format_for == "Report" or self.raw_printing or self.print_format_type == "JS":
-			message = _("Clear {0}. Report, raw printing and JS formats have no PDF to store.").format(label)
+			message = _("Clear {0}. Report, raw printing and JS formats have no PDF to save.").format(label)
 		elif (meta := frappe.get_meta(self.doc_type)) and (not meta.is_submittable or meta.is_virtual):
 			message = _(
-				"Clear {0}. Only documents that can be submitted and are not virtual store a PDF."
+				"Clear {0}. Only documents that can be submitted and are not virtual save a PDF."
 			).format(label)
 		elif self.roles:
 			message = _(
-				"Clear {0} or remove the roles. Anyone who can read the document could open the stored PDF."
+				"Clear {0} or remove the roles. Anyone who can read the document could open the saved PDF."
 			).format(label)
 		else:
 			return
-		frappe.throw(message, title=_("PDF cannot be stored on submit"))
+		frappe.throw(message, title=_("PDF cannot be saved on submit"))
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
@@ -369,7 +369,7 @@ class PrintFormat(Document):
 			frappe.clear_cache(doctype=self.doc_type)
 
 		before = self.get_doc_before_save()
-		if self.get("store_pdf_on_submit") and (not before or before.get("store_pdf_on_submit")):
+		if self.get("save_pdf_on_submit") and (not before or before.get("save_pdf_on_submit")):
 			self.end_stored_prints(keep_doctype=self.doc_type)
 		else:
 			self.end_stored_prints()
