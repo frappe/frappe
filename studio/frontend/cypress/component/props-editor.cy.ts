@@ -3,7 +3,13 @@ import { pinia } from "../support/component"
 import { setActivePinia } from "pinia"
 import { reactive } from "vue"
 // @ts-ignore
-import { createDocumentResource, createListResource, createResource, resourcesPlugin } from "frappe-ui"
+import {
+	createDocumentResource,
+	createListResource,
+	createResource,
+	resourcesPlugin,
+	TextInput,
+} from "frappe-ui"
 import { NumberCard } from "frappe-ui/charts"
 
 import PropsEditor from "@/components/PropsEditor.vue"
@@ -111,6 +117,32 @@ describe("dynamic value selector", () => {
 		cy.contains('[role="option"]', 'employee.data["date of joining"]').click()
 		cy.wrap(block).its("componentProps.title").should("equal", '{{ employee.data["date of joining"] }}')
 		cy.then(() => (scope.resources = {}))
+	})
+
+	it("turns on sync by default for a v-model prop only", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
+		const scope = usePageScope() as any
+		scope.pageScriptBindings = { form: reactive({ leave_type: "" }) }
+		const block = getBlockInstance({ componentName: "TextInput", componentProps: { label: "" } })
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+		const syncSwitch = () => cy.get('[data-slot="footer"] [role="switch"]')
+
+		propRow("label").find("button").first().click()
+		syncSwitch().should("have.attr", "aria-checked", "false")
+		cy.get("body").type("{esc}")
+
+		propRow("modelValue").find("button").first().click()
+		syncSwitch().should("have.attr", "aria-checked", "true")
+		cy.contains('[role="option"]', "form.leave_type").click()
+		cy.wrap(block)
+			.its("componentProps.modelValue")
+			.should("deep.equal", { $type: "variable", name: "form.leave_type" })
+		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {

@@ -10,8 +10,8 @@
 	>
 		<template #trigger>
 			<IconButton
-				:icon="bindVariable ? Link2 : LucideCirclePlus"
-				:label="bindVariable ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
+				:icon="isVariableBound ? Link2 : LucideCirclePlus"
+				:label="isVariableBound ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
 				tooltipPlacement="left"
 				class="mr-1"
 				:class="attrs.class"
@@ -57,16 +57,16 @@ import LucideCirclePlus from "~icons/lucide/circle-plus"
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
 
-const props = defineProps<{ block?: Block; isVariableBound?: string | null }>()
+const props = defineProps<{ block?: Block; isVariableBound?: string | null; syncByDefault?: boolean }>()
 const emit = defineEmits<{
 	(event: "update:modelValue", value: string, bindVariable: boolean): void
 }>()
-const bindVariable = ref(!!props.isVariableBound)
+const bindVariable = ref(!!props.isVariableBound || props.syncByDefault)
 
 watch(
 	() => props.isVariableBound,
 	(newValue) => {
-		bindVariable.value = !!newValue
+		bindVariable.value = !!newValue || props.syncByDefault
 	},
 )
 
