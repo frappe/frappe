@@ -159,17 +159,33 @@ jobs:
         background: true
         run: sudo apt-get update -qq
 
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
       - parallel:
           - name: Check out the code
-            uses: actions/checkout@v7
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
           - name: Set up Python
             uses: actions/setup-python@v6
             with:
               python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
           - name: Set up Node
-            uses: actions/setup-node@v6
-            with:
-              node-version: 24
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
           - name: Set up uv
             uses: astral-sh/setup-uv@v6
             with:
