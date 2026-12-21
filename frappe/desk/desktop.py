@@ -206,6 +206,10 @@ class Workspace(DeskViews):
 		if item.get("link_type") == "DocType":
 			item["description"] = frappe.get_meta(item.link_to).description
 
+		# a link added to a standard workspace is saved as a customization, which skips `Workspace.validate`
+		if item.get("link_type") == "Report" and not item.is_query_report and not item.report_ref_doctype:
+			item["report_ref_doctype"] = self.allowed_reports.get(item.link_to, {}).get("ref_doctype")
+
 		# Translate label
 		item["label"] = _(item.label) if item.label else _(item.name)
 
@@ -301,6 +305,7 @@ class Workspace(DeskViews):
 						new_item["is_query_report"] = 1
 					else:
 						new_item["ref_doctype"] = report.get("ref_doctype")
+						new_item["report_ref_doctype"] = report.get("ref_doctype")
 
 				# Translate label
 				new_item["label"] = _(item.label) if item.label else _(item.link_to)
@@ -360,7 +365,7 @@ class Workspace(DeskViews):
 		return all_custom_blocks
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_desktop_page(page: str | dict):
 	"""Apply permissions, customizations and return the configuration for a page on desk.
@@ -719,7 +724,7 @@ def prepare_widget(config, doctype, parentfield):
 	return prepare_widget_list
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_onboarding_step(name: str | int, field: str, value: int | str):
 	"""Update status of onboaridng step
 
@@ -750,7 +755,7 @@ def update_onboarding_step(name: str | int, field: str, value: int | str):
 	update_completion(name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_apps():
 	frappe.permissions.validate_desk_user()
 	return frappe.get_active_apps()

@@ -98,6 +98,36 @@ test.describe("Query Report", () => {
 		await expect(msgprint).toContainText("Field");
 	});
 
+	test("releases draggable headers on refresh and replacement", async ({ page }) => {
+		await page.goto("/desk/query-report/Test ToDo Report");
+		await expect(page.locator(".dt-row-0")).toBeVisible();
+
+		const headers = await page.evaluate(() => {
+			const report = frappe.query_report;
+			const table = report.datatable;
+			const first = table.columnmanager.sortable;
+			report.render_datatable();
+			const second = report.datatable.columnmanager.sortable;
+			const refreshed = report.datatable === table && second.el.isConnected;
+
+			report.raw_data.add_total_row = !table.options.showTotalRow;
+			report.render_datatable();
+			return {
+				refreshed,
+				replaced: report.datatable !== table,
+				released: first.el === null && second.el === null,
+				connected: report.datatable.columnmanager.sortable.el.isConnected,
+			};
+		});
+
+		expect(headers).toEqual({
+			refreshed: true,
+			replaced: true,
+			released: true,
+			connected: true,
+		});
+	});
+
 	test("saves resized column widths", async ({ page, desk }) => {
 		await page.goto("/desk/query-report/Test ToDo Report");
 		await expect(page.locator(".datatable")).toBeAttached();

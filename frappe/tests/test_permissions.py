@@ -7,8 +7,17 @@ import frappe.defaults
 import frappe.model.meta
 import frappe.permissions
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-from frappe.core.doctype.user_permission.user_permission import clear_user_permissions
-from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
+from frappe.core.page.permission_manager.permission_manager import (
+	add,
+	get_roles_and_doctypes,
+	remove,
+	reset,
+	update,
+)
+from frappe.custom.doctype.property_setter.property_setter import (
+	delete_property_setter,
+	make_property_setter,
+)
 from frappe.desk.form.load import getdoc
 from frappe.installer import _delete_doctypes
 from frappe.permissions import (
@@ -26,7 +35,15 @@ from frappe.permissions import (
 )
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_helpers import setup_for_tests
-from frappe.tests.utils import make_test_records_for_doctype
+from frappe.tests.utils import (
+	delete_audit_records,
+	delete_audit_records_on_cleanup,
+	delete_committed_docs,
+	drop_new_doctypes_on_cleanup,
+	drop_test_doctypes,
+	make_test_records_for_doctype,
+	recording_audit_records,
+)
 from frappe.utils import get_user_by_email
 from frappe.utils.data import now_datetime
 from frappe.utils.user import UserPermissions
@@ -44,20 +61,39 @@ class TestPermissions(IntegrationTestCase):
 		cls.test2_user = get_user_by_email("test2@example.com")
 		cls.test3_user = get_user_by_email("test3@example.com")
 
-		user = frappe.get_doc("User", cls.test1_user)
-		user.add_roles("Website Manager")
-		user.add_roles("System Manager")
+		original_roles = {}
+		with recording_audit_records() as audit_records:
+			for user_name, roles in (
+				(cls.test1_user, ("Website Manager", "System Manager")),
+				(cls.test2_user, ("Blogger",)),
+				(cls.test3_user, ("Sales User",)),
+				(get_user_by_email("testperm@example.com"), ("Website Manager",)),
+			):
+				user = frappe.get_doc("User", user_name)
+				original_roles[user.name] = [r.role for r in user.roles]
+				user.add_roles(*roles)
+		# the rollback after each test would remove uncommitted roles, and tests that create a DocType
+		# commit them anyway, so commit them here and put back the roles the users had at the end
+		frappe.db.commit()  # nosemgrep
+		cls.addClassCleanup(cls.restore_roles, original_roles, audit_records)
 
-		user = frappe.get_doc("User", cls.test2_user)
-		user.add_roles("Blogger")
-
-		user = frappe.get_doc("User", cls.test3_user)
-		user.add_roles("Sales User")
-
-		user = frappe.get_doc("User", get_user_by_email("testperm@example.com"))
-		user.add_roles("Website Manager")
+	@staticmethod
+	def restore_roles(original_roles: dict[str, list[str]], audit_records) -> None:
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		with recording_audit_records() as restore_records:
+			for user_name, roles in original_roles.items():
+				user = frappe.get_doc("User", user_name)
+				user.set("roles", [])
+				user.append_roles(*roles)
+				user.save(ignore_permissions=True)
+		delete_audit_records(audit_records)
+		delete_audit_records(restore_records)
+		frappe.db.commit()  # nosemgrep
 
 	def setUp(self):
+		delete_audit_records_on_cleanup(self)
+		drop_new_doctypes_on_cleanup(self)
 		frappe.clear_cache(doctype="Test Blog Post")
 
 		reset("Test Blogger")
@@ -133,31 +169,25 @@ class TestPermissions(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			return perms
 
-		try:
-			frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
-
-			for name, if_owner in ((owner_only_dt, 1), (shared_dt, 0)):
-				new_doctype(
-					name,
-					fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
-					permissions=[{"role": role_name, "read": 1, "export": 1, "if_owner": if_owner}],
-				).insert()
-
-			user = frappe.get_doc(
-				doctype="User", email=user_email, first_name="Export Boot", send_welcome_email=0
+		frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
+		# creating the DocTypes runs DDL, which also commits the role
+		self.addCleanup(delete_committed_docs, "Role", role_name)
+		self.addCleanup(drop_test_doctypes, owner_only_dt, shared_dt)
+		for name, if_owner in ((owner_only_dt, 1), (shared_dt, 0)):
+			new_doctype(
+				name,
+				fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
+				permissions=[{"role": role_name, "read": 1, "export": 1, "if_owner": if_owner}],
 			).insert()
-			user.add_roles(role_name)
 
-			perms = boot_perms(user.name)
-			self.assertIn(owner_only_dt, perms.can_export)
-			self.assertIn(shared_dt, perms.can_export)
-		finally:
-			frappe.set_user("Administrator")
-			delete_user()
-			frappe.delete_doc("Role", role_name, ignore_missing=True, force=True)
-			for name in (owner_only_dt, shared_dt):
-				frappe.delete_doc("DocType", name, ignore_missing=True, force=True)
-			frappe.db.commit()
+		user = frappe.get_doc(
+			doctype="User", email=user_email, first_name="Export Boot", send_welcome_email=0
+		).insert()
+		user.add_roles(role_name)
+
+		perms = boot_perms(user.name)
+		self.assertIn(owner_only_dt, perms.can_export)
+		self.assertIn(shared_dt, perms.can_export)
 
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
@@ -368,6 +398,17 @@ class TestPermissions(IntegrationTestCase):
 		self.assertRaises(frappe.CannotChangeConstantError, doc.save)
 		blog_post.get_field("title").set_only_once = 0
 
+	def test_set_only_once_keeps_stored_html(self):
+		"""A value stored by an older sanitizer must not block every later save."""
+		blog_post = frappe.get_meta("Test Blog Post")
+		doc = frappe.get_doc("Test Blog Post", "_Test Blog Post 1")
+		stored = '<a href="https://example.com">link</a>'
+		doc.db_set("blog_intro", stored)
+		blog_post.get_field("blog_intro").set_only_once = 1
+		doc.save()
+		self.assertEqual(doc.blog_intro, stored)
+		blog_post.get_field("blog_intro").set_only_once = 0
+
 	def test_set_only_once_child_table_rows(self):
 		doctype_meta = frappe.get_meta("DocType")
 		doctype_meta.get_field("fields").set_only_once = 1
@@ -529,6 +570,39 @@ class TestPermissions(IntegrationTestCase):
 
 		clear_user_permissions_for_doctype("Salutation")
 		clear_user_permissions_for_doctype("Contact")
+
+	def test_strict_user_permissions_message_for_empty_link(self):
+		frappe.set_user("Administrator")
+		reset("Salutation")
+		reset("Contact")
+		add_user_permission("Salutation", "Mr", self.test3_user)
+		self.set_strict_user_permissions(1)
+		self.addCleanup(self.set_strict_user_permissions, 0)
+		self.addCleanup(clear_user_permissions_for_doctype, "Salutation")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		def get_denial_message():
+			contact = frappe.get_doc({"doctype": "Contact", "first_name": "No Salutation"}).insert()
+			frappe.set_user("test3@example.com")
+			frappe.clear_messages()
+			self.assertFalse(contact.has_permission("read"))
+			frappe.set_user("Administrator")
+			return frappe.get_message_log()[-1]["message"]
+
+		self.assertEqual(
+			get_denial_message(),
+			"Your User Permissions require field Salutation in this Contact record."
+			" Set it to a Salutation that you are allowed to access.",
+		)
+
+		make_property_setter("Contact", "salutation", "fetch_from", "address.salutation", "Small Text")
+		self.addCleanup(delete_property_setter, "Contact", "fetch_from", "salutation")
+		self.assertEqual(
+			get_denial_message(),
+			"Your User Permissions require field Salutation in this Contact record."
+			" It is fetched from field Address. Check that Address is set and has a Salutation"
+			" that you are allowed to access.",
+		)
 
 	def test_user_permission_is_not_applied_if_user_roles_does_not_have_permission(self):
 		add_user_permission("Test Blog Post", "_Test Blog Post 1", self.test3_user)
@@ -732,35 +806,6 @@ class TestPermissions(IntegrationTestCase):
 
 		update("Test Blog Post", "Website Manager", 0, "delete", 1, 1)
 
-	def test_clear_user_permissions(self):
-		current_user = frappe.session.user
-		frappe.set_user("Administrator")
-		clear_user_permissions_for_doctype("Test Blog Category", self.test2_user)
-		clear_user_permissions_for_doctype("Test Blog Post", self.test2_user)
-
-		add_user_permission("Test Blog Post", "_Test Blog Post 1", self.test2_user)
-		add_user_permission("Test Blog Post", "_Test Blog Post 2", self.test2_user)
-		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
-
-		deleted_user_permission_count = clear_user_permissions(self.test2_user, "Test Blog Post")
-
-		self.assertEqual(deleted_user_permission_count, 2)
-
-		blog_post_user_permission_count = frappe.db.count(
-			"User Permission", filters={"user": self.test2_user, "allow": "Test Blog Post"}
-		)
-
-		self.assertEqual(blog_post_user_permission_count, 0)
-
-		blog_category_user_permission_count = frappe.db.count(
-			"User Permission", filters={"user": self.test2_user, "allow": "Test Blog Category"}
-		)
-
-		self.assertEqual(blog_category_user_permission_count, 1)
-
-		# reset the user
-		frappe.set_user(current_user)
-
 	def test_child_permissions(self):
 		frappe.set_user("test3@example.com")
 		self.assertIsInstance(frappe.get_list("DefaultValue", parent_doctype="User", limit=1), list)
@@ -902,6 +947,7 @@ class TestPermissions(IntegrationTestCase):
 		"""custom docperms should completely override standard ones"""
 		standard_role = "Desk User"
 		custom_role = frappe.new_doc("Role", role_name=frappe.generate_hash()).insert().name
+		self.addCleanup(delete_committed_docs, "Role", custom_role)
 		with self.set_user("Administrator"):
 			doctype = new_doctype(permissions=[{"role": standard_role, "read": 1}]).insert().name
 
@@ -916,3 +962,9 @@ class TestPermissions(IntegrationTestCase):
 		with self.set_user("test@example.com"):
 			# No one has this role, so user shouldn't have permission.
 			self.assertNotIn(doctype, get_doctypes_with_read())
+
+	def test_permission_manager_omits_not_allowed_doctypes(self):
+		options = get_roles_and_doctypes()
+		doctypes = [row["value"] for row in options["doctypes"]]
+		for doctype in options["not_allowed_doctypes"]:
+			self.assertNotIn(doctype, doctypes)

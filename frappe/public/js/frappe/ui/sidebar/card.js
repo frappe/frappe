@@ -46,6 +46,10 @@ frappe.ui.Card = class Card {
 				card: this,
 			})
 		);
+		this.card.data("card", this);
+		if (this.dismiss_it_for) {
+			this.card.attr("data-dismiss-key", this.get_dismiss_key());
+		}
 		if (!this.primary_action_label) {
 			this.card.css("gap", "0px");
 		}
@@ -92,14 +96,14 @@ frappe.ui.Card = class Card {
 	hide() {
 		this.display = false;
 		this.parent.removeAttr("data-show");
-		this.card.removeClass("d-inline-flex");
+		this.card.removeClass("inline-flex");
 		this.card.addClass("hidden");
 	}
 	show() {
 		this.display = true;
 		this.parent.attr("data-show", "");
 		this.popper && this.popper.update();
-		this.card.addClass("d-inline-flex");
+		this.card.addClass("inline-flex");
 		this.card.removeClass("hidden");
 	}
 	get_dismiss_key() {
@@ -121,6 +125,9 @@ frappe.ui.Card = class Card {
 					let next_show_time = Date.now() + me.dismiss_intervals[me.dismiss_it_for];
 
 					localStorage.setItem(me.get_dismiss_key(), next_show_time);
+					$(`.frappe-card[data-dismiss-key="${me.get_dismiss_key()}"]`)
+						.not(me.card)
+						.each((_, el) => $(el).data("card").hide());
 				}
 				me.toggle();
 			});

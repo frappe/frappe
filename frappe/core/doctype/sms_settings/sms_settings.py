@@ -49,7 +49,7 @@ def validate_receiver_nos(receiver_list):
 	return validated_receiver_list
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_contact_number(contact_name: str, ref_doctype: str, ref_name: str):
 	"Return mobile number of the given contact."
 	frappe.has_permission("Contact", doc=contact_name, throw=True)

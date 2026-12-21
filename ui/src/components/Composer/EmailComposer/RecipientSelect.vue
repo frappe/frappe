@@ -19,14 +19,23 @@
 		>
 			<!-- Always show the avatar; the default hides it when imageless. -->
 			<template #tag="{ value, option, removeTag }">
-				<span
-					class="-my-0.5 -ml-1.5 flex min-w-0 items-center gap-1 py-0.5 pl-1.5"
-					draggable="true"
-					@dragstart="onDragStart($event, value, option)"
-				>
-					<Avatar size="xs" :image="option?.image" :label="option?.label || value" />
-					<span class="mb-0.5 leading-4 truncate">{{ option?.label || value }}</span>
-				</span>
+				<Tooltip :text="__('Click to copy')">
+					<span
+						class="-my-0.5 -ml-1.5 flex min-w-0 cursor-pointer items-center gap-1 rounded-2 py-0.5 pl-1.5 outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+						role="button"
+						tabindex="0"
+						draggable="true"
+						@click.stop="copyEmail(value)"
+						@keydown.enter.exact.prevent="copyEmail(value)"
+						@keydown.space.exact.prevent="copyEmail(value)"
+						@dragstart="onDragStart($event, value, option)"
+					>
+						<Avatar size="xs" :image="option?.image" :label="option?.label || value" />
+						<span class="truncate text-xs leading-4">{{
+							option?.label || value
+						}}</span>
+					</span>
+				</Tooltip>
 				<button
 					class="grid size-4 place-items-center rounded-1 text-ink-gray-5 hover:bg-surface-gray-4"
 					aria-label="Remove recipient"
@@ -55,9 +64,11 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from "vue";
 import { computedAsync, useDebounceFn } from "@vueuse/core";
-import { Avatar, toast } from "frappe-ui";
+import { Avatar, Tooltip, toast } from "frappe-ui";
 import LucideX from "~icons/lucide/x";
 import { MultiEmailInput, type MultiEmailOption } from "frappe-ui/experimental";
+import { useCopyText } from "../../../composables/useCopyText";
+import { translate as __ } from "../../../utils/translate";
 import type { Recipient, RecipientSearch } from "../types";
 
 const props = withDefaults(defineProps<{ placeholder?: string; search?: RecipientSearch }>(), {
@@ -68,6 +79,12 @@ const model = defineModel<Recipient[]>({ default: () => [] });
 const loading = ref(false);
 
 const emit = defineEmits<{ showCcBcc: []; move: [recipient: Recipient] }>();
+
+const copyText = useCopyText();
+
+function copyEmail(email: string) {
+	copyText(email, __("Copied to clipboard."));
+}
 
 // same payload key frappe mail uses, so the two stay swappable
 const DRAG_TYPE = "recipient";
@@ -177,9 +194,10 @@ const searchResults = computedAsync<Recipient[]>(
 	outline: none;
 }
 
-/* Clear outline on chips against the transparent container. */
+/* Clear outline on chips against the transparent container; hover and press
+   show that a click does something. */
 :deep([data-slot="tag"]) {
-	@apply border-outline-gray-2;
+	@apply border-outline-gray-2 transition hover:bg-surface-gray-2 active:scale-[0.98] active:bg-surface-gray-3;
 }
 
 /* Backspace selects the last chip (aria-current). Its own ring utilities are

@@ -38,7 +38,7 @@ MAX_ROUTES_PER_REQUEST = 100
 MAX_ROUTE_LENGTH = 140
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def deferred_insert(routes: str | list[dict[str, Any]]):
 	routes = [
 		{
@@ -52,7 +52,7 @@ def deferred_insert(routes: str | list[dict[str, Any]]):
 	_deferred_insert("Route History", routes)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def frequently_visited_links():
 	from frappe.desk.desk_views import DeskViews
 

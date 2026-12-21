@@ -61,6 +61,7 @@ frappe.ui.form.Sidebar = class {
 			this.frm.attachments.refresh();
 			this.frm.shared.refresh();
 
+			Object.assign(frappe.tags.colors, this.frm.get_docinfo()?.tag_colors);
 			this.frm.tags && this.frm.tags.refresh(this.frm.get_docinfo()?.tags);
 
 			this.refresh_web_view_count();
@@ -75,10 +76,12 @@ frappe.ui.form.Sidebar = class {
 
 		$(this.sidebar)
 			.find(".sidebar-meta-details " + classes.join(", "))
-			.tooltip()
 			.on("click", (e) => {
 				frappe.utils.copy_to_clipboard($(e.currentTarget).attr("data-copy"));
 			});
+
+		let $name = $(this.sidebar).find(".sidebar-meta-details .form-name-copy");
+		if ($name.length) frappe.ui.tooltip($name, { text: $name.attr("data-copy"), delay: 0 });
 	}
 
 	setup_editable_title() {

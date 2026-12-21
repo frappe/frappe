@@ -15,7 +15,12 @@
 			<SidePanelField label="Industry">
 				<Select v-model="doc.industry" variant="ghost" :options="industries" />
 			</SidePanelField>
-			<SidePanelField label="Expected Closing Date" required>
+			<SidePanelField
+				label="Expected Closing Date"
+				required
+				description="The day the customer is expected to sign."
+				:error="!doc.closing"
+			>
 				<TextInput
 					v-model="doc.closing"
 					variant="ghost"

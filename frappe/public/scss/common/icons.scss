@@ -21,20 +21,8 @@ use.like-icon {
 	stroke: var(--icon-stroke);
 }
 
-#icon-file-large {
-	stroke: none;
-}
-
-#icon-folder-normal-large {
-	stroke: none;
-}
-
 #icon-close {
 	fill: var(--invert-neutral);
-}
-
-.icon > .close-alt {
-	fill: var(--gray-500);
 }
 
 .liked {

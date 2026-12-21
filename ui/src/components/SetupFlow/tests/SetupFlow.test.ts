@@ -277,6 +277,33 @@ describe("SetupFlow", () => {
     expect(header.textContent).toContain("Skip setup");
   });
 
+  it("tells the footer which step is on screen", async () => {
+    const { default: SetupFlow } = await import("../SetupFlow.vue");
+    const el = document.createElement("div");
+    let slot!: SetupStepSlotProps;
+    app = createApp({
+      render: () =>
+        h(
+          SetupFlow,
+          { steps: [{ name: "goal" }, { name: "invite" }] },
+          {
+            step: (props: SetupStepSlotProps) => {
+              slot = props;
+              return h("p", props.step.name);
+            },
+            footer: ({ index }: { index: number }) =>
+              index === 0 ? h("label", "Share usage data") : null,
+          },
+        ),
+    });
+    app.mount(el);
+    expect(el.textContent).toContain("Share usage data");
+
+    slot.done();
+    await nextTick();
+    expect(el.textContent).not.toContain("Share usage data");
+  });
+
   it("switches between light and dark from the header", async () => {
     const { el } = await mountFlow();
     const toggle = () =>

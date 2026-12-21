@@ -227,7 +227,7 @@ def execute_event(doc: str | dict):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def skip_next_execution(doc: str | dict):
 	frappe.only_for("System Manager")
 	doc = frappe.parse_json(doc)

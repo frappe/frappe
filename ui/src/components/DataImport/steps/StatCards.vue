@@ -3,7 +3,7 @@
 		class="grid w-full gap-3"
 		role="list"
 		:aria-label="label"
-		:style="{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }"
+		:style="{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }"
 	>
 		<div
 			v-for="stat in stats"
@@ -35,6 +35,8 @@
 
 <script setup lang="ts">
 import { Button } from "frappe-ui";
+import { computed } from "vue";
+import { usePhone } from "../../../composables/usePhone";
 
 export interface Stat {
 	label: string;
@@ -43,5 +45,11 @@ export interface Stat {
 	download?: { title: string; onClick: () => void };
 }
 
-defineProps<{ stats: Stat[]; label: string }>();
+const props = defineProps<{ stats: Stat[]; label: string }>();
+
+const isPhone = usePhone();
+// A phone puts the tiles two by two, so each label has room.
+const columns = computed(() =>
+	isPhone.value ? Math.min(2, props.stats.length) : props.stats.length
+);
 </script>

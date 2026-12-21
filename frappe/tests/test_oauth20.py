@@ -17,7 +17,7 @@ from frappe.integrations.oauth2 import encode_params, get_openid_configuration, 
 from frappe.oauth import AUTHORIZATION_CODE_EXPIRY_SECONDS, OAuthWebRequestValidator, get_url_delimiter
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import get_test_client, make_request, suppress_stdout
-from frappe.tests.utils import make_test_records
+from frappe.tests.utils import delete_committed_docs, make_test_records
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email
 from frappe.utils.data import add_to_date, get_datetime
@@ -91,7 +91,10 @@ class TestOAuth20(FrappeRequestTestCase):
 		frappe_login_key.get_social_login_provider("Frappe", initialize=True)
 		frappe_login_key.base_url = frappe.utils.get_url()
 		frappe_login_key.enable_social_login = 0
-		frappe_login_key.insert(ignore_if_duplicate=True)
+		if not frappe.db.exists("Social Login Key", frappe.scrub(frappe_login_key.provider_name)):
+			frappe_login_key.insert()
+			# a key left behind makes the login page fail on the site
+			cls.addClassCleanup(delete_committed_docs, "Social Login Key", frappe_login_key.name)
 		frappe.db.commit()
 
 	def setUp(self):
@@ -176,9 +179,12 @@ class TestOAuth20(FrappeRequestTestCase):
 		return OAuthWebRequestValidator().authenticate_client(request)
 
 	def tearDown(self):
-		self._start_fresh_database_write()
-		self.oauth_client.delete(force=True)
 		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		client = self.oauth_client.name
+		for doctype in ("OAuth Bearer Token", "OAuth Authorization Code"):
+			delete_committed_docs(doctype, *frappe.get_all(doctype, {"client": client}, pluck="name"))
+		delete_committed_docs("OAuth Client", client)
 
 	def test_invalid_login(self):
 		with suppress_stdout():
@@ -348,9 +354,7 @@ class TestOAuth20(FrappeRequestTestCase):
 			self.assertEqual(response.status_code, 200)
 			self.assertEqual(response.json, {"active": False})
 		finally:
-			self._start_fresh_database_write()
-			other_client.delete(force=True)
-			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			delete_committed_docs("OAuth Client", other_client.name)
 
 	def test_introspect_token_reports_revoked_status_to_owner(self):
 		access_token, token = self._make_bearer_token()
@@ -361,6 +365,29 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertFalse(response.json.get("active"))
 		self.assertEqual(response.json.get("client_id"), self.client_id)
+
+	def test_introspect_token_reports_expired_access_token_inactive(self):
+		access_token, token = self._make_bearer_token()
+		refresh_token = frappe.generate_hash()
+		token.db_set(
+			{
+				"refresh_token": get_oauth_token_hash(refresh_token),
+				"expiration_time": add_to_date(None, hours=-1),
+			}
+		)
+
+		response = self.introspect(access_token, headers=self.get_client_auth_headers())
+
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.json.get("active"))
+		self.assertEqual(response.json.get("client_id"), self.client_id)
+
+		response = self.introspect(
+			refresh_token, headers=self.get_client_auth_headers(), token_type_hint="refresh_token"
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("active"))
 
 	def test_introspect_token_unknown_token_is_inactive(self):
 		response = self.introspect("this-token-does-not-exist", headers=self.get_client_auth_headers())
@@ -657,8 +684,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				},
 			)
 		finally:
-			other_client.delete(force=True)
-			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			delete_committed_docs("OAuth Client", other_client.name)
 
 		self.assertEqual(response.status_code, 400)
 		self.assertEqual(response.json.get("error"), "invalid_grant")
@@ -731,34 +757,73 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertTrue(response.json.get("access_token"))
 		self.assertTrue(response.json.get("id_token"))
 
-	def request_pkce_token(self, code_verifier):
-		update_client_for_auth_code_grant(self.client_id, public=True)
+	def test_confidential_client_accepts_valid_s256_pkce_verifier(self):
+		response = self.request_pkce_token(PKCE_CODE_VERIFIER, public=False)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("access_token"))
+		self.assertTrue(response.json.get("id_token"))
+
+	def test_confidential_client_rejects_invalid_or_missing_pkce_verifier(self):
+		for verifier, expected_error in (
+			("invalid-verifier", "invalid_grant"),
+			(None, "invalid_request"),
+		):
+			with self.subTest(code_verifier=verifier):
+				response = self.request_pkce_token(verifier, public=False)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], expected_error)
+
+	def test_confidential_client_rejects_unsolicited_pkce_verifier(self):
+		for verifier in (PKCE_CODE_VERIFIER, ""):
+			with self.subTest(code_verifier=verifier):
+				response = self.request_pkce_token(verifier, public=False, code_challenge=None)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], "invalid_grant")
+				self.assertIsNone(response.json.get("access_token"))
+
+	def test_confidential_client_without_pkce_succeeds(self):
+		response = self.request_pkce_token(None, public=False, code_challenge=None)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("access_token"))
+
+	def request_pkce_token(self, code_verifier, *, public=True, code_challenge=PKCE_CODE_CHALLENGE):
+		update_client_for_auth_code_grant(self.client_id, public=public)
 
 		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		auth_params = {
+			"client_id": self.client_id,
+			"scope": self.scope,
+			"response_type": "code",
+			"redirect_uri": self.redirect_uri,
+		}
+		if code_challenge is not None:
+			auth_params.update(
+				{
+					"code_challenge_method": "S256",
+					"code_challenge": code_challenge,
+				}
+			)
 		response = self.get(
 			"/api/method/frappe.integrations.oauth2.authorize",
-			{
-				"client_id": self.client_id,
-				"scope": self.scope,
-				"response_type": "code",
-				"redirect_uri": self.redirect_uri,
-				"code_challenge_method": "S256",
-				"code_challenge": PKCE_CODE_CHALLENGE,
-			},
+			auth_params,
 			follow_redirects=True,
 		)
 		query = parse_qs(response.request.environ["QUERY_STRING"])
 
 		return self.post(
 			"/api/method/frappe.integrations.oauth2.get_token",
-			headers=self.form_header,
+			headers=self.form_header if public else self.get_client_auth_headers(),
 			data={
 				"grant_type": "authorization_code",
 				"code": query["code"][0],
 				"redirect_uri": self.redirect_uri,
 				"client_id": self.client_id,
 				"scope": self.scope,
-				**({"code_verifier": code_verifier} if code_verifier else {}),
+				**({"code_verifier": code_verifier} if code_verifier is not None else {}),
 			},
 		)
 
@@ -913,9 +978,8 @@ class TestOAuth20(FrappeRequestTestCase):
 			self.assertEqual(revoke_token_response.status_code, 200)
 			self.assertEqual(frappe.db.get_value("OAuth Bearer Token", other_token.name, "status"), "Active")
 		finally:
-			other_token.delete(force=True)
-			other_client.delete(force=True)
-			frappe.db.commit()
+			delete_committed_docs("OAuth Bearer Token", other_token.name)
+			delete_committed_docs("OAuth Client", other_client.name)
 
 	def test_resource_owner_password_credentials_grant_is_rejected(self):
 		client = frappe.get_doc("OAuth Client", self.client_id)

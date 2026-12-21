@@ -65,7 +65,7 @@ class OutsideDeskTestCase(SidebarLayersTestCase):
 		with system_write():
 			doc.save(ignore_permissions=True)
 		self.addCleanup(frappe.delete_doc, "Sidebar", SIDEBAR, force=True, ignore_missing=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 	def save(self, layer: str, items: list[dict], **stamps) -> dict:
 		return save_sidebar_layer(SIDEBAR, layer, items, **stamps)

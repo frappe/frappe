@@ -27,7 +27,7 @@ from flow_harness.config import UDS_URL
 _POLL_INTERVAL = 0.05
 # -P keeps the cwd off sys.path: `python -m` would otherwise prepend it, and a cwd
 # inside the package tree (e.g. src/flow_harness/model) makes local modules shadow real
-# packages (flow_harness/model/litellm.py shadows litellm).
+# packages.
 _SERVE_ARGV = [sys.executable, "-P", "-m", "flow_harness.cli.main", "serve"]
 
 
@@ -171,6 +171,15 @@ def watch_parent_stdin() -> None:
 		os._exit(0)
 
 	threading.Thread(target=_watch, name="parent-watch", daemon=True).start()
+
+
+def inherited_socket() -> socket.socket | None:
+	"""The listening socket systemd passed to this process (socket activation), if any."""
+	if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+		return None
+	sock = socket.socket(fileno=3)
+	sock.set_inheritable(False)
+	return sock
 
 
 def bind_unix(socket_path: str) -> socket.socket:

@@ -90,7 +90,7 @@ class Role(Document):
 			if user_type != user.user_type:
 				user.save()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def replicate_role(self, cur_role: str, new_role: str) -> str:
 		frappe.only_for("System Manager")
 
@@ -162,7 +162,7 @@ def get_users(role):
 
 
 # searches for active employees
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def role_query(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: list | dict | str

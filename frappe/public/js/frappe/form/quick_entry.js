@@ -161,7 +161,26 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		this.render_edit_in_full_page_link();
 		this.setup_cmd_enter_for_save();
 
-		this.onhide = () => (frappe.quick_entry = null);
+		this.onhide = () => {
+			if (frappe.quick_entry === this) frappe.quick_entry = null;
+		};
+		this.on("hidden", () => {
+			if (this.display || this.modal.is_shown || this.sheet) return;
+			this.$wrapper.detach();
+			// AirDatepicker listens on window even when the input is detached.
+			for (const field of this.fields_list) {
+				if (field.datepicker && field.set_datepicker)
+					frappe.ui.form.release_datepicker(field);
+			}
+		});
+		this.on("show", () => {
+			for (const field of this.fields_list) {
+				if (field.datepicker === null && field.set_datepicker && field.$input) {
+					field.set_datepicker();
+					field.refresh();
+				}
+			}
+		});
 
 		this.show();
 		this.refresh_dependency();

@@ -662,16 +662,6 @@ body {
 			.disabled-link {
 				color: var(--ink-gray-4);
 			}
-
-			.popover {
-				display: block;
-				top: -60px;
-				max-width: 220px;
-
-				&.top > .arrow {
-					left: 20%;
-				}
-			}
 		}
 	}
 
@@ -1006,6 +996,8 @@ body {
 	}
 
 	.codex-editor {
+		position: relative;
+		z-index: 1;
 		min-height: calc(100vh - 165px);
 
 		.codex-editor__redactor {
@@ -1095,6 +1087,7 @@ body {
 				}
 
 				.ce-block__content {
+					position: relative;
 					max-width: 100%;
 					height: 100%;
 					padding: 7px;
@@ -1301,7 +1294,7 @@ body {
 					position: absolute;
 					right: 100%;
 					top: 0;
-					background: #fff;
+					background: var(--white);
 					width: 108px;
 					height: 145px;
 					box-shadow: 0 3px 15px -3px rgba(13, 20, 33, 0.13);

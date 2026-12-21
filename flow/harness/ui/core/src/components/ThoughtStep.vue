@@ -1,7 +1,7 @@
 <template>
 	<div>
-		<component
-			:is="expandable ? 'button' : 'div'"
+		<NativeTag
+			:tag="expandable ? 'button' : 'div'"
 			class="flex w-full items-baseline gap-2.5 py-1.5 text-left"
 			:class="expandable ? 'group cursor-pointer' : ''"
 			@click="expandable && (open = !open)"
@@ -27,7 +27,7 @@
 					<span>{{ __("Thinking is encrypted for this model.") }}</span>
 				</template>
 			</span>
-		</component>
+		</NativeTag>
 
 		<!-- as the turn's first thought (ThinkingBlock): a rule at its side, not a box -->
 		<div v-if="open && expandable" class="my-1 border-l-2 border-outline-gray-2 pl-3">
@@ -44,6 +44,7 @@ import { computed, nextTick, ref, watch } from "vue"
 import { usePanelOpen } from "../panels.js"
 import { __ } from "../translate.js"
 import MarkdownContent from "./MarkdownContent.vue"
+import NativeTag from "./NativeTag.js"
 import ThoughtIcon from "./ThoughtIcon.vue"
 
 const props = defineProps({

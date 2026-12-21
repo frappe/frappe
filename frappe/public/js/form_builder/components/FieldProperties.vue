@@ -148,7 +148,7 @@ let docfield_df = computed(() => {
 	</div>
 	<div class="control-data">
 		<div v-if="store.form.selected_field">
-			<div class="field" v-for="(df, i) in docfield_df" :key="i">
+			<div class="field" v-for="df in docfield_df" :key="df.fieldname">
 				<component
 					:is="df.fieldtype.replaceAll(' ', '') + 'Control'"
 					:args="args"

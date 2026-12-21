@@ -367,8 +367,8 @@ class FrappeClient:
 	def post_process(self, response):
 		try:
 			rjson = response.json()
-		except ValueError:
-			print(response.text)
+		except ValueError as e:
+			e.add_note(f"HTTP {response.status_code}, response is not JSON:\n{response.text[:1000]}")
 			raise
 
 		if rjson and (rjson.get("exc") or rjson.get("exc_type") or rjson.get("errors")):

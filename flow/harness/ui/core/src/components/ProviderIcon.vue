@@ -37,6 +37,7 @@
 <script setup>
 import { computed } from "vue"
 import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg"
+import azure from "@lobehub/icons-static-svg/icons/azure-color.svg"
 import cerebras from "@lobehub/icons-static-svg/icons/cerebras-color.svg"
 import codex from "@lobehub/icons-static-svg/icons/codex.svg"
 import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg"
@@ -68,6 +69,7 @@ const icons = {
 	deepseek,
 	mistral,
 	cerebras,
+	azure,
 	codex,
 	"opencode-go": opencode,
 	ollama,

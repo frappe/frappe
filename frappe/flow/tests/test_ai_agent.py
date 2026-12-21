@@ -478,7 +478,7 @@ class TestAgent(IntegrationTestCase):
 		from frappe.patches.v17_0.name_flow_app_rows_after_their_app import execute
 
 		# as the syncs wrote them before
-		sync_builtin_assistant(self.model.name)
+		sync_builtin_assistant()
 		for doctype, name, old_name in (
 			("Flow Tool", "frappe/read_records", "read_records"),
 			("Flow Tool", "frappe/load_skill", "load_skill"),
@@ -555,7 +555,7 @@ class TestAgent(IntegrationTestCase):
 			frappe.get_all("Flow Agent Tool", {"parent": ASSISTANT_AGENT_NAME}, pluck="tool"),
 		)
 
-		sync_builtin_assistant(self.model.name)
+		sync_builtin_assistant()
 		with self.hooked("flow_agents", "hooked_agents"):
 			sync_agents()
 		for doctype, filters in (

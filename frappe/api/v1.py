@@ -32,7 +32,7 @@ def document_list(doctype: str):
 			frappe.form_dict[param] = sbool(param_val)
 
 	# evaluate frappe.get_list
-	return frappe.call(frappe.client.get_list, doctype, **frappe.form_dict)
+	return frappe.call(frappe.client.list_documents, doctype, **frappe.form_dict)
 
 
 def handle_rpc_call(method: str):
@@ -152,8 +152,8 @@ url_rules = [
 	Rule("/method/<path:method>", endpoint=handle_rpc_call),
 	Rule("/resource/<doctype>", methods=["GET", "QUERY"], endpoint=document_list),
 	Rule("/resource/<doctype>", methods=["POST"], endpoint=create_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["GET"], endpoint=read_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["PUT"], endpoint=update_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["DELETE"], endpoint=delete_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["POST", "QUERY"], endpoint=execute_doc_method),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["GET"], endpoint=read_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["PUT"], endpoint=update_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["DELETE"], endpoint=delete_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["POST", "QUERY"], endpoint=execute_doc_method),
 ]

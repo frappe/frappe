@@ -1,10 +1,5 @@
 // Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
-import DataTable from "frappe-datatable";
-
-// Expose DataTable globally to allow customizations.
-window.DataTable = DataTable;
-
 const ONE_MINUTE = 60000;
 
 frappe.provide("frappe.widget.utils");
@@ -178,6 +173,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		this.page_title = __(this.report_name);
 		this.show_save = false;
 		this.menu_items = this.get_menu_items();
+		frappe.utils.datatable.destroy(this.datatable);
 		this.datatable = null;
 		this.export_dialog = null;
 
@@ -1223,7 +1219,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			);
 
 			if (this.datatable) {
-				this.datatable.destroy();
+				frappe.utils.datatable.destroy(this.datatable);
 				this.datatable = null;
 			}
 
@@ -1243,6 +1239,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			this.datatable.options.showTotalRow === this.raw_data.add_total_row
 		) {
 			this.datatable.options.treeView = this.tree_report;
+			frappe.utils.datatable.release_header(this.datatable);
 			this.datatable.refresh(data, columns);
 		} else {
 			let datatable_options = {
@@ -1265,6 +1262,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			if (this.report_settings.get_datatable_options) {
 				datatable_options = this.report_settings.get_datatable_options(datatable_options);
 			}
+			frappe.utils.datatable.destroy(this.datatable);
 			this.datatable = new window.DataTable(this.$report[0], datatable_options);
 		}
 
@@ -2534,7 +2532,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const execution_time_msg = __("Execution Time: {0} sec", [this.execution_time || 0.1]);
 
 		this.$report_footer.append(`<div class="col-md-12">
-			<span">${message}</span><span class="pull-right">${execution_time_msg}</span>
+			<span">${message}</span><span class="float-right">${execution_time_msg}</span>
 		</div>`);
 	}
 

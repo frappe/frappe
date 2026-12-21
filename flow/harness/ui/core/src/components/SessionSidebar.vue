@@ -302,14 +302,16 @@
 
 <script setup>
 import { computed, h, inject, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { Avatar } from "frappe-ui/src/components/Avatar"
-import { Button } from "frappe-ui/src/components/Button"
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue"
-import HoverCard from "frappe-ui/src/components/HoverCard/HoverCard.vue"
-import SidebarItem from "frappe-ui/src/components/Sidebar/SidebarItem.vue"
-import KeyboardShortcut from "frappe-ui/src/components/KeyboardShortcut/KeyboardShortcut.vue"
-import { useKeyboardShortcut } from "frappe-ui"
-import { dialog } from "frappe-ui/src/utils/dialog"
+import {
+	Avatar,
+	Button,
+	dialog,
+	Dropdown,
+	HoverCard,
+	KeyboardShortcut,
+	SidebarItem,
+	useKeyboardShortcut,
+} from "frappe-ui"
 
 import { layout, useSlide } from "../layout.js"
 import { afterMenu } from "../menu.js"
