@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import frappe
 import frappe.utils
@@ -208,7 +208,7 @@ class PrintFormat(Document):
 		if not before or app_values(self) != app_values(before):
 			frappe.throw(_("Standard Print Format cannot be updated"))
 
-		self.modified = before.modified
+		self.modified = frappe.utils.get_datetime(before.modified) + timedelta(microseconds=1)
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
