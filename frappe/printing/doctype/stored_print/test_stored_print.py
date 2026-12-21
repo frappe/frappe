@@ -399,6 +399,23 @@ class TestStoredPrint(IntegrationTestCase):
 		size = frappe.db.get_single_value("Print Settings", "pdf_page_size")
 		self.assertTrue(self.print(doc, page_settings={"pdf_page_size": size}))
 
+	def test_classic_builder_paper_size_is_not_reused_for_another_page_size(self):
+		classic = self.make_format(
+			"_Test Stored Print Classic A5",
+			custom_format=0,
+			format_data=json.dumps([{"fieldname": "some_fieldname"}]),
+			paper_size="A5",
+		)
+		with self.change_settings("Print Settings", pdf_page_size="A4"):
+			doc = self.submit_and_store()
+			self.store(doc, stored_print=self.get_stored_print(doc, classic.name).name)
+			self.assertIsNone(
+				print_stored_pdf(doc.doctype, doc.name, classic.name, page_settings={"pdf_page_size": "A4"})
+			)
+			self.assertTrue(
+				print_stored_pdf(doc.doctype, doc.name, classic.name, page_settings={"pdf_page_size": "A5"})
+			)
+
 	def test_password_encrypts_the_stored_pdf(self):
 		doc = self.submit_and_store()
 		self.assertTrue(PdfReader(BytesIO(self.print(doc, password="secret"))).is_encrypted)
