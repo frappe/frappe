@@ -64,7 +64,12 @@
 }
 
 .form-menu-sheet__tab-panel {
+	min-height: 100%;
 	padding-top: calc(var(--spacing) * 1);
+}
+
+.form-menu-sheet__empty:only-child {
+	flex: 1;
 }
 
 .form-menu-sheet__block + .form-menu-sheet__block {

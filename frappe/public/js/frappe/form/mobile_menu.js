@@ -342,6 +342,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 		const tags = (frm.doc._user_tags || "").split(",").filter(Boolean);
 		const add_tag = () => this.pick_tags();
+		const board = this.make_tag_board(tags);
 		fill_panel("tags", [
 			tags.length
 				? this.make_tab_head(__("On this record"), add_tag, __("Add Tag"))
@@ -351,7 +352,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 						action: __("Add Tag"),
 						onclick: add_tag,
 				  }),
-			this.make_tag_board(tags),
+			...(board.childElementCount ? [board] : []),
 		]);
 
 		const can_share = frappe.model.can_share(null, frm);
@@ -472,6 +473,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			title,
 			description,
 			actions: onclick ? [{ label: action, icon: "plus", onclick }] : [],
+			css_class: "form-menu-sheet__empty",
 		})[0];
 	}
 
