@@ -625,9 +625,11 @@ def is_sign_in_allowed(user: str, client: str) -> bool:
 	"""
 	try:
 		validate_sign_in(user, client)
-	except (frappe.ValidationError, frappe.AuthenticationError, frappe.PermissionError):
+	except Exception as error:
 		frappe.clear_messages()
-		return False
+		if isinstance(error, frappe.ValidationError | frappe.AuthenticationError | frappe.PermissionError):
+			return False
+		raise
 	return True
 
 
