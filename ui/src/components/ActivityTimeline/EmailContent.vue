@@ -91,6 +91,10 @@ const htmlContent = computed(
       html:not([data-quote="shown"]) .${QUOTE_CLASS} {
         display: none;
       }
+      /* stands in for the blank line Gmail puts above its quote, dropped while it was hidden */
+      .${QUOTE_CLASS} {
+        margin-top: 1em;
+      }
       body {
         margin: 0;
       }
