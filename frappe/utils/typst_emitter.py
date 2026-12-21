@@ -427,6 +427,8 @@ _TYPST_SPECIALS = re.compile(r"([\\#$*_\[\]`~'\"@<>/=+-])")
 #: escaping every dot would also break numbers like 12.5 written inside Typst code
 _TYPST_DOT_MARKUP = re.compile(r"(?m)^([ \t]*\d+)\.(?=\s|$)|(\.\.)\.")
 
+_TYPST_NON_WORD = re.compile(r"[^\w ]|_")
+
 
 class TypstRaw(str):
 	"""A Jinja value that must reach Typst unescaped: {{ x | typst_raw }}."""
@@ -439,6 +441,15 @@ def typst_escape(value):
 	return _TYPST_DOT_MARKUP.sub(r"\1\2\\.", _TYPST_SPECIALS.sub(r"\\\1", text))
 
 
+def typst_str(value):
+	"""A Jinja value as a quoted Typst string, for code: #text({{ doc.name | typst_str }}).
+
+	Unlike `q`, punctuation crosses as \\u{..} escapes, so a value placed in markup by
+	mistake still cannot run as Typst code."""
+	text = _CONTROL_CHARS.sub("", str(value if value is not None else ""))
+	return TypstRaw('"' + _TYPST_NON_WORD.sub(lambda char: f"\\u{{{ord(char[0]):x}}}", text) + '"')
+
+
 def render_typst_template(markup: str, context: dict) -> str:
 	"""Jinja for Typst blocks — every interpolated value is escaped so document
 	content crosses as text, never as Typst code; the markup around it stays raw."""
@@ -447,6 +458,7 @@ def render_typst_template(markup: str, context: dict) -> str:
 	env = get_jenv().overlay(finalize=typst_escape, autoescape=False)
 	env.filters = env.filters.copy()
 	env.filters["typst_raw"] = TypstRaw
+	env.filters["typst_str"] = typst_str
 	with safe_render_flags():
 		return env.from_string(markup).render(context)
 
