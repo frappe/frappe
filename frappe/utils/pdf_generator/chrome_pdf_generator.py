@@ -77,7 +77,7 @@ class ChromePDFGenerator:
 		# only when we want to chromium on separate docker / server ( not implemented/tested yet )
 		self.CHROMIUM_WEBSOCKET_URL = site_config.get("chromium_websocket_url", "")
 		if self.CHROMIUM_WEBSOCKET_URL:
-			frappe.warn("Using external chromium websocket url. Make sure it is accessible.")
+			frappe.logger("pdf").warning("Using external chromium websocket url. Make sure it is accessible.")
 			self._devtools_url = self.CHROMIUM_WEBSOCKET_URL
 			return
 
