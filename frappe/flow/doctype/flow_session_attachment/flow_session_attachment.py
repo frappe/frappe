@@ -111,8 +111,16 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 	turn = Turn(message=input)
 	text_files: list[tuple[dict[str, Any], str]] = []
 	file_docs: dict[str, Document] = {}
+	shared = _is_shared(session)
 	for file in files:
 		data, file_doc = load_attachment(file)
+		if shared and file_doc.is_private and _attached_elsewhere(file_doc, session.name):
+			frappe.throw(
+				_("{0} belongs to another document, so it cannot be sent to a shared chat.").format(
+					file_doc.file_name
+				),
+				frappe.PermissionError,
+			)
 		file_docs[file] = file_doc
 		row = {key: data[key] for key in ("file", "file_name", "file_size")}
 		text = data["extracted_text"]
@@ -203,6 +211,36 @@ def load_attachment(file: str) -> tuple[dict[str, Any], Document]:
 def staged_attachment(file: str) -> dict[str, Any] | None:
 	"""Read the extraction staged at upload time. None if it has expired."""
 	return frappe.cache.get_value(_cache_key(file))
+
+
+def _is_shared(session: Document) -> bool:
+	return session.general_access == "Everyone" or bool(
+		frappe.db.exists(
+			"DocShare", {"share_doctype": ATTACHMENT_DOCTYPE, "share_name": session.name, "read": 1}
+		)
+	)
+
+
+def holds_private_file_of_another_document(session: str) -> bool:
+	"""A viewer of the chat could read such a file's text, though the file's document is closed to them."""
+	files = frappe.get_all(
+		"Flow Session Attachment", filters={"parenttype": ATTACHMENT_DOCTYPE, "parent": session}, pluck="file"
+	)
+	if not files:
+		return False
+	File = frappe.qb.DocType("File")
+	return bool(
+		frappe.qb.from_(File)
+		.select(File.name)
+		.where(
+			File.name.isin(files)
+			& (File.is_private == 1)
+			& (File.attached_to_doctype != "")
+			& ((File.attached_to_doctype != ATTACHMENT_DOCTYPE) | (File.attached_to_name != session))
+		)
+		.limit(1)
+		.run()
+	)
 
 
 def _attached_elsewhere(file_doc: Document, session: str) -> bool:

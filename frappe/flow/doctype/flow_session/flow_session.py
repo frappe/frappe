@@ -28,7 +28,7 @@ from frappe.flow.lib.session import (
 	throw_server_error,
 )
 from frappe.model.document import Document
-from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
+from frappe.utils import cstr, get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
 from frappe.utils.password import get_decrypted_password
 
 # the session's Approval Mode, as the flow server names it
@@ -75,6 +75,9 @@ class FlowSession(Document):
 	def validate(self):
 		self._validate_agent_unchanged()
 		self._validate_model_enabled()
+		# stripped as Frappe strips a Select value after validate
+		if cstr(self.general_access).strip() == "Everyone" and self.has_value_changed("general_access"):
+			self.validate_shareable()
 		if self.source == "Trigger":
 			self.approval_mode = "Auto-approve"
 
@@ -109,11 +112,26 @@ class FlowSession(Document):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
 		if docshare.write or docshare.share:
 			frappe.throw(_("A chat can only be shared to view."), title=_("View Only"))
+		if docshare.read:
+			self.validate_shareable()
 		# Frappe's everyone reaches portal users too; General access keeps it to Flow users
 		if docshare.everyone and docshare.read:
 			frappe.throw(
 				_("To share a chat with everyone, use General access in its Share dialog."),
 				title=_("Not Allowed"),
+			)
+
+	def validate_shareable(self):
+		from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import (
+			holds_private_file_of_another_document,
+		)
+
+		if holds_private_file_of_another_document(self.name):
+			frappe.throw(
+				_(
+					"This chat holds a private file of another document, so it cannot be shared: people without access to that document could read it."
+				),
+				title=_("Cannot Share"),
 			)
 
 	def _validate_model_enabled(self):

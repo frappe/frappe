@@ -401,6 +401,8 @@ def set_general_access(session: str, access: str) -> str:
 			title=_("Invalid Access"),
 		)
 	if doc.general_access != access:
+		if access == "Everyone":
+			doc.validate_shareable()
 		doc.db_set("general_access", access)
 		if access == "Restricted":
 			recheck_live_access(doc.name)
