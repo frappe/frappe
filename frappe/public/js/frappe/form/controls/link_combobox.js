@@ -4,7 +4,12 @@
 // to change, remove or group ([{ group, options }]) rows before they show.
 
 import { describe_link_filters } from "./link_filter_description.js";
-import { mount_combobox, awesomplete_shim, title_text } from "./combobox_control.js";
+import {
+	mount_combobox,
+	awesomplete_shim,
+	title_text,
+	fire_selectcomplete,
+} from "./combobox_control.js";
 import { is_thenable } from "../../ui/components/utils.js";
 
 frappe.ui.form.is_combobox_link_enabled = function () {
@@ -56,9 +61,14 @@ const PRELOAD_STALE_MS = 5 * 60 * 1000;
 const preload_fallback = new Set(); // keys whose list exceeded PRELOAD_LIMIT
 const no_stamp = new Set(); // keys whose stamp request the server refused
 
+// the shape of each DocType's last rows, for the loading rows of the next search
+const row_shapes = new Map();
 // fields asking for the same image share one request
 const image_promises = new Map();
 const IMAGE_CACHE_MAX = 500;
+const image_key = (doctype, name) => `${doctype}::${name}`;
+// user images are already in boot
+const boot_image = (doctype, name) => (doctype === "User" && frappe.user_info(name).image) || null;
 
 // all request args, including get_query ones
 function cache_key(args, extra = []) {
@@ -83,9 +93,15 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 			arrow_keys_open: !this.grid_row,
 			// no chevron in Search mode, so the value gets more space
 			chevron: this.display_mode() === "Select",
+			hide_search: this.display_mode() === "Select",
+			// Select mode has no text to delete, so it always has the ×
+			clear_button: () => this.is_clear_button_enabled() || this.display_mode() === "Select",
+			// Tab picks only in Select mode, where typing jumps to a row
+			tab_selects: () => this.combobox.opts.hide_search,
 			filterable: false, // search_link does the filtering
 			options: (query, { start }) => this.fetch_options(query, start),
 			filters: () => this.get_filter_chips(),
+			loading_shape: () => this.loading_shape(),
 			actions: [
 				{
 					icon: "arrow-right",
@@ -98,10 +114,12 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 				},
 			],
 			before_open: () => this.before_open(),
+			notice: () => (this.open_args ? null : this.type_notice()),
 			// grid_row.js checks this to leave arrow keys to the dropdown
 			on_open: () => (this.autocomplete_open = true),
 			on_close: (reason) => this.on_close(reason),
 			on_change: (value, option) => this.on_pick(value, option),
+			on_reselect: (option) => fire_selectcomplete(this, option),
 		});
 
 		mount_combobox(this, combobox);
@@ -194,6 +212,10 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 			this.combobox.set_disabled(this.$input.prop("disabled"));
 			// a Dynamic Link's doctype can change
 			this.combobox.set_chevron(this.display_mode() === "Select");
+			// while open, keep the mode the open chose (Select falls back to Search for long lists)
+			if (!this.combobox.is_open) {
+				this.combobox.set_hide_search(this.display_mode() === "Select");
+			}
 		}
 	}
 
@@ -203,7 +225,7 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		if (!this.combobox) return;
 		// ignore the old value coming back during a clear; a new value cancels the clear
 		if (this.combobox.pending_clear && value === this.combobox.cleared_value) return;
-		const avatar = this.show_image();
+		const avatar = !this.in_cell() && this.show_image();
 		const label = text || (value == null ? undefined : String(value));
 		this.combobox.set_value(value, { label, avatar });
 		this.update_open_link();
@@ -234,6 +256,22 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		return (frappe.boot.link_settings || {})[this.get_link_doctype()] || {};
 	}
 
+	// before the first search, guess a subtitle from what usually brings one
+	loading_shape() {
+		const doctype = this.get_link_doctype();
+		const shape = row_shapes.get(doctype);
+		if (shape) return shape;
+		const avatar = this.show_image();
+		const meta = doctype && frappe.get_meta(doctype);
+		const description = !!(avatar || this.is_title_link() || meta?.search_fields);
+		return { avatar, description };
+	}
+
+	// a grid or report cell's static text has no image, so the edited one has none either
+	in_cell() {
+		return !!(this.grid_row || this.$wrapper?.closest(".dt-cell__edit").length);
+	}
+
 	// boot has image fields only for DocTypes that show images
 	show_image() {
 		return !!this.link_settings().image_field;
@@ -242,20 +280,42 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 	// field name comes from boot, so no meta load needed
 	get_image(name) {
 		const doctype = this.get_link_doctype();
-		const key = `${doctype}::${name}`;
+		const key = image_key(doctype, name);
 		if (!image_promises.has(key)) {
 			remember(image_promises, key, this.load_image(doctype, name), IMAGE_CACHE_MAX);
 		}
 		return image_promises.get(key);
 	}
 
+	// many names in one request; each is then cached as get_image caches it
+	get_images(names) {
+		const doctype = this.get_link_doctype();
+		const image_field = this.link_settings().image_field;
+		const missing = names.filter(
+			(name) => !image_promises.has(image_key(doctype, name)) && !boot_image(doctype, name)
+		);
+		if (missing.length > 1 && image_field && frappe.model.can_read(doctype)) {
+			const loaded = frappe.db
+				.get_list(doctype, {
+					filters: { name: ["in", missing] },
+					fields: ["name", image_field],
+					limit: missing.length,
+				})
+				.then((rows) => new Map(rows.map((row) => [row.name, row[image_field] || null])))
+				.catch(() => new Map());
+			for (const name of missing) {
+				const image = loaded.then((images) => images.get(name) || null);
+				remember(image_promises, image_key(doctype, name), image, IMAGE_CACHE_MAX);
+			}
+		}
+		return Promise.all(names.map((name) => this.get_image(name)));
+	}
+
 	load_image(doctype, name) {
 		const image_field = this.link_settings().image_field;
 		if (!doctype || !image_field) return Promise.resolve(null);
-		// user images are already in boot
-		if (doctype === "User" && frappe.user_info(name).image) {
-			return Promise.resolve(frappe.user_info(name).image);
-		}
+		const in_boot = boot_image(doctype, name);
+		if (in_boot) return Promise.resolve(in_boot);
 		// get_value needs read permission; avoid an error dialog
 		if (!frappe.model.can_read(doctype)) return Promise.resolve(null);
 		return frappe.db
@@ -276,15 +336,46 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		// no try/catch: a Single doctype should show "not a valid DocType"
 		this.open_args = this.get_search_args("") || null;
 		// nothing to search yet, e.g. a Dynamic Link with no doctype
-		if (!this.open_args) return false;
-		this.open_mode = this.resolve_mode();
+		if (!this.open_args) {
+			// a Dynamic Link's list says which type to pick first (see notice)
+			if (this.df.fieldtype !== "Dynamic Link") return false;
+			this.combobox.opts.search_placeholder = null;
+			// the type was picked a moment ago and is still being saved: show the rows once it is
+			const type_write = this.type_field()?.last_write;
+			if (type_write && type_write !== this.waited_type_write) {
+				this.waited_type_write = type_write;
+				Promise.resolve(type_write).then(() => {
+					const cb = this.combobox;
+					if (cb.is_open && cb.notice) cb.load();
+				});
+			}
+			return;
+		}
+		// asked again while the user types (Dynamic Link): a Select list would ignore the typed text
+		this.open_mode = this.combobox.typed ? "Search" : this.resolve_mode();
 		const searching = this.open_mode === "Search";
 		const opts = this.combobox.opts;
 		opts.search_placeholder = __("Search {0}...", [__(this.open_args.doctype)]);
 		opts.footer = this.get_footer_rows();
-		// Select: no search box; typing still jumps to a row
-		opts.hide_search = !searching;
+		this.combobox.set_hide_search(!searching);
 		opts.page_size = searching ? this.open_args.page_length : null;
+	}
+
+	// the field holding a Dynamic Link's doctype: in the form, its grid row or the list's toolbar
+	type_field() {
+		const fields =
+			this.layout?.fields_dict ||
+			this.grid_row?.on_grid_fields_dict ||
+			(!this.frm && window.cur_list?.page?.fields_dict);
+		return fields?.[this.df.options];
+	}
+
+	type_notice() {
+		const type_df =
+			this.type_field()?.df || frappe.meta.get_docfield(this.df.parent, this.df.options);
+		return type_df?.label
+			? __("Select {0} first", [__(type_df.label, null, type_df.parent)])
+			: __("Select a type first");
 	}
 
 	// Select, unless set to Search or the list is too long
@@ -295,7 +386,17 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		return preload_fallback.has(cache_key(this.open_args)) ? "Search" : "Select";
 	}
 
-	fetch_options(query, start = 0) {
+	fetch_options(query, start = 0, waited = false) {
+		// the list opened before a Dynamic Link's type was saved: look it up now
+		if (!this.open_args) {
+			this.open_args = this.get_search_args("") || null;
+			if (this.open_args) this.open_mode = "Search";
+		}
+		// typed fast: the type may still be checked by the server, so wait for it once
+		const type_write = this.type_field()?.last_write;
+		if (!this.open_args && !waited && this.df.fieldtype === "Dynamic Link" && type_write) {
+			return Promise.resolve(type_write).then(() => this.fetch_options(query, start, true));
+		}
 		if (!this.open_args) return [];
 		let result;
 		if (this.open_mode !== "Search") {
@@ -374,6 +475,12 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 					}
 				}
 				const options = rows.map((row) => this.to_option(row, context));
+				if (options.length) {
+					row_shapes.set(context.doctype, {
+						avatar: context.show_image,
+						description: options.some((option) => option.description),
+					});
+				}
 				const result = paged ? { rows: options, has_more: more } : options;
 				if (use_cache) {
 					remember(search_cache, key, { result, time: Date.now() }, SEARCH_CACHE_MAX);
@@ -528,7 +635,7 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		if (description) description = __(title_text(description));
 		if (show_image) {
 			// image is in the result, so no extra request
-			const key = `${doctype}::${row.value}`;
+			const key = image_key(doctype, row.value);
 			remember(image_promises, key, Promise.resolve(row.image || null), IMAGE_CACHE_MAX);
 		}
 		// the raw title goes to the title cache: shown text is converted once, when it's drawn
@@ -637,7 +744,7 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 		}
 		// set the value, then trigger change for dialogs and MultiSelectDialog
 		this.$input.trigger("change");
-		this.$input.trigger("awesomplete-selectcomplete");
+		fire_selectcomplete(this, option);
 		return this.last_write;
 	}
 

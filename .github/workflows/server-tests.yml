@@ -3,6 +3,9 @@ name: Server
 on:
   repository_dispatch:
     types: [frappe-framework-change]
+  push:
+    branches:
+      - version-16-hotfix
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -83,6 +86,34 @@ jobs:
           fail_ci_if_error: true
           verbose: true
           flags: server
+
+  save-timings:
+    name: Save Test Timings
+    needs: [test, checkrun]
+    if: ${{ needs.test.result == 'success' && needs.checkrun.outputs.build == 'strawberry' && contains(fromJSON('["push", "workflow_dispatch", "schedule"]'), github.event_name) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download test timings
+        uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: test-timings-mariadb-*
+      - name: Merge test timings
+        run: |
+          python3 -c '
+          import glob, json, os
+          merged = {}
+          for p in sorted(glob.glob("test-timings-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
+          '
+      - name: Save MariaDB test timings cache
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: v16-test-timings-mariadb-${{ github.run_id }}
 
   dispatch:
     name: Downstream

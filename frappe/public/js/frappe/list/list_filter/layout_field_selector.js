@@ -132,12 +132,8 @@ export default class LayoutFieldSelector {
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-<<<<<<< HEAD
-			const can_remove = is_subject || is_status ? "hide" : "d-flex";
-=======
-			const can_remove = is_subject || is_status || is_tag_field(field) ? "hide" : "flex";
+			const can_remove = is_subject || is_status || is_tag_field(field) ? "hide" : "d-flex";
 			const hidden = is_tag_field(field) && !this.list_view.tags_shown ? "hide" : "";
->>>>>>> b79d05e (feat(desk): show tags with the Tag component everywhere in the desk)
 			const width = this.get_field_width(field, idx);
 
 			rows += `

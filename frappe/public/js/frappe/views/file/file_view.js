@@ -283,7 +283,6 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 		const base_url = frappe.urllib.get_base_url();
 		let html = this.data
 			.map((d) => {
-				const icon_class = d.icon_class + "-large";
 				const align_file_body_class =
 					d._type == "image" ? "align-flex-start" : "align-center";
 				const file_url = frappe.utils.escape_html(d.file_url);
@@ -291,10 +290,7 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 				let file_body_html =
 					d._type == "image"
 						? `<div class="file-image"><img class="w-100" src="${file_url}" alt="${d.file_name}"></div>`
-						: frappe.utils.icon(icon_class, {
-								width: "40px",
-								height: "45px",
-						  });
+						: frappe.utils.icon(d.icon_class, "xl");
 				const name = escape(d.name);
 				const copy_url_btn = `
 					<div class="copy-file-url hidden-xs" title="${__(

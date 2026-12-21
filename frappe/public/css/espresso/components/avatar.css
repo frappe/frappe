@@ -10,7 +10,7 @@
  *   data-size    xs | sm | md | lg | xl | 2xl | 3xl   (default: md)
  *   data-shape   circle | square                      (default: circle)
  *   data-theme   gray | blue | green | amber | red | violet | orange | pink |
- *                yellow | teal | cyan | purple                (default: gray)
+ *                yellow | teal | cyan | purple | shade        (default: gray)
  *
  * The theme colors the initials fallback; an image simply covers it.
  * An optional status dot sits at the bottom-right corner:
@@ -164,6 +164,12 @@
 .es-avatar[data-theme="purple"] {
     --es-av-bg: var(--surface-purple-2);
     --es-av-fg: var(--ink-purple-8);
+}
+
+/* see-through, so it shows on gray fields, rows and tags where gray-2 would vanish */
+.es-avatar[data-theme="shade"] {
+    --es-av-bg: var(--surface-alpha-gray-3);
+    --es-av-fg: var(--ink-gray-6);
 }
 
 /* ---- children ---- */

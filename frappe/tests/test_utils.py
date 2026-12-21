@@ -244,6 +244,11 @@ class TestFilters(IntegrationTestCase):
 		}
 		self.assertFalse(evaluate_filters(doc, [("last_password_reset_date", "Timespan", "today")]))
 
+	def test_time_comparison(self):
+		self.assertFalse(compare(time(8), "=", time(9), "Time"))
+		self.assertTrue(compare(time(8), "<", "09:00:00", "Time"))
+		self.assertTrue(compare(time(8, microsecond=1), "=", timedelta(hours=8, microseconds=1), "Time"))
+
 	def test_between_operator(self):
 		"""Test 'between' operator for inclusive range checks."""
 		# Numbers

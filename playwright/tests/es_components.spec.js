@@ -358,6 +358,37 @@ test.describe("Espresso components", () => {
 		});
 	});
 
+	test.describe("Tag", () => {
+		test.beforeEach(async ({ page }) => {
+			await show(page, "Tag");
+		});
+
+		test("Enter clicks a tag, while the × and Delete dismiss it without a click", async ({
+			page,
+		}) => {
+			await page.evaluate(() => {
+				window.__tag_clicks = 0;
+				frappe.show_alert = () => window.__tag_clicks++;
+			});
+			const filters = explorer_group(page, "Filters").locator(".es-tag");
+			await expect(filters).toHaveCount(2);
+
+			await filters.first().focus();
+			await page.keyboard.press("Enter");
+			await filters.first().locator(".es-tag__dismiss").click();
+			await expect(filters).toHaveCount(1);
+
+			await filters.first().focus();
+			await page.keyboard.press("Delete");
+			await expect(filters).toHaveCount(0);
+			expect(await page.evaluate(() => window.__tag_clicks)).toBe(1);
+
+			const disabled = explorer_group(page, "Disabled").locator(".es-tag");
+			await expect(disabled).not.toHaveAttribute("tabindex");
+			await expect(disabled.locator(".es-tag__dismiss")).toBeDisabled();
+		});
+	});
+
 	test.describe("Popover", () => {
 		test.beforeEach(async ({ page }) => {
 			await show(page, "Popover");

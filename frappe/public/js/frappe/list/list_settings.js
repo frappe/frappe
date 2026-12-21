@@ -156,15 +156,11 @@ export default class ListSettings {
 			}
 			let is_sortable = idx == 0 ? `` : `sortable`;
 			let show_sortable_handle = idx == 0 ? `hide` : ``;
-<<<<<<< HEAD
-			let can_remove = idx == 0 || is_status_field(me.fields[idx]) ? `hide` : `d-flex`;
-=======
 			let can_remove =
 				idx == 0 || is_status_field(me.fields[idx]) || is_tag_field(me.fields[idx])
 					? `hide`
-					: `flex`;
+					: `d-flex`;
 			let hidden = is_tag_field(me.fields[idx]) && !me.show_tags;
->>>>>>> b79d05e (feat(desk): show tags with the Tag component everywhere in the desk)
 			let label = __(me.fields[idx].label, null, me.doctype);
 			if (repeated_labels.has(me.fields[idx].label))
 				label += ` (${me.fields[idx].fieldname})`;

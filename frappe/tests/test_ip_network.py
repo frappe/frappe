@@ -2,7 +2,12 @@ from ipaddress import IPv4Network, IPv6Network
 
 import frappe
 from frappe.tests import UnitTestCase
-from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks, validate_ip_networks
+from frappe.utils.ip_network import (
+	get_client_ip,
+	get_ip_networks,
+	is_ip_in_networks,
+	validate_ip_networks,
+)
 
 
 class TestIPNetwork(UnitTestCase):
@@ -75,3 +80,35 @@ class TestIPNetwork(UnitTestCase):
 
 	def test_ipv4_mapped_address_matches_ipv4_mapped_network(self):
 		self.assertTrue(is_ip_in_networks("::ffff:10.0.0.7", [IPv6Network("::ffff:10.0.0.0/104")]))
+
+	def test_client_ip_ignores_forwarded_for_from_a_public_peer(self):
+		self.assertEqual(get_client_ip("203.0.113.9", ["198.51.100.1"]), "203.0.113.9")
+
+	def test_client_ip_is_read_from_forwarded_for_of_a_local_or_private_proxy(self):
+		for peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "172.17.0.1", "10.0.0.2", "fd00::2", "", None):
+			with self.subTest(peer=peer):
+				self.assertEqual(get_client_ip(peer, ["198.51.100.1"]), "198.51.100.1")
+
+	def test_client_ip_skips_addresses_that_the_client_wrote_before_the_proxy_appended(self):
+		for forwarded_for in (["203.0.113.66, 198.51.100.1"], ["203.0.113.66", "198.51.100.1"]):
+			with self.subTest(forwarded_for=forwarded_for):
+				self.assertEqual(get_client_ip("127.0.0.1", forwarded_for), "198.51.100.1")
+
+	def test_client_ip_skips_a_chain_of_private_proxies(self):
+		self.assertEqual(get_client_ip("172.17.0.1", ["198.51.100.1, 10.0.0.5, 127.0.0.1"]), "198.51.100.1")
+
+	def test_client_ip_is_the_first_hop_when_every_hop_is_private(self):
+		self.assertEqual(get_client_ip("127.0.0.1", ["192.168.1.20, 10.0.0.5"]), "192.168.1.20")
+
+	def test_client_ip_stops_at_an_entry_that_is_not_an_address(self):
+		self.assertEqual(get_client_ip("127.0.0.1", ["198.51.100.1, unknown, 10.0.0.5"]), "10.0.0.5")
+		self.assertEqual(get_client_ip("127.0.0.1", ["<script>"]), "127.0.0.1")
+
+	def test_client_ip_drops_the_port_that_a_proxy_adds(self):
+		self.assertEqual(get_client_ip("10.0.0.2", ["198.51.100.1:51234"]), "198.51.100.1")
+		self.assertEqual(get_client_ip("10.0.0.2", ["[2001:db8::1]:443"]), "2001:db8::1")
+		self.assertEqual(get_client_ip("10.0.0.2", ["[2001:db8::1]"]), "2001:db8::1")
+
+	def test_client_ip_is_the_peer_without_forwarded_for(self):
+		self.assertEqual(get_client_ip("127.0.0.1", []), "127.0.0.1")
+		self.assertIsNone(get_client_ip(None, []))

@@ -15,6 +15,30 @@ export const ALIGNS = ["start", "center", "end"];
 // breathing room kept between a panel and the edge of the viewport
 export const VIEWPORT_PAD = 8;
 
+let origin_probe = null;
+
+// where top: 0 / left: 0 of a fixed panel lands on screen: (0, 0), except on iOS with the keyboard
+// open, where the page scrolls but fixed panels stay put
+export function fixed_origin() {
+	if (!origin_probe?.isConnected) {
+		origin_probe = document.createElement("div");
+		origin_probe.setAttribute("aria-hidden", "true");
+		origin_probe.style.cssText =
+			"position: fixed; top: 0; left: 0; width: 0; height: 0; visibility: hidden; pointer-events: none";
+		document.body.appendChild(origin_probe);
+	}
+	const { top, left } = origin_probe.getBoundingClientRect();
+	return { top, left };
+}
+
+// the part of the page on screen, in getBoundingClientRect coordinates; a phone keyboard shrinks it
+export function visible_area() {
+	const vv = window.visualViewport;
+	if (!vv) return { top: 0, bottom: window.innerHeight };
+	const top = fixed_origin().top + vv.offsetTop;
+	return { top, bottom: top + vv.height };
+}
+
 /**
  * Decide where a panel goes, relative to the anchor rect (a trigger button,
  * a submenu row, or the right-click position). The panel must already be in
@@ -90,8 +114,9 @@ export function place(panel, anchor, side, align, offset) {
 	left = Math.min(Math.max(left, VIEWPORT_PAD), window.innerWidth - rect.width - VIEWPORT_PAD);
 	top = Math.min(Math.max(top, VIEWPORT_PAD), window.innerHeight - rect.height - VIEWPORT_PAD);
 
-	panel.style.top = `${Math.round(top)}px`;
-	panel.style.left = `${Math.round(left)}px`;
+	const origin = fixed_origin();
+	panel.style.top = `${Math.round(top - origin.top)}px`;
+	panel.style.left = `${Math.round(left - origin.left)}px`;
 	panel.setAttribute("data-side", side);
 	panel.setAttribute("data-align", align);
 }

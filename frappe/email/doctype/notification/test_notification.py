@@ -787,6 +787,8 @@ class TestNotification(IntegrationTestCase):
 		frappe.db.rollback()
 		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
 		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
+		frappe.delete_doc_if_exists("Notification", "Notification with Jinja Template")
+		frappe.delete_doc_if_exists("Notification", "Test Filters Condition")
 		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
 
@@ -819,6 +821,7 @@ class TestNotification(IntegrationTestCase):
 		recipients = [d.recipient for d in email_queue.recipients]
 		self.assertTrue("test1@example.com" in recipients)
 		self.assertEqual(notification.enabled, 1)
+		notification.delete()
 
 	def test_filters_condition(self):
 		"""Test Notification with Condition Type 'Filters'."""
@@ -849,6 +852,7 @@ class TestNotification(IntegrationTestCase):
 		recipients = [d.recipient for d in email_queue.recipients]
 		self.assertTrue("test1@example.com" in recipients)
 		self.assertEqual(notification.enabled, 1)
+		notification.delete()
 
 	def test_email_template_content_for_email_and_system_notification(self):
 		"""email_template should drive content for both the Email channel and the bell (Send System Notification)."""

@@ -1,8 +1,12 @@
+from unittest.mock import patch
+
 import frappe
+from frappe.auth import CookieManager, LoginManager
 from frappe.desk.desk_views import DeskViews
-from frappe.desk.doctype.note.note import _get_unseen_notes, get_unseen_notes, mark_as_seen
+from frappe.desk.doctype.note.note import get_unseen_notes, mark_as_seen
 from frappe.desk.doctype.sidebar.test_sidebar import developer_mode
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email, set_request
 
 
 class TestBootData(IntegrationTestCase):
@@ -20,8 +24,11 @@ class TestBootData(IntegrationTestCase):
 		)
 		note.insert()
 
-		frappe.set_user("test@example.com")
-		_get_unseen_notes()
+		with patch.object(frappe.local, "request", None, create=True), patch.object(frappe.db, "commit"):
+			set_request(path="/")
+			frappe.local.cookie_manager = CookieManager()
+			LoginManager().login_as(get_user_by_email("test@example.com"))
+
 		unseen_notes = [d.title for d in get_unseen_notes()]
 		self.assertListEqual(unseen_notes, ["Test Note"])
 
