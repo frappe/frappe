@@ -261,7 +261,7 @@ class Event(Document):
 			sync_user_settings()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_attending_status(event_name: str, attendee: str, status: str):
 	event_doc = frappe.get_doc("Event", event_name)
 	caller = frappe.session.user
@@ -365,7 +365,7 @@ def send_event_digest():
 			)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=5 * 60, stale_while_revalidate=60 * 60)
 def get_events(
 	start: str | date,
@@ -520,7 +520,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 1)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, jump_ahead)
 
 		elif e.repeat_on == "Quarterly":
 			first_occurence_in_range = e.starts_on.date()
@@ -529,7 +530,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 3)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, 3 * jump_ahead)
 
 		elif e.repeat_on == "Yearly":
 			first_occurence_in_range = e.starts_on.date()
@@ -538,7 +540,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_years(target_date, 1)
+				jump_ahead += 1
+				target_date = add_years(first_occurence_in_range, jump_ahead)
 
 		elif e.repeat_on == "Half Yearly":
 			first_occurence_in_range = e.starts_on.date()
@@ -547,7 +550,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 6)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, 6 * jump_ahead)
 
 	# Remove events that are not in the range and boolean weekdays fields
 	for event in resolved_events:

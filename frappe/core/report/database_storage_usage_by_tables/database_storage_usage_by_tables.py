@@ -66,7 +66,7 @@ def execute(filters=None):
 	return COLUMNS, data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def optimize_doctype(doctype_name: str):
 	frappe.only_for("System Manager")
 	frappe.enqueue(

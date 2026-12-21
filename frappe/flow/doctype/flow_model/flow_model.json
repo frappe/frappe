@@ -52,7 +52,7 @@
    "options": "Flow Provider"
   },
   {
-   "description": "LiteLLM model identifier. With a Provider linked, pick or type just the model (e.g. <code>claude-sonnet-4-6</code>); otherwise use <code>provider/model</code> form, e.g. <code>anthropic/claude-sonnet-4-6</code>, <code>openai/gpt-4.1</code>, <code>ollama/llama3.1</code>",
+   "description": "The model, as <code>provider/model</code>. With a Provider linked, pick or type just the model (e.g. <code>claude-sonnet-4-6</code>); otherwise use <code>provider/model</code> form, e.g. <code>anthropic/claude-sonnet-4-6</code>, <code>openai/gpt-4.1</code>, <code>ollama/llama3.1</code>",
    "fieldname": "model_id",
    "fieldtype": "Autocomplete",
    "in_list_view": 1,
@@ -82,7 +82,7 @@
    "label": "Base URL"
   },
   {
-   "description": "Extra LiteLLM params sent with every call to this model, e.g. <code>{\"provider\": {\"zdr\": true}}</code> for OpenRouter's zero data retention. Flow Users can read them, so keep keys out.",
+   "description": "Extra fields sent in the body of every call to this model, e.g. <code>{\"provider\": {\"zdr\": true}}</code> for OpenRouter's zero data retention. <code>headers</code> are sent as HTTP headers and <code>timeout</code> is the wait in seconds. On Azure, <code>deployment</code> names a deployment called otherwise than its model. Flow Users can read them, so keep keys out.",
    "fieldname": "extra_params",
    "fieldtype": "JSON",
    "label": "Extra Params"
@@ -101,7 +101,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-05 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Model",

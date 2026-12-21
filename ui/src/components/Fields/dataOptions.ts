@@ -27,6 +27,7 @@ export function dataInputAttrs(option: string | undefined): {
 }
 
 export function dataHref(field: FieldMeta, value: unknown): DataHref | null {
+  if (field.masked) return null;
   const option = dataOption(field);
   if (typeof value !== "string" || !value.trim()) return null;
   if (option === "Email") return mailHref(value);

@@ -107,9 +107,11 @@ def is_valid_http_method(method):
 	if hasattr(frappe.local, "job"):
 		return
 
-	http_method = frappe.local.request.method
+	request = getattr(frappe.local, "request", None)
+	if not request:
+		return
 
-	if http_method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
+	if request.method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
 		frappe.throw_permission_error()
 
 
@@ -182,37 +184,38 @@ def upload_file():
 		file = files["file"]
 		filename = file.filename
 
-		if frappe.form_dict.get("chunk_index") is not None:
-			current_chunk = int(frappe.form_dict.chunk_index)
-			total_chunks = int(frappe.form_dict.total_chunk_count)
-			offset = int(frappe.form_dict.chunk_byte_offset)
-		else:
-			offset = 0
-			current_chunk = 0
-			total_chunks = 1
-
 		from frappe.storage.upload import check_declared_size
 
 		total_file_size = int(frappe.form_dict.total_file_size or 0)
 		check_declared_size(total_file_size)
 
-		temp_path = get_chunk_temp_path(filename, is_private)
-		with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
-			f.seek(offset)
-			f.write(file.stream.read())
+		if frappe.form_dict.get("chunk_index") is None:
+			content = file.stream.read()
+			check_declared_size(len(content))
+			if len(content) < total_file_size:
+				frappe.throw(_("The uploaded file is incomplete."), title=_("Upload Failed"))
+		else:
+			current_chunk = int(frappe.form_dict.chunk_index)
+			total_chunks = int(frappe.form_dict.total_chunk_count)
+			offset = int(frappe.form_dict.chunk_byte_offset)
 
-		uploaded_size = temp_path.stat().st_size
-		try:
-			check_declared_size(uploaded_size)
-		except MaxFileSizeReachedError:
+			temp_path = get_chunk_temp_path(filename, is_private)
+			with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
+				f.seek(offset)
+				f.write(file.stream.read())
+
+			uploaded_size = temp_path.stat().st_size
+			try:
+				check_declared_size(uploaded_size)
+			except MaxFileSizeReachedError:
+				temp_path.unlink()
+				raise
+
+			if not uploaded_size >= total_file_size or current_chunk != total_chunks - 1:
+				return
+
+			content = temp_path.read_bytes()
 			temp_path.unlink()
-			raise
-
-		if not uploaded_size >= total_file_size or current_chunk != total_chunks - 1:
-			return
-
-		content = temp_path.read_bytes()
-		temp_path.unlink()
 		content_type = guess_type(filename)[0]
 		if optimize and content_type == "application/pdf":
 			from frappe.utils.pdf import optimize_pdf
@@ -246,7 +249,7 @@ def upload_file():
 			frappe.throw(_("You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."))
 
 	if method:
-		method = resolve_method(method)
+		method = resolve_method(frappe.override_whitelisted_method(method))
 		is_whitelisted(method)
 		is_valid_http_method(method)
 		return method()
@@ -361,11 +364,18 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		if not isinstance(dn, str | int):
 			frappe.throw("'dn' must be a string or an integer")
 
-		doc = frappe.get_doc(dt, dn, check_permission=True)
-
+		doc = frappe.get_doc(dt, dn)
 	else:
-		docs = frappe.parse_json(docs)
-		doc = frappe.get_doc(docs)
+		doc = frappe.get_doc(frappe.parse_json(docs))
+
+	method_obj = getattr(doc, method)
+	fn = getattr(method_obj, "__func__", method_obj)
+	is_whitelisted(fn)
+	is_valid_http_method(fn)
+
+	if dt:
+		doc.check_permission("read")
+	else:
 		if not doc.is_new() or doc.meta.issingle or frappe.db.exists(doc.doctype, doc.name):
 			frappe.has_permission(doc.doctype, "read", doc.name, throw=True)
 		else:
@@ -373,18 +383,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		doc._original_modified = doc.modified
 		doc.check_if_latest()
 
-	if not doc:
-		frappe.throw_permission_error()
-
 	try:
 		args = frappe.parse_json(args)
 	except ValueError:
 		pass
-
-	method_obj = getattr(doc, method)
-	fn = getattr(method_obj, "__func__", method_obj)
-	is_whitelisted(fn)
-	is_valid_http_method(fn)
 
 	fnargs = list(signature(method_obj).parameters)
 

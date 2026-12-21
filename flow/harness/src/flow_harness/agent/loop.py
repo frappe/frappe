@@ -216,7 +216,8 @@ async def compact(instructions: str | None, inputs: LoopInputs) -> AsyncIterator
 		cancellation=inputs.abort,
 		summary_instructions=instructions,
 		resolve_attachment=inputs.resolve_attachment,
-		params=reasoning_params(inputs.model_name, inputs.reasoning_effort),
+		# thinking would use up the summary's output cap
+		params=reasoning_params(inputs.model_name, "off"),
 	):
 		yield event
 	yield RunEnded(reason="done")
@@ -498,7 +499,8 @@ async def _compact_once(
 		compaction_reason=reason,
 		cancellation=inputs.abort,
 		resolve_attachment=inputs.resolve_attachment,
-		params=reasoning_params(inputs.model_name, inputs.reasoning_effort),
+		# thinking would use up the summary's output cap
+		params=reasoning_params(inputs.model_name, "off"),
 	):
 		if isinstance(event, Compaction):
 			context.mark_compacted()
@@ -897,6 +899,8 @@ async def _review_model(inputs: LoopInputs) -> Model:
 			**(reasoning_params(name, "off") or {}),
 		},
 		refresh_auth=auth.refresh,
+		api=(small.api if small else inputs.config.api) or auth.api,
+		session_id=inputs.session_id,
 	)
 
 
@@ -919,6 +923,8 @@ async def _authenticated_model(inputs: LoopInputs) -> Model:
 		headers=auth.headers,
 		params=inputs.config.model_params,
 		refresh_auth=auth.refresh,
+		api=inputs.config.api or auth.api,
+		session_id=inputs.session_id,
 	)
 
 

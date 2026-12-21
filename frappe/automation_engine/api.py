@@ -37,7 +37,7 @@ def _check_config_permission():
 	frappe.has_permission("Automation Flow", "create", throw=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_automation_capabilities(doctype: str | None = None, trigger_type: str | None = None) -> dict:
 	"""Triggers, custom events, fields and serialized actions available for `doctype`."""
 	_check_config_permission()
@@ -59,7 +59,7 @@ def get_automation_capabilities(doctype: str | None = None, trigger_type: str | 
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def validate_action_params(
 	action_type: str, doctype: str | None, params: str, trigger_type: str | None = None
 ) -> dict:
@@ -79,7 +79,7 @@ def validate_action_params(
 		return {"valid": False, "errors": [{"fieldname": None, "message": str(e)}]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_param_options(
 	action_type: str, fieldname: str, doctype: str, params: str | None = None, search_text: str | None = None
 ):
@@ -115,7 +115,7 @@ def run_manually(automation: str, docname: str | None = None) -> dict:
 	return {"queued": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_runs(reference_doctype: str, reference_name: str) -> list:
 	"""Return the run history for a document (timeline feed)."""
 	frappe.has_permission(reference_doctype, "read", doc=reference_name, throw=True)

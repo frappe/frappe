@@ -28,7 +28,12 @@ import { useFieldDisplay } from "../FormLayout/useFieldDisplay";
 import FieldDescription from "./FieldDescription.vue";
 import { useInputFrame } from "./inputFrame";
 
-const props = defineProps<FieldComponentProps>();
+const props = defineProps<
+	FieldComponentProps & {
+		/** No value shows as empty, not `0`: a filter input, where empty means no filter. */
+		allowEmpty?: boolean;
+	}
+>();
 const emit = defineEmits<FieldComponentEmits>();
 const frame = useInputFrame(props);
 
@@ -45,15 +50,21 @@ const doc = inject(DocKey, null);
 const parentDoc = inject(ParentDocKey, null);
 const displayField = useFieldDisplay();
 
-// A numeric field has no empty state — Frappe shows `0`. Coerce here, not in the shared
+// A numeric field has no empty state — Frappe shows `0` — unless `allowEmpty`. Coerce here, not in the shared
 // formatter whose `'' for empty` contract the panel relies on.
-const display = computed(() =>
-	focused.value ? draft.value : formatted(numericValue(props.modelValue))
-);
+const display = computed(() => {
+	if (focused.value) return draft.value;
+	if (props.allowEmpty && isEmpty(props.modelValue)) return "";
+	return formatted(numericValue(props.modelValue));
+});
 
 /** Treat a null/blank model value as `0` (a number field's default). */
 function numericValue(value: any): any {
-	return value == null || value === "" ? 0 : value;
+	return isEmpty(value) ? 0 : value;
+}
+
+function isEmpty(value: any): boolean {
+	return value == null || value === "";
 }
 
 /** The value as the panel and a read-only field show it, with the site's precision and the resolved currency. */
@@ -72,7 +83,10 @@ function parse(s: string): number | string {
 // Show raw value while focused and select-all so a fresh entry overwrites (Frappe's FormattedInput).
 function onFocus() {
 	focused.value = true;
-	draft.value = String(numericValue(props.modelValue));
+	draft.value =
+		props.allowEmpty && isEmpty(props.modelValue)
+			? ""
+			: String(numericValue(props.modelValue));
 	nextTick(() => inputRef.value?.el?.select());
 }
 

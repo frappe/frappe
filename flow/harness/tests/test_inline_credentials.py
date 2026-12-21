@@ -4,11 +4,13 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
+from flow_harness.agent import loop
 from flow_harness.model.auth import ResolvedModelAuth, resolve_model_auth
 from flow_harness.model.credentials import CredentialStore
+from flow_harness.model.mock import MockModel
 from flow_harness.server import create_app
 from flow_harness.server.policy import DEPLOYED, ServerPolicy
-from flow_harness.session.config import SessionConfig
+from flow_harness.session.config import SessionConfig, SmallModelConfig
 from flow_harness.session.store import SessionStore
 
 KEY = "sk-inline-secret"
@@ -94,6 +96,29 @@ def test_inline_credentials_accepted_and_redacted(tmp_path):
 			assert KEY not in response.text, policy
 
 
+def test_an_api_flow_has_no_client_for_is_refused_at_once(tmp_path):
+	store = _store(tmp_path)
+	c = _client(store, ServerPolicy(inline_credentials=True))
+	for body in (
+		{"api": "soap"},
+		{"small_model": {"model": "acme/m", "api": "soap"}},
+		{"subagents": [{"name": "a", "api": "soap"}]},
+	):
+		assert c.post("/sessions", json={"cwd": str(tmp_path), **body}).status_code == 422, body
+	sid = c.post("/sessions", json={"cwd": str(tmp_path), "api": "gemini"}).json()["session_id"]
+	assert c.post(f"/sessions/{sid}/model", json={"model": "acme/m", "api": "soap"}).status_code == 422
+	assert store.get(sid).config.api == "gemini"
+
+
+def test_the_api_names_are_those_of_flows_clients():
+	from typing import get_args
+
+	from flow_harness.model.providers.builtin import APIS
+	from flow_harness.session.config import ProviderApi
+
+	assert set(get_args(ProviderApi)) == set(APIS)
+
+
 def test_set_model_replaces_key_base_and_params_as_one_unit(tmp_path):
 	"""Flow sends the inline fields on every switch, so a key never lands on a stale
 	endpoint or with stale params."""
@@ -134,6 +159,15 @@ def test_set_model_replaces_key_base_and_params_as_one_unit(tmp_path):
 	switch("mock", api_key=None, api_base=None)
 	assert (config.api_key, config.api_base, config.model_params) == (None, None, {})
 
+	# the API of a provider of one's own belongs to the unit
+	switch("acme/model-x", api_key=KEY, api_base="http://gw.localhost", api="anthropic_messages")
+	assert (config.api_key, config.api_base, config.api) == (KEY, "http://gw.localhost", "anthropic_messages")
+	assert _store(tmp_path).get(sid).config.api == "anthropic_messages"
+	switch("mock", api_key="sk-second")
+	assert (config.api_key, config.api_base, config.api) == ("sk-second", None, None)
+	switch("acme/model-x", api="gemini")
+	assert (config.api_key, config.api_base, config.api) == (None, None, "gemini")
+
 
 def test_failed_persist_reverts_the_model_change_too(tmp_path, monkeypatch):
 	"""set_model commits the model durably before the creds land in meta; a failed
@@ -173,15 +207,17 @@ def test_resolve_model_auth_prefers_inline(tmp_path):
 async def test_every_model_call_carries_the_inline_credentials_and_params(tmp_path, monkeypatch):
 	calls = []
 
-	async def completion(**kwargs):
-		calls.append(kwargs)
-		return {"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}]}
+	def get_model(name, **access):
+		calls.append(access)
+		return MockModel()
 
-	monkeypatch.setattr("litellm.acompletion", completion)
+	monkeypatch.setattr("flow_harness.agent.loop.get_model", get_model)
+	monkeypatch.setattr("flow_harness.session.session.get_model", get_model)
 	session = _store(tmp_path).create(
 		SessionConfig(
 			cwd=str(tmp_path),
-			model="openai/test",
+			model="acme/test",
+			api="chat_completions",
 			api_key=KEY,
 			api_base="http://gw.localhost",
 			model_params={"provider": {"zdr": True}},
@@ -194,8 +230,74 @@ async def test_every_model_call_carries_the_inline_credentials_and_params(tmp_pa
 
 	assert len(calls) == 2  # the turn and the title
 	for call in calls:
-		assert (call["api_key"], call["api_base"], call["provider"]) == (
+		assert (call["api_key"], call["api_base"], call["params"]["provider"]) == (
 			KEY,
 			"http://gw.localhost",
 			{"zdr": True},
 		)
+
+
+async def test_every_model_call_carries_the_api_of_a_provider_of_ones_own(tmp_path, monkeypatch):
+	built = []
+
+	def get_model(name, **access):
+		built.append((name, access["api"], access["api_base"]))
+		chats.add(access.get("session_id"))
+		return MockModel()
+
+	monkeypatch.setattr("flow_harness.agent.loop.get_model", get_model)
+	monkeypatch.setattr("flow_harness.session.session.get_model", get_model)
+	own = {"api_key": KEY, "api_base": "http://gw.localhost", "api": "anthropic_messages"}
+	small = SmallModelConfig(model="tiny/model-y", api_base="http://small.localhost", api="gemini")
+	for small_model, side_call in (
+		(None, ("acme/model-x", "anthropic_messages", "http://gw.localhost")),
+		(small, ("tiny/model-y", "gemini", "http://small.localhost")),
+	):
+		built.clear()
+		chats = set()
+		config = SessionConfig(cwd=str(tmp_path), model="acme/model-x", small_model=small_model, **own)
+		session = _store(tmp_path).create(config)
+		handle = await session.run("hello")
+		await handle.task
+		await session._title_task
+		# the turn and the title
+		turn = ("acme/model-x", "anthropic_messages", "http://gw.localhost")
+		assert sorted(built) == sorted([turn, side_call])
+		assert chats == {session.id}  # for a gateway that routes a chat's requests together
+
+
+async def test_every_model_call_on_a_custom_endpoint_speaks_its_api(tmp_path, monkeypatch):
+	built = []
+
+	def get_model(name, **access):
+		built.append((name, access["api"], access["api_base"]))
+		return MockModel()
+
+	monkeypatch.setattr("flow_harness.agent.loop.get_model", get_model)
+	monkeypatch.setattr("flow_harness.session.session.get_model", get_model)
+	store = _store(tmp_path)
+	store.credential_store.set_custom(
+		"custom-box",
+		display_name="Box",
+		base_url="http://box.localhost",
+		models=("box/big", "box/tiny"),
+		api="anthropic_messages",
+	)
+	config = SessionConfig(cwd=str(tmp_path), model="box/big", small_model=SmallModelConfig(model="box/tiny"))
+	session = store.create(config)
+	handle = await session.run("hello")
+	await handle.task
+	await session._title_task
+	await session._suggest_replies(None)
+	inputs = loop.LoopInputs(
+		config=config,
+		model_name="box/big",
+		messages=[],
+		credential_store=store.credential_store,
+		abort=asyncio.Event(),
+	)
+	await loop._review_model(inputs)
+
+	# the turn, the title, the replies and the reviewer
+	box = ("anthropic_messages", "http://box.localhost")
+	assert sorted(built) == sorted([("box/big", *box), ("box/tiny", *box)] * 2)

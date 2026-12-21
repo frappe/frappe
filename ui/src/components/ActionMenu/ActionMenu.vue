@@ -32,10 +32,27 @@
 							:class="{ 'hover:bg-surface-gray-2': !item.disabled }"
 						>
 							<template v-if="item.icon" #prefix>
-								<span :class="[item.icon, 'size-4']" aria-hidden="true" />
+								<span
+									:class="[
+										item.icon,
+										'size-4',
+										{ 'text-ink-red-7': item.theme === 'red' },
+									]"
+									aria-hidden="true"
+								/>
 							</template>
-							<span class="block truncate">{{ item.label }}</span>
-							<template v-if="item.suffix" #suffix>
+							<span
+								class="block truncate"
+								:class="{ 'text-ink-red-7': item.theme === 'red' }"
+								>{{ item.label }}</span
+							>
+							<template v-if="item.checked" #suffix>
+								<span
+									class="lucide-check size-4 text-ink-gray-7"
+									aria-label="Selected"
+								/>
+							</template>
+							<template v-else-if="item.suffix" #suffix>
 								<span class="text-ink-gray-5">{{ item.suffix }}</span>
 							</template>
 						</ItemListRow>
@@ -50,9 +67,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h } from "vue";
+import { computed } from "vue";
 import { BottomSheet, Dropdown, ItemListRow } from "frappe-ui";
 import { usePhone } from "../../composables/usePhone";
+import { menuOptions } from "./menuOptions";
 import type { ActionMenuGroup, ActionMenuItem } from "./types";
 
 const props = defineProps<{
@@ -67,26 +85,12 @@ const props = defineProps<{
 const isPhone = usePhone();
 const open = defineModel<boolean>("open", { default: false });
 
-const options = computed(() =>
-	props.groups.map((group) => ({
-		group: group.label ?? "",
-		hideLabel: !group.label,
-		options: group.items.map((item) => ({
-			label: item.label,
-			icon: item.icon,
-			disabled: item.disabled,
-			onClick: item.onClick,
-			slots: item.suffix
-				? { suffix: () => h("span", { class: "text-ink-gray-5" }, item.suffix) }
-				: undefined,
-		})),
-	}))
-);
+const options = computed(() => menuOptions(props.groups));
 
 // ItemListRow only looks disabled; the click still arrives.
 function pick(item: ActionMenuItem) {
 	if (item.disabled) return;
-	open.value = false;
-	item.onClick();
+	if (!item.keepOpen) open.value = false;
+	item.onClick?.();
 }
 </script>

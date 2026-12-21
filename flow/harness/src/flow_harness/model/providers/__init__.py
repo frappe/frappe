@@ -1,1 +1,1 @@
-"""Native (non-litellm) providers, registered by `flow_harness.model`."""
+"""Providers, registered by `flow_harness.model`."""

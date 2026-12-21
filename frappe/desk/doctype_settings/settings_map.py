@@ -18,7 +18,7 @@ from frappe import _
 from frappe.model import no_value_fields
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def has_settings_map(doctype: str) -> bool:
 	"""Cheap existence check: does this doctype have a settings map?
 
@@ -31,7 +31,7 @@ def has_settings_map(doctype: str) -> bool:
 	return bool(frappe.db.exists("DocType Settings Map", {"applies_to_doctype": doctype, "is_active": 1}))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_settings_map(doctype: str) -> list[dict]:
 	"""Resolve `doctype`'s settings-map rows into grouped, editable fields.
 

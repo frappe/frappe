@@ -5,7 +5,9 @@
 		size="lg"
 		class="min-w-0 max-w-40 gap-1.5 transition-colors duration-150 hover:bg-surface-gray-2"
 	>
-		<span class="size-2 shrink-0 rounded-full" :class="colorToken(color)" />
+		<template #prefix>
+			<span class="size-2 rounded-full" :class="colorToken(color)" />
+		</template>
 		<span :title="label" class="min-w-0 truncate text-ink-gray-7">{{ label }}</span>
 		<template v-if="$slots.suffix" #suffix>
 			<slot name="suffix" />

@@ -250,7 +250,7 @@ def _sanitize_sorting(sort_field, sort_order, valid_fields: set[str]) -> tuple[s
 	return sort_field, "asc" if order == "asc" else "desc"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_list_filter(
 	name: str,
 	filter_name: str | None = None,
@@ -295,7 +295,7 @@ def update_list_filter(
 	return doc.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_list_filter(name: str):
 	"""Delete a saved filter with permission checks."""
 	doc = frappe.get_doc("List Filter", name)
@@ -310,13 +310,13 @@ def delete_list_filter(name: str):
 
 
 # Backward compatibility for older clients during rollout.
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_list_layout(name: str, **kwargs):
 	if "layout_name" in kwargs and "filter_name" not in kwargs:
 		kwargs["filter_name"] = kwargs.pop("layout_name")
 	return update_list_filter(name, **kwargs)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_list_layout(name: str):
 	return delete_list_filter(name)

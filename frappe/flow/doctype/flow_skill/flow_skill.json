@@ -55,17 +55,17 @@
    "default": "0",
    "fieldname": "is_system_generated",
    "fieldtype": "Check",
-   "label": "System Generated",
+   "label": "Is Standard",
    "no_copy": 1,
    "read_only": 1
   },
   {
-   "description": "The app that ships this skill in its skills folder.",
+   "description": "The app this skill belongs to. It shows in that app's settings; with no app, it shows in every app's.",
    "fieldname": "app",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "label": "App",
-   "no_copy": 1,
-   "read_only": 1
+   "options": "Installed Applications",
+   "read_only_depends_on": "eval:doc.is_system_generated"
   },
   {
    "fieldname": "section_break_description",
@@ -97,7 +97,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-30 12:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Skill",

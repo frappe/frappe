@@ -28,7 +28,7 @@ def get_size(path: Path):
 	return f"{size / 1024:.1f}K"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_backup_files():
 	frappe.only_for("System Manager")
 	backup_limit = frappe.get_system_settings("backup_limit")
@@ -79,7 +79,7 @@ def delete_downloadable_backups():
 	cleanup_old_backups(backups, backup_limit)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def schedule_files_backup(user_email: str):
 	from frappe.utils.background_jobs import enqueue, get_jobs
 

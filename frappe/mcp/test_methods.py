@@ -9,7 +9,7 @@ from frappe.core.doctype.user.user import User
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.email.doctype.email_template.email_template import EmailTemplate
 from frappe.mcp.test_utils import McpTestCase
-from frappe.tests.utils import whitelist_for_tests
+from frappe.tests.utils import delete_committed_docs, whitelist_for_tests
 
 
 class TestCallMethod(McpTestCase):
@@ -26,9 +26,7 @@ class TestCallMethod(McpTestCase):
 	def tearDown(self):
 		try:
 			frappe.set_user("Administrator")
-			for name in self.names:
-				frappe.delete_doc_if_exists("ToDo", name)
-			frappe.db.commit()  # nosemgrep
+			delete_committed_docs("ToDo", *self.names)
 		finally:
 			super().tearDown()
 
@@ -208,7 +206,7 @@ class TestCallMethod(McpTestCase):
 			subject="MCP",
 			response="MCP",
 		).insert()
-		self.addCleanup(frappe.delete_doc_if_exists, "Email Template", template.name)
+		self.addCleanup(delete_committed_docs, "Email Template", template.name)
 		for method, expected in (("mcp_get", "GET"), ("mcp_post", None)):
 			with self.subTest(method=method):
 				with (

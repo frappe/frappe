@@ -14,7 +14,7 @@ const globals = [
 	"requestAnimationFrame",
 	"cancelAnimationFrame",
 ];
-const types = ["Document", "Element", "SVGElement", "HTMLElement", "Node", "Event"];
+const types = ["Document", "Element", "SVGElement", "HTMLElement", "Node", "Event", "CustomEvent"];
 for (const name of [...globals, ...types]) {
 	globalThis[name] = dom.window[name];
 }
@@ -29,17 +29,17 @@ dom.window.matchMedia = (query) => ({
 	matches: query === "(min-width: 768px)",
 	addEventListener() {},
 });
-const { createApp, nextTick, reactive } = await import("vue");
+const { createApp, h, nextTick, reactive, ref } = await import("vue");
 const { createRouter, createWebHistory } = await import("vue-router");
 const { routes } = await import("../src/router.js");
 // as the island on /flow runs them
 const router = createRouter({ history: createWebHistory("/flow"), routes });
-const { loadComponent, loadModule, transport } = await import("./helpers/components.js");
+const { coreDialog, loadComponent, loadModule, transport } = await import("./helpers/components.js");
 // the copy the compiled components import
-const { setPanel } = await loadModule("panel.js");
+const { hostMode } = await loadModule("panel.js");
 const FlowPage = await loadComponent("chat/FlowPage.vue");
 const ShareChat = await loadComponent("chat/ShareChat.vue");
-const SetupState = await loadComponent("chat/SetupState.vue");
+const SetupPanel = await loadComponent("@framework/ui/components/FlowSettings/SetupPanel.vue");
 
 const boot = {
 	csrf_token: "token",
@@ -97,10 +97,12 @@ async function until(check) {
 
 const ann = { name: "u-ann", email: "ann@example.com", full_name: "Ann", user_image: null };
 const bob = { name: "u-bob", email: "bob@example.com", full_name: "Bob", user_image: null };
-function mountPage(t, props = { boot }) {
+// `mode` is how the chat is hosted, as App gives it; none is the /flow page
+function mountPage(t, props = { boot }, mode = null) {
 	const el = document.createElement("div");
 	document.body.append(el);
 	const app = createApp(FlowPage, props).use(router);
+	if (mode) app.provide("flowMode", mode);
 	app.mount(el);
 	t.after(() => {
 		app.unmount();
@@ -315,7 +317,8 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 		"frappe.desk.search.search_link": [],
 	});
 	transport.calls.length = 0;
-	const el = mountPage(t, { boot: admin });
+	const hosted = { ...hostMode({}) };
+	const el = mountPage(t, { boot: admin }, hosted);
 	// a file waits in the open chat's box, under the page that follows
 	await until(() => called("frappe.flow.api.entries"));
 	const chat = el.querySelector("textarea").closest("main");
@@ -349,9 +352,9 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 			new dom.window.KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true })
 		);
 	// in the launcher's panel it is left to the page around it
-	setPanel("desk");
+	hosted.inPanel = true;
 	pressSave(title());
-	setPanel(null);
+	hosted.inPanel = false;
 	await nextTick();
 	assert.ok(!called("frappe.client.insert"));
 	const over = document.body.appendChild(document.createElement("div"));
@@ -414,6 +417,154 @@ test("a setup form's record page creates a record at its new address, Cmd+S savi
 	router.push("/s/S1");
 	await until(() => router.currentRoute.value.path === "/s/S1");
 	assert.equal(dialog.asked.length, 4);
+});
+
+test("a new chat follows its agent's model over a reload, unless the user picked another", async (t) => {
+	const user = { name: "follower@example.com" };
+	const prefs = `flow.page.${user.name}.prefs`;
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	const on = (model) => ({
+		...boot,
+		user,
+		models: ["First", "Second", "Third"].map(row),
+		agents: [{ name: "flow", title: "Flow", model }],
+	});
+	const load = async (model) => {
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = document.createElement("div");
+		const app = createApp(FlowPage, { boot: on(model) }).use(router);
+		app.mount(el);
+		await until(() => el.querySelector("fieldset button[title]"));
+		const shown = el.querySelector("fieldset").innerHTML;
+		app.unmount();
+		return ["First", "Second", "Third"].filter((name) => shown.includes(`title="${name}`));
+	};
+	const pick = (model) =>
+		localStorage.setItem(prefs, JSON.stringify({ ...JSON.parse(localStorage.getItem(prefs)), lastModel: model }));
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.deepEqual(await load("First"), ["First"]);
+	assert.deepEqual(await load("Second"), ["Second"], "the admin changed the default");
+	pick("Third");
+	assert.deepEqual(await load("Second"), ["Third"]);
+	assert.deepEqual(await load("First"), ["Third"], "a pick outlasts a new default");
+
+	// a browser from before the page kept what it followed
+	localStorage.removeItem(`flow.page.${user.name}.followed_model`);
+	pick("First");
+	assert.deepEqual(await load("First"), ["First"]);
+	assert.deepEqual(await load("Second"), ["Second"]);
+});
+
+test("a new chat runs on the model its composer shows, and leaves one it can't name to the server", async (t) => {
+	await router.replace("/");
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	// the page loads while its agent runs on `model`; by the time it sends, the default is Second
+	const sent = async (name, model) => {
+		const on = (now) => ({
+			...boot,
+			user: { name },
+			models: ["First", "Second"].map(row),
+			agents: [{ name: "flow", title: "Flow", model: now }],
+		});
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = mountPage(t, { boot: on(model) });
+		await until(() => el.querySelector("fieldset button[title]"));
+		const shown = el.querySelector("fieldset button[title]").title;
+		transport.answers["frappe.flow.api.boot"] = on("Second");
+		transport.calls.length = 0;
+		const textarea = el.querySelector("textarea");
+		textarea.value = "hi";
+		textarea.dispatchEvent(new Event("input"));
+		await nextTick();
+		el.querySelector("button[aria-label='Send']").click();
+		await until(() => called("frappe.flow.api.run"));
+		await router.replace("/");
+		return [shown, args("frappe.flow.api.create_session").model];
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.deepEqual(await sent("sends-shown@example.com", "First"), ["First", "First"]);
+	assert.deepEqual(await sent("sends-none@example.com", null), ["Choose Model", null]);
+	assert.deepEqual(await sent("sends-off@example.com", "Off"), ["Off", null]);
+});
+
+test("a new chat drops its agent's model when the default is cleared, and keeps the user's own pick", async (t) => {
+	const user = { name: "cleared@example.com" };
+	const prefs = `flow.page.${user.name}.prefs`;
+	const row = (name) => ({ name, title: name, model_id: `openai/${name}`, provider: "openai" });
+	const on = (model) => ({
+		...boot,
+		user,
+		models: ["First", "Second"].map(row),
+		agents: [{ name: "flow", title: "Flow", model }],
+	});
+	const last = () => JSON.parse(localStorage.getItem(prefs)).lastModel;
+	const load = async (model) => {
+		transport.answers["frappe.flow.api.boot"] = on(model);
+		const el = document.createElement("div");
+		const app = createApp(FlowPage, { boot: on(model) }).use(router);
+		app.mount(el);
+		await until(() => el.querySelector("fieldset button[title]"));
+		app.unmount();
+		return last();
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+
+	assert.equal(await load("First"), "First");
+	assert.equal(await load(null), undefined);
+	for (const pick of ["First", "Second"]) {
+		localStorage.setItem(prefs, JSON.stringify({ ...JSON.parse(localStorage.getItem(prefs)), lastModel: pick }));
+		assert.equal(await load(null), pick);
+	}
+});
+
+test("a chat waiting for the default model says why over its model picker, with a link for who may change it", async (t) => {
+	await router.replace("/");
+	// a new chat on its agent's `model`, in a browser that has picked none
+	let users = 0;
+	const show = async (model, fields) => {
+		const user = { name: `waiting-${users++}@example.com` };
+		const on = { ...boot, user, agents: [{ name: "flow", title: "Flow", model }], ...fields };
+		transport.answers["frappe.flow.api.boot"] = on;
+		const el = mountPage(t, { boot: on });
+		await until(() => el.querySelector("textarea"));
+		await nextTick();
+		return el;
+	};
+	t.after(() => (transport.answers["frappe.flow.api.boot"] = boot));
+	const off = { default_model: "Opus", default_model_needed: true };
+	const line = (el) =>
+		el.textContent.match(/(No default model|(Opus|Sonnet) (is off|can't answer|isn't available)).*?(default|different model)\./)?.[0];
+	const link = (el) => [...el.querySelectorAll("button")].find((b) => / default$/.test(b.textContent.trim()));
+
+	const admin = await show("Opus", off);
+	assert.equal(line(admin), "Opus is off. Pick another model or change the default.");
+	assert.ok(link(admin));
+
+	assert.equal(
+		line(await show("Sonnet", { ...off, default_model: "Sonnet" })),
+		"Sonnet can't answer: its provider is off. Turn it on, pick another model or change the default."
+	);
+	const unset = await show(null, { ...off, default_model: null });
+	assert.equal(line(unset), "No default model is set. Pick a model or choose a default.");
+	assert.ok(link(unset));
+
+	// boot asks nothing of who may not change the default: they keep the plain line
+	const user = await show("Opus", { default_model: "Opus", default_model_needed: false });
+	assert.equal(line(user), "Opus isn't available to you. Pick a different model.");
+	assert.equal(link(user), undefined);
+	// a chat on a model of its own has nothing to say of the default
+	assert.equal(line(await show("Sonnet", off)), undefined);
+
+	// a started chat keeps its model, which a new default can't change
+	await router.replace("/s/S1");
+	t.after(() => router.replace("/"));
+	transport.answers["frappe.flow.api.session"] = { ...session, model: "Opus" };
+	t.after(() => (transport.answers["frappe.flow.api.session"] = session));
+	const started = await show("Opus", off);
+	await until(() => line(started));
+	assert.equal(line(started), "Opus isn't available to you. Pick a different model.");
 });
 
 test("boot is refetched only for the records it lists, skills when a skill or an agent changes, a renamed agent or model stays the one a new chat starts with, and settings open once on a blank record asked for", async (t) => {
@@ -482,8 +633,7 @@ test("without a model the normal page shows the setup state and no composer, and
 	});
 	const el = mountPage(t, { boot: { ...boot, models: [] } });
 	await until(() => called("frappe.flow.api.list_sessions"));
-	await nextTick();
-	assert.ok(el.querySelector("[data-stub=SetupState]"));
+	await until(() => el.querySelector("[data-stub=SetupPanel]"));
 	assert.ok(!el.textContent.includes("What can I help you with?"));
 	assert.equal(el.querySelector("textarea"), null);
 	assert.ok(
@@ -509,18 +659,18 @@ test("without a model the normal page shows the setup state and no composer, and
 			{ ...boot, models: [], permissions, providers: provider ? [provider] : [], site_key: siteKey },
 			{ refresh: () => refreshes++ }
 		);
-		const state = { opened: 0 };
 		const setup = document.createElement("div");
-		const app = createApp(SetupState).use(router);
-		app.provide("flow", { setSettingsOpen: () => state.opened++ });
+		const app = createApp(SetupPanel);
 		app.provide("flowPage", page);
 		app.mount(setup);
 		t.after(() => app.unmount());
-		return { page, setup, state };
+		return { page, setup };
 	};
 
 	// one who may add providers and models connects in place, their own server too
 	const admin = mountSetup({ "Flow Provider": ["create"], "Flow Model": ["create"] });
+	// the provider setup loads lazily, once; later mounts render it at once
+	await until(() => admin.setup.querySelector("[data-stub=ConnectSetup]"));
 	const connect = admin.setup.querySelector("[data-stub=ConnectSetup]");
 	assert.ok(connect);
 	// connected, boot is refetched for its models and everyone is told
@@ -572,7 +722,7 @@ test("without a model the normal page shows the setup state and no composer, and
 });
 
 test("the site key's notice links the processors, adds the key's provider once accepted and says why when it can't", async (t) => {
-	const SiteKeyNotice = await loadComponent("chat/setup/SiteKeyNotice.vue");
+	const SiteKeyNotice = await loadComponent("@framework/ui/components/FlowSettings/SiteKeyNotice.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	const events = [];
@@ -636,14 +786,9 @@ test("an explicit conversation URL opens even outside the recent session list, s
 
 test("in the panel a chat that cannot open gives way to a new one without a word, unless an app asked for it", async (t) => {
 	const { toast } = await import("./helpers/components.js");
-	const { setAskedSession } = await loadModule("panel.js");
 	const saved = { ...transport.answers };
-	setPanel("desk");
-	t.after(() => {
-		Object.assign(transport.answers, saved);
-		setPanel(null);
-		setAskedSession(null);
-	});
+	const hosted = reactive({ panel: "desk", asked: null });
+	t.after(() => Object.assign(transport.answers, saved));
 	transport.answers["frappe.flow.api.session"] = ({ session }) => {
 		throw new Error(`Flow Session ${session} not found`);
 	};
@@ -652,12 +797,12 @@ test("in the panel a chat that cannot open gives way to a new one without a word
 	// the chat the panel last showed, since deleted
 	await router.replace("/s/gone");
 	transport.calls.length = 0;
-	mountPage(t);
+	mountPage(t, { boot }, hostMode(hosted));
 	await until(() => called("frappe.flow.api.session") && router.currentRoute.value.path === "/");
 	assert.deepEqual(toast.errors, []);
 
 	// one an app asked for
-	setAskedSession("wrong");
+	hosted.asked = "wrong";
 	await router.replace("/s/wrong");
 	await until(() => toast.errors.length);
 	assert.deepEqual(toast.errors, ["Flow Session wrong not found"]);
@@ -1041,4 +1186,267 @@ test("a first message sent while the chat list loads keeps the page on its new c
 	await new Promise((resolve) => setTimeout(resolve, 30));
 	assert.equal(router.currentRoute.value.path, "/");
 	assert.ok(!called("frappe.flow.api.session"));
+});
+
+test("on an app's page the chat is only the conversation, flat on its own surface; it reports its title to the app and leaves the window's keys, title and history to it", async (t) => {
+	const { keyboardShortcuts } = await import("./helpers/components.js");
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	transport.answers["frappe.flow.api.session"] = { ...session, name: "titled", title: "Q3 plan" };
+	await router.replace("/");
+	transport.calls.length = 0;
+	keyboardShortcuts.length = 0;
+	document.title = "Chat - CRM";
+	const titles = [];
+	const el = document.createElement("div");
+	document.body.append(el);
+	const admin = { ...boot, permissions: { "Flow Model": ["read", "write", "create", "delete"] } };
+	const app = createApp(FlowPage, { boot: admin }).use(router);
+	app.provide("flowMode", hostMode({ embedded: true }));
+	app.provide("flowHost", { title: (title) => titles.push(title), actions() {} });
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	await until(() => called("frappe.flow.api.list_sessions"));
+
+	// the app's own sidebar lists the chats
+	assert.equal(el.querySelector("aside"), null);
+	assert.equal(el.querySelector("button[title='Show sidebar']"), null);
+	assert.ok(!called("frappe.apps.get_apps"));
+	assert.ok(!keyboardShortcuts.some((shortcut) => shortcut.combo === "Mod+K"));
+	// one surface with the app's page: no raised card on the sidebar's colour
+	const root = el.firstElementChild;
+	assert.ok(!root.classList.contains("flow-sidebar-surface"));
+	assert.ok(root.classList.contains("bg-surface-base"));
+	const surface = el.querySelector("main").parentElement;
+	assert.ok(!["md:m-1", "md:rounded-5", "md:shadow-sm"].some((name) => surface.classList.contains(name)));
+	assert.ok(!el.querySelector("button[title='Close']"));
+	assert.ok(!el.querySelector("button[title='Open in new tab']"));
+	// Cmd/Ctrl+B and Cmd/Ctrl+, are the app's
+	for (const key of ["b", ","]) {
+		const press = new dom.window.KeyboardEvent("keydown", { key, metaKey: true, cancelable: true });
+		window.dispatchEvent(press);
+		assert.equal(press.defaultPrevented, false);
+	}
+
+	// told at mount too, so the app's header is right from the start
+	assert.deepEqual(titles, [null]);
+	await router.replace("/s/titled");
+	await until(() => titles.length > 1);
+	assert.deepEqual(titles, [null, "Q3 plan"]);
+	await router.replace("/");
+	await until(() => titles.length > 2);
+	assert.deepEqual(titles, [null, "Q3 plan", null]);
+	assert.equal(document.title, "Chat - CRM");
+
+	// a record page leads back to the chat, with no list to float
+	await router.replace("/models/new");
+	await until(() => el.querySelector("button[title='Back to chat']"));
+	assert.equal(el.querySelector("button[title='Show sidebar']"), null);
+});
+
+test("an app's page that cannot start the chat offers a reload and no close", async (t) => {
+	const App = await loadComponent("App.vue");
+	const saved = { ...transport.answers };
+	transport.answers["frappe.flow.api.boot"] = () => {
+		throw new Error("down");
+	};
+	t.after(() => Object.assign(transport.answers, saved));
+	const labels = async (props) => {
+		const el = document.createElement("div");
+		const app = createApp(App, props);
+		app.mount(el);
+		t.after(() => app.unmount());
+		await until(() => el.textContent.includes("down"));
+		return [...el.querySelectorAll("button")].map((button) => button.textContent);
+	};
+	assert.deepEqual(await labels({ embedded: true }), ["Reload"]);
+	assert.deepEqual(await labels({ panel: "app" }), ["Reload", "Close"]);
+});
+
+test("on an app's page the chat draws no header: the app's header gets its title and its actions from the island, at mount and as they change", async (t) => {
+	const App = await loadComponent("App.vue");
+	const saved = { ...transport.answers };
+	const savedDialog = { ...coreDialog };
+	t.after(() => {
+		Object.assign(transport.answers, saved);
+		Object.assign(coreDialog, savedDialog);
+	});
+	const chats = {
+		mine: { title: "Q3 plan" },
+		theirs: { title: "Their plan", owner: "owner@example.com", read_only: true },
+		hiring: { title: "Hiring" },
+	};
+	transport.answers["frappe.flow.api.list_sessions"] = [
+		{ name: "mine", title: "Q3 plan" },
+		{ name: "hiring", title: "Hiring" },
+	];
+	transport.answers["frappe.flow.api.session"] = ({ session: name }) => ({ ...session, name, ...chats[name] });
+	// a chat that has spent tokens
+	const spent = { type: "usage", seq: 1, ts: 1, input_tokens: 1000, output_tokens: 200 };
+	transport.answers["frappe.flow.api.entries"] = ({ session: name }) => ({
+		entries: name === "mine" ? [spent] : [],
+		latest_seq: name === "mine" ? 1 : 0,
+		preview: [],
+	});
+	await router.replace("/s/mine");
+	const titles = [];
+	const reports = [];
+	const el = document.createElement("div");
+	document.body.append(el);
+	const app = createApp(App, {
+		boot,
+		embedded: true,
+		onTitle: (title) => titles.push(title),
+		onActions: (actions) => reports.push(actions),
+	}).use(router);
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	const latest = () => reports.at(-1) ?? [];
+	const labels = () => latest().map((action) => action.label);
+	const action = (label) => latest().find((item) => item.label === label);
+	const all = (actions) => ({
+		label: "All chats",
+		icon: "lucide-history",
+		onClick: actions.find((item) => item.label === "All chats")?.onClick,
+	});
+
+	await until(() => labels().includes("Rename"));
+	assert.equal(el.querySelector("header"), null);
+	assert.equal(el.querySelector("aside"), null);
+	assert.deepEqual(reports[0], [all(reports[0])], "at mount, before the chat loads, only the list applies");
+	assert.deepEqual(titles, [null, "Q3 plan"]);
+	// the header's chat menu, the chat list its clock opened in the panel, and the transcript its
+	// token readout opened
+	assert.deepEqual(latest(), [
+		{ label: "Share", icon: "lucide-share-2", onClick: action("Share").onClick },
+		{ label: "All chats", icon: "lucide-history", onClick: action("All chats").onClick },
+		{ label: "Transcript", icon: "lucide-list", onClick: action("Transcript").onClick },
+		{ label: "Rename", icon: "lucide-pen", onClick: action("Rename").onClick },
+		{ label: "Delete", icon: "lucide-trash-2", onClick: action("Delete").onClick },
+	]);
+	const reported = reports.length;
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(reports.length, reported, "nothing new to say, nothing reported");
+
+	// Rename and Delete ask as the chat menu's do
+	const asked = [];
+	coreDialog.prompt = (options) => asked.push(options);
+	coreDialog.confirm = (options) => asked.push(options);
+	action("Rename").onClick();
+	action("Delete").onClick();
+	await until(() => asked.length === 2);
+	assert.equal(asked[0].title, "Rename chat");
+	assert.equal(asked[0].fields[0].defaultValue, "Q3 plan");
+	assert.equal(asked[1].title, "Delete chat?");
+
+	// All chats opens the panel's list of recent chats, where a row opens its chat
+	const recent = () => el.querySelector("[data-stub=PalettePanel][title='Recent chats']");
+	assert.equal(recent(), null);
+	action("All chats").onClick();
+	await until(recent);
+	const rows = [...recent().querySelectorAll("[data-palette-item]")];
+	assert.deepEqual(
+		rows.map((row) => row.textContent),
+		["Q3 plan", "Hiring"]
+	);
+	rows[1].click();
+	await until(() => titles.at(-1) === "Hiring");
+	assert.equal(router.currentRoute.value.path, "/s/hiring");
+	assert.equal(recent(), null);
+
+	// a chat the user may only view offers nothing to do to it, but the list
+	await router.replace("/s/theirs");
+	await until(() => titles.at(-1) === "Their plan" && labels().join() === "All chats");
+
+	// nor does a new chat
+	await router.replace("/s/mine");
+	await until(() => labels().includes("Rename"));
+	await router.replace("/");
+	await until(() => titles.at(-1) === null && labels().join() === "All chats");
+});
+
+test("a panel and an app's page in one window each stay as they were mounted, whichever came last", async (t) => {
+	const App = await loadComponent("App.vue");
+	await router.replace("/s/S1");
+	const mountApp = (props) => {
+		const el = document.createElement("div");
+		document.body.append(el);
+		const app = createApp(App, { boot, ...props }).use(router);
+		app.mount(el);
+		t.after(() => {
+			app.unmount();
+			el.remove();
+		});
+		return el;
+	};
+	const page = mountApp({ embedded: true });
+	const panel = mountApp({ panel: "desk" });
+	const later = mountApp({ embedded: true });
+	await until(() => panel.querySelector("header"));
+	assert.equal(page.querySelector("header"), null);
+	assert.equal(later.querySelector("header"), null);
+});
+
+test("a chat on an app's page marks its root and says so, and opens the chat window.flow.open() asks for", async (t) => {
+	const App = await loadComponent("App.vue");
+	await router.replace("/");
+	let announced = 0;
+	const announce = () => announced++;
+	window.addEventListener("flow-embedded", announce);
+	const el = document.createElement("div");
+	document.body.append(el);
+	const app = createApp(App, { boot, embedded: true }).use(router);
+	app.mount(el);
+	t.after(() => {
+		window.removeEventListener("flow-embedded", announce);
+		app.unmount();
+		el.remove();
+	});
+	const root = el.querySelector("[data-flow-embedded]");
+	assert.ok(root, "the launcher finds the chat by this mark");
+	assert.equal(announced, 1);
+	root.dispatchEvent(new CustomEvent("flow-open", { detail: { session: "S7" } }));
+	await until(() => router.currentRoute.value.fullPath === "/s/S7");
+});
+
+test("a chat elsewhere is not marked as one on an app's page", async (t) => {
+	const App = await loadComponent("App.vue");
+	const el = document.createElement("div");
+	document.body.append(el);
+	const app = createApp(App, { boot, panel: "desk" }).use(router);
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	assert.equal(el.querySelector("[data-flow-embedded]"), null);
+});
+
+test("FlowChat runs the chat on a router of its own, which the app drives by `path` and hears by `navigate`", async (t) => {
+	const FlowChat = await loadComponent("FlowChat.vue");
+	await router.replace("/s/S1");
+	const routes = [];
+	const el = document.createElement("div");
+	document.body.append(el);
+	const path = ref("/s/S4");
+	const app = createApp({
+		render: () => h(FlowChat, { path: path.value, onNavigate: (to) => routes.push(to) }),
+	}).use(router);
+	app.mount(el);
+	t.after(() => {
+		app.unmount();
+		el.remove();
+	});
+	assert.ok(el.querySelector("[data-flow-embedded]"));
+	await until(() => routes.at(-1) === "/s/S4");
+	path.value = "/s/S5";
+	await until(() => routes.at(-1) === "/s/S5");
+	// the app's own router stays where it was
+	assert.equal(router.currentRoute.value.fullPath, "/s/S1");
 });

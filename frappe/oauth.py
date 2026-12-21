@@ -41,11 +41,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
 		# the client previously registered this EXACT redirect uri.
 
-		redirect_uris = (
-			cstr(frappe.get_cached_value("OAuth Client", client_id, "redirect_uris"))
-			.strip()
-			.split(get_url_delimiter())
-		)
+		redirect_uris = cstr(frappe.get_cached_value("OAuth Client", client_id, "redirect_uris")).split()
 
 		if redirect_uri in redirect_uris:
 			return True
@@ -201,7 +197,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		code_details = frappe.db.get_value(
 			"OAuth Authorization Code",
 			{"name": code, "client": client_id, "validity": "Valid"},
-			("scopes", "user", "expiration_time"),
+			("scopes", "user", "expiration_time", "code_challenge"),
 			as_dict=True,
 		)
 
@@ -211,6 +207,10 @@ class OAuthWebRequestValidator(RequestValidator):
 		if not code_details.expiration_time or now_datetime() > code_details.expiration_time:
 			frappe.db.set_value("OAuth Authorization Code", code, "validity", "Invalid")
 			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			return False
+
+		# RFC 9700 §2.1.1: oauthlib ignores code_verifier when no code_challenge was stored.
+		if request.code_verifier is not None and not code_details.code_challenge:
 			return False
 
 		request.scopes = code_details.scopes.split(get_url_delimiter())

@@ -69,13 +69,13 @@ def print_has_permission_check_logs(func):
 	return inner
 
 
-def _debug_log(log: str):
+def _debug_log(log: str, data: dict | list | None = None):
 	if not hasattr(frappe.local, "permission_debug_log"):
 		frappe.local.permission_debug_log = []
-	frappe.local.permission_debug_log.append(log)
+	frappe.local.permission_debug_log.append(frappe._dict(message=log, data=data))
 
 
-def _pop_debug_log() -> list[str]:
+def _pop_debug_log() -> list[frappe._dict]:
 	if log := getattr(frappe.local, "permission_debug_log", None):
 		del frappe.local.permission_debug_log
 		return log
@@ -173,8 +173,7 @@ def has_permission(
 
 		role_permissions = get_role_permissions(meta, user=user, debug=debug)
 		debug and _debug_log(
-			"User has following permissions using role permission system: "
-			+ frappe.as_json(role_permissions, indent=8)
+			"User has following permissions using role permission system", copy.deepcopy(role_permissions)
 		)
 
 		perm = role_permissions.get(ptype)
@@ -223,6 +222,7 @@ def has_permission(
 
 	# select permission is implied by read permission
 	if not perm and ptype == "select":
+		debug and _debug_log("Checking read permission, because read permission gives select permission")
 		perm = has_permission(
 			doctype,
 			ptype="read",
@@ -254,8 +254,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 	permissions = copy.deepcopy(get_role_permissions(meta, user=user, is_owner=is_user_owner(), debug=debug))
 
 	debug and _debug_log(
-		"User has following permissions using role permission system: "
-		+ frappe.as_json(permissions, indent=8)
+		"User has following permissions using role permission system", copy.deepcopy(permissions)
 	)
 
 	if not cint(meta.is_submittable):
@@ -271,7 +270,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 		# eg. everyone might have read access but only owner can delete
 		permissions.update(permissions.get("if_owner", {}))
 		debug and _debug_log(
-			"User is owner of document, so permissions are updated to: " + frappe.as_json(permissions)
+			"User is owner of document, so permissions are updated to", copy.deepcopy(permissions)
 		)
 
 	if not has_user_permission(doc, user, debug=debug, ptype=ptype):
@@ -286,8 +285,7 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 			permissions = {}
 
 	debug and _debug_log(
-		"Final applicable permissions after evaluating user permissions: "
-		+ frappe.as_json(permissions, indent=8)
+		"Final applicable permissions after evaluating user permissions", copy.deepcopy(permissions)
 	)
 	return permissions
 
@@ -322,7 +320,7 @@ def get_role_permissions(doctype_meta, user=None, is_owner=None, debug=False):
 		perms = frappe._dict(if_owner={})
 
 		roles = frappe.get_roles(user)
-		debug and _debug_log("User has following roles: " + str(roles))
+		debug and _debug_log("User has following roles", roles)
 
 		def is_perm_applicable(perm):
 			return perm.role in roles and cint(perm.permlevel) == 0
@@ -434,8 +432,8 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 			if not_permitted:
 				# no user permissions for this doc specified
 				debug and _debug_log(
-					"User doesn't have access to this document because of User Permissions, allowed documents: "
-					+ str(allowed_docs)
+					"User doesn't have access to this document because of User Permissions, allowed documents",
+					list(allowed_docs),
 				)
 				push_perm_check_log(_("Not allowed for {0}: {1}").format(_(doctype), docname), debug=debug)
 				return False
@@ -445,54 +443,56 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 	# STEP 2: ---------------------------------
 	# check user permissions in all link fields
 
-	def check_user_permission_on_link_fields(d):
-		# check user permissions for all the link fields of the given
-		# document object d
+	@functools.cache
+	def get_allowed_docs(link_doctype):
+		return set(get_allowed_docs_for_doctype(user_permissions[link_doctype], doctype))
+
+	def check_user_permission_on_link_fields(d, link_fields):
+		# check user permissions for the given link fields of the document object d
 		#
 		# called for both parent and child records
-
-		meta = frappe.get_meta(d.doctype)
-
-		# check all link fields for user permissions
-		for field in meta.get_link_fields():
-			if field.ignore_user_permissions:
-				continue
-
+		for field in link_fields:
 			# empty value, do you still want to apply user permissions?
 			if not d.get(field.fieldname) and not apply_strict_user_permissions:
 				continue
 
-			if field.options not in user_permissions:
-				continue
-
-			# get the list of all allowed values for this link
-			allowed_docs = get_allowed_docs_for_doctype(user_permissions.get(field.options, []), doctype)
-
+			allowed_docs = get_allowed_docs(field.options)
 			if allowed_docs and str(d.get(field.fieldname)) not in allowed_docs:
 				# restricted for this link field, and no matching values found
 				# make the right message and exit
-				if d.get("parentfield"):
+				link_value = d.get(field.fieldname)
+				field_label = _(field.label, context=field.parent) if field.label else field.fieldname
+				if not link_value:
+					if d.get("parentfield"):
+						reason = _(
+							"Your User Permissions require field {0} in row {1} of this {2} record."
+						).format(field_label, d.idx, _(d.doctype))
+					else:
+						reason = _("Your User Permissions require field {0} in this {1} record.").format(
+							field_label, _(d.doctype)
+						)
+
+					if field.fetch_from and not field.fetch_if_empty:
+						source_fieldname = field.fetch_from.split(".")[0]
+						source_label = d.meta.get_translated_label(source_fieldname)
+						hint = _(
+							"It is fetched from field {0}. Check that {0} is set and has a {1} that you are allowed to access."
+						).format(source_label, _(field.options))
+					else:
+						hint = _("Set it to a {0} that you are allowed to access.").format(_(field.options))
+
+					msg = f"{reason} {hint}"
+				elif d.get("parentfield"):
 					# "You are not allowed to access this Employee record because it is linked
 					# to Company 'Restricted Company' in row 3, field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
-					).format(
-						_(meta.name),
-						_(field.options),
-						d.get(field.fieldname) or _("empty"),
-						d.idx,
-						_(field.label, context=field.parent) if field.label else field.fieldname,
-					)
+					).format(_(d.doctype), _(field.options), link_value, d.idx, field_label)
 				else:
 					# "You are not allowed to access Company 'Restricted Company' in field Reference Type"
 					msg = _(
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
-					).format(
-						_(meta.name),
-						_(field.options),
-						d.get(field.fieldname) or _("empty"),
-						_(field.label, context=field.parent) if field.label else field.fieldname,
-					)
+					).format(_(d.doctype), _(field.options), link_value, field_label)
 
 				push_perm_check_log(msg, debug=debug)
 
@@ -500,14 +500,30 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 
 		return True
 
-	if not check_user_permission_on_link_fields(doc):
+	if not check_user_permission_on_link_fields(
+		doc, get_user_permission_link_fields(doc.meta, user_permissions)
+	):
 		return False
 
-	for d in doc.get_all_children(include_computed=True):
-		if not check_user_permission_on_link_fields(d):
-			return False
+	for table_field in doc.meta.get_table_fields(include_computed=True):
+		link_fields = get_user_permission_link_fields(frappe.get_meta(table_field.options), user_permissions)
+		if not any(get_allowed_docs(field.options) for field in link_fields):
+			continue
+
+		for d in doc.get(table_field.fieldname) or []:
+			if not check_user_permission_on_link_fields(d, link_fields):
+				return False
 
 	return True
+
+
+def get_user_permission_link_fields(meta, user_permissions):
+	"""Return the Link fields of `meta` that point at a DocType the user has User Permissions on."""
+	return [
+		field
+		for field in meta.get_link_fields()
+		if not field.ignore_user_permissions and field.options in user_permissions
+	]
 
 
 def has_controller_permissions(doc, ptype, user=None, debug=False) -> bool:
@@ -792,7 +808,7 @@ def is_sync_tombstone(rule):
 
 
 def sync_custom_perms_with_standard(doctype, standard_perms_before, standard_perms_after, removed_perms):
-	"""Apply the app's changes to rules ticked "Sync to Custom Permissions" to the DocType's Custom DocPerm rows.
+	"""Apply the app's changes to rules ticked "Sync on Migrate" to the DocType's Custom DocPerm rows.
 
 	Each rule is compared with `standard_perms_before`, the standard rules the site had before this
 	migrate, so a change is applied only once. `removed_perms` are the synced deletes.

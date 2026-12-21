@@ -14,6 +14,7 @@ import "./frappe/utils/utils.js";
 // website.bundle.scss; frappe.show_alert below renders through frappe.ui.toast
 import "./frappe/ui/components/button.js";
 import "./frappe/ui/components/badge.js";
+import "./frappe/ui/components/tag.js";
 import "./frappe/ui/components/skeleton.js";
 import "./frappe/ui/components/divider.js";
 import "./frappe/ui/components/avatar.js";
@@ -49,3 +50,4 @@ import "./frappe/model/perm.js";
 import "../../website/js/website.js";
 import "./frappe/socketio_client.js";
 import "./frappe/utils/logout.js";
+import "./frappe/multi_account.js";

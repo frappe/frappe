@@ -104,3 +104,22 @@ test("an island key another build registers is an error", () => {
     /already registers "shared.island.js"/
   );
 });
+
+test("an island build keeps the keys of a build in its subdirectory", () => {
+  const existing = {
+    "alpha.old.island.js": "/assets/alpha/dist/island/alpha.old.island.C.js",
+    "alpha.page.one.island.js":
+      "/assets/alpha/dist/island/pages/alpha.page.one.island.E.js",
+  };
+
+  assert.deepEqual(
+    merge_island_assets(existing, "/assets/alpha/dist/island/", {
+      "alpha.new.island.js": "/assets/alpha/dist/island/alpha.new.island.D.js",
+    }),
+    {
+      "alpha.page.one.island.js":
+        "/assets/alpha/dist/island/pages/alpha.page.one.island.E.js",
+      "alpha.new.island.js": "/assets/alpha/dist/island/alpha.new.island.D.js",
+    }
+  );
+});

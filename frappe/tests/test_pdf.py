@@ -150,6 +150,11 @@ class TestPdf(IntegrationTestCase):
 		self.assertEqual(reader.trailer["/Encrypt"]["/V"], 5)
 		self.assertEqual(reader.trailer["/Encrypt"]["/R"], 6)
 
+	def test_event_handlers_render_with_chromium(self):
+		from frappe.utils.pdf_generator.pluto import plutoprint_can_render
+
+		self.assertFalse(plutoprint_can_render('<img src="data:," onload="this.after(\'note\')">'))
+
 	def test_password_with_output_writer_appends_pages(self):
 		from pypdf import PdfWriter
 
@@ -290,6 +295,17 @@ class TestPdf(IntegrationTestCase):
 				self.assertNotIn("Cover Note", "".join(later))
 				self.assertIn("Continued", later[0])
 
+	def test_container_query_matches_content_wider_than_the_page(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<style>.wide { display: none } @container (min-width: 250mm) { .wide { display: block } }</style>"
+			'<div style="container-type: inline-size"><p class="wide">Wide layout</p>'
+			'<div style="width: 300mm">row</div></div>'
+		)
+		pdf = pdfgen.get_pdf(html, pdf_generator="PlutoPrint")
+		self.assertIn("Wide layout", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
+
 	def test_pdf_renders_while_another_render_has_a_tab_open(self):
 		from frappe.utils.chromium import CDPSocketClient, ChromiumManager, Page
 		from frappe.utils.pdf import get_host_url
@@ -336,6 +352,49 @@ class TestPdf(IntegrationTestCase):
 		for thread in renders:
 			thread.join(timeout=60)
 		self.assertEqual(len(pdfs), 2)
+
+	def test_chromium_left_behind_by_a_dead_worker_is_reaped(self):
+		import os
+		import signal
+		import subprocess
+		import time
+
+		import psutil
+
+		from frappe.utils.chromium import ChromiumManager
+		from frappe.utils.chromium.download import find_or_download_chromium_executable
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		chromium = os.path.realpath(find_or_download_chromium_executable())
+		if not chromium.startswith(
+			os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		):
+			self.skipTest(
+				"Only the Chromium downloaded into the bench is reaped when its parent is not pid 1"
+			)
+		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
+		holder = subprocess.Popen(
+			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			start_new_session=True,
+		)
+		self.addCleanup(holder.wait)
+		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
+		deadline = time.monotonic() + 10
+		while (
+			not (orphans := [p for p in psutil.Process(holder.pid).children() if p.exe() == chromium])
+			and time.monotonic() < deadline
+		):
+			time.sleep(0.05)
+		self.assertTrue(orphans)
+
+		generator, token = ChromiumManager.acquire()
+		generator.release(token)
+
+		_, alive = psutil.wait_procs(orphans, timeout=5)
+		self.assertFalse(alive)
 
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -952,3 +1011,88 @@ class TestChromeCdpReliability(IntegrationTestCase):
 
 		with patch.object(client, "wait_for_event", partial(client.wait_for_event, timeout=0.05)):
 			self.assertRaisesRegex(RuntimeError, "Timed out", page.set_tab_url, "http://example.com")
+
+
+class TestLabelSheet(IntegrationTestCase):
+	def make_label_format(self):
+		return frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": f"_Test Label {frappe.generate_hash(length=6)}",
+				"doc_type": "ToDo",
+				"print_format_builder_beta": 1,
+				"pdf_generator": "Typst",
+				"margin_top": 0,
+				"margin_bottom": 0,
+				"format_data": frappe.as_json(
+					{
+						"page": {"size": "Custom", "width": 70, "height": 37},
+						"sections": [
+							{"columns": [{"fields": [{"fieldtype": "Data", "fieldname": "description"}]}]}
+						],
+					}
+				),
+			}
+		).insert()
+
+	def print_labels(self, descriptions, **kwargs):
+		from frappe.utils.print_format import _download_multi_pdf
+
+		label_format = self.make_label_format()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		names = [
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+			for description in descriptions
+		]
+		_download_multi_pdf(
+			"ToDo",
+			frappe.as_json(names),
+			format=label_format.name,
+			no_letterhead=True,
+			options=frappe.as_json({"page-size": "Letter"}),
+			**kwargs,
+		)
+		return PdfReader(io.BytesIO(frappe.local.response.filecontent))
+
+	def test_labels_fill_sheets_in_order(self):
+		reader = self.print_labels(["Oak", "Linen"], label_columns=3, label_rows=1, label_copies=2)
+
+		self.assertEqual(
+			[[page.extract_text().count(text) for text in ("Oak", "Linen")] for page in reader.pages],
+			[[2, 1], [0, 1]],
+		)
+
+	def test_identical_sheets_are_kept(self):
+		reader = self.print_labels(["Oak"], label_columns=1, label_rows=1, label_copies=3)
+
+		self.assertEqual(len({page.indirect_reference.idnum for page in reader.pages}), 3)
+
+	def test_sheet_takes_the_page_size_choice(self):
+		reader = self.print_labels(["Oak"], label_columns=3, label_rows=1)
+
+		self.assertAlmostEqual(float(reader.pages[0].mediabox.width), 216 * 72 / 25.4, places=1)
+
+	def test_labels_beyond_the_limit_are_refused(self):
+		from frappe.utils.print_format import LabelSheetError
+
+		self.addCleanup(
+			frappe.db.set_single_value,
+			"Print Settings",
+			"max_bulk_print_docs",
+			frappe.db.get_single_value("Print Settings", "max_bulk_print_docs"),
+		)
+		frappe.db.set_single_value("Print Settings", "max_bulk_print_docs", 2)
+
+		with self.assertRaises(LabelSheetError):
+			self.print_labels(["Oak"], label_columns=3, label_rows=1, label_copies=3)
+
+	def test_label_larger_than_its_cell_is_reported(self):
+		from unittest.mock import patch
+
+		from frappe.utils.print_format import LabelSheetError
+
+		with patch("frappe.utils.print_format.publish_failure") as publish_failure:
+			with self.assertRaises(LabelSheetError):
+				self.print_labels(["Oak"], label_columns=4, label_rows=1, task_id=frappe.generate_hash())
+		publish_failure.assert_called_once()

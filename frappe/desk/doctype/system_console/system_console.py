@@ -58,7 +58,7 @@ def execute_code(doc: str | dict):
 	return console.as_dict()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def show_processlist():
 	frappe.only_for("System Manager")
 	return _show_processlist()

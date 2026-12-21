@@ -182,26 +182,6 @@ export function splitRecipients(
   return parts.filter(Boolean).filter((v) => !valuesToExclude.includes(v));
 }
 
-/**
- * Clone host stylesheets into the iframe head so emails inherit app styling.
- * External sheets load async; `onAsyncLoad` (height re-measure) re-runs when each finishes.
- */
-export function applyCssToIframe(
-  iframe: HTMLIFrameElement,
-  onAsyncLoad?: () => void
-): void {
-  const head = iframe.contentDocument?.head;
-  if (!head) return;
-  const anchor = head.firstChild;
-  document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
-    const clone = node.cloneNode(true) as HTMLElement;
-    if (clone.tagName === "LINK" && onAsyncLoad) {
-      clone.addEventListener("load", onAsyncLoad);
-    }
-    head.insertBefore(clone, anchor);
-  });
-}
-
 // How much of an email's bottom edge to fade, in px. Only while there is more
 // below the fold: reaching the end (or content that never overflows) gives 0,
 // which collapses the gradient stop onto the edge and leaves the mask opaque.

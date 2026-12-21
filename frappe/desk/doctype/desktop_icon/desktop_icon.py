@@ -471,7 +471,7 @@ def create_user_icons(user, data):
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_workspace_to_desktop(workspace: str):
 	"""Give `workspace` an icon on the grid.
 
