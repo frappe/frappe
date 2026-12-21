@@ -1,18 +1,13 @@
 from ipaddress import IPv4Network, IPv6Network
 
 import frappe
-<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks, validate_ip_networks
-=======
-from frappe.tests import UnitTestCase
 from frappe.utils.ip_network import (
 	get_client_ip,
 	get_ip_networks,
 	is_ip_in_networks,
 	validate_ip_networks,
 )
->>>>>>> 91ba112 (fix(auth)!: trust X-Forwarded-For only from local and private proxies)
 
 
 class TestIPNetwork(FrappeTestCase):
