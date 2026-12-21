@@ -976,8 +976,9 @@ frappe.ui.Combobox = class Combobox {
 		};
 		// it stays on the side it opened on, or the search box jumps as the rows change
 		if (!placed || room[this.side] < MIN_PANEL_HEIGHT) {
-			// rows still loading: pick the side for a full list
-			const wanted = this.rows_pending
+			// a server search picks the side for a full list, loading or cached, so it doesn't change sides
+			const full = this.rows_pending || !this.filterable;
+			const wanted = full
 				? parseFloat(getComputedStyle(this.panel).maxHeight) || natural
 				: natural;
 			this.side = wanted > room.bottom && room.top > room.bottom ? "top" : "bottom";
