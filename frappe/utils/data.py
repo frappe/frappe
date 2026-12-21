@@ -147,13 +147,8 @@ def get_timedelta(time: str | datetime.time | datetime.timedelta | None = None) 
 	        '0:0:0', '17:21:00', '2012-01-19 17:21:00'. Checkout
 	        https://dateutil.readthedocs.io/en/stable/parser.html#dateutil.parser.parse
 
-<<<<<<< HEAD
 	Returns:
-	        datetime.timedelta: Timedelta object equivalent of the passed `time` string
-=======
-	Return:
 	        datetime.timedelta: Timedelta object equivalent of the passed `time` value
->>>>>>> ea3f33a (fix(utils): read native time values in time field comparisons)
 	"""
 	if isinstance(time, datetime.timedelta):
 		return time
