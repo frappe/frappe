@@ -283,10 +283,11 @@ class FlowSession(Document):
 				}
 			).insert(ignore_permissions=True)
 		if turn.attachment_rows:
+			# insert, not save: a save's delete of removed rows gap-locks the parent index, so two
+			# sessions starting at once deadlock on their inserts
 			for row in turn.attachment_rows:
 				_claim_attachment_file(self.name, row["file"])
-				self.append("attachments", {**row, "run": run.name})
-			self.save(ignore_permissions=True)
+				self.append("attachments", {**row, "run": run.name}).db_insert()
 			session = self.name
 			frappe.db.after_commit.add(lambda: release_sent_files(session))
 		return run
