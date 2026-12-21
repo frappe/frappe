@@ -34,10 +34,16 @@ def boot_config() -> dict:
 
 	The key is a public, write-only ingest key — shipping it to the browser is by
 	design. `site` and `user` are IDs only this site can make; `user` is null for a
-	guest, and the browser client then mints its own per-browser `anon_` id. A guest
-	gets no site ID: anyone who knows the site's address could ask for it.
+	guest, and the browser client then mints its own per-browser `anon_` id.
+
+	A guest gets no config, or anyone who knows the site's address could ask it for its
+	ID. A public website sets `pulse_website_analytics` and sends its real name instead
+	(`site_id`), so its guests get the config.
 	"""
 	if not is_enabled():
+		return {"enabled": False}
+
+	if frappe.session.user == "Guest" and not frappe.conf.get("pulse_website_analytics"):
 		return {"enabled": False}
 
 	# Local import: telemetry/__init__ imports this module, so a top-level import
@@ -57,7 +63,7 @@ def boot_config() -> dict:
 		"host": host,
 		"client_url": f"{host}/assets/pulse/js/pulse_client.js",
 		"key": frappe.conf.get("pulse_api_key"),
-		"site": "guest" if frappe.session.user == "Guest" else site_id(),
+		"site": site_id(),
 		"user": anonymize_user(session_user),
 		"site_age": site_age(),
 	}

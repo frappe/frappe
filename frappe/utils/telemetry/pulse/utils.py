@@ -20,7 +20,11 @@ def pulse_host() -> str:
 
 
 def site_id() -> str:
-	"""The ID this site is known by in Pulse. It says nothing about which site it is."""
+	"""The ID this site is known by in Pulse. Unless it is a public website, it says nothing about which site it is."""
+	# Also sends this site's real name; set only on a public website such as frappe.io.
+	if frappe.conf.get("pulse_website_analytics"):
+		return frappe.local.site
+
 	return f"site_{_keyed_hash('site')}"
 
 

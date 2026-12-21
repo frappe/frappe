@@ -338,7 +338,11 @@ class TestTelemetryGate(TestPulseClient):
 	def test_boot_config_user_identity(self):
 		with self._conf(), patch("frappe.get_system_settings", return_value=True):
 			# Guests have no server-known identity → null; the client mints its own anon id.
-			with patch.dict(frappe.session, {"user": "Guest"}):
+			# They only get a config on a public website.
+			with (
+				patch.dict(frappe.session, {"user": "Guest"}),
+				patch.dict(frappe.conf, {"pulse_website_analytics": 1}),
+			):
 				self.assertIsNone(boot_config()["user"])
 			# Known users → the site-salted anonymized id.
 			with patch.dict(frappe.session, {"user": "priya@example.com"}):
@@ -513,13 +517,28 @@ class TestAnonymity(TestPulseClient):
 		self.assertNotEqual(site_id(), site)
 		self.assertNotEqual(anonymize_user(self.user), user)
 
-	def test_guest_gets_no_site_id(self):
+	def test_guest_gets_no_config_and_so_no_site_id(self):
+		self.assertEqual(boot_config()["site"], site_id())
+		self.assertRegex(site_id(), r"^site_[a-f0-9]{16}$")
+
 		frappe.set_user("Guest")
 
-		cfg = boot_config()
+		self.assertEqual(boot_config(), {"enabled": False})
 
-		self.assertEqual(cfg["site"], "guest")
-		self.assertIsNone(cfg["user"])
+	def test_a_public_website_sends_its_real_name(self):
+		with patch.dict(frappe.conf, {"pulse_website_analytics": 1}):
+			frappe.set_user("Guest")
+			cfg = boot_config()
+			self.assertEqual(cfg["site"], frappe.local.site)
+			self.assertIsNone(cfg["user"])
+
+			frappe.set_user(self.user)
+			cfg = boot_config()
+			self.assertEqual(cfg["site"], frappe.local.site)
+			self.assertEqual(cfg["user"], anonymize_user(self.user))
+
+			capture("server_event", "frappe")
+			self.assertEqual(EventQueue().get_events()[-1]["site"], frappe.local.site)
 
 	def test_a_copy_of_the_site_gets_its_own_ids(self):
 		# a restored backup has the same secret under another name
