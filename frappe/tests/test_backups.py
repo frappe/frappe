@@ -53,7 +53,10 @@ class TestLatestBackup(IntegrationTestCase):
 
 class TestDeleteTempBackups(IntegrationTestCase):
 	def test_old_sub_directory_is_kept(self):
-		with TemporaryDirectory() as directory, patch.dict(frappe.conf, {"backup_path": directory}):
+		with (
+			TemporaryDirectory() as directory,
+			patch.dict(frappe.conf, {"backup_path": directory, "keep_backups_for_hours": 0}),
+		):
 			sub_directory = Path(directory) / "old-archive"
 			sub_directory.mkdir()
 			old_backup = Path(directory) / "20000101_000000-site-database.sql.gz"
