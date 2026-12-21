@@ -252,6 +252,10 @@ class TestNewsletter(TestNewsletterMixin, FrappeTestCase):
 		self.assertEqual(frappe.db.count("Email Queue"), 4)
 		self.assertTrue(newsletter.email_sent)
 
+	def test_message_renders_with_restricted_globals(self):
+		newsletter = self.get_newsletter(content_type="HTML", message_html="{{ 'set_value' in frappe.db }}")
+		self.assertIn("False", newsletter.get_message())
+
 	def test_unsigned_email_read_adds_no_view(self):
 		newsletter = self.get_newsletter()
 		set_request(
