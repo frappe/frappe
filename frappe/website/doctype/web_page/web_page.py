@@ -7,10 +7,10 @@ from jinja2.exceptions import TemplateSyntaxError
 
 import frappe
 from frappe import _
+from frappe.model import file_script
 from frappe.utils import get_datetime, now, quoted, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.jinja import render_template
-from frappe.utils.safe_exec import safe_exec
 from frappe.website.doctype.website_slideshow.website_slideshow import get_slideshow
 from frappe.website.utils import (
 	extract_title,
@@ -27,6 +27,8 @@ H_TAG_PATTERN = re.compile("<h.>")
 
 class WebPage(WebsiteGenerator):
 	_DOCTYPE_NAME = "Web Page"
+	file_script_field = "context_script"
+	file_script_outputs = ("context",)
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -60,6 +62,7 @@ class WebPage(WebsiteGenerator):
 		page_blocks: DF.Table[WebPageBlock]
 		published: DF.Check
 		route: DF.Data | None
+		script_source: DF.Literal["Database", "File"]
 		show_sidebar: DF.Check
 		show_title: DF.Check
 		slideshow: DF.Link | None
@@ -76,15 +79,27 @@ class WebPage(WebsiteGenerator):
 		self.set_route()
 		if not self.dynamic_route:
 			self.route = quoted(self.route)
+		file_script.validate(self)
+
+	def onload(self):
+		super().onload()
+		file_script.on_load(self)
+
+	def on_update(self):
+		super().on_update()
+		file_script.write_stub(self)
+
+	def after_delete(self):
+		file_script.remove(self)
 
 	def get_context(self, context):
 		context.main_section = get_html_content_based_on_type(self, "main_section", self.content_type)
 		context.source_content_type = self.content_type
 		context.title = self.title
 
-		if self.context_script:
+		if file_script.is_file_script(self) or self.context_script:
 			_locals = dict(context=frappe._dict())
-			safe_exec(self.context_script, None, _locals, script_filename=f"web page {self.name}")
+			file_script.run(self, _locals, script_filename=f"web page {self.name}")
 			context.update(_locals["context"])
 
 		self.render_dynamic(context)

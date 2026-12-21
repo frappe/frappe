@@ -11,6 +11,7 @@ from RestrictedPython.transformer import INSPECT_ATTRIBUTES
 
 import frappe
 from frappe import _
+from frappe.model import file_script
 from frappe.model.document import Document
 from frappe.rate_limiter import rate_limit
 from frappe.utils.caching import http_cache
@@ -21,7 +22,6 @@ from frappe.utils.safe_exec import (
 	get_keys_for_autocomplete,
 	get_safe_globals,
 	is_safe_exec_enabled,
-	safe_exec,
 )
 from frappe.utils.user import is_website_user
 
@@ -34,6 +34,8 @@ VARIABLE_KEY_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 class ServerScript(Document):
 	_DOCTYPE_NAME = "Server Script"
+	file_script_field = "script"
+	file_script_outputs = ("conditions", "result")
 
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -95,6 +97,7 @@ class ServerScript(Document):
 		rate_limit_seconds: DF.Int
 		reference_doctype: DF.Link | None
 		script: DF.Code
+		script_source: DF.Literal["Database", "File"]
 		script_type: DF.Literal[
 			"DocType Event", "Scheduler Event", "Permission Query", "API", "Workflow Task"
 		]
@@ -105,12 +108,49 @@ class ServerScript(Document):
 		frappe.only_for("Script Manager", True)
 		if self.allow_guest:
 			self.allow_website_user = 0
+		file_script.validate(self)
 		self.validate_variables()
 		self.validate_guest_rate_limit()
+		if file_script.is_file_script(self):
+			return
+		if not self.script:
+			frappe.throw(_("Script is required for Database scripts"), frappe.MandatoryError)
 		self.check_if_compilable_in_restricted_context()
+
+	def after_delete(self):
+		file_script.remove(self)
+
+	def onload(self):
+		file_script.on_load(self)
 
 	def on_update(self):
 		self.sync_scheduled_job_type()
+		file_script.write_stub(self)
+
+	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
+		return file_script.run(
+			self,
+			_locals,
+			restrict_commit_rollback=restrict_commit_rollback,
+			env=ServerScriptEnv(self.variables),
+		)
+
+	def get_replaced_flags_hint(self) -> str:
+		return _("Return API results with {0}.").format("<code>frappe.response['message']</code>")
+
+	def get_file_stub_content(self) -> str:
+		trigger = {
+			"DocType Event": f"doctype_event={self.doctype_event}, reference_doctype={self.reference_doctype}",
+			"Scheduler Event": f"event_frequency={self.event_frequency}",
+			"API": f"api_method={self.api_method}",
+			"Permission Query": f"reference_doctype={self.reference_doctype}",
+			"Workflow Task": "workflow task",
+		}.get(self.script_type, "")
+		return (
+			f"# Server Script: {self.name}\n"
+			f"# script_type={self.script_type} {trigger}\n"
+			f"# Trigger metadata lives on the Server Script record in the DB; this file is the body only.\n\n"
+		)
 
 	def clear_cache(self):
 		frappe.client_cache.delete_value("server_script_map")
@@ -296,16 +336,6 @@ class ServerScript(Document):
 
 		self.run_script(_locals={"doc": doc})
 
-	def run_script(self, _locals: dict | None = None, restrict_commit_rollback: bool = False):
-		# nosemgrep: frappe-codeinjection-eval
-		return safe_exec(
-			self.script,
-			_locals=_locals,
-			restrict_commit_rollback=restrict_commit_rollback,
-			script_filename=self.name,
-			env=ServerScriptEnv(self.variables),
-		)
-
 
 @frappe.whitelist(methods=["GET", "POST"])
 @http_cache(max_age=10 * 60, stale_while_revalidate=6 * 60 * 60)
@@ -349,6 +379,9 @@ def execute_api_server_script(script: ServerScript, *args, **kwargs):
 	# output can be stored in flags
 	_globals, _locals = script.run_script()
 
+	if file_script.is_file_script(script):
+		# the real frappe.flags belongs to the request; File scripts answer via frappe.response
+		return {}
 	return _globals.frappe.flags
 
 
