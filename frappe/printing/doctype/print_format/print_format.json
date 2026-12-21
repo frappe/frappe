@@ -376,11 +376,7 @@
  "icon": "printer",
  "idx": 1,
  "links": [],
-<<<<<<< HEAD
- "modified": "2026-11-18 14:00:00.000000",
-=======
  "modified": "2026-12-21 12:00:00.000000",
->>>>>>> 3f02b0c (fix: stop requiring html on raw printing formats)
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",
