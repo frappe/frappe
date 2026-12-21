@@ -392,6 +392,14 @@ class TestToolCallback(IntegrationTestCase):
 		]
 		self.assertEqual(self.call("scans"), {"content": "", "images": images, "is_error": False})
 
+	def test_a_tool_sends_only_the_images_the_flow_server_stores(self):
+		first = {"name": "page-1.png", "data": base64.b64encode(b"first").decode()}
+		for limit, value in (("MAX_ATTACHMENTS_PER_MESSAGE", 1), ("MAX_SOURCE_BYTES", 5)):
+			with self.subTest(limit), patch(f"flow_harness.session.attachments.{limit}", value):
+				answer = self.call("scans")
+				self.assertEqual(answer["images"], [first])
+				self.assertIn("1 of 2 images not shown", answer["content"])
+
 	def test_read_screen_asks_the_owners_panel_and_waits_for_its_answer(self):
 		with patch("frappe.publish_realtime") as publish:
 			reply = self.call("read_screen", result_token="t2")
