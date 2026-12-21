@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:11\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Italian\n"
 "MIME-Version: 1.0\n"
@@ -3176,7 +3176,7 @@ msgstr "Le applicazioni di autenticazione che è possibile utilizzare sono: "
 #: frappe/email/doctype/email_account/email_account.py:319
 #, python-brace-format
 msgid "Authentication failed while receiving emails from Email Account: {0}."
-msgstr "Autenticazione non riuscita durante la ricezione di e-mail dall'account e-mail: {0}."
+msgstr ""
 
 #. Label of a Data field in DocType 'Help Article'
 #: frappe/website/doctype/help_article/help_article.json:55
@@ -4121,7 +4121,7 @@ msgstr "Azioni multiple"
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:142
 msgid "Bulk Delete"
-msgstr "Eliminazione in Blocco"
+msgstr ""
 
 #: frappe/public/js/frappe/list/bulk_operations.js:338
 msgid "Bulk Edit"
@@ -4505,7 +4505,7 @@ msgstr "Annullamento"
 
 #: frappe/desk/form/linked_with.py:383
 msgid "Cancelling documents"
-msgstr "Annullamento documenti"
+msgstr ""
 
 #: frappe/desk/doctype/bulk_update/bulk_update.py:102
 #, python-brace-format
@@ -5146,7 +5146,7 @@ msgstr "Cancella registri dopo (giorni)"
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:144
 msgid "Clear User Permissions"
-msgstr "Cancella permessi utente"
+msgstr ""
 
 #: frappe/public/js/frappe/list/base_list.js:890
 msgid "Clear all filters"
@@ -6713,7 +6713,7 @@ msgstr "Etichetta personalizzata"
 #. Label of a Table field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:47
 msgid "Custom Menu Items"
-msgstr "Voci di menu personalizzate"
+msgstr ""
 
 #. Label of a Code field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:228
@@ -6747,7 +6747,7 @@ msgstr "SCSS Personalizzato"
 #. Label of a Section Break field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:42
 msgid "Custom Sidebar Menu"
-msgstr "Menu laterale personalizzato"
+msgstr ""
 
 #. Label of a Link in the Build Workspace
 #: frappe/core/workspace/build/build.json:48
@@ -7339,7 +7339,7 @@ msgstr "In Uscita Predefinito"
 #. Label of a Data field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:54
 msgid "Default Portal Home"
-msgstr "Home Portale Predefinita"
+msgstr ""
 
 #. Label of a Data field in DocType 'DocType'
 #. Label of a Link field in DocType 'Customize Form'
@@ -7361,7 +7361,7 @@ msgstr "URI di Reindirizzamento Predefinito"
 #. Label of a Link field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:19
 msgid "Default Role at Time of Signup"
-msgstr "Ruolo Predefinito al Momento della Registrazione"
+msgstr ""
 
 #: frappe/email/doctype/email_account/email_account_list.js:16
 msgid "Default Sending"
@@ -7944,7 +7944,7 @@ msgstr "Disattiva l'autenticazione del server SMTP"
 #. Label of a Check field in DocType 'List View Settings'
 #: frappe/desk/doctype/list_view_settings/list_view_settings.json:30
 msgid "Disable Sidebar Stats"
-msgstr "Disattiva le statistiche della barra laterale"
+msgstr ""
 
 #: frappe/website/doctype/website_settings/website_settings.js:146
 msgid "Disable Signup for your site"
@@ -9086,7 +9086,7 @@ msgstr ""
 
 #: frappe/public/js/frappe/list/list_sidebar_group_by.js:60
 msgid "Edit Filters"
-msgstr "Modifica Filtri"
+msgstr ""
 
 #: frappe/public/js/print_format_builder/PrintFormat.vue:29
 msgid "Edit Footer"
@@ -9280,7 +9280,7 @@ msgstr "Account email"
 
 #: frappe/email/doctype/email_account/email_account.py:322
 msgid "Email Account Disabled."
-msgstr "Account email disabilitato."
+msgstr ""
 
 #. Label of a Data field in DocType 'Email Account'
 #: frappe/email/doctype/email_account/email_account.json:141
@@ -9945,7 +9945,7 @@ msgstr "Inserire Client Id e Client Secret nelle Impostazioni Google."
 
 #: frappe/templates/includes/login/login.js:349
 msgid "Enter Code displayed in OTP App."
-msgstr "Inserire il codice visualizzato nell'app OTP."
+msgstr ""
 
 #: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
@@ -10232,7 +10232,7 @@ msgstr "Esempio"
 #. Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:51
 msgid "Example: \"/desk\""
-msgstr "Esempio: \"/desk\""
+msgstr ""
 
 #. Description of the 'Path' (Data) field in DocType 'Onboarding Step'
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:149
@@ -11168,7 +11168,7 @@ msgstr "Record filtrati"
 #: frappe/website/doctype/help_article/help_article.py:95 frappe/www/list.py:51
 #, python-brace-format
 msgid "Filtered by \"{0}\""
-msgstr "Filtrato per \"{0}\""
+msgstr ""
 
 #. Label of a Code field in DocType 'Access Log'
 #. Label of a JSON field in DocType 'DocField'
@@ -11404,7 +11404,7 @@ msgstr "I seguenti filtri del report hanno valori mancanti:"
 
 #: frappe/website/doctype/web_form/web_form.py:135
 msgid "Following fields are missing:"
-msgstr "I seguenti campi mancano:"
+msgstr ""
 
 #: frappe/public/js/frappe/ui/field_group.js:179
 msgid "Following fields have invalid values:"
@@ -11545,7 +11545,7 @@ msgstr "Per evento del documento"
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:155
 msgid "For Document Type"
-msgstr "Per tipo documento"
+msgstr ""
 
 #: frappe/public/js/frappe/widgets/widget_dialog.js:547
 #, python-brace-format
@@ -12629,7 +12629,7 @@ msgstr "Ha una vista Web"
 
 #: frappe/templates/signup.html:19
 msgid "Have an account? Login"
-msgstr "Hai un account? Login"
+msgstr ""
 
 #. Label of a Check field in DocType 'SMS Parameter'
 #. Label of a Section Break field in DocType 'Letter Head'
@@ -12924,7 +12924,7 @@ msgstr "Nascondi barra laterale, menu e commenti"
 #. Label of a Check field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:31
 msgid "Hide Standard Menu"
-msgstr "Nascondi Menu Standard"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
@@ -14292,7 +14292,7 @@ msgstr "Accesso non valido. Riprovi."
 
 #: frappe/email/receive.py:115 frappe/email/receive.py:152
 msgid "Invalid Mail Server. Please rectify and try again."
-msgstr "Server di posta non valido. Correggere e riprovare."
+msgstr ""
 
 #: frappe/model/naming.py:102
 #, python-brace-format
@@ -14366,7 +14366,7 @@ msgstr "Caricamento non valido"
 
 #: frappe/email/receive.py:160
 msgid "Invalid User Name or Support Password. Please rectify and try again."
-msgstr "Nome utente o password Support non validi. Correggere e riprovare."
+msgstr ""
 
 #: frappe/public/js/frappe/ui/field_group.js:177
 msgid "Invalid Values"
@@ -16272,7 +16272,7 @@ msgstr "Token di login richiesto"
 
 #: frappe/www/login.html:125 frappe/www/login.html:209
 msgid "Login with Email Link"
-msgstr "Login con collegamento email"
+msgstr ""
 
 #: frappe/www/login.html:115
 msgid "Login with Frappe Cloud"
@@ -16280,7 +16280,7 @@ msgstr "Acceda con Frappe Cloud"
 
 #: frappe/www/login.html:48
 msgid "Login with LDAP"
-msgstr "Login con LDAP"
+msgstr ""
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:540
@@ -16299,7 +16299,7 @@ msgstr "Il login con nome utente e password non è consentito."
 #: frappe/www/login.html:99
 #, python-brace-format
 msgid "Login with {0}"
-msgstr "Login con {0}"
+msgstr ""
 
 #: frappe/utils/oauth.py:181
 #, python-brace-format
@@ -16891,7 +16891,7 @@ msgstr "Messaggio troncato"
 #: frappe/email/doctype/email_account/email_account.py:323
 #, python-brace-format
 msgid "Message from server: {0}"
-msgstr "Messaggio dal server: {0}"
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.js:108
 msgid "Message not setup"
@@ -18352,7 +18352,7 @@ msgstr "Nessun record corrispondente. Cerca qualcosa di nuovo"
 
 #: frappe/public/js/frappe/web_form/web_form_list.js:177
 msgid "No more items to display"
-msgstr "Non ci sono più elementi da visualizzare"
+msgstr ""
 
 #: frappe/utils/password_strength.py:35
 msgid "No need for symbols, digits, or uppercase letters."
@@ -18402,7 +18402,7 @@ msgstr ""
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:175
 msgid "No records deleted"
-msgstr "Nessun record eliminato"
+msgstr ""
 
 #: frappe/contacts/report/addresses_and_contacts/addresses_and_contacts.py:115
 #, python-brace-format
@@ -20968,19 +20968,19 @@ msgstr "Portale"
 #. Label of a Table field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:36
 msgid "Portal Menu"
-msgstr "Menu del Portale"
+msgstr ""
 
 #. Name of a DocType
 #: frappe/website/doctype/portal_menu_item/portal_menu_item.json:68
 msgid "Portal Menu Item"
-msgstr "Voce del Menu del Portale"
+msgstr ""
 
 #. Name of a DocType
 #. Label of a Link in the Website Workspace
 #: frappe/website/doctype/portal_settings/portal_settings.json:62
 #: frappe/website/workspace/website/website.json:198
 msgid "Portal Settings"
-msgstr "Impostazioni del Portale"
+msgstr ""
 
 #: frappe/public/js/frappe/form/print_utils.js:26
 msgid "Portrait"
@@ -22038,7 +22038,7 @@ msgstr "Impostazione stampa grezza"
 
 #: frappe/public/js/frappe/form/templates/print_layout.html:37
 msgid "Raw Printing Settings"
-msgstr "Impostazioni stampa grezza"
+msgstr ""
 
 #: frappe/desk/doctype/console_log/console_log.js:6
 msgid "Re-Run in Console"
@@ -23341,7 +23341,7 @@ msgstr "Ripristina i permessi originali"
 
 #: frappe/website/doctype/portal_settings/portal_settings.js:20
 msgid "Restore to default settings?"
-msgstr "Ripristinare le impostazioni predefinite?"
+msgstr ""
 
 #. Label of a Check field in DocType 'Deleted Document'
 #: frappe/core/doctype/deleted_document/deleted_document.json:42
@@ -23377,7 +23377,7 @@ msgstr "Limita al Dominio"
 #. Description of the 'Restrict IP' (Small Text) field in DocType 'User'
 #: frappe/core/doctype/user/user.json:516
 msgid "Restrict user from this IP address only. Multiple IP addresses can be added by separating with commas. Also accepts partial IP addresses like (111.111.111)"
-msgstr "Limita l'utente solo a questo indirizzo IP. È possibile aggiungere più indirizzi IP separandoli con virgole. Accetta anche indirizzi IP parziali come (111.111.111)"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:199
 msgctxt "Title of message showing restrictions in list view"
@@ -26539,7 +26539,7 @@ msgstr "I report standard non possono essere modificati"
 #. Label of a Section Break field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:25
 msgid "Standard Sidebar Menu"
-msgstr "Menu laterale standard"
+msgstr ""
 
 #: frappe/website/doctype/web_form/web_form.js:40
 msgid "Standard Web Forms can not be modified, duplicate the Web Form instead."
@@ -34960,7 +34960,7 @@ msgstr "{0} o {1}"
 #: frappe/core/doctype/user_permission/user_permission_list.js:177
 #, python-brace-format
 msgid "{0} record deleted"
-msgstr "{0} record eliminato"
+msgstr ""
 
 #: frappe/public/js/frappe/logtypes.js:22
 #, python-brace-format
@@ -34975,7 +34975,7 @@ msgstr "I record di {0} vengono conservati per {1} giorni."
 #: frappe/core/doctype/user_permission/user_permission_list.js:179
 #, python-brace-format
 msgid "{0} records deleted"
-msgstr "{0} record eliminati"
+msgstr ""
 
 #: frappe/public/js/frappe/data_import/data_exporter.js:232
 #, python-brace-format

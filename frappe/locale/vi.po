@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:12\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Vietnamese\n"
 "MIME-Version: 1.0\n"
@@ -6713,7 +6713,7 @@ msgstr "Nhãn tùy chỉnh"
 #. Label of a Table field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:47
 msgid "Custom Menu Items"
-msgstr "Mục menu tùy chỉnh"
+msgstr ""
 
 #. Label of a Code field in DocType 'Dashboard Chart'
 #: frappe/desk/doctype/dashboard_chart/dashboard_chart.json:228
@@ -6747,7 +6747,7 @@ msgstr "SCSS tùy chỉnh"
 #. Label of a Section Break field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:42
 msgid "Custom Sidebar Menu"
-msgstr "Menu thanh bên tùy chỉnh"
+msgstr ""
 
 #. Label of a Link in the Build Workspace
 #: frappe/core/workspace/build/build.json:48
@@ -7361,7 +7361,7 @@ msgstr "URI chuyển hướng mặc định"
 #. Label of a Link field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:19
 msgid "Default Role at Time of Signup"
-msgstr "Vai trò mặc định tại thời điểm đăng ký"
+msgstr ""
 
 #: frappe/email/doctype/email_account/email_account_list.js:16
 msgid "Default Sending"
@@ -7944,7 +7944,7 @@ msgstr "Vô hiệu hóa xác thực máy chủ SMTP"
 #. Label of a Check field in DocType 'List View Settings'
 #: frappe/desk/doctype/list_view_settings/list_view_settings.json:30
 msgid "Disable Sidebar Stats"
-msgstr "Tắt Thống kê Thanh bên"
+msgstr ""
 
 #: frappe/website/doctype/website_settings/website_settings.js:146
 msgid "Disable Signup for your site"
@@ -10232,7 +10232,7 @@ msgstr "Ví dụ"
 #. Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:51
 msgid "Example: \"/desk\""
-msgstr "Ví dụ: \"/bàn\""
+msgstr ""
 
 #. Description of the 'Path' (Data) field in DocType 'Onboarding Step'
 #: frappe/desk/doctype/onboarding_step/onboarding_step.json:149
@@ -12924,7 +12924,7 @@ msgstr "Ẩn thanh bên, trình đơn và bình luận"
 #. Label of a Check field in DocType 'Portal Settings'
 #: frappe/website/doctype/portal_settings/portal_settings.json:31
 msgid "Hide Standard Menu"
-msgstr "Ẩn trình đơn tiêu chuẩn"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:1643
 msgid "Hide Tags"
@@ -16272,7 +16272,7 @@ msgstr "Cần có mã thông báo đăng nhập"
 
 #: frappe/www/login.html:125 frappe/www/login.html:209
 msgid "Login with Email Link"
-msgstr "Đăng nhập bằng liên kết email"
+msgstr ""
 
 #: frappe/www/login.html:115
 msgid "Login with Frappe Cloud"
@@ -16299,7 +16299,7 @@ msgstr "Không được phép đăng nhập bằng tên người dùng và mật
 #: frappe/www/login.html:99
 #, python-brace-format
 msgid "Login with {0}"
-msgstr "Đăng nhập bằng {0}"
+msgstr ""
 
 #: frappe/utils/oauth.py:181
 #, python-brace-format
@@ -22038,7 +22038,7 @@ msgstr "Cài đặt in thô"
 
 #: frappe/public/js/frappe/form/templates/print_layout.html:37
 msgid "Raw Printing Settings"
-msgstr "Cài đặt in thô"
+msgstr ""
 
 #: frappe/desk/doctype/console_log/console_log.js:6
 msgid "Re-Run in Console"
@@ -23377,7 +23377,7 @@ msgstr "Giới hạn đối với tên miền"
 #. Description of the 'Restrict IP' (Small Text) field in DocType 'User'
 #: frappe/core/doctype/user/user.json:516
 msgid "Restrict user from this IP address only. Multiple IP addresses can be added by separating with commas. Also accepts partial IP addresses like (111.111.111)"
-msgstr "Giới hạn người dùng chỉ từ địa chỉ IP này. Có thể thêm nhiều địa chỉ IP bằng cách phân tách bằng dấu phẩy. Cũng chấp nhận địa chỉ IP một phần như (111.111.111)"
+msgstr ""
 
 #: frappe/public/js/frappe/list/list_view.js:199
 msgctxt "Title of message showing restrictions in list view"
