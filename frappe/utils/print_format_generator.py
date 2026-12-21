@@ -836,7 +836,13 @@ class PrintFormatGenerator:
 			f'<div style="width:{width}mm;height:{height}mm;opacity:{background["opacity"] / 100};'
 			f"background:url('{background['url']}') center/100% 100% no-repeat\"></div></body></html>"
 		)
-		options = {"margin-top": "0mm", "margin-bottom": "0mm", "margin-left": "0mm", "margin-right": "0mm"}
+		options = {
+			"margin-top": "0mm",
+			"margin-bottom": "0mm",
+			"margin-left": "0mm",
+			"margin-right": "0mm",
+			"generate-tagged-pdf": False,
+		}
 		options.update(self.page_options())
 		background_pdf = render_html_pdf(self.print_format.name, html, options, pdf_generator)
 		background_page = PdfReader(BytesIO(background_pdf)).pages[0]
