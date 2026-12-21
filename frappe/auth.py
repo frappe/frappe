@@ -22,6 +22,7 @@ from frappe.twofactor import (
 	should_run_2fa,
 )
 from frappe.utils import cint, date_diff, datetime, get_datetime, today
+from frappe.utils.ip_network import get_client_ip
 from frappe.utils.password import check_password, get_decrypted_password
 from frappe.website.utils import get_home_page, get_role_home_page, get_role_home_page_via_hooks
 
@@ -65,17 +66,10 @@ class HTTPRequest:
 			frappe.local.request_ip = frappe.request.remote_addr
 			return
 
-		if frappe.get_request_header("X-Forwarded-For"):
-			frappe.local.request_ip = (frappe.get_request_header("X-Forwarded-For").split(",", 1)[0]).strip()
-
-		elif frappe.get_request_header("REMOTE_ADDR"):
-			frappe.local.request_ip = frappe.get_request_header("REMOTE_ADDR")
-
-		elif frappe.request and getattr(frappe.request, "remote_addr", None):
-			frappe.local.request_ip = frappe.request.remote_addr
-
-		else:
-			frappe.local.request_ip = "127.0.0.1"
+		request = frappe.request
+		peer = getattr(request, "remote_addr", None)
+		forwarded_for = request.headers.getlist("X-Forwarded-For") if request else []
+		frappe.local.request_ip = get_client_ip(peer, forwarded_for) or "127.0.0.1"
 
 	def set_cookies(self):
 		frappe.local.cookie_manager = CookieManager()

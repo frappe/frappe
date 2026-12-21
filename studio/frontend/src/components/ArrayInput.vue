@@ -135,12 +135,7 @@ const addItem = () => {
 
 const getNewItem = () => {
 	if (props.newItemValue !== undefined) return props.newItemValue
-	if (!props.itemTypes) return ""
-	const newItem: Record<string, any> = {}
-	Object.keys(props.itemTypes).forEach((key) => {
-		newItem[key] = ""
-	})
-	return newItem
+	return props.itemTypes ? {} : ""
 }
 
 const moveItem = (from: number, to: number) => {

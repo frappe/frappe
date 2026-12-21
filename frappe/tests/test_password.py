@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import TEST_PBKDF2_ROUNDS, set_test_password_rounds
 from frappe.utils.password import (
 	check_password,
 	decrypt,
@@ -82,6 +83,19 @@ class TestPassword(IntegrationTestCase):
 
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
+
+	def test_test_mode_uses_fast_pbkdf2_rounds(self, user="test@example.com"):
+		password = "Eastern_43A1W"
+		update_password(user, password)
+		stored = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertEqual(int(stored.split("$")[2]), TEST_PBKDF2_ROUNDS)
+
+		set_test_password_rounds(False)
+		self.addCleanup(set_test_password_rounds, True)
+		update_password(user, password)
+		stored_default = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertGreater(int(stored_default.split("$")[2]), TEST_PBKDF2_ROUNDS)
+		self.assertTrue(check_password(user, password))
 
 	def test_password_on_rename_user(self):
 		password = "test-rename-password"
