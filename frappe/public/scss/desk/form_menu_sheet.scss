@@ -66,6 +66,11 @@
 	height: min(42rem, calc(90vh - var(--es-sheet-keyboard, 0px)));
 	height: min(42rem, calc(90dvh - var(--es-sheet-keyboard, 0px)));
 
+	.es-bottom-sheet__header,
+	.es-bottom-sheet__header-slot {
+		align-items: flex-start;
+	}
+
 	.es-bottom-sheet__body {
 		display: flex;
 		flex-direction: column;
