@@ -8,6 +8,7 @@ import os
 
 import frappe
 from frappe.modules.utils import get_doc_path
+from frappe.utils import cint
 from frappe.utils.caching import site_cache
 
 CUSTOM = "custom"
@@ -69,7 +70,8 @@ KINDS = (
 
 
 def is_public_app(app: str) -> bool:
-	return app in PUBLIC_APPS or bool(frappe.get_hooks("pulse_public_app", app_name=app))
+	# the hook's value, not its presence: `pulse_public_app = 0` says no
+	return app in PUBLIC_APPS or any(cint(v) for v in frappe.get_hooks("pulse_public_app", app_name=app))
 
 
 # Doctype, filters of the records a public app may ship, and the kinds that are in a file
@@ -177,6 +179,11 @@ def app_name(app):
 		return app
 
 	return CUSTOM
+
+
+def name_of_app(app, name):
+	"""A name the code of `app` chose (a function, a step), as an event may carry it."""
+	return name if app_name(app) != CUSTOM else CUSTOM
 
 
 def is_sendable(event_name: str, app) -> bool:

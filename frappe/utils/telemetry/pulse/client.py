@@ -73,7 +73,7 @@ def boot_config() -> dict:
 	}
 
 
-@frappe.whitelist(methods=["GET"], allow_website_user=True)
+@frappe.whitelist(allow_website_user=True)
 def public_names() -> dict[str, list[str]]:
 	"""The names a client may send as they are: what the site's public apps ship.
 

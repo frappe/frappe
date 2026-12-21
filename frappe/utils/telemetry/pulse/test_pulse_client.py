@@ -18,7 +18,7 @@ from frappe.utils.telemetry.pulse.client import (
 	public_names,
 	send_queued_events,
 )
-from frappe.utils.telemetry.pulse.names import CUSTOM, app_name, public_name
+from frappe.utils.telemetry.pulse.names import CUSTOM, app_name, name_of_app, public_name
 from frappe.utils.telemetry.pulse.utils import (
 	anonymize_user,
 	create_site_secret,
@@ -635,6 +635,25 @@ class TestNames(AnonymousPulse):
 			"india_payroll taxjar_integration"
 		).split():
 			self.assertTrue(names.is_public_app(app), app)
+
+	def test_the_opt_in_hook_is_read_by_its_value(self):
+		for value, expected in (([1], True), (["1"], True), ([0], False), ([False], False), ([], False)):
+			with patch("frappe.get_hooks", return_value=value):
+				self.assertEqual(names.is_public_app("acme_integrations"), expected, value)
+
+	def test_the_names_a_private_app_chose_are_custom(self):
+		with (
+			patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]),
+			patch.object(names, "is_public_app", lambda app: app == "frappe"),
+		):
+			names.shipped.clear_cache()
+			self.assertEqual(name_of_app("frappe", "make_demo"), "make_demo")
+			self.assertEqual(name_of_app(self.PRIVATE_APP, "connect_acme_erp"), CUSTOM)
+
+	def test_public_names_can_be_asked_for_with_get_and_post(self):
+		# a frappe-ui app calls it with POST, Desk with GET
+		self.assertIn("POST", frappe.allowed_http_methods_for_whitelisted_func[public_names])
+		self.assertIn("GET", frappe.allowed_http_methods_for_whitelisted_func[public_names])
 
 	def test_user_made_records_are_custom(self):
 		self.assertEqual(public_name("doctypes", self.DOCTYPE), CUSTOM)
