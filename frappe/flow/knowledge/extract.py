@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import subprocess
@@ -163,6 +164,9 @@ def _extract_pdf(data: bytes, max_ocr_pages: int | None = None) -> str:
 	import pdfplumber
 	from pdfminer.pdfdocument import PDFPasswordIncorrect
 
+	if not ocr_available():
+		max_ocr_pages = 0
+
 	try:
 		with pdfplumber.open(BytesIO(data)) as pdf:
 			pages = [
@@ -232,9 +236,15 @@ sys.stdout.buffer.write("\\n".join(result.txts or ()).encode())
 """
 
 
+def ocr_available() -> bool:
+	return all(importlib.util.find_spec(package) for package in ("rapidocr", "onnxruntime"))
+
+
 def _ocr_image(data: bytes) -> str:
 	"""Read an image in a child process: RapidOCR keeps ~150 MB and peaks near 500 MB, which
 	would otherwise stay in this worker until it restarts."""
+	if not ocr_available():
+		frappe.throw(_("OCR is not available on this server."), title=_("OCR Unavailable"))
 	try:
 		completed = subprocess.run(
 			[sys.executable, "-I", "-c", OCR_SCRIPT],

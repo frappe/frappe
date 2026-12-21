@@ -4,6 +4,7 @@
 import json
 import os
 import tempfile
+import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -22,10 +23,12 @@ from frappe.flow.knowledge.extract import (
 	_extract_pdf,
 	_extract_pdf_page,
 	_extract_xlsx,
+	_ocr_image,
 	_render_page_png,
 	_render_rich_text,
 	_validate_public_url,
 	extract,
+	ocr_available,
 )
 from frappe.flow.knowledge.ingest import ingest_source, reconcile_source, sync_due_sources
 from frappe.flow.knowledge.retriever import retrieve, retrieve_attachments
@@ -595,6 +598,7 @@ class TestExtract(IntegrationTestCase):
 		html = "<html><body><script>x=1</script><p>Hi</p> <p>there</p></body></html>"
 		self.assertEqual(_extract_html(html), "Hi there")
 
+	@unittest.skipUnless(ocr_available(), "OCR is not installed")
 	def test_pdfs_and_images_are_read_with_one_ocr_pass_per_page(self):
 		import io
 
@@ -654,6 +658,7 @@ class TestExtract(IntegrationTestCase):
 		buffer = io.BytesIO()
 		scans[0].save(buffer, format="PDF", save_all=True, append_images=scans[1:])
 		with (
+			patch("frappe.flow.knowledge.extract.ocr_available", return_value=True),
 			patch("frappe.flow.knowledge.extract._render_page_png", return_value=b"page"),
 			patch("frappe.flow.knowledge.extract._ocr_image", return_value="text") as ocr,
 		):
@@ -665,6 +670,23 @@ class TestExtract(IntegrationTestCase):
 			self.assertEqual(ocr.call_count, 2)
 			self.assertEqual(_extract_pdf(buffer.getvalue(), max_ocr_pages=3), "text\n\ntext\n\ntext")
 			self.assertEqual(ocr.call_count, 5)
+
+	def test_files_are_read_without_ocr_when_it_is_not_installed(self):
+		import io
+
+		from PIL import Image
+
+		buffer = io.BytesIO()
+		Image.new("RGB", (100, 100), "white").save(buffer, format="PDF")
+		with (
+			patch("frappe.flow.knowledge.extract.ocr_available", return_value=False),
+			patch("frappe.flow.knowledge.extract.subprocess.run") as run,
+		):
+			self.assertRaises(frappe.ValidationError, _ocr_image, b"image")
+			self.assertTrue(
+				_extract_pdf(buffer.getvalue()).endswith("were not read: their text is missing.]")
+			)
+		run.assert_not_called()
 
 	def test_only_public_http_urls_are_fetched(self):
 		for url, error in (

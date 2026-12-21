@@ -2,11 +2,13 @@
 # License: MIT. See LICENSE
 
 import json
+import unittest
 from unittest.mock import patch
 
 import frappe
 from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.doctype.flow_session_attachment.test_flow_session_attachment import png_bytes
+from frappe.flow.knowledge.extract import ocr_available
 from frappe.flow.lib.session import load_session, new_session
 from frappe.flow.permissions import FLOW_USER_ROLE
 from frappe.flow.tests.test_fake_daemon import FakeDaemon
@@ -289,6 +291,7 @@ class TestLiveSession(LiveServerCase):
 			self.client.get_session(session.name)
 		self.assertEqual(caught.exception.status, 404)
 
+	@unittest.skipUnless(ocr_available(), "OCR is not installed")
 	def test_attachments_reach_the_server(self):
 		"""A text file rides inside the message; an image is read by OCR for a text-only
 		model and uploaded for one that sees images (the mock model then gets a placeholder)."""
