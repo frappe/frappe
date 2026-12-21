@@ -44,6 +44,7 @@
    "fieldtype": "Link",
    "in_standard_filter": 1,
    "label": "Model",
+   "link_filters": "[[\"Flow Model\", \"enabled\", \"=\", 1], [\"Flow Model\", \"embedding\", \"=\", 0]]",
    "options": "Flow Model"
   },
   {
@@ -139,7 +140,7 @@
    "link_fieldname": "session"
   }
  ],
- "modified": "2026-11-20 12:00:00",
+ "modified": "2026-12-16 12:35:57.599801",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Session",

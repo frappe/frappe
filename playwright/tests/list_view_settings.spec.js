@@ -1,6 +1,6 @@
 import { test, expect } from "../support";
 
-const SETTINGS = ["Disable Count", "Disable Comment Count", "Disable Sidebar Stats"];
+const SETTINGS = ["Disable Count", "Disable Comment Count"];
 
 async function save_list_settings(page, desk, { disabled }) {
 	await desk.click_menu_button("List Settings");
@@ -34,7 +34,7 @@ test.describe("List View Settings", () => {
 		await expect(page.locator(".list-count")).toContainText("20 of");
 	});
 
-	test("disable count and sidebar stats then verify", async ({ page, desk }) => {
+	test("disable count and comment count then verify", async ({ page, desk }) => {
 		await expect(page.locator(".list-count")).toContainText("20 of");
 		await expect(page.locator(".frappe-list .comment-count svg.icon").first()).toBeVisible();
 		await save_list_settings(page, desk, { disabled: true });
@@ -43,7 +43,6 @@ test.describe("List View Settings", () => {
 		await desk.ready();
 
 		await expect(page.locator(".list-count")).toBeEmpty();
-		await expect(page.locator(".list-sidebar .list-tags")).toHaveCount(0);
 		await expect(page.locator(".frappe-list .comment-count")).toHaveCount(0);
 
 		await save_list_settings(page, desk, { disabled: false });

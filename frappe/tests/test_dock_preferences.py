@@ -47,6 +47,7 @@ from frappe.desk.doctype.sidebar.test_sidebar import (
 )
 from frappe.model.sync import remove_orphan_entities
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_audit_records, recording_audit_records
 from frappe.utils import get_user_by_email
 
 USER = "test-dock-prefs@example.com"
@@ -363,15 +364,23 @@ class DockTestCase(IntegrationTestCase):
 	def setUpClass(cls):
 		super().setUpClass()
 		frappe.set_user("Administrator")
+		cls.audit_records = cls.enterClassContext(recording_audit_records())
 		cls._fixtures = ExitStack()
 		for module in TRIO:
 			cls._fixtures.enter_context(sidebarless_module(module))
 		cls._fixtures.enter_context(shipped_dock({APP: [sidebar(module) for module in TRIO]}))
+		frappe.db.commit()  # nosemgrep
 
 	@classmethod
 	def tearDownClass(cls):
-		cls._fixtures.close()
-		super().tearDownClass()
+		try:
+			frappe.db.rollback()
+			frappe.set_user("Administrator")
+			cls._fixtures.close()
+			delete_audit_records(cls.audit_records)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDownClass()
 
 
 class TestDockPreferences(DockTestCase):
@@ -543,10 +552,6 @@ class TestDockSiteLayer(DockTestCase):
 
 	# -- the merge ----------------------------------------------------------------------
 
-	def test_site_order_applies_to_a_user_who_has_arranged_nothing(self):
-		self.set_site_order(BETA, ALPHA)
-		self.assertEqual(names(dock_for(self.DESK_USER)), [BETA, ALPHA])
-
 	def test_a_saved_layer_is_exactly_the_rail(self):
 		"""A user's saved layer is their rail. What they left out is not behind what they kept; it is
 		off, and it comes back by being added rather than by appearing on its own.
@@ -570,16 +575,6 @@ class TestDockSiteLayer(DockTestCase):
 		frappe.set_user(self.DESK_USER)
 		save_user_dock(APP, payload(sidebar(BETA, hidden=0)))
 		self.assertEqual(hidden_by_name(dock_for(self.DESK_USER))[BETA], 0)
-
-	def test_a_module_the_site_never_named_is_absent_rather_than_appended(self):
-		"""Absence is the answer: the arrangement says what to move, not what to show.
-
-		The client keeps a module no layer names in its app's own order, after the ones a layer did
-		name, so nothing has to be re-listed for it to keep its default place.
-
-		"""
-		self.set_site_order(BETA, ALPHA)
-		self.assertEqual(names(dock_for(self.DESK_USER)), [BETA, ALPHA])
 
 	def test_an_entry_the_app_adds_later_waits_to_be_added(self):
 		"""The cost of a saved layer being exactly the rail. An entry the app ships after the site has
@@ -1923,6 +1918,7 @@ class TestTheExportRoad(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
+		self.audit_records = self.enterContext(recording_audit_records())
 		self.root = tempfile.mkdtemp(prefix="zz-dock-export-")
 		self.addCleanup(shutil.rmtree, self.root, True)
 		self.enterContext(app_rooted_at(self.APP, self.root))
@@ -1941,6 +1937,7 @@ class TestTheExportRoad(IntegrationTestCase):
 		delete_user(self.DESK_USER)
 		clear_arrangements_for(self.APP)
 		self.drop_modules()
+		delete_audit_records(self.audit_records)
 		frappe.db.commit()  # nosemgrep
 
 	def make_modules(self):

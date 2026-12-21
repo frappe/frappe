@@ -404,7 +404,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 
 	def second_as_the_user_sees_it(self) -> list[tuple]:
 		frappe.set_user(USER)
-		shown = [(i["link_to"], i["label"]) for i in resolve_sidebar(self.second, USER).items]
+		shown = [(i["link_to"], i["label"]) for i in resolve_sidebar(self.second, self.user).items]
 		frappe.set_user("Administrator")
 		return shown
 
@@ -469,7 +469,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 
 		frappe.set_user(USER)
 		for shell in (self.first, self.second):
-			labels = [i["label"] for i in resolve_sidebar(shell, USER).items]
+			labels = [i["label"] for i in resolve_sidebar(shell, self.user).items]
 			self.assertIn("Handbook", labels, shell)
 
 	def test_a_reset_holds_after_its_last_page_goes(self):
@@ -482,7 +482,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 		drop_layers_saying_nothing([SidebarAddress.of(self.first).layer(self.user).name])
 
 		frappe.set_user(USER)
-		self.assertEqual([i["label"] for i in resolve_sidebar(self.first, USER).items], ["ToDo", "Note"])
+		self.assertEqual([i["label"] for i in resolve_sidebar(self.first, self.user).items], ["ToDo", "Note"])
 
 	def test_reset_to_standard_of_one_sidebar_holds_while_the_module_layer_is_shared(self):
 		site, _mine = self.old_layers()

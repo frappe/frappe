@@ -127,7 +127,11 @@ export function useDraftSave({
 					sent = snapshot();
 					return letterhead_request(doc, "GET").then((r) => {
 						Object.assign(doc, r.data, sent);
-						return letterhead_request(doc, "PATCH", { args: doc, json: true });
+						return letterhead_request(doc, "PATCH", {
+							args: doc,
+							json: true,
+							silent: true,
+						});
 					});
 				})
 				.then((r) => {
@@ -193,6 +197,7 @@ export function useDraftSave({
 		}
 		const errors = (r?.errors || []).map((e) => e.message).filter(Boolean);
 		if (errors.length) return errors.join("<br>");
+		if (r?.exception) return frappe.utils.escape_html(r.exception);
 		return r?.exc_type || r?.errors?.[0]?.type || xhr?.statusText || "";
 	}
 	function report_failure(
@@ -201,11 +206,6 @@ export function useDraftSave({
 	) {
 		last_error.value = server_message(xhr);
 		if (save_failed.value) return;
-		// a 500 already opened the framework's Server Error dialog
-		if (xhr?.status === 500) {
-			frappe.show_alert({ message, indicator: "red" });
-			return;
-		}
 		frappe.msgprint({
 			title: __("Autosave failed"),
 			indicator: "red",

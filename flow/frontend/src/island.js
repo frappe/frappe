@@ -1,10 +1,10 @@
+import "./translateGlobal.js";
 import { createWebHistory } from "vue-router";
 import { mountVueIsland } from "@framework/ui/island";
 import { frappeRequest, setConfig } from "frappe-ui";
 
 import App from "./App.vue";
 import { loadBoot } from "./boot.js";
-import { setAskedSession, setPanel } from "./panel.js";
 import { routes } from "./router.js";
 import "./index.css";
 
@@ -25,8 +25,6 @@ try {
 // last one for the next page. A new `path` moves an open panel to that route.
 export async function mount(el, context) {
 	const panel = context.props?.panel;
-	setPanel(panel);
-	setAskedSession(context.props?.asked);
 	// the launcher's skeleton shows until the mount resolves, so the panel loads boot first and
 	// the chat draws at once; a failed load leaves App to try again and say why
 	const boot = panel ? await loadBoot().catch(() => null) : context.props?.boot;
@@ -44,6 +42,8 @@ export async function mount(el, context) {
 			router.afterEach((to) => context.props.onNavigate?.(to.fullPath));
 		},
 	});
+	// Flow's rules in the stylesheet it shares with the framework's other islands apply under this
+	island.shadow_root.host.setAttribute("data-flow", "");
 	island.shadow_root.host.toggleAttribute("data-panel", Boolean(panel));
 	if (!panel) return island;
 	const update = island.update;
@@ -51,7 +51,6 @@ export async function mount(el, context) {
 		...island,
 		update(next) {
 			update(next);
-			if (next.asked) setAskedSession(next.asked);
 			if (next.path && next.path !== router.currentRoute.value.fullPath) router.replace(next.path);
 		},
 	};

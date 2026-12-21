@@ -192,7 +192,7 @@ class TestWhatASaveReplaces(SidebarLayersTestCase):
 		self.ship(LAYERS_MODULE, ["ToDo"])
 		second = self.ship("Test Sidebar Layers Two", ["Event"])
 		self.addCleanup(frappe.delete_doc, "Sidebar", second, force=True, ignore_missing=True)
-		seed_layer([TODO, {**TODO, "label": "Again"}], module=LAYERS_MODULE, user=LAYERS_USER)
+		seed_layer([TODO, {**TODO, "label": "Again"}], module=LAYERS_MODULE, user=self.user)
 
 		frappe.set_user(LAYERS_USER)
 		save_sidebar_customization(sidebar=second, label="Mine")
@@ -206,7 +206,7 @@ class TestWhatASaveReplaces(SidebarLayersTestCase):
 		layer = seed_layer(
 			[{**row("ToDo"), "key": "todo", "label": "Mine"}, {**TODO, "label": "Mine too"}],
 			sidebar=LAYERS_MODULE,
-			user=LAYERS_USER,
+			user=self.user,
 		)
 		self.ship(LAYERS_MODULE, ["ToDo", "Note"])
 

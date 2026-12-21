@@ -4,7 +4,6 @@
 from typing import Any
 from unittest.mock import Mock, patch
 
-import litellm
 import requests
 
 import frappe
@@ -58,17 +57,34 @@ class TestFlowModelValidation(IntegrationTestCase):
 			for bad in ("ftp://example.com", "not-a-url", "example.com", "//example.com")
 		]
 		cases += [({"extra_params": bad}, "Extra Params") for bad in ("{not json", "[1, 2]")]
-		cases.append(({"model_id": "not_a_real_provider/some-model"}, ""))  # LiteLLM's own message
+		cases.append(({"model_id": "not_a_real_provider/some-model"}, "doesn't know"))
 		for overrides, error in cases:
 			with self.subTest(**overrides), self.assertRaisesRegex(frappe.ValidationError, error):
 				frappe.get_doc(_model(**overrides)).insert()
 
+	def test_a_provider_flow_has_no_client_for_is_refused(self):
+		# Bedrock and Vertex wait for clients of their own
+		with self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider"):
+			frappe.get_doc(_model(model_id="bedrock/cohere.embed-v4:0", embedding=1)).insert()
+
+	def test_a_model_saved_before_its_provider_was_dropped_can_be_turned_off(self):
+		doc = frappe.get_doc(_model(model_id="bedrock/claude-x"))
+		doc.flags.ignore_validate = True
+		doc.insert()
+		doc.flags.ignore_validate = False
+		doc.enabled = 0
+		doc.save()
+		# but not moved to another provider Flow doesn't know
+		doc.model_id = "vertex_ai/gemini-x"
+		with self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider"):
+			doc.save()
+
 	def test_extra_params_go_with_every_call_and_clear_to_empty(self):
 		doc = frappe.get_doc(_model(extra_params='{"provider": {"zdr": true}}')).insert()
 		self.assertEqual(doc.model_params(), {"provider": {"zdr": True}})
-		with patch("litellm.completion") as completion:
-			doc.test_connection()
-		self.assertEqual(completion.call_args.kwargs["provider"], {"zdr": True})
+		with patch("frappe.flow.lib.model.ping_model") as ask:
+			self.assertTrue(doc.test_connection()["ok"])
+		self.assertEqual(ask.call_args.kwargs["params"], {"provider": {"zdr": True}})
 
 		doc.extra_params = ""  # what Desk sends for an emptied editor
 		doc.save()
@@ -98,37 +114,31 @@ class TestContextWindow(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def test_detect_reads_litellms_max_input_tokens(self):
-		catalog = {
-			"anthropic/claude-x": {"max_input_tokens": 200000},
-			"vendor/x": {},
-			"custom_openai/openai/gpt-x": {},  # LiteLLM's window-less stub for a gateway id
-			"openai/gpt-x": {"max_input_tokens": 400000},
-		}
+	def test_the_window_comes_from_the_bundled_list(self):
 		for model_id, window in (
-			("anthropic/claude-x", 200000),
+			("openai/gpt-6-luna", 272000),
+			# a gateway's id: the one behind its prefix
+			("grove/openai/gpt-6-luna", 272000),
+			("custom/openai/gpt-6-luna", 272000),
 			("vendor/unknown", 0),
-			("vendor/x", 0),
-			("custom_openai/openai/gpt-x", 400000),
+			("grove/vendor/unknown", 0),
 		):
-			with (
-				self.subTest(model_id=model_id),
-				patch("litellm.get_model_info", side_effect=catalog.__getitem__),
-			):
+			with self.subTest(model_id=model_id):
 				self.assertEqual(_detect_context_window(model_id), window)
 
 	def test_the_window_follows_the_model_id_and_keeps_the_last_one_found(self):
-		with patch("litellm.get_model_info", return_value={"max_input_tokens": 128000}):
+		limits = "flow_harness.model.catalog.model_limits"
+		with patch(limits, return_value=(128000, None)):
 			doc = frappe.get_doc(_model()).insert()
 		self.assertEqual(doc.context_window, 128000)
 
-		# a valid provider litellm cannot map keeps the prior value
-		with patch("litellm.get_model_info", side_effect=Exception("not mapped")):
+		# a model the list does not know keeps the prior value
+		with patch(limits, return_value=(None, None)):
 			doc.model_id = "anthropic/made-up-model-xyz"
 			doc.save()
 		self.assertEqual(doc.context_window, 128000)
 
-		with patch("litellm.get_model_info", return_value={"max_input_tokens": 1000000}):
+		with patch(limits, return_value=(1000000, None)):
 			doc.model_id = "anthropic/claude-x"
 			doc.save()
 		self.assertEqual(doc.context_window, 1000000)
@@ -139,30 +149,69 @@ class TestProviderModels(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
 
+	def test_grove_lists_both_its_apis_with_the_site_key(self):
+		site_key = {"ai_keys": [{"gateway_url": "https://ai.example.com/", "api_key": "grove-key"}]}
+		lists = {
+			"https://ai.example.com/openai/v1/models": {
+				"data": [
+					{"id": "openai/gpt-6-luna"},
+					{"id": "morph/glm-5.3-flash"},
+					{"id": "anthropic/claude-y"},
+				]
+			},
+			# each list gives only what Flow sends to its API
+			"https://ai.example.com/anthropic/v1/models": {
+				"data": [{"id": "anthropic/claude-x"}, {"id": "deepseek/deepseek-z"}]
+			},
+		}
+		with (
+			patch.dict(frappe.conf, site_key),
+			patch("requests.get", side_effect=lambda url, **_: _response(lists[url])) as get,
+		):
+			self.assertEqual(
+				get_provider_models("grove"),
+				["grove/anthropic/claude-x", "grove/morph/glm-5.3-flash", "grove/openai/gpt-6-luna"],
+			)
+			self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer grove-key"})
+
+			# one list down leaves the other's models
+			anthropic = lists["https://ai.example.com/anthropic/v1/models"]
+			get.side_effect = [requests.ConnectionError(), _response(anthropic)]
+			self.assertEqual(get_provider_models("grove"), ["grove/anthropic/claude-x"])
+
+		with patch.dict(frappe.conf, {"ai_keys": []}), patch("frappe.get_site_config", return_value={}):
+			self.assertEqual(get_provider_models("grove"), [], "a site without a key")
+
 	def test_a_providers_models_are_asked_live_and_saved_with_its_prefix(self):
 		frappe.get_doc({"doctype": "Flow Provider", "provider": "groq", "api_key": "test-key"}).insert()
-		frappe.get_doc(
-			{
-				"doctype": "Flow Provider",
-				"provider": "litellm_proxy",
-				"base_url": "https://gw.example.com/v1/",
-			}
-		).insert()
+		for provider, api, base_url in (
+			("my-gateway", "chat_completions", "https://gw.example.com/v1/"),
+			("my-claude", "anthropic_messages", "https://claude.example.com"),
+		):
+			doc = {"doctype": "Flow Provider", "provider": provider, "api": api, "api_key": "test-key"}
+			frappe.get_doc({**doc, "base_url": base_url}).insert()
 		for provider in ("anthropic", "gemini"):
 			if not frappe.db.exists("Flow Provider", provider):
 				frappe.get_doc({"doctype": "Flow Provider", "provider": provider}).insert()
 
 		body = {"data": [{"id": "llama-3.3-70b"}, {"id": "groq/compound"}, {"object": "list"}]}
 		with self.subTest("groq"), patch("requests.get", return_value=_response(body)) as get:
-			# Groq's own groq/compound still gets the prefix: litellm strips one
+			# Groq's own groq/compound still gets the prefix
 			self.assertEqual(get_provider_models("groq"), ["groq/groq/compound", "groq/llama-3.3-70b"])
 			self.assertEqual(get.call_args.args[0], "https://api.groq.com/openai/v1/models")
 			self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer test-key"})
 
 		body = {"data": [{"id": "openai/gpt-6-sol"}]}
 		with self.subTest("a base URL"), patch("requests.get", return_value=_response(body)) as get:
-			self.assertEqual(get_provider_models("litellm_proxy"), ["litellm_proxy/openai/gpt-6-sol"])
+			self.assertEqual(get_provider_models("my-gateway"), ["my-gateway/openai/gpt-6-sol"])
 			self.assertEqual(get.call_args.args[0], "https://gw.example.com/v1/models")
+			self.assertEqual(get.call_args.kwargs["headers"], {"Authorization": "Bearer test-key"})
+		# a server of one's own lists its models as the service its API comes from does
+		with self.subTest("an API of one's own"), patch("requests.get", return_value=_response(body)) as get:
+			self.assertEqual(get_provider_models("my-claude"), ["my-claude/openai/gpt-6-sol"])
+			self.assertEqual(get.call_args.kwargs["headers"]["x-api-key"], "test-key")
+			# at Anthropic's versioned path, as its client asks
+			self.assertEqual(get.call_args.args[0], "https://claude.example.com/v1/models")
 
 		for provider, body, models, params in (
 			("anthropic", {"data": [{"id": "claude-x"}]}, ["anthropic/claude-x"], {"limit": 1000}),
@@ -173,12 +222,19 @@ class TestProviderModels(IntegrationTestCase):
 				self.assertEqual(get.call_args.kwargs["params"], params)
 
 		with (
-			self.subTest("LiteLLM's catalog when the provider does not answer"),
+			self.subTest("the bundled list when the provider does not answer"),
 			patch("requests.get", side_effect=requests.ConnectionError("down")),
-			patch.dict(litellm.models_by_provider, {"groq": {"llama-3.3-70b", "groq/llama-guard"}}),
+			patch("flow_harness.model.catalog.bundled_model_ids", return_value=["llama-3.3-70b"]) as listed,
 		):
-			# the catalog's own prefix is not doubled
-			self.assertEqual(get_provider_models("groq"), ["groq/llama-3.3-70b", "groq/llama-guard"])
+			self.assertEqual(get_provider_models("groq"), ["groq/llama-3.3-70b"])
+			listed.assert_called_once_with("groq")
+
+		# Azure lists every model it has, not the resource's deployments
+		azure = {"doctype": "Flow Provider", "provider": "azure", "api_key": "test-key"}
+		frappe.get_doc({**azure, "base_url": "https://acme.openai.azure.com"}).insert()
+		with self.subTest("Azure's bundled list, unasked"), patch("requests.get") as get:
+			self.assertIn("azure/gpt-4o", get_provider_models("azure"))
+			get.assert_not_called()
 
 		frappe.set_user("Guest")
 		with self.subTest("nothing for users who cannot edit models"), patch("requests.get") as get:

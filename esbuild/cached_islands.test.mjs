@@ -74,3 +74,32 @@ test("an app without islands registers none", async () => {
     {}
   );
 });
+
+test("page islands in a folder inside the islands' folder register under it", async () => {
+  const dist_path = dist([
+    "island/erpnext.bom_browser.island.Q-MiEYiU.js",
+    "island/erpnext.island.DDv1UC3z.css",
+    "island/chunks/index.Bx1.island.Cc.js",
+    "island/pages/erpnext.page.bom_creator_tool.island.Aa.js",
+    "island/pages/erpnext.island.Bb.css",
+    "island/pages/chunks/vue.Dd.js",
+  ]);
+
+  assert.deepEqual(
+    await get_cached_island_assets(dist_path, "/assets/erpnext/dist"),
+    {
+      island: {
+        "erpnext.bom_browser.island.js":
+          "/assets/erpnext/dist/island/erpnext.bom_browser.island.Q-MiEYiU.js",
+        "erpnext.bom_browser.island.css":
+          "/assets/erpnext/dist/island/erpnext.island.DDv1UC3z.css",
+      },
+      "island/pages": {
+        "erpnext.page.bom_creator_tool.island.js":
+          "/assets/erpnext/dist/island/pages/erpnext.page.bom_creator_tool.island.Aa.js",
+        "erpnext.page.bom_creator_tool.island.css":
+          "/assets/erpnext/dist/island/pages/erpnext.island.Bb.css",
+      },
+    }
+  );
+});

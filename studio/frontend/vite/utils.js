@@ -2,11 +2,22 @@ import path from "path"
 import fs from "fs"
 
 export function getCommonSiteConfig() {
+	const sitesPath = getSitesPath()
+	const configPath = sitesPath && path.join(sitesPath, "common_site_config.json")
+	return configPath && fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null
+}
+
+export function getSiteNames() {
+	const sitesPath = getSitesPath()
+	if (!sitesPath) return []
+	return fs.readdirSync(sitesPath).filter((name) => fs.existsSync(path.join(sitesPath, name, "site_config.json")))
+}
+
+function getSitesPath() {
 	let currentDir = path.resolve(".")
 	while (currentDir !== "/") {
 		if (fs.existsSync(path.join(currentDir, "sites")) && fs.existsSync(path.join(currentDir, "apps"))) {
-			const configPath = path.join(currentDir, "sites", "common_site_config.json")
-			return fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null
+			return path.join(currentDir, "sites")
 		}
 		currentDir = path.resolve(currentDir, "..")
 	}

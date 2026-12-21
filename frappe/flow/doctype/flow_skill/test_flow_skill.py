@@ -71,18 +71,19 @@ class TestFlowSkillSystemGenerated(IntegrationTestCase):
 		name = frappe.get_doc(_skill(is_system_generated=1)).insert(ignore_permissions=True).name
 		skill = frappe.get_doc("Flow Skill", name)
 		for label, error, change in (
-			("delete", "Cannot delete system-generated", lambda: frappe.delete_doc("Flow Skill", skill.name)),
+			("delete", "Cannot delete standard", lambda: frappe.delete_doc("Flow Skill", skill.name)),
 			(
 				"rename",
-				"Cannot rename system-generated",
+				"Cannot rename standard",
 				lambda: frappe.rename_doc("Flow Skill", skill.name, "Renamed Skill"),
 			),
 		):
 			with self.subTest(label), self.assertRaisesRegex(frappe.ValidationError, error):
 				change()
 		for field, value, error in (
-			("is_system_generated", 0, "Cannot remove the system-generated flag"),
+			("is_system_generated", 0, "Cannot turn off Is Standard"),
 			("instructions", "Rewritten by the Desk.", "Cannot change Instructions"),
+			("app", "frappe", "Cannot change App"),
 		):
 			skill.reload()
 			skill.set(field, value)
@@ -95,15 +96,11 @@ class TestFlowSkillSystemGenerated(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Flow Skill", skill.name, "enabled"), 0)
 
 	def test_only_an_app_creates_a_skill_named_after_it(self):
-		for overrides in ({"app": "frappe"}, {"is_system_generated": 1}):
-			with (
-				self.subTest(overrides),
-				self.assertRaisesRegex(frappe.ValidationError, "Only an app can create"),
-			):
-				frappe.get_doc(_skill(**overrides)).insert()
+		with self.assertRaisesRegex(frappe.ValidationError, "Only an app can create"):
+			frappe.get_doc(_skill(is_system_generated=1)).insert()
 		with self.subTest("a new name"), self.assertRaisesRegex(frappe.ValidationError, "cannot contain /"):
-			frappe.get_doc(_skill(title="frappe/expense-approval")).insert()
-		skill = frappe.get_doc(_skill()).insert()
+			frappe.get_doc(_skill(title="frappe/expense-approval", app="frappe")).insert()
+		skill = frappe.get_doc(_skill(app="frappe")).insert()
 		with self.subTest("a rename"), self.assertRaisesRegex(frappe.ValidationError, "cannot contain /"):
 			frappe.rename_doc("Flow Skill", skill.name, "frappe/expense-approval")
 
@@ -312,8 +309,12 @@ class TestAppSkills(IntegrationTestCase):
 		os.symlink(os.path.join(other, "notes.md"), os.path.join(folder, "link.md"))
 		sync_skills()
 		# rows can be written by hand: a Desk skill, a name that is no folder, an app not installed
-		for title, app in (("Expense Approval", None), ("..", "frappe"), ("os-skill", "os")):
-			frappe.get_doc(_skill(title=title, app=app)).insert(ignore_permissions=True)
+		for title, app in (("Expense Approval", None), ("frappe/..", "frappe"), ("os/os-skill", "os")):
+			frappe.get_doc(_skill(title=title, app=app, is_system_generated=1)).insert(
+				ignore_permissions=True
+			)
+		# a site's skill of an app, named like one of the app's folders
+		frappe.get_doc(_skill(title="close-todos", app="frappe")).insert()
 
 		for name, path, error in (
 			("frappe/close-todos", "../other-skill/notes.md", "has no file"),
@@ -322,6 +323,7 @@ class TestAppSkills(IntegrationTestCase):
 			("frappe/close-todos", "link.md", "has no file"),
 			("frappe/close-todos", "missing.md", "has no file"),
 			("Expense Approval", "forms.md", "has no files"),
+			("close-todos", "SKILL.md", "has no files"),
 			("frappe/..", "hooks.py", "has no files"),
 			("os/os-skill", "hooks.py", "has no files"),
 			("frappe/close-todos", "logo.png", "not a text file"),

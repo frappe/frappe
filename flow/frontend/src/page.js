@@ -3,7 +3,7 @@ import { computed, reactive, watch } from "vue";
 import { runsByUserMessage } from "./api/runs.js";
 
 // The records boot reports on; the page keeps its copy until one of them is saved or deleted.
-const BOOT_DOCTYPES = new Set(["Flow Model", "Flow Agent", "Flow Provider", "Flow Tool"]);
+const BOOT_DOCTYPES = new Set(["Flow Model", "Flow Agent", "Flow Provider", "Flow Tool", "Flow Settings"]);
 
 // What the page keeps beside the chat store: the boot data, the agent a new chat starts
 // with, the settings tab to open, and each session's Flow Runs and run log (for per-turn
@@ -23,6 +23,7 @@ export function createPage(
 ) {
 	const runIndexes = new Map();
 	const agentKey = storageKey && `${storageKey}.agent`;
+	const followedKey = storageKey && `${storageKey}.followed_model`;
 	const saved = agentKey && readItem(agentKey);
 	const state = reactive({
 		boot,
@@ -42,6 +43,15 @@ export function createPage(
 
 	function can(doctype, ptype) {
 		return (state.boot.permissions?.[doctype] ?? []).includes(ptype);
+	}
+
+	// the agent's model as this page last put a new chat on it: the chat's saved model is the
+	// user's own pick only when it differs
+	function followedModel() {
+		return followedKey ? readItem(followedKey) : null;
+	}
+	function followModel(model) {
+		if (followedKey) writeItem(followedKey, model);
 	}
 
 	function onBoot(boot) {
@@ -112,12 +122,17 @@ export function createPage(
 	// a renamed agent or model stays the one a new chat starts with
 	function renamed(doctype, from, to) {
 		if (doctype === "Flow Agent" && state.agent === from) state.agent = to;
-		if (doctype === "Flow Model") renamedModel(from, to);
+		if (doctype === "Flow Model") {
+			if (followedModel() === from) followModel(to);
+			renamedModel(from, to);
+		}
 	}
 
 	return {
 		state,
 		can,
+		followedModel,
+		followModel,
 		onBoot,
 		onSession,
 		onRows,

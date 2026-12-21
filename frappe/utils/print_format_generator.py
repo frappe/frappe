@@ -24,7 +24,7 @@ ZONE_PAGE_CLASSES = {
 OVERLAY_VALUE_SELECTOR = ".page, .topage, .date, .isodate, .time"
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_jinja_template(
 	template: str, doctype: str, docname: str, global_variables: str | None = None
 ) -> str:
@@ -71,7 +71,7 @@ def global_variables_context(template: str | None, doc) -> dict:
 	return {key: value for key, value in vars(module).items() if not key.startswith("_")}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.concurrent_limit()
 def download_pdf(
 	doctype: str,
@@ -164,7 +164,7 @@ def is_qr_barcode_options(options: str | None) -> bool:
 		return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_qr_code(value: str) -> str | None:
 	"""Return a QR code for `value` as an SVG data URI (used by Barcode print elements)."""
 	import io
@@ -195,7 +195,7 @@ LINEAR_BARCODE_FORMATS = {
 }
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = True) -> str | None:
 	"""Return `value` as a barcode SVG data URI, or None when the format cannot encode it."""
 	from html import escape
@@ -220,6 +220,9 @@ def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = T
 		value = value.replace("-", "")
 	# brackets around GS1 application identifiers are label text; python-barcode would encode them
 	elif barcode_format == "GS1_128" and "(" in value:
+		return None
+	# python-barcode encodes \xf1-\xf4 as FNC codes and accepts any Unicode digit; GS1-128 separates fields with \xf1
+	if not (value.replace("\xf1", "") if barcode_format == "GS1_128" else value).isascii():
 		return None
 	try:
 		code = barcode.get(name, value, options=options)
@@ -263,7 +266,7 @@ def format_field_value(doc, df) -> str:
 	return doc.get_formatted(fieldname)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_formatted_field_values(doctype: str, name: str) -> dict:
 	"""Return the same formatted value each field prints (`doc.get_formatted`) so the
 	builder canvas shows the server's output instead of re-formatting client-side.
@@ -339,7 +342,7 @@ def _builder_preview_generator(
 	return PrintFormatGenerator(pf, doc, letterhead, settings=frappe.parse_json(settings))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def render_builder_preview(
 	print_format: str | dict,
 	doctype: str,
@@ -358,7 +361,7 @@ def render_builder_preview(
 	return generator.get_html_preview() if generator else ""
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def download_builder_preview_pdf(
 	print_format: str | dict,
 	doctype: str,
@@ -475,7 +478,7 @@ def layout_page_settings(layout: dict | list | None) -> dict:
 	return settings
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
 	settings = frappe.get_cached_doc("Print Settings").as_dict()
@@ -489,7 +492,7 @@ STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
 MAX_CONDITIONS = 200
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def check_conditions(doctype: str, name: str, conditions: list[str] | str):
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
@@ -994,15 +997,15 @@ class PrintFormatGenerator:
 
 		for kind in ("header", "footer"):
 			repeats = self._zone_repeats(kind)
+			show_on = zone_show_on(self.layout or {}, kind)
 			# Letterhead + layout content → inline (once only, no repeat).
 			once = "" if repeats else self._render_overlay(kind, with_page_no=False) or ""
 			# only the overlay gets its page number and date filled in
-			if zone_show_on(self.layout or {}, kind) and BeautifulSoup(once, "html.parser").select_one(
-				OVERLAY_VALUE_SELECTOR
-			):
+			if BeautifulSoup(once, "html.parser").select_one(OVERLAY_VALUE_SELECTOR):
 				repeats, once = True, ""
+				show_on = show_on or ("first_page" if kind == "header" else "last_page")
 			if repeats:
-				overlay = self._render_overlay(kind)
+				overlay = self._render_overlay(kind, show_on=show_on)
 			else:
 				if once and kind == "footer":
 					once = f'<div class="print-footer-once">{once}</div>'
@@ -1043,7 +1046,7 @@ class PrintFormatGenerator:
 			return page_no_html
 		return page_no_html + self._reserve_top_margin("")
 
-	def _render_overlay(self, kind: str, with_page_no: bool = True) -> str | None:
+	def _render_overlay(self, kind: str, with_page_no: bool = True, show_on: str | None = None) -> str | None:
 		"""Render letterhead, layout.header/footer, and page number for the Chrome overlay.
 
 		All three are included so they repeat on every PDF page.  Height measurement
@@ -1090,7 +1093,7 @@ class PrintFormatGenerator:
 				zone_html = self._render_zone_section(layout_template, ctx["doc"], zone_class)
 			if zone_html:
 				body_parts.append(zone_html)
-		page_class = ZONE_PAGE_CLASSES.get(zone_show_on(self.layout or {}, kind))
+		page_class = ZONE_PAGE_CLASSES.get(show_on or zone_show_on(self.layout or {}, kind))
 		if page_class and body_parts:
 			balanced = BeautifulSoup("\n".join(body_parts), "html.parser")
 			body_parts = [f'<div class="{page_class}">{balanced}</div>']

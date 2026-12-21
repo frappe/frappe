@@ -81,8 +81,11 @@ class FormMeta(Meta):
 		for k in ASSET_KEYS:
 			d[k] = __dict.get(k)
 
-		# add masked fields (per-user, per-meta)
+		# add masked fields (per-user, per-meta), listed and flagged on each field
 		d["masked_fields"] = [df.fieldname for df in self.get_masked_fields(parenttype=parenttype)]
+		for field in d.get("fields") or []:
+			if field.get("fieldname") in d["masked_fields"]:
+				field["masked"] = 1
 
 		return d
 

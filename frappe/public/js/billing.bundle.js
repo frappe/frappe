@@ -68,14 +68,21 @@ $(document).ready(function () {
 				},
 			});
 		}
+		const trial_active = site_info.trial_end_date && trial_end_date > new Date();
+		$(document).on("sidebar_setup", function (event, data) {
+			if (visiblity_condition && trial_active) {
+				data.sidebar.add_card({
+					...card_args,
+					...getSidebarCardOverrides(trial_end_days),
+					popper: false,
+				});
+			}
+		});
 		$(document).on("desktop_screen", function (event, data) {
 			if (visiblity_condition) {
-				if (site_info.trial_end_date && trial_end_date > new Date()) {
+				if (trial_active) {
 					card_args.parent = $(".icons-container").first();
-					let banner_card = new frappe.ui.Card(card_args);
-					if (consulting_cta) {
-						bindTalkToUs(banner_card);
-					}
+					new frappe.ui.Card(card_args);
 				}
 				addManageBillingDropdown(data.desktop);
 
@@ -87,14 +94,105 @@ $(document).ready(function () {
 	}
 });
 
-function bindTalkToUs(banner_card) {
-	banner_card.card.find(".trial-talk-to-us").on("click", function (event) {
-		event.preventDefault();
-		frappe.require("talk_to_us.bundle.js", () => {
-			frappe.ui.talk_to_us.show();
+let cloudTrial;
+
+function getSidebarCardOverrides(days_left) {
+	return {
+		title: getSidebarTrialTitle(days_left),
+		message: __("Upgrade to continue."),
+		hide_icon: true,
+		primary_action_in_header: false,
+		primary_button_width: "full",
+	};
+}
+
+function getCloudTrial() {
+	const cloud_settings = frappe.boot.cloud_settings;
+	if (!cloud_settings?.enabled || !frappe.boot.setup_complete || frappe.is_mobile()) {
+		return Promise.resolve(null);
+	}
+	cloudTrial ??= frappe
+		.call({
+			method: "frappe.integrations.frappe_providers.cloud_settings.get_billing",
+			type: "GET",
+			silent: true,
+		})
+		.then((r) => r.message?.trial)
+		.catch(() => null)
+		.then((trial) => (trial?.state === "Active" && !trial.held ? trial : null));
+	return cloudTrial;
+}
+
+function getCloudTrialCardArgs(trial) {
+	const cloud_settings = frappe.boot.cloud_settings;
+	const partners_link = `<a class="frappe-card-link" href="${getFrappePartnersUrl()}" target="_blank" rel="noopener noreferrer">${__(
+		"partners"
+	)}</a>`;
+	return {
+		title: getCloudTrialTitle(trial.days_left),
+		message: __(
+			"Please upgrade for uninterrupted services. Take help from our {0} to get started.",
+			[partners_link]
+		),
+		outline: true,
+		close_button: true,
+		primary_button_alignment: "right",
+		primary_action_in_header: true,
+		dismiss_key: `${cloud_settings.site_name}_trial_card_time`,
+		dismiss_it_for: "day",
+		primary_action_label: __("Upgrade"),
+		styles: {
+			"frappe-card-button-bg-color": "var(--surface-gray-2)",
+			"frappe-card-button-color": "var(--ink-gray-7)",
+			"frappe-card-button-outline": "var(--ink-gray-7)",
+		},
+		primary_action: () => frappe.ui.cloud_settings.open(cloud_settings, { tab: "billing" }),
+	};
+}
+
+$(document).on("desktop_screen", function () {
+	getCloudTrial().then((trial) => {
+		if (!trial) return;
+		new frappe.ui.Card({
+			...getCloudTrialCardArgs(trial),
+			parent: $(".icons-container").first(),
+			popper: true,
 		});
 	});
+});
+
+$(document).on("sidebar_setup", function (event, data) {
+	const sidebar = data.sidebar;
+	getCloudTrial().then((trial) => {
+		if (!trial) return;
+		const card = {
+			...getCloudTrialCardArgs(trial),
+			...getSidebarCardOverrides(trial.days_left),
+		};
+		if (sidebar.cards.some((c) => c.title === card.title)) return;
+		sidebar.add_card(card);
+		sidebar.add_sidebar_cards();
+	});
+});
+
+function getSidebarTrialTitle(days_left) {
+	if (days_left <= 0) return __("Trial ends today");
+	if (days_left === 1) return __("Trial ends in 1 day");
+	return __("Trial ends in {0} days", [days_left]);
 }
+
+function getCloudTrialTitle(days_left) {
+	if (days_left <= 0) return __("Your trial ends today");
+	if (days_left === 1) return __("Your trial ends in 1 day");
+	return __("Your trial ends in {0} days", [days_left]);
+}
+
+$(document).on("click", ".trial-talk-to-us", function (event) {
+	event.preventDefault();
+	frappe.require("talk_to_us.bundle.js", () => {
+		frappe.ui.talk_to_us.show();
+	});
+});
 
 function setErrorMessage(message) {
 	$("#fc-login-error").text(message);

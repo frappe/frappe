@@ -109,7 +109,7 @@ def has_company():
 	return False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_installed_apps_order(new_order: list[str] | str):
 	"""Change the ordering of `installed_apps` global
 
@@ -149,7 +149,7 @@ def _create_version_log_for_change(old, new):
 	version.insert()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_app_state(app_name: str, disabled: bool | int | str):
 	"""Disable or enable an installed app on this site without touching its data."""
 	frappe.only_for("System Manager")
@@ -162,7 +162,7 @@ def set_app_state(app_name: str, disabled: bool | int | str):
 		enable_app(app_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_installed_app_order() -> list[str]:
 	frappe.only_for("System Manager")
 

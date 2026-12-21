@@ -6,6 +6,7 @@ import json
 import frappe
 from frappe.printing.layout import iter_layout_columns
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_new_doctypes_on_cleanup
 from frappe.utils import get_user_by_email
 
 
@@ -13,6 +14,10 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 	"""Tests for frappe.utils.print_format_generator — covering the new
 	PrintFormatGenerator class and related whitelisted helpers introduced
 	by the Print Format Builder UX rewrite."""
+
+	def setUp(self):
+		# creating a DocType commits, so the rollback after a test does not remove it
+		drop_new_doctypes_on_cleanup(self)
 
 	# ------------------------------------------------------------------ #
 	# helpers
@@ -1503,7 +1508,6 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 			is_submittable=1,
 			fields=[{"label": "Title", "fieldname": "title", "fieldtype": "Data"}],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", dt.name, force=1)
 
 		doc = frappe.new_doc(dt.name)
 		doc.title = "Doc Title"
@@ -1521,21 +1525,24 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_draft_heading_rendered(self):
 		"""A draft submittable document prints the DRAFT heading."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=1, add_draft_heading=1):
-			html = self._render_standard(self._make_submittable_doc(0))
+			html = self._render_standard(doc)
 		self.assertIn('document-status="draft"', html)
 
 	def test_draft_heading_suppressed_by_print_setting(self):
 		"""add_draft_heading=0 hides the DRAFT heading even for a draft document."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=1, add_draft_heading=0):
-			html = self._render_standard(self._make_submittable_doc(0))
+			html = self._render_standard(doc)
 		# bare "document-status" also matches the CSS selector, so assert on the banner markup
 		self.assertNotIn('document-status="draft"', html)
 
 	def test_cancelled_heading_rendered(self):
 		"""A cancelled document prints the CANCELLED heading (not gated by a setting)."""
+		doc = self._make_submittable_doc(2)
 		with self.change_settings("Print Settings", allow_print_for_cancelled=1):
-			html = self._render_standard(self._make_submittable_doc(2))
+			html = self._render_standard(doc)
 		self.assertIn('document-status="cancelled"', html)
 
 	def test_submitted_doc_has_no_status_heading(self):
@@ -1569,16 +1576,16 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_draft_print_blocked_when_not_allowed(self):
 		"""The new renderer enforces the draft-print guard on the beta path."""
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=0):
-			doc = self._make_submittable_doc(0)
 			self.assertRaises(frappe.PermissionError, self._render_standard, doc)
 
 	def test_download_pdf_blocked_for_draft(self):
 		"""download_pdf refuses to render a draft when printing drafts is disallowed."""
 		from frappe.utils.print_format_generator import download_pdf
 
+		doc = self._make_submittable_doc(0)
 		with self.change_settings("Print Settings", allow_print_for_draft=0):
-			doc = self._make_submittable_doc(0)
 			self.assertRaises(frappe.PermissionError, download_pdf, doc.doctype, doc.name, "Standard")
 
 	def test_attach_print_beta_blocks_draft(self):
@@ -1629,12 +1636,10 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				{"label": "Col B", "fieldname": "col_b", "fieldtype": "Data"},
 			],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", child.name, force=1)
 
 		parent = new_doctype(
 			fields=[{"label": "Items", "fieldname": "items", "fieldtype": "Table", "options": child.name}],
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "DocType", parent.name, force=1)
 
 		doc = frappe.new_doc(parent.name)
 		doc.append("items", {"col_a": "filled", "col_b": ""})
@@ -1746,6 +1751,23 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		gen._build_html_for_chrome()
 
 		self.assertIn('<span class="page">', gen.context.header)
+		self.assertEqual(gen.context.chrome_layout_header, "")
+
+	def test_header_printed_once_keeps_its_page_number(self):
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		page_no = {"fieldtype": "Static Text", "text": "Page {page}"}
+		header = {"columns": [{"label": "", "fields": [page_no]}]}
+		pf = self._make_print_format(format_data=json.dumps({"header": header, "sections": []}))
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with self.change_settings("Print Settings", repeat_header_footer=0):
+			gen = PrintFormatGenerator(pf.name, todo)
+			gen._build_html_for_chrome()
+
+		self.assertIn('<div class="visible-first-page">', gen.context.header)
 		self.assertEqual(gen.context.chrome_layout_header, "")
 
 	def test_full_page_print_opens_the_pdf_for_a_last_page_footer(self):

@@ -50,6 +50,7 @@ class Report(Document):
 		columns: DF.Table[ReportColumn]
 		default_letter_head: DF.Link | None
 		default_print_format: DF.Link | None
+		description: DF.SmallText | None
 		disable_prepared_report_automation: DF.Check
 		disabled: DF.Check
 		doctype_to_sync: DF.Table[DoctypeToSync]
@@ -185,7 +186,7 @@ class Report(Document):
 	def get_columns(self):
 		return [d.as_dict(no_default_fields=True, no_child_table_fields=True) for d in self.columns]
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_doctype_roles(self):
 		if not self.get("roles") and self.is_standard == "No":
 			meta = frappe.get_meta(self.ref_doctype)
@@ -552,7 +553,7 @@ class Report(Document):
 				)
 			)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_print_defaults(self, print_format: str | None = None, letter_head: str | None = None) -> None:
 		if not self.has_permission("write"):
 			frappe.throw(_("You are not allowed to edit the report."))
@@ -570,7 +571,7 @@ class Report(Document):
 			update_modified=False,
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def toggle_disable(self, disable: bool):
 		if not frappe.has_permission(self.doctype, "write", doc=self):
 			frappe.throw(_("You are not allowed to edit the report."))
@@ -648,8 +649,11 @@ def get_filter_default(row, user):
 		default = now()
 	elif row.fieldtype == "Time" and cstr(row.default).lower() == "now":
 		default = nowtime()
-	else:
+	elif row.default:
 		default = get_static_default_value(row, [], [])
+	else:
+		# A Select without a default stays empty: its first option is not a default.
+		default = None
 
 	if default and row.fieldtype == "MultiSelectList":
 		return [default]

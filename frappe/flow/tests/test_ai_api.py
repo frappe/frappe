@@ -510,7 +510,7 @@ class TestSessionEndpoints(ApiCase):
 	def test_boot_lists_what_a_client_needs_and_the_users_rights(self):
 		from frappe.flow.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
 
-		sync_builtin_assistant(self.model.name)
+		sync_builtin_assistant()
 		hidden = frappe.get_doc(_agent_doc(self.model.name, title="Hidden Agent", enabled=0)).insert()
 		data = api.boot()
 		agents = {row.name: row.model for row in data["agents"]}
@@ -1079,6 +1079,7 @@ class TestSessionEndpoints(ApiCase):
 					"api_key": "sk-other",
 					"api_base": "https://other.example.com",
 					"model_params": {"provider": {"zdr": True}},
+					"api": None,
 				},
 			),
 		)

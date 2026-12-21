@@ -60,13 +60,15 @@ class OAuthCredential:
 
 @dataclass(frozen=True)
 class CustomProviderCredential:
-	"""A user-added OpenAI-compatible endpoint (Ollama, LM Studio, a gateway). It
+	"""A user-added endpoint (Ollama, LM Studio, a gateway) on one of Flow's APIs. It
 	carries its own base URL and model ids: there is no static spec for it."""
 
 	name: str
 	base_url: str
 	models: tuple[str, ...]
 	api_key: str | None = None  # local runtimes usually need none
+	# one saved before the choice was given is the OpenAI-compatible endpoint its form asked for
+	api: str = "chat_completions"
 	type: Literal["custom"] = "custom"
 
 	def to_dict(self) -> dict:
@@ -75,6 +77,7 @@ class CustomProviderCredential:
 			"name": self.name,
 			"base_url": self.base_url,
 			"models": list(self.models),
+			"api": self.api,
 		}
 		if self.api_key:
 			data["api_key"] = self.api_key
@@ -142,6 +145,7 @@ class CredentialStore:
 		base_url: str,
 		models: tuple[str, ...],
 		api_key: str | None = None,
+		api: str = "chat_completions",
 	) -> None:
 		self.set(
 			name,
@@ -150,6 +154,7 @@ class CredentialStore:
 				base_url=base_url.strip(),
 				models=tuple(model.strip() for model in models),
 				api_key=api_key.strip() if api_key and api_key.strip() else None,
+				api=api,
 			),
 		)
 
@@ -244,6 +249,7 @@ def _credential_from_dict(data: dict) -> Credential:
 			base_url=_required_string(data, "base_url"),
 			models=tuple(model.strip() for model in models),
 			api_key=api_key.strip() if api_key else None,
+			api=_required_string(data, "api") if "api" in data else "chat_completions",
 		)
 	raise CredentialStoreError(f"Unknown credential type {kind!r}")
 

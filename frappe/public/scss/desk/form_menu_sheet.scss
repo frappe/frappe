@@ -1,0 +1,462 @@
+// the form's "..." menu on a phone (form/mobile_menu.js), inside a frappe.ui.BottomSheet
+
+.form-menu-sheet {
+	gap: calc(var(--spacing) * 2);
+	margin-inline: calc(var(--spacing) * -2);
+	padding-top: calc(var(--spacing) * 1.75);
+
+	.es-bottom-sheet__option.es-menu__item {
+		min-height: calc(var(--spacing) * 10);
+
+		> svg {
+			color: var(--ink-gray-6);
+		}
+	}
+}
+
+.form-menu-sheet__icon {
+	flex-shrink: 0;
+	color: var(--ink-gray-6);
+}
+
+.form-menu-sheet__head {
+	// the plus lines up with the chevron of a row without one
+	> .es-button {
+		margin-inline-end: calc(var(--spacing) * 0.5);
+	}
+}
+
+.form-menu-sheet__toggle {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: calc(var(--spacing) * 10);
+	gap: calc(var(--spacing) * 3);
+	padding: calc(var(--spacing) * 2);
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	font-size: var(--text-base);
+	font-weight: inherit;
+	color: var(--ink-gray-8);
+	text-align: start;
+	-webkit-tap-highlight-color: transparent;
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+
+	&:focus-visible {
+		box-shadow: inset var(--focus-default);
+		outline: none;
+	}
+}
+
+.form-menu-sheet__label {
+	flex-shrink: 0;
+}
+
+.form-menu-sheet__summary {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: end;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-5);
+	transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.form-menu-sheet__chevron {
+	flex-shrink: 0;
+	color: var(--ink-gray-4);
+	transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.form-menu-sheet__section[data-open] {
+	.form-menu-sheet__summary {
+		opacity: 0;
+	}
+
+	.form-menu-sheet__chevron {
+		transform: rotate(180deg);
+	}
+
+	> .form-menu-sheet__panel {
+		grid-template-rows: 1fr;
+	}
+}
+
+.form-menu-sheet__panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.form-menu-sheet__panel-inner {
+	min-height: 0;
+	overflow: hidden;
+	padding-inline-start: calc(var(--spacing) * 7);
+
+	.es-bottom-sheet__option.es-menu__item {
+		color: var(--ink-gray-7);
+	}
+}
+
+.form-menu-sheet__details .form-menu-sheet__panel-inner {
+	padding-inline-start: 0;
+}
+
+.form-menu-sheet__tiles {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: calc(var(--spacing) * 1.5);
+	padding: calc(var(--spacing) * 3) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
+}
+
+.form-menu-sheet__tile {
+	min-width: 0;
+	height: calc(var(--spacing) * 14);
+	gap: calc(var(--spacing) * 1.5);
+	padding-inline: calc(var(--spacing) * 0.5);
+	border: 1px solid var(--outline-gray-2);
+	border-radius: var(--radius-md);
+	background: transparent;
+	font-size: var(--text-xs);
+	font-weight: inherit;
+	color: var(--ink-gray-7);
+	-webkit-tap-highlight-color: transparent;
+
+	> svg {
+		flex-shrink: 0;
+		margin: 0;
+		color: var(--ink-gray-6);
+	}
+
+	&.form-menu-sheet__liked > svg {
+		color: var(--ink-red-5);
+	}
+
+	> span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+
+	&[data-theme="red"]:active {
+		border-color: var(--outline-red-2);
+		background: var(--surface-red-2);
+
+		&,
+		> svg {
+			color: var(--ink-red-7);
+		}
+	}
+
+	&:focus-visible {
+		box-shadow: var(--focus-default);
+		outline: none;
+	}
+
+	&:disabled {
+		color: var(--ink-gray-4);
+	}
+}
+
+.form-menu-sheet__pills {
+	gap: calc(var(--spacing) * 1.5);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
+}
+
+.form-menu-sheet__pill {
+	height: calc(var(--spacing) * 8);
+	gap: calc(var(--spacing) * 1.5);
+	padding-inline-start: calc(var(--spacing) * 1);
+	border: 1px solid var(--outline-gray-2);
+	border-radius: var(--radius-full);
+	background: transparent;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-8);
+}
+
+.form-menu-sheet__pill:not(:has(.form-menu-sheet__pill-remove)) {
+	padding-inline-end: calc(var(--spacing) * 3);
+}
+
+.form-menu-sheet__pill-remove {
+	display: grid;
+	place-items: center;
+	width: calc(var(--spacing) * 8);
+	height: 100%;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--ink-gray-5);
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+}
+
+.form-menu-sheet__pill-more {
+	padding-inline: calc(var(--spacing) * 3);
+	color: var(--ink-gray-6);
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+}
+
+.form-menu-sheet__file {
+	min-width: 0;
+	min-height: calc(var(--spacing) * 10);
+	gap: calc(var(--spacing) * 3);
+	padding: calc(var(--spacing) * 2);
+	border-radius: var(--radius-md);
+	font-size: var(--text-base);
+	color: var(--ink-gray-8);
+	-webkit-tap-highlight-color: transparent;
+
+	&:active {
+		background: var(--surface-gray-2);
+	}
+
+	> .icon {
+		flex-shrink: 0;
+		margin: 0;
+		color: var(--ink-gray-5);
+	}
+}
+
+.form-menu-sheet__tag-text {
+	gap: calc(var(--spacing) * 2);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) calc(var(--spacing) * 2);
+	font-size: var(--text-base);
+	color: var(--ink-gray-8);
+}
+
+.form-menu-sheet__tag-more {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-6);
+}
+
+.form-menu-sheet__search {
+	gap: calc(var(--spacing) * 3);
+
+	.es-bottom-sheet__group {
+		gap: calc(var(--spacing) * 1);
+	}
+}
+
+.form-menu-sheet__file-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.form-menu-sheet__empty {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--ink-gray-5);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
+}
+
+.form-menu-sheet__pills > .form-menu-sheet__empty {
+	padding-inline: 0;
+}
+
+// Copy and Close stay beside the title when the lines under it open
+.es-bottom-sheet__header:has(.form-menu-sheet__heading) {
+	&,
+	.es-bottom-sheet__header-slot {
+		align-items: flex-start;
+	}
+}
+
+.form-menu-sheet__copy {
+	position: relative;
+
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: calc(var(--spacing) * -2);
+		inset-inline: calc(var(--spacing) * -2) 0;
+	}
+}
+
+.form-menu-sheet__heading {
+	font-size: var(--text-sm);
+	line-height: calc(var(--spacing) * 4);
+	color: var(--ink-gray-5);
+
+	p {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.form-menu-sheet__panel-inner {
+		padding-inline-start: 0;
+	}
+
+	&[data-open] {
+		.form-menu-sheet__chevron {
+			transform: rotate(180deg);
+		}
+
+		.form-menu-sheet__panel {
+			grid-template-rows: 1fr;
+		}
+	}
+}
+
+.form-menu-sheet__meta-toggle {
+	position: relative;
+	max-width: 100%;
+	margin-block-start: calc(var(--spacing) * 0.5);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+
+	// a finger-size area around one small line
+	&::after {
+		content: "";
+		position: absolute;
+		inset-block: calc(var(--spacing) * -1) calc(var(--spacing) * -2);
+		inset-inline: 0;
+	}
+
+	&:active {
+		color: var(--ink-gray-7);
+	}
+
+	> span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.form-menu-sheet__panel,
+	.form-menu-sheet__chevron {
+		transition: none;
+	}
+}
+
+// the file uploader inside the sheet: its sources as tiles, with no drop area
+.form-menu-sheet__upload {
+	padding-block: calc(var(--spacing) * 1);
+
+	.file-uploader .file-upload-area {
+		display: block;
+		min-height: 0;
+		border: 0;
+		background: transparent;
+
+		> div > .text-center:first-child {
+			display: none;
+		}
+
+		> div > .text-center:nth-child(2) {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: calc(var(--spacing) * 2);
+			margin: 0;
+		}
+	}
+
+	.file-uploader .btn-file-upload {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+		height: calc(var(--spacing) * 18);
+		padding-inline: calc(var(--spacing) * 0.5);
+		border-radius: var(--radius-md);
+		background: var(--surface-gray-2);
+		color: var(--ink-gray-7);
+
+		&:active {
+			background: var(--surface-gray-3);
+		}
+
+		circle {
+			fill: transparent;
+		}
+	}
+
+	.file-uploader .file-preview-outline {
+		gap: calc(var(--spacing) * 2);
+		padding: calc(var(--spacing) * 2) 0 0;
+		border: 0;
+
+		&:hover {
+			background: transparent;
+		}
+	}
+
+	// name and size on the left, Private and remove on the right
+	.file-uploader .file-preview {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
+		column-gap: calc(var(--spacing) * 2);
+
+		> .file-icon,
+		> .file-actions {
+			grid-row: 1 / span 2;
+			margin: 0;
+		}
+
+		> .file-actions {
+			grid-column: 4;
+			width: auto;
+		}
+
+		> div:not([class]) {
+			display: contents;
+
+			> div {
+				grid-column: 2;
+			}
+
+			> .config-area {
+				grid-column: 3;
+				grid-row: 1 / span 2;
+			}
+
+			// an image also has Optimize: both go on a line of their own
+			> .config-area:has(> :nth-child(2)) {
+				grid-column: 2 / -1;
+				grid-row: 3;
+				margin-top: calc(var(--spacing) * 1.5);
+			}
+		}
+	}
+
+	.file-uploader .frappe-checkbox {
+		height: calc(var(--spacing) * 8);
+		margin: 0;
+		padding: 0 calc(var(--spacing) * 2.5);
+		border-radius: var(--radius-md);
+		background: var(--surface-gray-2);
+		color: var(--ink-gray-8);
+	}
+
+	.btn-primary {
+		width: 100%;
+	}
+}

@@ -6,11 +6,10 @@ import { FieldErrorsKey, NO_COMMIT, CommitKey } from "../../Fields/types";
 import type { FieldError } from "../../Fields/types";
 import type { FormLayoutSchema } from "../types";
 
-// A tab that holds a marked field shows a red dot. `Tabs` is stubbed to draw each
+// A tab that holds a marked field shows a red dot. The strip (`FormLayoutTabs`) is stubbed to draw each
 // trigger with its suffix, because reka-ui paints nothing under happy-dom.
-vi.mock("frappe-ui", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  Tabs: defineComponent({
+vi.mock("../FormLayoutTabs.vue", () => ({
+  default: defineComponent({
     props: { tabs: { type: Array, required: true }, modelValue: [String, Number] },
     setup(props, { slots }) {
       return () =>

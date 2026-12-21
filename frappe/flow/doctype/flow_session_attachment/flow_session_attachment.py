@@ -248,8 +248,10 @@ def _model_sees_images(model: str | None) -> bool:
 	return model_supports_images(model_id) is not False
 
 
-def _session_model(session: FlowSession) -> str:
-	return session.model or frappe.db.get_value("Flow Agent", session.agent, "model")
+def _session_model(session: FlowSession) -> str | None:
+	from frappe.flow.lib.model import agent_model
+
+	return session.model or agent_model(session.agent)
 
 
 def _pasted_files(

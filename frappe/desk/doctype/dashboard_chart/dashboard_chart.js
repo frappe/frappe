@@ -376,6 +376,9 @@ frappe.ui.form.on("Dashboard Chart", {
 
 		table.on("click", () => {
 			frm.is_disabled && frappe.throw(__("Cannot edit filters for standard charts"));
+			if (frm.doc.chart_type == "Report" && !frappe.views.QueryReport) {
+				return frappe.views.load_reports().then(() => table.trigger("click"));
+			}
 
 			let dialog = new frappe.ui.Dialog({
 				title: __("Set Filters"),

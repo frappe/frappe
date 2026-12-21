@@ -45,7 +45,6 @@ app_include_js = [
 	"list.bundle.js",
 	"form.bundle.js",
 	"controls.bundle.js",
-	"report.bundle.js",
 	"telemetry.bundle.js",
 ]
 
@@ -345,6 +344,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"frappe.automation_engine.scheduler.process_date_based",
+		"frappe.integrations.frappe_providers.trial_feedback.retry_pending_feedback",
 	],
 	# Maintenance queue happen roughly once an hour but don't align with wall-clock time of *:00
 	# Use these for when you don't care about when the job runs but just need some guarantee for
@@ -500,6 +500,10 @@ global_search_doctypes = {
 		{"doctype": "Web Form"},
 	]
 }
+
+# Temporary: deny Website Users on this app's methods without `allow_website_user`.
+# Every app sets it until the check is always on.
+enforce_website_user_check = True
 
 override_whitelisted_methods = {
 	# Legacy File APIs
@@ -667,6 +671,7 @@ persistent_cache_keys = [
 	"rate-limit-counter-*",
 	"rl:*",
 	"concurrency:*",
+	"2fa_used_totp:*",
 	"pulse-client:*",
 ]
 
@@ -691,11 +696,7 @@ expose_discovery_source = True
 # 	if doc.someapp_dashboard:
 # 		doc.set_onload("island", {"name": "someapp.dashboard", "props": {...}})
 
-# A `Page` of type "Frappe UI" is drawn by an island too, and needs no line of
-# Python. Framework builds those islands for every app on the bench, in one
-# build, after any app's assets are built.
 after_app_build = [
-	"frappe.bundler.build_page_islands",
 	# exported studio apps of the built apps; the editor itself is built by esbuild
 	"frappe.studio.build.after_app_build",
 ]

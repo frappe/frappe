@@ -7,6 +7,8 @@ export interface LinkProps extends Omit<InputLabelingProps, "error"> {
   filters?: Record<string, unknown>;
   /** Splits the list into labelled sections, in this order; without it the list is flat. */
   groups?: LinkGroup[];
+  /** A whitelisted link query to search with instead of the doctype's own search. */
+  query?: string;
   creatable?: boolean;
   /** The current record's address; with one, the field shows an arrow to it whose plain click emits `redirect`. */
   href?: string | null;
@@ -21,6 +23,8 @@ export interface LinkProps extends Omit<InputLabelingProps, "error"> {
   idLabels?: boolean;
   /** Drawn in a panel row: ghost, no label, description or error text, the full column wide. */
   panel?: boolean;
+  /** Listed above the search's options while their label holds the typed text; a value among them shows its label and reads no title. */
+  extraOptions?: LinkOption[];
 }
 
 export interface LinkSlots {

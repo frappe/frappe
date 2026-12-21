@@ -28,7 +28,7 @@ class DashboardSettings(Document):
 	pass
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_dashboard_settings(user: str):
 	doc = frappe.new_doc("Dashboard Settings")
 	doc.name = user
@@ -53,7 +53,7 @@ def has_permission(doc, ptype="read", user=None):
 	return user == "Administrator" or doc.name == user
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_chart_config(reset: int | str | bool, config: str | dict[str, Any], chart_name: str):
 	reset = frappe.parse_json(reset)
 	doc = frappe.get_doc("Dashboard Settings", frappe.session.user)

@@ -202,6 +202,7 @@ frappe.ui.Page = class Page {
 			trigger: menu_btn,
 			align: "end",
 			options: () => this.build_dropdown_options(this.menu),
+			mobile_sheet: () => this.mobile_menu_sheet,
 		});
 		this.actions_dropdown = new frappe.ui.Dropdown({
 			trigger: this.actions_btn_group.find("button"),
@@ -694,6 +695,8 @@ frappe.ui.Page = class Page {
 			const css_class = [...li.classList, ...a.classList]
 				.filter((c) => !internal.includes(c))
 				.join(" ");
+			// added by the page's owner (inner buttons, frm.add_custom_button), not the standard menu
+			const user_action = li.classList.contains("user-action") || undefined;
 			const click = $li.data("menu_click");
 			const onclick = (e) => {
 				if (e && (e.ctrlKey || e.metaKey)) {
@@ -709,17 +712,19 @@ frappe.ui.Page = class Page {
 			// them as one "Group" row with a submenu instead
 			const nested = $li.data("menu_submenu");
 			if (nested) {
-				let submenu = nested_groups.get(nested.group);
-				if (!submenu) {
-					submenu = [];
-					nested_groups.set(nested.group, submenu);
-					segment_for($li.data("menu_group")).push({
+				let row = nested_groups.get(nested.group);
+				if (!row) {
+					row = {
 						label: nested.group,
 						css_class: css_class || undefined,
-						submenu,
-					});
+						user_action,
+						submenu: [],
+					};
+					nested_groups.set(nested.group, row);
+					segment_for($li.data("menu_group")).push(row);
 				}
-				submenu.push({
+				row.mobile_icon ??= $li.data("menu_mobile_icon");
+				row.submenu.push({
 					label: nested.label,
 					disabled: a.classList.contains("disabled"),
 					onclick,
@@ -735,6 +740,8 @@ frappe.ui.Page = class Page {
 				shortcut: $li.data("menu_shortcut") || undefined,
 				disabled: a.classList.contains("disabled"),
 				css_class: css_class || undefined,
+				user_action,
+				mobile_icon: $li.data("menu_mobile_icon"),
 				onclick,
 			});
 		});
@@ -917,7 +924,7 @@ frappe.ui.Page = class Page {
 	 * @param {object} action - function to be called when button is clicked
 	 * @param {string} group - Label of the group button
 	 */
-	add_inner_button(label, action, group, type = "default", align_right = false) {
+	add_inner_button(label, action, group, type = "default", align_right = false, mobile_icon) {
 		var me = this;
 		let _action = function () {
 			let btn = $(this);
@@ -934,6 +941,7 @@ frappe.ui.Page = class Page {
 		if (group) {
 			menu_item.closest("li").data("menu_submenu", { group, label });
 		}
+		if (mobile_icon) menu_item.closest("li").data("menu_mobile_icon", mobile_icon);
 		menu_item.parent().addClass("hidden-xl");
 		if (this.menu_btn_group.hasClass("hide")) {
 			this.menu_btn_group.removeClass("hide").addClass("hidden-xl");

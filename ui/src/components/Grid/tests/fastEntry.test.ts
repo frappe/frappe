@@ -251,6 +251,15 @@ describe("Grid row menu", () => {
     expect(host!.querySelector('[aria-label="Edit Row"]')).toBeNull();
   });
 
+  it("shows the row keys beside Insert Above, Insert Below and Duplicate", () => {
+    render(twoRows());
+    const row = host!.querySelectorAll(".grid-row")[0];
+    const hinted = [...row.querySelectorAll("[data-menu-suffix]")].map((el) =>
+      el.getAttribute("data-menu-suffix")
+    );
+    expect(hinted).toEqual(["Insert Above", "Insert Below", "Duplicate"]);
+  });
+
   it("emits edit with the row and its index", () => {
     const onEdit = vi.fn();
     const initial = twoRows();

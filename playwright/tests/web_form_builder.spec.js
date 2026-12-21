@@ -9,6 +9,7 @@ import {
 	WEB_FORM_PAGE,
 	expect_web_form_fields,
 	fill_new_web_form,
+	open_details,
 	open_builder,
 	seed_web_form,
 } from "../support/web_form";
@@ -266,6 +267,7 @@ test.describe("Web Form Builder", () => {
 		await page.goto(`/desk/web-form/${ROUTE}`);
 		await expect(page.locator(CANVAS)).toBeAttached();
 
+		await open_details(page);
 		await desk.fill_field("doc_type", "ToDo", "Link");
 
 		await page.getByRole("tab", { name: "Form", exact: true }).click();

@@ -4,22 +4,45 @@ import json
 import time
 import unittest
 from contextlib import contextmanager
+from unittest.mock import MagicMock, patch
+
+from rq.command import send_stop_job_command
 
 import frappe
 from frappe.core.doctype.prepared_report.prepared_report import delete_prepared_reports
 from frappe.desk.query_report import generate_report_result, get_prepared_report_result, get_report_doc
 from frappe.tests import IntegrationTestCase, timeout
+from frappe.tests.utils import delete_committed_docs, recording_inserts
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 
 
 @requires_test_service(TestService.BACKGROUND_WORKER)
 class TestPreparedReport(IntegrationTestCase):
 	@classmethod
-	def tearDownClass(cls):
-		for r in frappe.get_all("Prepared Report", pluck="name"):
-			frappe.delete_doc("Prepared Report", r, force=True, delete_permanently=True)
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.created = cls.enterClassContext(recording_inserts("Prepared Report", "Background Task"))
 
-		frappe.db.commit()
+	@classmethod
+	def tearDownClass(cls):
+		try:
+			# the worker writes the notification, so find it by the report it links to
+			delete_committed_docs(
+				"Notification Log",
+				*(
+					log
+					for report in cls.created["Prepared Report"]
+					for log in frappe.get_all(
+						"Notification Log",
+						{"link": ("like", f"%prepared_report_name={report}%")},
+						pluck="name",
+					)
+				),
+			)
+			delete_committed_docs("Background Task", *cls.created["Background Task"])
+			delete_committed_docs("Prepared Report", *cls.created["Prepared Report"])
+		finally:
+			super().tearDownClass()
 
 	@timeout(seconds=20)
 	def wait_for_status(self, report, status):
@@ -122,7 +145,13 @@ class TestPreparedReport(IntegrationTestCase):
 			)
 			self.assertEqual(len(bg_task), 1)
 
-			stop_task(bg_task[0])
+			stop = MagicMock(wraps=send_stop_job_command)
+			with (
+				patch("rq.command.send_stop_job_command", stop),
+				patch("frappe.core.doctype.prepared_report.prepared_report.send_stop_job_command", stop),
+			):
+				stop_task(bg_task[0])
+			stop.assert_called_once()
 
 			self.wait_for_status(doc, "Cancelled")
 			time.sleep(1)
@@ -143,4 +172,4 @@ def test_report(**args):
 		frappe.db.commit()
 		yield report
 	finally:
-		report.delete()
+		delete_committed_docs("Report", report.name)

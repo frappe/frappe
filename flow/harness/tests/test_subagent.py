@@ -288,6 +288,7 @@ def test_a_child_takes_the_run_model_and_budget_unless_its_agent_picks_its_own(t
 			cwd=str(tmp_path),
 			api_key="parent-key",
 			api_base="http://parent",
+			api="gemini",
 			model_params={"route": "parent"},
 		),
 		messages=[],
@@ -310,18 +311,32 @@ def test_a_child_takes_the_run_model_and_budget_unless_its_agent_picks_its_own(t
 			child_inputs.credential_id,
 			child_inputs.config.api_key,
 			child_inputs.config.api_base,
+			child_inputs.config.api,
 			child_inputs.config.model_params,
 			child_inputs.reasoning_effort,
 		)
 
-	parent = (inputs.model, "mock", "cred", "parent-key", "http://parent", {"route": "parent"}, None)
+	parent = (
+		inputs.model,
+		"mock",
+		"cred",
+		"parent-key",
+		"http://parent",
+		"gemini",
+		{"route": "parent"},
+		None,
+	)
 	cases = [
 		({}, parent),
 		({"reasoning_effort": "low"}, (*parent[:-1], "low")),
-		# credentials and model params travel with a model, or come on their own
-		({"api_key": "child-key"}, (None, "mock", None, "child-key", None, {}, None)),
-		({"model": "other"}, (None, "other", None, None, None, {}, None)),
-		({"model_params": {"route": "child"}}, (None, "mock", None, None, None, {"route": "child"}, None)),
+		# credentials, the API and model params travel with a model, or come on their own
+		({"api_key": "child-key"}, (None, "mock", None, "child-key", None, None, {}, None)),
+		({"model": "other"}, (None, "other", None, None, None, None, {}, None)),
+		({"api": "responses"}, (None, "mock", None, None, None, "responses", {}, None)),
+		(
+			{"model_params": {"route": "child"}},
+			(None, "mock", None, None, None, None, {"route": "child"}, None),
+		),
 	]
 	for definition, expected in cases:
 		assert selection(child(**definition)) == expected, definition

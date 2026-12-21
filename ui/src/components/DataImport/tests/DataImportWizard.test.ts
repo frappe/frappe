@@ -21,6 +21,9 @@ vi.mock("frappe-ui", async (importOriginal) => {
   };
 });
 
+const phone = ref(false);
+vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
+
 // The shell is under test here; ConfigStep has its own tests and loads data on mount.
 vi.mock("../steps/ConfigStep.vue", async () => {
   const { defineComponent, h } = await import("vue");
@@ -42,6 +45,7 @@ let app: App | undefined;
 let host: HTMLElement | undefined;
 
 beforeEach(() => {
+  phone.value = false;
   toasts.error.mockReset();
   toasts.warning.mockReset();
   toasts.plain.mockReset();
@@ -116,7 +120,7 @@ function fakeDataImport(initial: DataImportDoc) {
     blocked,
     startError,
     progress: ref(null),
-    importStatus: ref(null),
+    importStatus: ref<Record<string, unknown> | null>(null),
     logFilter: ref("all"),
     logs: ref([]),
     save: vi.fn(async () => {
@@ -539,6 +543,7 @@ describe("DataImportWizard footer", () => {
     const { dataImport } = render(savedDoc({ status: "In Progress" }));
     click("Cancel Import");
     await settle();
+    expect(document.querySelector(".dialog-content")).not.toBeNull();
     expect(document.body.textContent).toContain(
       "This will terminate the job immediately and might be dangerous, are you sure?"
     );
@@ -550,6 +555,38 @@ describe("DataImportWizard footer", () => {
     await settle();
     expect(dataImport.stop).toHaveBeenCalledOnce();
     expect(toasts.plain).toHaveBeenCalledWith("Job Stopped Successfully");
+  });
+
+  it("Cancel Import's Yes waits for the stop, so a second click does nothing", async () => {
+    const { dataImport } = render(savedDoc({ status: "In Progress" }));
+    dataImport.stop.mockImplementation(() => new Promise(() => {}));
+    click("Cancel Import");
+    await settle();
+    const yes = () =>
+      [...document.querySelectorAll<HTMLButtonElement>(".dialog-content button")].find(
+        (b) => b.textContent?.trim() === "Yes"
+      )!;
+    yes().click();
+    await settle();
+    expect(yes().disabled).toBe(true);
+    yes().click();
+    await settle();
+    expect(dataImport.stop).toHaveBeenCalledOnce();
+  });
+
+  it("a failed stop closes the confirm and says so", async () => {
+    const { dataImport } = render(savedDoc({ status: "In Progress" }));
+    dataImport.stop.mockRejectedValue(new Error("down"));
+    click("Cancel Import");
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".dialog-content button")]
+      .find((b) => b.textContent?.trim() === "Yes")!
+      .click();
+    await settle();
+    expect(toasts.error).toHaveBeenCalledWith(
+      "Could not stop the import. Please try again."
+    );
+    expect(toasts.plain).not.toHaveBeenCalled();
   });
 });
 
@@ -673,5 +710,117 @@ describe("DataImportWizard blocked import", () => {
     expect(toasts.error).toHaveBeenCalledWith(
       "Import could not start. Please resolve the errors in the import file."
     );
+  });
+});
+
+describe("DataImportWizard frameless", () => {
+  const body = () => host!.querySelector<HTMLElement>("[data-slot='body']")!;
+  const actions = () =>
+    host!.querySelector<HTMLElement>("[data-slot='actions']")!;
+
+  it("draws the step in a card by default", () => {
+    render(savedDoc());
+    expect(body().className).toContain("border");
+    expect(body().className).not.toContain("flex-1");
+    expect(actions().className).toContain("px-5");
+  });
+
+  it("leaves the card out and fills the parent's height", () => {
+    render(savedDoc(), { frameless: true });
+    expect(body().className).not.toContain("border");
+    expect(body().className).toContain("flex-1");
+    expect(actions().className).not.toContain("px-5");
+    // the step scrolls between the steps and the pinned buttons
+    const scroll = body().querySelector<HTMLElement>("[data-slot='scroll']")!;
+    expect(scroll.className).toContain("flex-1");
+    expect(scroll.className).toContain("overflow-auto");
+    expect(body().lastElementChild).toBe(actions());
+  });
+
+  it.each([
+    [false, "px-5 pb-4"],
+    [true, "pb-4"],
+  ])("frameless %s: the status alert sits on the step's lane", async (frameless, padding) => {
+    const { dataImport } = render(savedDoc({ status: "Error" }), { frameless });
+    dataImport.importStatus.value = { status: "Error", total_records: 3, success: 1, failed: 2 };
+    await nextTick();
+    // the alert's wrapper is the element just above the buttons
+    const status = actions().previousElementSibling!;
+    expect(status.textContent).toContain("Successfully imported 1 out of 3 records.");
+    expect(status.className.split(" ").filter((name) => /^p[xb]-/.test(name)).join(" ")).toBe(
+      padding
+    );
+  });
+});
+
+describe("DataImportWizard on a phone", () => {
+  beforeEach(() => {
+    phone.value = true;
+  });
+
+  it("names only the current step, over the bars", () => {
+    render(savedDoc());
+    expect(
+      host!.querySelector("[data-slot='step-count']")!.textContent
+    ).toMatch(/Step 2 of 4\s*·\s*Map columns/);
+    const labels = [...host!.querySelectorAll("[data-slot='step'] > span")]
+      .filter((span) => span.textContent?.trim())
+      .map((span) => span.className);
+    expect(labels).toHaveLength(4);
+    expect(labels.every((name) => name.includes("sr-only"))).toBe(true);
+  });
+
+  it("keeps Back as an icon button with its name", () => {
+    render(savedDoc({ status: "Error" }), { onNewImport: vi.fn() });
+    const back = host!.querySelector<HTMLButtonElement>(
+      "[data-slot='actions'] button[aria-label='Back']"
+    )!;
+    expect(back.textContent?.trim()).toBe("");
+    expect(buttons()).toEqual(["", "Retry", "Start new import"]);
+  });
+
+  it("asks to cancel in a bottom sheet", async () => {
+    const { dataImport } = render(savedDoc({ status: "In Progress" }));
+    click("Cancel Import");
+    await settle();
+    expect(document.body.textContent).toContain(
+      "This will terminate the job immediately and might be dangerous, are you sure?"
+    );
+    const sheet = document.querySelector(".bottom-sheet-content")!;
+    expect(sheet.textContent).toContain("Confirm");
+    expect(document.querySelector(".dialog-content")).toBeNull();
+    const no = [...document.body.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "No"
+    )!;
+    expect(no).toBeTruthy();
+    dataImport.stop.mockImplementation(() => new Promise(() => {}));
+    const yes = () =>
+      [...sheet.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Yes"
+      )!;
+    yes().click();
+    await settle();
+    expect(yes().disabled).toBe(true);
+    yes().click();
+    await settle();
+    expect(dataImport.stop).toHaveBeenCalledOnce();
+  });
+
+  it("a pending stop survives a switch from the sheet to the dialog", async () => {
+    const { dataImport } = render(savedDoc({ status: "In Progress" }));
+    dataImport.stop.mockImplementation(() => new Promise(() => {}));
+    click("Cancel Import");
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".bottom-sheet-content button")]
+      .find((b) => b.textContent?.trim() === "Yes")!
+      .click();
+    await settle();
+    phone.value = false;
+    await settle();
+    [...document.querySelectorAll<HTMLButtonElement>(".dialog-content button")]
+      .find((b) => b.textContent?.trim() === "Yes")
+      ?.click();
+    await settle();
+    expect(dataImport.stop).toHaveBeenCalledOnce();
   });
 });

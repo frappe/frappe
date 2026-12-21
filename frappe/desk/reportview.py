@@ -39,7 +39,7 @@ DEFAULT_AGGREGATE_FIELDNAME = "_aggregate_column"
 _FIELDNAME_RE = re.compile(r"^[a-zA-Z0-9_]+$")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get():
 	deprecation_warning(
@@ -80,7 +80,7 @@ def send_compressed_link_titles(args, data):
 	send_link_titles(get_report_link_titles(columns, data["values"]))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_list():
 	deprecation_warning(
@@ -101,7 +101,7 @@ def get_list():
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_count() -> int | None:
 	deprecation_warning(
@@ -541,7 +541,7 @@ def delete_report(name: str | int):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @frappe.read_only()
 def export_query():
 	"""export from report builder"""
@@ -1204,7 +1204,7 @@ def delete_bulk(doctype, items):
 	return []
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_sidebar_stats(
 	stats: str | list[str], doctype: str, filters: str | list | dict[str, Any] | None = None
@@ -1222,7 +1222,7 @@ def get_sidebar_stats(
 	return {"stats": data}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_stats(stats: str | list, doctype: str, filters: str | list | dict | None = None):
 	"""get tag info"""
@@ -1278,7 +1278,7 @@ def get_stats(stats: str | list, doctype: str, filters: str | list | dict | None
 	return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_filter_dashboard_data(stats: str | list, doctype: str, filters: str | list | dict | None = None):
 	"""get tags info"""

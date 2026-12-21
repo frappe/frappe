@@ -93,7 +93,7 @@ def get_permitted_report_print_format(print_format: str) -> frappe._dict:
 	return pf
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_print_format_data(print_format: str):
 	pf = get_permitted_report_print_format(print_format)
@@ -233,7 +233,7 @@ def normalize_result(result, columns):
 	return data
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_script(report_name: str):
 	report = get_report_doc(report_name)
@@ -289,7 +289,7 @@ def get_reference_report(report):
 	return get_reference_report(reference_report)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def run(
 	report_name: str,
@@ -509,7 +509,7 @@ def get_prepared_report_result(report, filters, dn="", user=None):
 	return report_data | {"prepared_report": True, "doc": doc}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def export_query():
 	"""export from query reports"""
 	from frappe.desk.utils import pop_csv_params
@@ -930,7 +930,7 @@ def add_total_row(
 	return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.read_only()
 def get_data_for_custom_field(doctype: str, field: str, names: str | list[str] | None = None):
 	if not frappe.has_permission(doctype, "read"):
@@ -973,7 +973,7 @@ def get_data_for_custom_report(columns, result):
 	return doc_field_value_map
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_report(reference_report: str, report_name: str, columns: str | list, filters: str | list | dict):
 	report_doc = get_report_doc(reference_report)
 

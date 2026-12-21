@@ -16,17 +16,20 @@ vi.mock("frappe-ui", async (importOriginal) => {
       setup: (props, { slots }) => () =>
         props.open ? h("div", { "data-dialog": "" }, slots.default?.()) : null,
     }),
-    Tabs: defineComponent({
-      props: { tabs: { type: Array, default: () => [] } },
-      emits: ["update:modelValue"],
-      setup: (props, { slots }) => () =>
-        h(
-          "div",
-          (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))
-        ),
-    }),
   };
 });
+
+vi.mock("../../FormLayout/FormLayoutTabs.vue", () => ({
+  default: defineComponent({
+    props: { tabs: { type: Array, default: () => [] } },
+    emits: ["update:modelValue"],
+    setup: (props, { slots }) => () =>
+      h(
+        "div",
+        (props.tabs as any[]).map((tab) => slots["tab-panel"]?.({ tab }))
+      ),
+  }),
+}));
 
 vi.mock("../../FormLayout/useFieldTypes", () => ({
   useFieldTypes: () => ({ resolve: () => StubField }),
