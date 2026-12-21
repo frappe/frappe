@@ -303,6 +303,9 @@ class LoginManager:
 	def make_session(
 		self, resume: bool = False, session_end: str | None = None, audit_user: str | None = None
 	):
+		if not resume and self.user != "Guest":
+			validate_sign_in(self.user)
+
 		# start session
 		frappe.local.session_obj = Session(
 			user=self.user,
@@ -895,6 +898,16 @@ def get_oauth_client_name() -> str | None:
 	"""The registered name of the OAuth client that made the current request."""
 	if client := frappe.session.data.get("oauth_client"):
 		return frappe.get_cached_value("OAuth Client", client, "app_name")
+
+
+def validate_sign_in(user: str, client: str | None = None) -> None:
+	"""Let apps refuse to sign `user` in, through the `validate_sign_in` hook.
+
+	Runs before a session starts, and before the OAuth client `client` is given an authorization code
+	or a token, or renews one. An app refuses by raising an error, for example with `frappe.throw`.
+	"""
+	for method in frappe.get_hooks("validate_sign_in"):
+		frappe.get_attr(method)(user=user, client=client)
 
 
 def validate_auth_via_hooks():

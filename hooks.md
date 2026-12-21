@@ -126,6 +126,11 @@ companion off the apps screen; declaring your own rail costs nothing.
 
 1. `gantt_calendar` - methods that give the Gantt view its holidays and the days people are away, as `frappe.desk.gantt.get_calendar` describes. Each takes `**kwargs`, so that more arguments can be added later, and checks what the user may see.
 
+#### Sign-in
+
+1. `validate_sign_in` - method(user, client), called before `user` gets a session on this site (`client` is `None`), and before an OAuth client gets an authorization code or a token for `user`, or renews one (`client` is the name of the OAuth Client). Raise an error, for example with `frappe.throw`, to refuse. The client learns only that access was denied, not why. Sessions and access tokens that already exist keep working.
+1. `get_oauth_claims` - method(user, client, claims) returning the claims to send to the OAuth client about `user`, in place of `claims`. They go into the ID token, the userinfo response and token introspection. Frappe always sets `iss`.
+
 #### Permissions
 
 1. `permission_query_conditions:[doctype]` - method to return additional query conditions at time of report / list etc.

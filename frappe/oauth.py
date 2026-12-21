@@ -10,6 +10,7 @@ from oauthlib.common import Request
 from oauthlib.openid import RequestValidator
 
 import frappe
+from frappe.auth import validate_sign_in
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
 from frappe.integrations.doctype.oauth_client.oauth_client import OAuthClient
 from frappe.mcp import access
@@ -213,6 +214,9 @@ class OAuthWebRequestValidator(RequestValidator):
 		if request.code_verifier is not None and not code_details.code_challenge:
 			return False
 
+		if not is_sign_in_allowed(code_details.user, client_id):
+			return False
+
 		request.scopes = code_details.scopes.split(get_url_delimiter())
 		request.user = code_details.user
 		return True
@@ -321,6 +325,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		are_scopes_valid = all(scope in client_scopes for scope in scopes)
 		if is_token_valid and are_scopes_valid:
 			request.user = otoken.user
+			request.client_id = otoken.client
 			return True
 		return False
 
@@ -397,6 +402,9 @@ class OAuthWebRequestValidator(RequestValidator):
 		if not otoken or not client or otoken.client != client.client_id:
 			return False
 
+		if not is_sign_in_allowed(otoken.user, otoken.client):
+			return False
+
 		# Set request.user to the user associated with the refresh token
 		request.user = otoken.user
 		return True
@@ -409,12 +417,10 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Check whether frappe server URL is set
 		id_token_header = {"typ": "jwt", "alg": "HS256"}
 
-		user = frappe.get_doc("User", request.user)
-
 		if request.nonce:
 			id_token["nonce"] = request.nonce
 
-		userinfo = get_userinfo(user)
+		userinfo = get_oauth_claims(request.user, request.client.client_id)
 
 		id_token["exp"] = id_token.get("iat") + token.get("expires_in")
 
@@ -459,8 +465,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		return self.finalize_id_token(id_token, token, token_handler, request)
 
 	def get_userinfo_claims(self, request):
-		user = frappe.get_doc("User", request.user)
-		return get_userinfo(user)
+		return get_oauth_claims(request.user, request.client_id)
 
 	def validate_id_token(self, token, scopes, request):
 		status = frappe.db.get_value(
@@ -537,7 +542,6 @@ class OAuthWebRequestValidator(RequestValidator):
 
 		if id_token_hint:
 			try:
-				user = None
 				payload = jwt.decode(
 					id_token_hint,
 					algorithms=["HS256"],
@@ -553,12 +557,6 @@ class OAuthWebRequestValidator(RequestValidator):
 				)
 
 				if payload.get("sub") and client_id and client_secret:
-					user = frappe.db.get_value(
-						"User Social Login",
-						{"userid": payload.get("sub"), "provider": "frappe"},
-						"parent",
-					)
-					user = frappe.get_doc("User", user)
 					verified_payload = jwt.decode(
 						id_token_hint,
 						key=client_secret,
@@ -570,7 +568,8 @@ class OAuthWebRequestValidator(RequestValidator):
 					)
 
 					if verified_payload:
-						return user.name == frappe.session.user
+						claims = get_oauth_claims(frappe.session.user, client_id)
+						return verified_payload.get("sub") == claims.get("sub")
 
 			except frappe.DoesNotExistError:
 				frappe.clear_last_message()
@@ -617,6 +616,32 @@ def delete_oauth2_data():
 def get_client_scopes(client_id):
 	scopes_string = frappe.get_cached_value("OAuth Client", client_id, "scopes")
 	return scopes_string.split()
+
+
+def is_sign_in_allowed(user: str, client: str) -> bool:
+	"""Whether apps allow `client` to receive a code or token for `user`.
+
+	The reason for a refusal is dropped, so that it does not reach the client.
+	"""
+	try:
+		validate_sign_in(user, client)
+	except (frappe.ValidationError, frappe.AuthenticationError, frappe.PermissionError):
+		frappe.clear_messages()
+		return False
+	return True
+
+
+def get_oauth_claims(user: str, client: str) -> frappe._dict:
+	"""The facts about `user` that the OAuth client `client` receives.
+
+	Each app in the `get_oauth_claims` hook gets the claims so far and returns the ones to send instead.
+	The issuer stays the one from this site's discovery document.
+	"""
+	claims = get_userinfo(frappe.get_doc("User", user))
+	issuer = claims.iss
+	for method in frappe.get_hooks("get_oauth_claims"):
+		claims = frappe.get_attr(method)(user=user, client=client, claims=claims)
+	return frappe._dict(claims, iss=issuer)
 
 
 def get_userinfo(user):
