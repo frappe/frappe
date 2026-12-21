@@ -247,6 +247,7 @@ def holds_private_file_of_another_document(session: str) -> bool:
 			& ((File.attached_to_doctype != ATTACHMENT_DOCTYPE) | (File.attached_to_name != session))
 		)
 		.limit(1)
+		.for_update()
 		.run()
 	)
 
