@@ -19,7 +19,7 @@
    "set_only_once": 1
   },
   {
-   "description": "Published at <code>/.well-known/jwks.json</code>, where apps read it. The private key is never shown.",
+   "description": "Apps read it at <code>/.well-known/jwks.json</code>. The newest key signs. Older keys stay so that apps can check tokens they signed. The private key is never shown.",
    "fieldname": "public_key",
    "fieldtype": "Code",
    "label": "Public Key",
@@ -32,7 +32,7 @@
  "in_create": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 21:41:44.638240",
+ "modified": "2026-12-21 21:50:53.623555",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "OAuth Signing Key",
