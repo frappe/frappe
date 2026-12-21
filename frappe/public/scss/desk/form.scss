@@ -638,17 +638,6 @@ body.full-width {
 	}
 }
 
-.form-mobile-overview__head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
-
-	.page-indicator-pill {
-		flex-shrink: 0;
-	}
-}
-
 .form-mobile-overview__title {
 	min-width: 0;
 	margin: 0;
@@ -672,7 +661,7 @@ body.full-width {
 	margin: 0;
 }
 
-.form-mobile-overview__head + .form-mobile-overview__list {
+.form-mobile-overview__title + .form-mobile-overview__list {
 	margin-top: calc(var(--spacing) * 3);
 }
 

@@ -14,23 +14,12 @@
 		}
 
 		.page-indicator-pill {
+			flex-shrink: 0;
 			margin-left: var(--margin-sm);
 		}
 
 		.sub-heading {
 			@include get_textstyle("sm", "regular");
-		}
-	}
-
-	// a phone has no room beside the title: the status goes under it
-	@include media-breakpoint-down(sm) {
-		.title-area {
-			flex-direction: column;
-			align-items: flex-start;
-
-			.page-indicator-pill {
-				margin-left: 0;
-			}
 		}
 	}
 }
