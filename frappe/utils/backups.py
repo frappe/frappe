@@ -64,14 +64,12 @@ def delete_never_backed_up_rows(snapshot: sqlite3.Connection) -> None:
 	existing_tables = {
 		name for (name,) in snapshot.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
 	}
-	deleted_rows = 0
 	for table in NEVER_BACKED_UP_TABLES:
 		if table in existing_tables:
-			deleted_rows += snapshot.execute(f'DELETE FROM "{table}"').rowcount
+			snapshot.execute(f'DELETE FROM "{table}"')
 	snapshot.commit()
-	if deleted_rows:
-		# SQLite leaves deleted rows readable in free pages until the file is rebuilt
-		snapshot.execute("VACUUM")
+	# SQLite keeps deleted rows readable in free pages, also rows the site deleted before this backup
+	snapshot.execute("VACUUM")
 
 
 def get_remote_blob_filters(is_private: bool) -> dict:
@@ -167,9 +165,11 @@ class BackupGenerator:
 					os.makedirs(dir, exist_ok=True)
 
 	def _set_existing_tables(self):
-		"""Ensure self._existing_tables is set."""
+		"""Ensure self._existing_tables is set to the tables a backup may contain."""
 		if not hasattr(self, "_existing_tables"):
-			self._existing_tables = frappe.db.get_tables()
+			self._existing_tables = [
+				table for table in frappe.db.get_tables() if table not in NEVER_BACKED_UP_TABLES
+			]
 
 	def setup_backup_tables(self):
 		"""Set self.backup_includes, self.backup_excludes based on include_doctypes, exclude_doctypes"""

@@ -52,6 +52,27 @@ class TestOAuthSigningKey(IntegrationTestCase):
 		self.addCleanup(delete_committed_docs, "OAuth Signing Key", key.name)
 		encrypted = frappe.db.get_value(PRIVATE_KEY_TABLE, {"name": key.name}, "private_key", order_by=None)
 
+		self.assert_not_in_backups(encrypted, public_key_name=key.name)
+
+	def test_backup_leaves_out_deleted_private_key(self):
+		key = frappe.new_doc("OAuth Signing Key").insert()
+		encrypted = frappe.db.get_value(PRIVATE_KEY_TABLE, {"name": key.name}, "private_key", order_by=None)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		delete_committed_docs("OAuth Signing Key", key.name)
+		self.assertFalse(frappe.db.count(PRIVATE_KEY_TABLE))
+
+		self.assert_not_in_backups(encrypted)
+
+	def test_partial_backup_cannot_include_private_keys(self):
+		self.assertRaises(
+			frappe.ValidationError,
+			new_backup,
+			ignore_files=True,
+			force=True,
+			include_doctypes=PRIVATE_KEY_TABLE,
+		)
+
+	def assert_not_in_backups(self, encrypted, public_key_name=None):
 		dump_formats = [False]
 		if frappe.db.db_type == "sqlite":
 			dump_formats.append(True)
@@ -64,5 +85,6 @@ class TestOAuthSigningKey(IntegrationTestCase):
 				self.assertNotIn("-partial-", backup.backup_path_db)
 				with gzip.open(backup.backup_path_db) as dump:
 					content = dump.read()
-				self.assertIn(key.name.encode(), content)
-				self.assertNotIn(encrypted.encode(), content)
+				if public_key_name:
+					self.assertTrue(public_key_name.encode() in content, "public key missing from the backup")
+				self.assertFalse(encrypted.encode() in content, "private key found in the backup")
