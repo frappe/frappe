@@ -206,7 +206,158 @@ class TestAuth(FrappeTestCase):
 		self.assertAlmostEqual(get_expiry_in_seconds(), expiry_time - current_time, delta=60 * 60)
 
 
+<<<<<<< HEAD
 class TestAPIKeyAuthFailureLog(FrappeTestCase):
+=======
+class TestAllowedReferrer(UnitTestCase):
+	def test_is_allowed_referrer(self):
+		def create_request(headers):
+			builder = EnvironBuilder(headers=headers)
+			env = builder.get_environ()
+			return Request(env)
+
+		# Set a single allowed referrer
+		frappe.cache.set_value("allowed_referrers", ["https://example.com"])
+
+		# Test with valid referrer
+		frappe.local.request = create_request({"Referer": "https://example.com/some/path"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertTrue(http_request.is_allowed_referrer())
+
+		# Test with invalid referrer
+		frappe.local.request = create_request({"Referer": "https://malicious.com"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertFalse(http_request.is_allowed_referrer())
+
+		# Test with valid origin
+		frappe.local.request = create_request({"Origin": "https://example.com"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertTrue(http_request.is_allowed_referrer())
+
+		# Test with invalid origin
+		frappe.local.request = create_request({"Origin": "https://malicious.com"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertFalse(http_request.is_allowed_referrer())
+
+		# Test subdomain bypass prevention
+		frappe.local.request = create_request({"Referer": "https://example.com.evil.com"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertFalse(http_request.is_allowed_referrer())
+
+		# Test exact domain match for referrer
+		frappe.local.request = create_request({"Referer": "https://example.com"})
+		http_request = frappe.auth.HTTPRequest()
+		self.assertTrue(http_request.is_allowed_referrer())
+
+		# Clean up
+		frappe.cache.delete_value("allowed_referrers")
+		frappe.local.request = None
+
+
+class TestRequestIP(UnitTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
+
+
+class TestIPRestrictionForAPIAuth(IntegrationTestCase):
+	"""Header-authenticated requests must honour the user's `restrict_ip` allowlist.
+
+	`validate_ip_address` runs in `LoginManager.post_login` for interactive logins and in
+	`Session.resume` for cookie-based requests. A request authenticated purely from an
+	`Authorization` header takes neither path, so `validate_auth` has to enforce it.
+	"""
+
+	def setUp(self):
+		self.user_email = "test_api_ip_restriction@test.com"
+		if not (user := get_user_by_email(self.user_email)):
+			user = (
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API IP Restricted")
+				.insert(ignore_permissions=True)
+				.name
+			)
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
+		self._request = getattr(frappe.local, "request", None)
+		self._request_ip = getattr(frappe.local, "request_ip", None)
+		self._login_manager = getattr(frappe.local, "login_manager", None)
+		self.addCleanup(self._restore)
+
+	def _restore(self):
+		frappe.local.request = self._request
+		frappe.local.request_ip = self._request_ip
+		frappe.local.login_manager = self._login_manager
+		frappe.set_user("Administrator")
+
+	def _authenticated_request_from(self, request_ip):
+		"""Simulate an unauthenticated request carrying an API key/secret token."""
+		env = EnvironBuilder(
+			headers={"Authorization": f"token {self.api_key}:{self.api_secret}"}
+		).get_environ()
+		frappe.local.request = Request(env)
+		frappe.local.request_ip = request_ip
+		frappe.local.login_manager = frappe._dict(user="Guest")
+		frappe.set_user("Guest")
+
+	def _set_restrict_ip(self, value):
+		frappe.db.set_value("User", self.user, "restrict_ip", value)
+		frappe.clear_cache(user=self.user)
+
+	def test_api_auth_blocked_from_disallowed_ip(self):
+		self._set_restrict_ip("192.168.255.254")
+		self._authenticated_request_from("10.0.0.1")
+
+		with self.assertRaises(frappe.AuthenticationError):
+			validate_auth()
+
+	def test_api_auth_allowed_from_allowed_ip(self):
+		self._set_restrict_ip("10.0.0.1")
+		self._authenticated_request_from("10.0.0.1")
+
+		validate_auth()
+		self.assertEqual(frappe.session.user, self.user)
+
+	def test_api_auth_unaffected_without_ip_restriction(self):
+		self._set_restrict_ip("")
+		self._authenticated_request_from("10.0.0.1")
+
+		validate_auth()
+		self.assertEqual(frappe.session.user, self.user)
+
+	def test_auth_hook_user_without_user_record(self):
+		frappe.local.request = Request(EnvironBuilder().get_environ())
+		frappe.local.request_ip = "10.0.0.1"
+		frappe.set_user("Guest")
+
+		with patch(
+			"frappe.auth.validate_auth_via_hooks",
+			side_effect=lambda: frappe.set_user("no-such-user@example.com"),
+		):
+			validate_auth()
+
+		self.assertEqual(frappe.session.user, "no-such-user@example.com")
+
+
+class TestAPIKeyAuthFailureLog(IntegrationTestCase):
+>>>>>>> 91ba112 (fix(auth)!: trust X-Forwarded-For only from local and private proxies)
 	"""Failed API key authentication is written to the Activity Log, a bounded number of times."""
 
 	SUBJECT = "API key authentication failed%"
