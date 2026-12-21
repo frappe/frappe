@@ -1,18 +1,12 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.auth import CookieManager, LoginManager
 from frappe.desk.desk_views import DeskViews
-<<<<<<< HEAD
-from frappe.desk.doctype.note.note import _get_unseen_notes, get_unseen_notes, mark_as_seen
-from frappe.desk.doctype.sidebar.test_sidebar import developer_mode
-from frappe.tests import IntegrationTestCase
-=======
-from frappe.desk.doctype.dashboard.dashboard import get_permitted_cards
 from frappe.desk.doctype.note.note import get_unseen_notes, mark_as_seen
 from frappe.desk.doctype.sidebar.test_sidebar import developer_mode
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email, set_request
-from frappe.utils.logging import get_log_db
->>>>>>> 572e10c (fix(Note): cache unseen notes for the user who logs in)
 
 
 class TestBootData(IntegrationTestCase):
