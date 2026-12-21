@@ -68,6 +68,7 @@ class Block implements BlockOptions {
 		this.tabletStyles = reactive(options.tabletStyles || {})
 		this.classes = options.classes || []
 		this.visibilityCondition = options.visibilityCondition
+		this.__lastVisibilityCondition = options.__lastVisibilityCondition
 
 		// generate ID
 		if (!options.componentId) {
