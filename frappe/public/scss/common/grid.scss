@@ -194,18 +194,6 @@
 	vertical-align: middle;
 }
 
-// 24px pills on a 19.5px text line: centred on it, so the row keeps its height;
-// the pills clip sideways, so the cell must not cut their top and bottom
-.grid-static-col .static-area:has(> .grid-static-pills) {
-	overflow: visible;
-}
-
-.grid-static-col .grid-static-pills {
-	flex-wrap: nowrap;
-	overflow: hidden;
-	margin-block: calc(var(--spacing) * -0.625);
-}
-
 .grid-static-col:focus-visible {
 	@include grid-focus();
 }
@@ -415,9 +403,18 @@
 			}
 		}
 
-		// 24px pills: 2px less padding keeps the cell as tall as the others
+		// flat like the other cells: no hover fill
+		.es-combobox--multi:hover {
+			background: var(--control-bg);
+		}
+
+		// 20px pills: 1px more padding keeps the cell as tall as the others
 		.es-combobox--multi:not([data-as-text]) {
-			padding-block: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
+			padding-block: calc(var(--spacing) * 2.75) calc(var(--spacing) * 3);
+
+			.es-combobox__pill {
+				--c-line: var(--outline-gray-1);
+			}
 		}
 
 		// the outline is drawn outside the cell, where neighbouring cells hide it

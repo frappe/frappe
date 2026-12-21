@@ -394,9 +394,12 @@ frappe.form.formatters = {
 		if (!link_field) return "";
 		const formatted_values = rows.map((row) => {
 			const value = row[link_field.fieldname];
-			return `<span class="text-nowrap">
-				${frappe.format(value, link_field, options, row)}
-			</span>`;
+			return `<span class="text-nowrap">${frappe.format(
+				value,
+				link_field,
+				options,
+				row
+			)}</span>`;
 		});
 		return formatted_values.join(", ");
 	},
