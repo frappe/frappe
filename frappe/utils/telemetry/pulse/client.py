@@ -98,11 +98,11 @@ def capture(
 		frappe.logger("pulse").error(f"pulse-client - capture failed: {e!s}")
 
 
-def identify(properties: str | dict[str, Any] | None = None):
+def identify(properties: str | dict[str, Any] | None = None) -> None:
 	deprecation_warning("2026-12-21", "v18", "`identify` does nothing: Pulse events are anonymous.")
 
 
-def alias(previous_id: str):
+def alias(previous_id: str) -> None:
 	deprecation_warning("2026-12-21", "v18", "`alias` does nothing: Pulse events are anonymous.")
 
 
@@ -117,7 +117,7 @@ def send_queued_events():
 	endpoint = frappe.conf.get("pulse_ingest_endpoint") or "/api/method/pulse.api.bulk_ingest"
 
 	def post_batch(events):
-		http.post(endpoint, {"events": events}, label="ingest", raise_on_error=True)
+		http.post(endpoint, {"events": events}, label="ingest")
 
 	EventQueue().batch_process(post_batch, batch_size=100, max_batches=10)
 

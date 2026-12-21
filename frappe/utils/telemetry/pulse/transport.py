@@ -29,26 +29,21 @@ class PulseHTTP:
 	def _url(self, endpoint: str) -> str:
 		return f"{self.host}/{endpoint.lstrip('/')}"
 
-	def post(self, endpoint: str, payload: dict, label: str | None = None, raise_on_error: bool = False):
+	def post(self, endpoint: str, payload: dict, label: str | None = None):
 		"""POST a JSON payload to an endpoint on the pulse host.
 
-		Non-2xx and connection errors are logged. With ``raise_on_error`` (used by
-		the queue drain so it can retry) the error propagates; otherwise it's
-		swallowed.
+		Non-2xx and connection errors are logged and raised, so that the queue drain can retry.
 		"""
 		label = label or endpoint
 		try:
 			resp = self._session().post(self._url(endpoint), data=frappe.as_json(payload), timeout=15)
 		except Exception as e:
 			frappe.logger("pulse").error(f"pulse-client - {label} failed: {e!s}")
-			if raise_on_error:
-				raise
-			return
+			raise
 
 		if not (200 <= resp.status_code < 300):
 			msg = f"pulse-client - {label} failed: {resp.status_code} {resp.text}"
 			frappe.logger("pulse").error(msg)
-			if raise_on_error:
-				raise Exception(msg)
+			raise Exception(msg)
 
 		return resp
