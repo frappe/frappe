@@ -153,6 +153,10 @@ class OAuthWebRequestValidator(RequestValidator):
 					frappe.db.commit()
 				return False
 
+			# RFC 9700 §2.1.1: reject code_verifier when no code_challenge was stored.
+			if request.code_verifier is not None and not code_challenge:
+				return False
+
 			if code_challenge_method == "s256":
 				m = hashlib.sha256()
 				m.update(bytes(request.code_verifier, "utf-8"))
