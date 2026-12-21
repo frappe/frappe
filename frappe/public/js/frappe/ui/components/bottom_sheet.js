@@ -245,7 +245,6 @@ frappe.ui.BottomSheet = class BottomSheet {
 		if (!below.panel) return;
 		below.panel.style.removeProperty("--es-sheet-forward");
 		below.panel.removeAttribute("data-behind");
-		// comes forward at the pace it stepped back
 		below.panel.setAttribute("data-returning", "");
 		below.step_timer = setTimeout(
 			() => below.panel?.removeAttribute("data-returning"),

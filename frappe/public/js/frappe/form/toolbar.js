@@ -325,12 +325,12 @@ frappe.ui.form.Toolbar = class Toolbar {
 		return this.page.add_dropdown(label);
 	}
 	set_indicator() {
-		var doc = this.frm.doc;
+		let doc = this.frm.doc;
 		// a phone shows unsaved changes through the Save button only
 		if (frappe.is_mobile() && doc.__unsaved) {
 			doc = this.frm.is_new() ? null : { ...doc, __unsaved: 0 };
 		}
-		var indicator = doc && frappe.get_indicator(doc);
+		let indicator = doc && frappe.get_indicator(doc);
 		if (
 			this.frm.save_disabled &&
 			indicator &&

@@ -414,7 +414,6 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     font-size: var(--text-2xl);
 }
 
-/* 8px under the large title, 8px over what the caller put under it */
 .es-bottom-sheet-root[data-nested] .es-bottom-sheet__subheader {
     padding-top: calc(var(--spacing) * 2);
 }

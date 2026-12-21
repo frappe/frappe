@@ -108,7 +108,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		});
 	}
 
-	// these stay in the desktop menu
 	get_hidden_labels() {
 		const labels = [
 			__("Jump to field"),
@@ -483,7 +482,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return wrap;
 	}
 
-	// the record's tags, then the doctype's other tags a tap away, each with how many records carry it
 	make_tag_board(tags) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__tag-board flex flex-col";
@@ -533,7 +531,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return wrap;
 	}
 
-	// the same counts as the list view's tag filter
 	load_tag_counts() {
 		if (this.tag_counts || this.loading_tags) return;
 		this.loading_tags = frappe

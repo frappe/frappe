@@ -630,8 +630,7 @@ body.full-width {
 	}
 }
 
-// one left edge on a phone: the title, the tabs, section headings and fields
-@media (max-width: 767px) {
+@include media-breakpoint-down(sm) {
 	.std-form-layout .form-section,
 	.std-form-layout .form-dashboard-section {
 		padding-inline: 0;

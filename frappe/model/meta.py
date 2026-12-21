@@ -18,6 +18,7 @@ Example:
 import json
 import os
 import typing
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import frappe
@@ -233,10 +234,10 @@ class Meta(Document):
 	def get_image_fields(self):
 		return self.get("fields", {"fieldtype": "Attach Image"})
 
-	def get_display_fields(self, flag: str, fallback: str = "reqd", usable=None) -> list:
+	def get_display_fields(self, flag: str, usable: Callable | None = None) -> list:
 		"""Fields that sum up a record, for link previews, Kanban cards and the like.
 
-		Value fields with `flag` set (such as in_preview), else those with `fallback` set.
+		Value fields with `flag` set (such as in_preview), else the mandatory ones.
 
 		`usable(df)` narrows both lists."""
 
@@ -248,7 +249,7 @@ class Meta(Document):
 			)
 
 		return [df for df in self.fields if df.get(flag) and is_usable_field(df)] or [
-			df for df in self.fields if df.get(fallback) and is_usable_field(df)
+			df for df in self.fields if df.reqd and is_usable_field(df)
 		]
 
 	def get_code_fields(self):
