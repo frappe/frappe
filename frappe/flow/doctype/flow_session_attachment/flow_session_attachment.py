@@ -152,7 +152,9 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 				body = f"{text[:remaining]}\n{TRUNCATED}"
 				remaining = 0
 			turn.message += "\n" + _file_block(file_doc, body)
-			turn.attachment_rows.append({**row, "mode": mode, "extracted_text": text})
+			# another document's file keeps its text behind that document's permission, not the chat's
+			saved = None if _attached_elsewhere(file_doc, session.name) else text
+			turn.attachment_rows.append({**row, "mode": mode, "extracted_text": saved})
 
 		if retrieval:
 			turn.message += _excerpts(input, session.name)
@@ -201,6 +203,13 @@ def load_attachment(file: str) -> tuple[dict[str, Any], Document]:
 def staged_attachment(file: str) -> dict[str, Any] | None:
 	"""Read the extraction staged at upload time. None if it has expired."""
 	return frappe.cache.get_value(_cache_key(file))
+
+
+def _attached_elsewhere(file_doc: Document, session: str) -> bool:
+	return bool(file_doc.attached_to_doctype) and (
+		file_doc.attached_to_doctype,
+		file_doc.attached_to_name,
+	) != (ATTACHMENT_DOCTYPE, session)
 
 
 def _readable_file(file: str) -> Document:
