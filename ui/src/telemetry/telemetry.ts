@@ -56,6 +56,8 @@ export interface TelemetryPluginOptions {
   app_name: string;
   host?: string;
   apiKey?: string;
+  // `site` and `getContext` apply only with your own `host` and `apiKey`; otherwise
+  // the backend's anonymous IDs are sent.
   site?: string;
   enabled?: boolean;
   getContext?: () => PulseContext;
@@ -70,7 +72,8 @@ export interface TelemetryPluginOptions {
 
 function defaultScrubRoute(to: RouteLocationNormalized): string {
   const matched = to.matched[to.matched.length - 1];
-  return matched?.path || to.path || "";
+  // no `to.path` fallback: an unmatched path still has its names in it
+  return matched?.path || "";
 }
 
 export const telemetryPlugin = {
@@ -93,15 +96,13 @@ async function installTelemetry(options: TelemetryPluginOptions) {
     return;
   }
 
-  // Explicit options win; fetch the rest from the backend (skip when self-sufficient).
-  const fetched: BootConfig =
-    options.host != null && options.apiKey != null
-      ? {}
-      : await fetchBootConfig();
+  // An install with its own host and key says who it sends as. Otherwise the backend
+  // does, and `site` and `getContext` are ignored so no app can send either by name.
+  const ownConfig = hasOwnConfig(options);
+  const fetched: BootConfig = ownConfig ? {} : await fetchBootConfig();
 
   const getContext =
-    options.getContext ||
-    (() => ({ user: fetched.user, team: fetched.team }));
+    (ownConfig && options.getContext) || (() => ({ user: fetched.user }));
 
   // Reinstalls (tests, HMR, SSR-per-request) reuse the module singletons, so tear
   // down the previous client's flush timer and router hook before replacing them.
@@ -112,7 +113,7 @@ async function installTelemetry(options: TelemetryPluginOptions) {
   client = await loadPulseClient({
     host: options.host ?? fetched.host,
     apiKey: options.apiKey ?? fetched.key,
-    site: options.site ?? fetched.site,
+    site: ownConfig ? options.site : fetched.site,
     enabled: options.enabled ?? fetched.enabled ?? false,
     getContext,
     anonymousMode: options.anonymousMode,
@@ -126,12 +127,15 @@ async function installTelemetry(options: TelemetryPluginOptions) {
   }
 }
 
+function hasOwnConfig(options: TelemetryPluginOptions) {
+  return options.host != null && options.apiKey != null;
+}
+
 function askAgainWhileOff(attempt: number) {
   stopAskingAgain();
   const run = askAgainRun;
   const options = lastOptions;
-  const ownConfig = options?.host != null && options?.apiKey != null;
-  if (isEnabled.value || !options || options.enabled === false || ownConfig) return;
+  if (isEnabled.value || !options || options.enabled === false || hasOwnConfig(options)) return;
   if (attempt >= ASK_AGAIN_AFTER_MS.length) return;
 
   askAgainTimer = setTimeout(async () => {

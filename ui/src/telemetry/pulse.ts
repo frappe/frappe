@@ -44,7 +44,6 @@ export interface BootConfig {
   key?: string;
   site?: string;
   user?: string;
-  team?: string;
   client_url?: string;
   site_age?: number;
 }
