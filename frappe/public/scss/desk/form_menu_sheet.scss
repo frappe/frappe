@@ -59,13 +59,15 @@
 // one height for every tab, so the sheet doesn't resize between them; a longer tab scrolls
 .form-menu-sheet__tab-panels {
 	height: min(34rem, calc(90dvh - 8rem));
+	margin-inline: calc(var(--spacing) * -2);
+	padding-inline: calc(var(--spacing) * 2);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
 
 .form-menu-sheet__tab-panel {
 	min-height: 100%;
-	padding-top: calc(var(--spacing) * 1);
+	padding-top: calc(var(--spacing) * 2);
 }
 
 .form-menu-sheet__empty:only-child {
@@ -74,7 +76,8 @@
 
 .form-menu-sheet__block + .form-menu-sheet__block {
 	margin-top: calc(var(--spacing) * 1);
-	padding-top: calc(var(--spacing) * 1);
+	margin-inline: calc(var(--spacing) * -2);
+	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) 0;
 	border-top: 1px solid var(--outline-gray-1);
 }
 
