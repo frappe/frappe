@@ -129,13 +129,7 @@ class OAuthWebRequestValidator(RequestValidator):
 
 		validcodes = frappe.get_all(
 			"OAuth Authorization Code",
-<<<<<<< HEAD
 			filters={"client": client_id, "validity": "Valid"},
-=======
-			{"name": code, "client": client_id, "validity": "Valid"},
-			("scopes", "user", "expiration_time", "code_challenge"),
-			as_dict=True,
->>>>>>> df53025 (fix(oauth): reject PKCE verifier without a code challenge)
 		)
 
 		if code in [vcode["name"] for vcode in validcodes]:
@@ -154,7 +148,10 @@ class OAuthWebRequestValidator(RequestValidator):
 					frappe.db.commit()
 				return False
 
-<<<<<<< HEAD
+			# RFC 9700 §2.1.1: reject code_verifier when no code_challenge was stored.
+			if request.code_verifier is not None and not code_challenge:
+				return False
+
 			if code_challenge_method == "s256":
 				m = hashlib.sha256()
 				m.update(bytes(request.code_verifier, "utf-8"))
@@ -170,15 +167,6 @@ class OAuthWebRequestValidator(RequestValidator):
 			return True
 
 		return False
-=======
-		# RFC 9700 §2.1.1: oauthlib ignores code_verifier when no code_challenge was stored.
-		if request.code_verifier is not None and not code_details.code_challenge:
-			return False
-
-		request.scopes = code_details.scopes.split(get_url_delimiter())
-		request.user = code_details.user
-		return True
->>>>>>> df53025 (fix(oauth): reject PKCE verifier without a code challenge)
 
 	def confirm_redirect_uri(self, client_id, code, redirect_uri, client, *args, **kwargs):
 		saved_redirect_uri = frappe.db.get_value("OAuth Client", client_id, "default_redirect_uri")
