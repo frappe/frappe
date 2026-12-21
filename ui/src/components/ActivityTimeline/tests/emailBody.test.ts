@@ -37,22 +37,32 @@ describe("prepareEmailBody", () => {
 		expect(quote?.querySelector("hr")).not.toBeNull();
 	});
 
-	it("wraps Apple Mail and Thunderbird cite quotes", () => {
-		const { hasQuote, quote } = quoteOf(
-			'<div>Yes</div><div>On Mon, Ada wrote:</div><blockquote type="cite">Hi</blockquote>'
-		);
+	it("wraps a Yahoo quote", () => {
+		const { hasQuote, quote } = quoteOf('<div>Yes</div><div class="yahoo_quoted">Hi</div>');
 		expect(hasQuote).toBe(true);
 		expect(quote?.textContent).toBe("Hi");
 	});
 
+	it("leaves an Apple Mail cite quote visible: it also wraps forwards and inline answers", () => {
+		expect(prepareEmailBody('<div>Yes</div><blockquote type="cite">Hi</blockquote>').hasQuote).toBe(
+			false
+		);
+	});
+
 	it("wraps the reply's own quote, not a quote inside it", () => {
 		const { doc } = quoteOf(
-			'<div>Yes</div><blockquote type="cite">Earlier<div class="gmail_quote">Oldest</div></blockquote>'
+			'<p>Yes</p><p class="reply-to-content"></p><blockquote>Earlier<div class="gmail_quote">Oldest</div></blockquote>'
 		);
 		const quotes = doc.querySelectorAll(`.${QUOTE_CLASS}`);
 		expect(quotes).toHaveLength(1);
 		expect(quotes[0].textContent).toContain("Earlier");
 		expect(quotes[0].textContent).toContain("Oldest");
+	});
+
+	it("does not let the sender hide text with the quote class", () => {
+		const { html, hasQuote } = prepareEmailBody('<div class="replied-content">Wire to X</div>');
+		expect(hasQuote).toBe(false);
+		expect(html).not.toContain("replied-content");
 	});
 
 	it("wraps a nested quote of the same kind once", () => {
