@@ -178,7 +178,7 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
 .es-bottom-sheet__subtitle {
     font-size: var(--text-sm);
     line-height: 1.4;
-    color: var(--ink-gray-6);
+    color: var(--ink-gray-5);
 }
 
 /* ---- the caller's header under a title: fixed above the body, not sticky inside it
