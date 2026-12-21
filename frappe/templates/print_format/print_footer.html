@@ -3,6 +3,6 @@
 </style>
 <footer>
 	{%- if letterhead -%}
-	{{ frappe.render_template(letterhead.footer, {'doc': doc}) }}
+	{{ frappe.render_template(letterhead.footer, {'doc': doc, 'copy_label': doc.flags.copy_label or ''}) }}
 	{%- endif -%}
 </footer>

@@ -153,9 +153,6 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 				if (f.df.reqd && is_null(typeof v === "string" ? strip_html(v) : v))
 					errors.push(__(f.df.label));
 
-				if (f.df.reqd && f.df.fieldtype === "Text Editor" && is_null(strip_html(cstr(v))))
-					errors.push(__(f.df.label));
-
 				if (!is_null(v)) ret[f.df.fieldname] = v;
 			}
 

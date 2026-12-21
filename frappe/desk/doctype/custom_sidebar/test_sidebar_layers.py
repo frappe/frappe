@@ -48,7 +48,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 
 	def ship(self, title: str, names: list[str], module: str | None = MODULE, **fields) -> str:
 		"""A sidebar an app ships, as an import writes it."""
@@ -61,7 +61,7 @@ class SidebarLayersTestCase(IntegrationTestCase):
 		doc.set("items", [row(name) for name in names])
 		with system_write():
 			doc.save(ignore_permissions=True)
-		frappe.clear_cache()
+		frappe.clear_cache(doctype="Sidebar")
 		return doc.name
 
 	def shown(self, shell: str = MODULE) -> list[str]:
@@ -204,6 +204,84 @@ class TestAUserWhoCannotSeeEverything(SidebarLayersTestCase):
 		self.assertNotIn(hidden_from_them, [i["link_to"] for i in self.read()["items"]])
 
 
+class TestARowTheyCannotReadNow(SidebarLayersTestCase):
+	"""A user's own customization of an item they lose read access to is still theirs: a save made
+	while they cannot see it keeps it, and it holds again when access comes back."""
+
+	def setUp(self):
+		super().setUp()
+		self.ship(MODULE, ["ToDo", "Role", "Note", "Module Def", "Event"])
+		self.viewer = make_user(OTHER, ["Desk User", "System Manager"]).name
+		self.addCleanup(frappe.delete_doc, "User", self.viewer, force=True, ignore_missing=True)
+
+	def labelled(self) -> list[tuple[str, str]]:
+		return [(i["link_to"], i["label"]) for i in resolve_sidebar(MODULE, frappe.session.user).items]
+
+	def access(self, give: bool):
+		frappe.set_user("Administrator")
+		user = frappe.get_doc("User", self.viewer)
+		user.add_roles("System Manager") if give else user.remove_roles("System Manager")
+		frappe.clear_cache(user=self.viewer)
+		frappe.set_user(self.viewer)
+
+	def test_a_save_while_they_cannot_read_it_keeps_their_customization(self):
+		frappe.set_user(self.viewer)
+		items = {i["link_to"]: i for i in self.read()["items"]}
+		items["Role"]["label"] = "People Roles"
+		items["Module Def"]["hidden"] = 1
+		save_sidebar_customization(
+			sidebar=MODULE, items=[items[name] for name in ("Role", "ToDo", "Note", "Module Def", "Event")]
+		)
+		before = self.labelled()
+		self.assertEqual(before[0], ("Role", "People Roles"))
+		self.assertNotIn("Module Def", [name for name, _label in before])
+
+		self.access(give=False)
+		mine = self.read()["items"]
+		self.assertNotIn("Role", [i["link_to"] for i in mine], "sanity: they cannot read Role now")
+		for item in mine:
+			item["hidden"] = int(item["hidden"] or item["link_to"] == "Note")
+		save_sidebar_customization(sidebar=MODULE, items=mine)
+
+		self.access(give=True)
+		self.assertEqual(self.labelled(), [entry for entry in before if entry[0] != "Note"])
+
+	def test_a_save_while_they_cannot_read_it_keeps_their_old_layers_customization(self):
+		"""A layer stored before layers held only changes: the row is rewritten as one, in place."""
+		old = frappe.new_doc("Custom Sidebar").update({"module": MODULE, "user": self.viewer})
+		for name, label in (("Event", None), ("ToDo", None), ("Role", "People Roles"), ("Note", None)):
+			old.append(
+				"sidebar_items", {"type": "Link", "link_type": "DocType", "link_to": name, "label": label}
+			)
+		old.insert(ignore_permissions=True)
+
+		frappe.set_user(self.viewer)
+		before = self.labelled()
+		self.assertEqual([name for name, _label in before][:4], ["Event", "ToDo", "Role", "Note"])
+
+		self.access(give=False)
+		mine = self.read()["items"]
+		for item in mine:
+			item["hidden"] = int(item["hidden"] or item["link_to"] == "Note")
+		save_sidebar_customization(sidebar=MODULE, items=mine)
+
+		self.access(give=True)
+		self.assertEqual(self.labelled(), [entry for entry in before if entry[0] != "Note"])
+
+	def test_a_row_naming_what_no_sidebar_holds_is_still_dropped(self):
+		frappe.set_user(self.viewer)
+		items = {i["link_to"]: i for i in self.read()["items"]}
+		items["Event"]["label"] = "Meetings"
+		save_sidebar_customization(sidebar=MODULE, items=list(items.values()))
+
+		frappe.set_user("Administrator")
+		self.ship(MODULE, ["ToDo", "Role", "Note", "Module Def"])
+
+		frappe.set_user(self.viewer)
+		save_sidebar_customization(sidebar=MODULE, items=self.read()["items"])
+		self.assertEqual(get_customization(MODULE, self.viewer).sidebar_items, [])
+
+
 class TestStaleSaves(SidebarLayersTestCase):
 	def setUp(self):
 		super().setUp()
@@ -326,7 +404,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 
 	def second_as_the_user_sees_it(self) -> list[tuple]:
 		frappe.set_user(USER)
-		shown = [(i["link_to"], i["label"]) for i in resolve_sidebar(self.second, USER).items]
+		shown = [(i["link_to"], i["label"]) for i in resolve_sidebar(self.second, self.user).items]
 		frappe.set_user("Administrator")
 		return shown
 
@@ -391,7 +469,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 
 		frappe.set_user(USER)
 		for shell in (self.first, self.second):
-			labels = [i["label"] for i in resolve_sidebar(shell, USER).items]
+			labels = [i["label"] for i in resolve_sidebar(shell, self.user).items]
 			self.assertIn("Handbook", labels, shell)
 
 	def test_a_reset_holds_after_its_last_page_goes(self):
@@ -404,7 +482,7 @@ class TestTwoSidebarsOnOneModule(SidebarLayersTestCase):
 		drop_layers_saying_nothing([SidebarAddress.of(self.first).layer(self.user).name])
 
 		frappe.set_user(USER)
-		self.assertEqual([i["label"] for i in resolve_sidebar(self.first, USER).items], ["ToDo", "Note"])
+		self.assertEqual([i["label"] for i in resolve_sidebar(self.first, self.user).items], ["ToDo", "Note"])
 
 	def test_reset_to_standard_of_one_sidebar_holds_while_the_module_layer_is_shared(self):
 		site, _mine = self.old_layers()

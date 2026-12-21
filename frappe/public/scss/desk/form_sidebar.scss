@@ -129,7 +129,7 @@
 			margin-left: -4px;
 		}
 
-		input {
+		input.tags-input {
 			color: $text-color !important;
 			font-style: italic;
 		}
@@ -139,11 +139,6 @@
 			margin-top: 2px;
 			margin-bottom: -1px;
 		}
-	}
-
-	a.close {
-		position: absolute;
-		right: 5px;
 	}
 
 	.form-sidebar-stats {
@@ -452,11 +447,7 @@ body[data-route^="Form"] {
 	.data-pill {
 		@include get_textstyle("sm", "regular");
 		justify-content: space-between;
-		box-shadow: none;
-		display: flex;
-		align-items: center;
 		height: 24px;
-		padding: 0px 6px !important;
 
 		.pill-label {
 			color: inherit !important;
@@ -513,21 +504,6 @@ body[data-route^="Form"] {
 
 	.form-tag {
 		max-width: 150px;
-
-		.pill-label {
-			min-width: 0;
-		}
-
-		// the remove ✕ — the only click target on the tag
-		.es-badge__affix {
-			cursor: pointer;
-			opacity: 0.7;
-
-			&:hover,
-			&:focus-visible {
-				opacity: 1;
-			}
-		}
 	}
 }
 

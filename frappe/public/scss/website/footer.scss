@@ -86,11 +86,6 @@
 	font-size: $font-size-sm;
 }
 
-.form-control {
-	border: none;
-	@include get_textstyle("base", "regular");
-}
-
 .footer-logo-extension {
 	.input-group {
 		justify-content: flex-end;

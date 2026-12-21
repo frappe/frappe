@@ -61,6 +61,7 @@ def test_custom_provider_lifecycle(tmp_path):
 	assert row["custom"] is True and row["configured"] is True
 	assert row["source"] == "http://localhost:11434/v1"  # trailing slash trimmed
 	assert row["models"] == ["ollama/llama3.2", "ollama/qwen2.5"]  # deduped, stripped
+	assert row["api"] == "chat_completions"  # what an OpenAI-compatible endpoint speaks
 
 	credential = store.credential_store.get_custom(row["id"])
 	assert credential is not None and credential.api_key is None
@@ -124,6 +125,44 @@ def test_custom_provider_lifecycle(tmp_path):
 		{"name": " "},
 	):
 		assert c.post("/providers/custom", json={**base, **bad}).status_code == 422, bad
+
+
+def test_a_custom_endpoint_keeps_the_api_its_server_speaks(tmp_path):
+	c, store = _client(tmp_path)
+	body = {
+		"name": "Box",
+		"base_url": "http://box:8000/v1",
+		"models": ["box/qwen3"],
+		"api": "anthropic_messages",
+	}
+	row = c.post("/providers/custom", json=body).json()["provider"]
+	assert row["api"] == "anthropic_messages"
+	auth = asyncio.run(resolve_model_auth("box/qwen3", store.credential_store))
+	assert (auth.api, auth.base_url) == ("anthropic_messages", "http://box:8000/v1")
+
+	edited = c.put(f"/providers/custom/{row['id']}", json={**body, "api": "gemini"}).json()["provider"]
+	assert edited["api"] == store.credential_store.get_custom(row["id"]).api == "gemini"
+
+	# a prefix Flow has a client for keeps it, so an API other than its own would go unused
+	refused = c.post(
+		"/providers/custom", json={**body, "models": ["anthropic/claude-x"], "api": "chat_completions"}
+	)
+	assert refused.status_code == 422
+	assert refused.json()["detail"] == (
+		"Flow sends anthropic/ models its own way, not on the API picked here: give them another "
+		"prefix, for example my-server/claude-x"
+	)
+	# under OpenAI's name, a server of one's own is asked by chat completions
+	for api, status in (("responses", 422), ("chat_completions", 200)):
+		own = {**body, "models": ["openai/gpt-oss"], "api": api}
+		assert c.post("/providers/custom", json=own).status_code == status, api
+	# and one whose client picks the API per model takes none
+	for prefix in ("grove", "opencode-go", "codex"):
+		own = {**body, "models": [f"{prefix}/x"], "api": "chat_completions"}
+		assert c.post("/providers/custom", json=own).status_code == 422, prefix
+	same = {**body, "models": ["ollama/qwen3"], "api": "chat_completions"}
+	assert c.post("/providers/custom", json=same).status_code == 200
+	assert c.post("/providers/custom", json={**body, "api": "bedrock"}).status_code == 422
 
 
 async def test_oauth_flow_rejects_state_mismatch(tmp_path):

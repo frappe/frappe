@@ -63,19 +63,31 @@ function preview_letter_head(frm) {
 				size: "extra-large",
 				fields: [{ fieldtype: "HTML", fieldname: "preview" }],
 			});
-			const $iframe = $(`<iframe class="letter-head-preview" sandbox=""></iframe>`);
+			const $iframe = $(
+				`<iframe class="letter-head-preview" sandbox="allow-same-origin"></iframe>`
+			);
 			$iframe[0].srcdoc = `<!DOCTYPE html>
 <html lang="${frappe.boot.lang}" dir="${is_rtl ? "rtl" : "ltr"}">
 	<head>
 		<link href="${frappe.urllib.get_base_url()}${print_css}" rel="stylesheet">
 		<style>${print_style}</style>
 		<style>
-			.print-format { display: flex; flex-direction: column; }
+			.letter-head-page {
+				display: flex;
+				flex-direction: column;
+				max-width: 8.3in;
+				min-height: 11.69in;
+				margin: auto;
+				padding: 15mm;
+				background-color: var(--white);
+				color: var(--gray-900);
+			}
+			.letter-head-page img { max-width: 100%; }
 			.letter-head-footer { margin-top: auto; }
 		</style>
 	</head>
 	<body>
-		<div class="print-format">
+		<div class="letter-head-page">
 			<div class="letter-head">${header}</div>
 			<div class="letter-head-footer">${footer}</div>
 		</div>

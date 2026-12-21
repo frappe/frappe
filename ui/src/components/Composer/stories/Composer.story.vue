@@ -42,6 +42,29 @@
 		</section>
 
 		<section class="mb-10">
+			<div class="text-base font-medium text-ink-gray-8">
+				Email a record from a list or its page
+			</div>
+			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
+				<code>EmailComposerHost</code>, mounted once, floats a record's email writer in
+				<code>FloatingWindow</code> (a <code>BottomSheet</code> on a phone). The host
+				provides <code>FieldActionsKey</code>, so <code>FieldActionButtons</code> draws an
+				Email button on each address, and its <code>run</code> calls
+				<code>openEmailAway</code>. The record page below mounts
+				<code>RecordEmailDock</code> under its feed: its Email button calls
+				<code>openEmail</code>, which docks the writer there. Pop it out, or dock a
+				floating one back; it stays the same writer. Minimize the docked writer: the dock's
+				<code>#pill-actions</code> slot adds the page's own Add a comment button to its
+				pill. Each record keeps its own draft, also across a reload; Grace is unsubscribed.
+				The server is faked here.
+			</p>
+			<RecordEmail />
+			<pre
+				class="mt-3 overflow-auto rounded-6 bg-surface-gray-2 p-3 text-xs text-ink-gray-8"
+			><code>{{ recordEmailSnippet }}</code></pre>
+		</section>
+
+		<section class="mb-10">
 			<div class="text-base font-medium text-ink-gray-8">Comment thread</div>
 			<p class="mb-3 mt-1 text-p-sm text-ink-gray-6">
 				An activity feed with <code>CommentComposer</code> pinned underneath. Type
@@ -104,6 +127,7 @@ import CommentThread from "./CommentThread.vue";
 import CustomUtility from "./CustomUtility.vue";
 import DockedCompose from "./DockedCompose.vue";
 import QuickReply from "./QuickReply.vue";
+import RecordEmail from "./RecordEmail.vue";
 import TicketReply from "./TicketReply.vue";
 
 const compactBody = ref("");
@@ -138,6 +162,51 @@ const dockedSnippet = `<FloatingWindow title="New message">
     @submit="onSend"
   />
 </FloatingWindow>`;
+
+const recordEmailSnippet = `<!-- Once, at the app's root. Every hook is optional. -->
+<EmailComposerHost
+  :subject="(doctype, doc) => \`\${doc.lead_name} × Acme\`"
+  :senders="() => [{ email: 'sales@example.com', label: 'Sales' }]"
+  :signature="() => signatureHtml"
+  :user="() => ({ name: user.name, full_name: user.full_name, user_image: user.image })"
+  :openRecord="(doctype, name) => router.push({ name: doctype, params: { name } })"
+  :viewSent="(doctype, name) => router.push({ name: doctype, params: { name }, hash: '#emails' })"
+  :onSent="({ doctype, name, communication, sendAfter }) => refresh(name)"
+  :unsubscribed="(doctype, name, emails) => call('app.api.unsubscribed', { doctype, name, emails })"
+  :createTemplate="(doctype) => openTemplateForm(doctype)"
+/>
+
+<!-- On a record page, under the feed: openEmail docks the writer here. -->
+<RecordEmailDock :doctype="doctype" :name="name">
+  <!-- The docked writer's minimized pill shows these before its Close. -->
+  <template #pill-actions>
+    <Button icon="lucide-message-square" variant="ghost" size="sm"
+            label="Add a comment" tooltip="Add a comment" @click="openComment" />
+  </template>
+</RecordEmailDock>
+<Button
+  :label="hasEmailDraft(doctype, name) ? 'Open email draft' : 'Email'"
+  @click="openEmail(doctype, name, { to: doc.email_id })"
+/>
+
+app.provide(FieldActionsKey, {
+  for(field, value, record) {
+    if (field.fieldtype === "Phone")
+      return [{ label: "Call", icon: "lucide-phone",
+                unavailable: calling ? undefined : "Calling is not set up",
+                run: () => call(value) }];
+    // A list row floats the writer; a record's page may open its own composer.
+    if (record && isEmailField(field))
+      return [{ label: "Email", icon: "lucide-mail",
+                run: () => record.surface === "list"
+                  ? openEmailAway(record.doctype, record.name, value)
+                  : composeOnPage(value) }];
+    return [];
+  },
+});
+
+<!-- In a list cell -->
+<FieldActionButtons :field="field" :value="value" :record="{ doctype, name, surface: 'list' }" />`;
 
 const commentSnippet = `<CommentComposer v-model="draft" :mentions="teammates" @submit="onComment" />
 

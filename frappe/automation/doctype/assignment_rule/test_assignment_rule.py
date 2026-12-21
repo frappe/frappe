@@ -7,22 +7,32 @@ import frappe
 from frappe.automation.doctype.assignment_rule.assignment_rule import reopen_closed_assignment
 from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import make_test_records
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes, make_test_records
 from frappe.utils import get_user_by_email
 
 TEST_DOCTYPE = "Assignment Test"
+SUBMITTABLE_DOCTYPE = "Assignment Test Submittable"
 
 
 class TestAutoAssign(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		frappe.db.delete("Assignment Rule")
 		create_test_doctype(TEST_DOCTYPE)
+		create_test_doctype(SUBMITTABLE_DOCTYPE)
+		dt = frappe.get_doc("DocType", SUBMITTABLE_DOCTYPE)
+		dt.is_submittable = 1
+		dt.save()
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
+		try:
+			doctypes = (TEST_DOCTYPE, SUBMITTABLE_DOCTYPE)
+			rules = frappe.get_all("Assignment Rule", {"document_type": ("in", doctypes)}, pluck="name")
+			delete_committed_docs("Assignment Rule", *rules)
+			drop_test_doctypes(*doctypes)
+		finally:
+			super().tearDownClass()
 
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -361,15 +371,9 @@ class TestAutoAssign(IntegrationTestCase):
 		self.assertNotEqual(frappe.utils.get_date_str(note2_todo.date), note1.expiry_date)
 		self.assertEqual(frappe.utils.get_date_str(note2_todo.date), expiry_date)
 		assignment_rule.delete()
-		frappe.db.commit()  # undo changes commited by DDL
 
 	def test_submittable_assignment(self):
-		# create a submittable doctype
-		submittable_doctype = "Assignment Test Submittable"
-		create_test_doctype(submittable_doctype)
-		dt = frappe.get_doc("DocType", submittable_doctype)
-		dt.is_submittable = 1
-		dt.save()
+		submittable_doctype = SUBMITTABLE_DOCTYPE
 
 		# create a rule for the submittable doctype
 		assignment_rule = frappe.new_doc("Assignment Rule")

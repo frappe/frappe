@@ -56,7 +56,7 @@ def validate_comment_content(content: str) -> None:
 		frappe.throw(_("Comment cannot be empty"), frappe.MandatoryError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_comment(name: str | int, content: str):
 	"""allow only owner to update comment"""
 	doc = frappe.get_doc("Comment", name)
@@ -76,7 +76,7 @@ def update_comment(name: str | int, content: str):
 	doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_comment_publicity(name: str, publish: bool):
 	doc = frappe.get_doc("Comment", name)
 	if frappe.session.user != doc.owner and "System Manager" not in frappe.get_roles():
@@ -86,7 +86,7 @@ def update_comment_publicity(name: str, publish: bool):
 	doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_next(
 	doctype: str,
 	value: str,

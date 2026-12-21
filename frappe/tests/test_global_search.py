@@ -2,16 +2,13 @@
 # License: MIT. See LICENSE
 
 import unittest
+from unittest.mock import patch
 
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
-from frappe.desk.doctype.global_search_settings.global_search_settings import (
-	get_doctypes_for_global_search,
-)
 from frappe.desk.page.setup_wizard.install_fixtures import update_global_search_doctypes
 from frappe.model.naming import NamingSeries
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import make_test_objects
 from frappe.utils import global_search, now_datetime
 
 
@@ -26,7 +23,6 @@ class TestGlobalSearch(IntegrationTestCase):
 		make_property_setter(doctype, "event_type", "in_global_search", 1, "Int")
 		make_property_setter(doctype, "roles", "in_global_search", 1, "Int")
 		make_property_setter(doctype, "repeat_on", "in_global_search", 0, "Int")
-		self.global_search_priorities = get_doctypes_for_global_search()
 
 		counter_prefix = "rl:frappe.utils.global_search.web_search:"
 		frappe.cache.delete_keys(counter_prefix)
@@ -35,14 +31,9 @@ class TestGlobalSearch(IntegrationTestCase):
 		frappe.local.request_ip = "127.0.0.1"
 
 	def tearDown(self):
-		self.set_global_search_priorities(self.global_search_priorities)
-		frappe.db.delete("ToDo", {"description": "Quarterly roadmap review"})
-		frappe.db.delete("Property Setter", {"doc_type": "Event"})
-		frappe.clear_cache(doctype="Event")
-		frappe.db.delete("Event")
 		frappe.db.delete("__global_search")
-		make_test_objects("Event")
-		frappe.db.commit()
+		frappe.cache.hdel("global_search", "search_priorities")
+		frappe.clear_cache(doctype="Event")
 
 	def insert_test_events(self):
 		frappe.db.delete("Event")
@@ -58,7 +49,6 @@ class TestGlobalSearch(IntegrationTestCase):
 			).insert()
 
 		global_search.sync_global_search()
-		frappe.db.commit()
 
 	def test_search(self):
 		self.insert_test_events()
@@ -78,6 +68,31 @@ class TestGlobalSearch(IntegrationTestCase):
 			"After Mulder awakens from his coma, he realizes his duty to prevent alien colonization. "
 			in results[0].content
 		)
+
+	def test_search_matches_word_prefixes(self):
+		self.insert_test_events()
+		results = global_search.search("extraterres")
+		self.assertIn("extraterrestrial", results[0].content)
+
+		results = global_search.search("Mulder awak")
+		self.assertIn("Mulder awakens", results[0].content)
+
+	@unittest.skipIf(frappe.conf.db_type != "postgres", "tsquery syntax is Postgres only")
+	def test_search_handles_tsquery_syntax(self):
+		frappe.db.delete("Event")
+		frappe.get_doc(
+			doctype="Event",
+			subject="Mail mulder@example.com the overdue report.csv",
+			starts_on=now_datetime(),
+		).insert()
+		global_search.sync_global_search()
+
+		for text in ("mulder@example.com", "report.csv", "over"):
+			self.assertIn(text, global_search.search(text)[0].content)
+
+		for text in ("!!!", "it's", "back\\slash", "(x:*"):
+			self.assertEqual(global_search.search(text), [])
+			self.assertEqual(global_search.web_search(text), [])
 
 	def test_search_drops_unreadable_hit_without_message(self):
 		frappe.get_doc(
@@ -112,7 +127,6 @@ class TestGlobalSearch(IntegrationTestCase):
 
 	def test_exact_name_match_survives_the_result_limit(self):
 		make_property_setter("Event", None, "show_name_in_global_search", 1, "Check", for_doctype=True)
-		frappe.db.truncate("__global_search")
 		target_name = f"EV{NamingSeries('EV.#####').get_current_value() + 26:05d}"
 		for i in range(25):
 			frappe.get_doc(
@@ -132,7 +146,6 @@ class TestGlobalSearch(IntegrationTestCase):
 		event = frappe.get_doc("Event", frappe.get_all("Event")[0].name)
 		event.subject = test_subject
 		event.save()
-		frappe.db.commit()
 		global_search.sync_global_search()
 		results = global_search.search("testing global search")
 
@@ -205,7 +218,6 @@ class TestGlobalSearch(IntegrationTestCase):
 
 		frappe.delete_doc("Event", event_name)
 		global_search.sync_global_search()
-		frappe.db.commit()
 
 		results = global_search.search(test_subject)
 		self.assertTrue(
@@ -232,7 +244,6 @@ class TestGlobalSearch(IntegrationTestCase):
 			doc.insert()
 
 		global_search.sync_global_search()
-		frappe.db.commit()
 
 	def test_get_field_value(self):
 		cases = [
@@ -302,10 +313,23 @@ class TestGlobalSearch(IntegrationTestCase):
 
 			self.assertEqual(case["result"], field_as_text)
 
+	def test_login_page_is_indexed_when_a_social_login_is_enabled(self):
+		from frappe.integrations.doctype.social_login_key.test_social_login_key import (
+			create_github_social_login_key,
+		)
+
+		create_github_social_login_key().db_set("enable_social_login", 1)
+		global_search.add_route_to_global_search("login")
+		global_search.sync_global_search()
+		indexed = frappe.db.sql(
+			"select title from __global_search where doctype = 'Static Web Page' and name = 'login'"
+		)
+		self.assertEqual(indexed[0][0], "Login")
+
 	def test_web_page_index(self):
+		self.enterContext(patch.object(frappe.db, "commit"))
 		global_search.update_global_search_for_all_web_pages()
 		global_search.sync_global_search()
-		frappe.db.commit()
 		results = global_search.web_search("login")
 		self.assertTrue("login" in results[0].content)
 		results = global_search.web_search(
@@ -314,8 +338,6 @@ class TestGlobalSearch(IntegrationTestCase):
 		self.assertTrue(results == [])
 
 	def test_web_search_bounds(self):
-		from unittest.mock import patch
-
 		with patch.object(frappe.db, "multisql", return_value=[]) as m:
 			global_search.web_search("&".join(["a"] * 50), limit=10**6)
 			self.assertEqual(m.call_count, 1)

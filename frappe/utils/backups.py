@@ -733,7 +733,7 @@ def _get_tables(doctypes: list[str], existing_tables: list[str], strict: bool = 
 	return tables
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def fetch_latest_backups(partial: bool = False) -> dict:
 	"""Fetch paths of the latest backup taken in the last 30 days.
 
@@ -884,7 +884,7 @@ def get_backup_path():
 	return frappe.utils.get_site_path(conf.get("backup_path", "private/backups"))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_backup_encryption_key():
 	frappe.only_for("System Manager")
 	return get_or_generate_backup_encryption_key()

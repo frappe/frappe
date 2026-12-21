@@ -168,7 +168,7 @@ frappe.ui.form.Form = class FrappeForm {
 
 		this.viewers = new frappe.ui.form.FormViewers({
 			frm: this,
-			parent: $('<div class="form-viewers d-flex"></div>').prependTo(this.page.page_actions),
+			parent: $('<div class="form-viewers flex"></div>').prependTo(this.page.page_actions),
 		});
 
 		// navigate records keyboard shortcuts
@@ -237,7 +237,7 @@ frappe.ui.form.Form = class FrappeForm {
 			action: () => this.print_doc(),
 			page: this.page,
 			description: __("Print document"),
-			condition: () => frappe.model.can_print(this.doctype, this) && !this.meta.issingle,
+			condition: () => frappe.model.can_print_doc(this),
 		});
 
 		let grid_shortcut_keys = [
@@ -1294,6 +1294,7 @@ frappe.ui.form.Form = class FrappeForm {
 				method: "frappe.desk.form.linked_with.cancel_all_linked_docs",
 				args: args,
 				freeze: true,
+				freeze_message: __("Cancelling documents..."),
 				callback: (resp) => {
 					if (resp.exc) {
 						return me.handle_save_fail(btn, on_error);
@@ -1645,7 +1646,7 @@ frappe.ui.form.Form = class FrappeForm {
 				this.dashboard.clear_headline();
 				this.dashboard.set_headline_alert(
 					__("This form has been modified after you have loaded it") +
-						'<button class="btn btn-xs btn-primary pull-right" onclick="cur_frm.reload_doc()">' +
+						'<button class="btn btn-xs btn-primary float-right" onclick="cur_frm.reload_doc()">' +
 						__("Refresh") +
 						"</button>",
 					"alert-warning"
@@ -1851,7 +1852,7 @@ frappe.ui.form.Form = class FrappeForm {
 			frm: this,
 			subject: __(this.meta.name) + ": " + this.docname,
 			recipients: this.doc.email || this.doc.email_id || this.doc.contact_email,
-			attach_document_print: true,
+			attach_document_print: opts?.attach_document_print ?? true,
 			message: message,
 			// Use layout default email template if one is set
 			email_template: this._layout_email_template || undefined,
@@ -1957,11 +1958,17 @@ frappe.ui.form.Form = class FrappeForm {
 		this.footnote_area = frappe.utils.set_footnote(this.footnote_area, this.body, txt);
 	}
 
-	add_custom_button(label, fn, group, type = "default") {
+	/**
+	 * Add a button to the form's toolbar, or to a dropdown named `group`.
+	 *
+	 * `mobile_icon`, the name of an icon, shows only in the phone menu: on the button's own row
+	 * or, when it has a `group`, on the group's. One button per group is enough to set it.
+	 */
+	add_custom_button(label, fn, group, type = "default", mobile_icon) {
 		// temp! old parameter used to be icon
 		if (group && group.indexOf("fa fa-") !== -1) group = null;
 
-		let btn = this.page.add_inner_button(label, fn, group, type);
+		let btn = this.page.add_inner_button(label, fn, group, type, false, mobile_icon);
 		if (btn) {
 			this.custom_buttons[label] = btn;
 		}
@@ -2619,7 +2626,7 @@ frappe.ui.form.Form = class FrappeForm {
 				return old_doc.name === doc.name;
 			});
 
-			if (action === "add") {
+			if (action === "add" && docindex === -1) {
 				frappe.model.docinfo[doctype][docname][key].push(doc);
 			}
 			if (docindex > -1) {

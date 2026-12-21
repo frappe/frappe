@@ -153,7 +153,7 @@ class WebsiteTheme(Document):
 		for old_file in theme_files[2:]:
 			old_file.unlink()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_as_default(self):
 		self.save()
 		website_settings = frappe.get_doc("Website Settings")
@@ -161,7 +161,7 @@ class WebsiteTheme(Document):
 		website_settings.ignore_validate = True
 		website_settings.save()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_apps(self):
 		from frappe.utils.change_log import get_app_versions
 
@@ -225,4 +225,7 @@ def after_migrate():
 		return
 
 	doc = frappe.get_doc("Website Theme", website_theme)
-	doc.save()  # Just re-saving re-generates the theme.
+	try:
+		doc.save()  # Just re-saving re-generates the theme.
+	except frappe.ValidationError:
+		frappe.log_error(f"Website Theme {website_theme} could not be compiled")

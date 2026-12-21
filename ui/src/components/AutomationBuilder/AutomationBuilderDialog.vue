@@ -8,6 +8,8 @@
 					:automation-name="automationName"
 					:doctype="doctype"
 					:parent-label="parentLabel"
+					:doctype-query="doctypeQuery"
+					:run-as-user="runAsUser"
 					@update:dirty="$emit('update:dirty', $event)"
 					@saved="$emit('saved', $event)"
 					@close="close"
@@ -27,8 +29,16 @@ withDefaults(
 		automationName?: string;
 		doctype?: string;
 		parentLabel?: string;
+		doctypeQuery?: string;
+		runAsUser?: string;
 	}>(),
-	{ automationName: "", doctype: "", parentLabel: () => __("Automations") }
+	{
+		automationName: "",
+		doctype: "",
+		parentLabel: () => __("Automations"),
+		doctypeQuery: "",
+		runAsUser: "",
+	}
 );
 const emit = defineEmits<{
 	close: [];

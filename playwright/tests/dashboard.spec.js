@@ -236,9 +236,9 @@ test.describe("Dashboard view island", () => {
 			actions: [{ label: "Open ToDos", href: "/desk/todo" }],
 		});
 
-		await widget.locator(".card-actions [data-toggle='dropdown']").click();
+		await widget.locator(".card-actions a").click();
 		const popup = page.waitForEvent("popup");
-		await widget.locator(".card-actions a", { hasText: "Open ToDos" }).click();
+		await page.getByRole("menuitem", { name: "Open ToDos" }).click();
 		await expect(await popup).toHaveURL(/\/desk\/todo$/);
 	});
 });

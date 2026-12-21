@@ -109,6 +109,10 @@ pickers can sit beside it:
 </template>
 ```
 
+Its `model-warning` slot replaces the line over the pickers that says the chat's model
+can't be used, for a host that can say why or link to the fix. While it renders nothing,
+the line stays.
+
 A host's own command, or a picker calling `openPalette(view)`, opens the `palette`
 slot, scoped with `view`, `close()` and `back()` (to the commands list); the host
 renders its page above the composer when `view` is its own:

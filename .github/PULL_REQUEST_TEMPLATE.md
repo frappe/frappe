@@ -11,6 +11,7 @@ Before you open it:
 
 <!-- One line: what was broken, as a user sees it. -->
 
+- <!-- Why it happened: the cause. -->
 - <!-- What changed, as a user sees it. -->
 - <!-- How you tested it: the steps or the test you ran. Write "not run" if you did not. -->
 

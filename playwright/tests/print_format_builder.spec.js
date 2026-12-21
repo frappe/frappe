@@ -452,7 +452,7 @@ test.describe("Print Format Builder — create flow", () => {
 		await template.press("Enter");
 		await expect(page.locator(".pfb-tpl-menu")).toHaveCount(0);
 		await expect(
-			page.locator(".pfb-inspector .pfb-col-row .es-badge", { hasText: "Email" }).first()
+			page.locator(".pfb-inspector .pfb-col-row .es-tag", { hasText: "Email" }).first()
 		).toBeVisible();
 		await expect(template).toHaveValue("Mail: ");
 	});
@@ -944,7 +944,7 @@ test.describe("Print Format Builder — selection & spacing", () => {
 async function open_history(page) {
 	await page
 		.locator(".page-actions:visible")
-		.locator('[title="Version History"], [data-original-title="Version History"]')
+		.locator('[title="Version History"], [aria-label="Version History"]')
 		.first()
 		.click();
 	await expect(page.locator(".pfb-history-list")).toBeVisible();

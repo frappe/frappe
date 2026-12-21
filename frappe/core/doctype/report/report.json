@@ -13,6 +13,7 @@
   "is_standard",
   "module",
   "documentation_url",
+  "description",
   "column_break_4",
   "report_type",
   "default_letter_head",
@@ -86,6 +87,12 @@
    "fieldtype": "Data",
    "label": "Documentation URL",
    "options": "URL"
+  },
+  {
+   "description": "What the report shows and which questions it answers",
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
   },
   {
    "default": "0",
@@ -279,7 +286,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-13 23:00:00.000000",
+ "modified": "2026-12-09 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",

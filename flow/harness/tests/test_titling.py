@@ -59,7 +59,7 @@ def _titling_session(tmp_path, monkeypatch, replies):
 	calls = []
 
 	async def fake_auth(*_args, **_kwargs):
-		return SimpleNamespace(api_key=None, base_url=None, headers={}, refresh=None)
+		return SimpleNamespace(api_key=None, base_url=None, headers={}, refresh=None, api=None)
 
 	def fake_get_model(name, **_kwargs):
 		calls.append(name)
@@ -170,7 +170,7 @@ async def test_the_small_model_writes_the_title_and_its_spend_is_kept(tmp_path, 
 
 	async def fake_auth(name, *_args, **kwargs):
 		asked.append((name, kwargs["api_key"]))
-		return SimpleNamespace(api_key=kwargs["api_key"], base_url=None, headers={}, refresh=None)
+		return SimpleNamespace(api_key=kwargs["api_key"], base_url=None, headers={}, refresh=None, api=None)
 
 	monkeypatch.setattr("flow_harness.session.session.resolve_model_auth", fake_auth)
 	monkeypatch.setattr(

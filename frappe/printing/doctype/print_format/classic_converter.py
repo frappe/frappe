@@ -414,7 +414,7 @@ def get_default_print_format(doctype: str):
 	return pf
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_beta_layout(print_format: str) -> dict:
 	"""Convert a classic format's layout for the print format builder (read-only,
 	the conversion is persisted only when the user saves)."""

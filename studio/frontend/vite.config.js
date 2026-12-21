@@ -2,16 +2,20 @@ import fs from "fs"
 import vue from "@vitejs/plugin-vue"
 import frappeui from "frappe-ui/vite"
 import path from "path"
-import { defineConfig } from "vite"
-import { getViteDevServerPort } from "./vite/utils"
+import { defaultAllowedOrigins, defineConfig } from "vite"
+import { getSiteNames, getViteDevServerPort } from "./vite/utils"
 import sharedDependencyResolver from "./vite/sharedDependencyResolver"
 import studioFolderWatcher from "./vite/studioFolderWatcher"
 import studioRootAlias from "./vite/studioRootAlias"
 import frameworkUIAlias from "./vite/frameworkUIAlias"
 import lucideStaticAlias from "./vite/lucideStaticAlias"
+import componentSlots from "./vite/componentSlots"
 import frameworkui from "@framework/ui/vite"
 
 const viteDevServerPort = getViteDevServerPort()
+const siteNames = getSiteNames()
+const isAllowedOrigin = (origin) =>
+	defaultAllowedOrigins.test(origin) || (URL.canParse(origin) && siteNames.includes(new URL(origin).hostname))
 const appsDir = path.resolve(__dirname, "../../../")
 // Apps can be symlinked into apps/ from elsewhere (e.g. git worktrees under bench/.worktrees).
 // For those, allow only the checkout's studio/ folder
@@ -39,18 +43,18 @@ export default defineConfig(({ command }) => {
 			__VUE_PROD_DEVTOOLS__: true,
 		},
 		server: {
-			// the backend and the renderer address this server at the site's hostname, which
-			// resolves to 127.0.0.1; vite's default `localhost` binds only ::1 on macOS
-			host: true,
+			// site hostnames resolve to 127.0.0.1; vite's default `localhost` binds only ::1 on macOS
+			host: "127.0.0.1",
 			// explicitly set origin of generated assets (images, fonts, etc) during development.
 			// Required for the app renderer running on webserver port
 			// https://vite.dev/guide/backend-integration
 			origin: `http://127.0.0.1:${viteDevServerPort}`,
 			// the backend and the preview renderer address this port; failing beats drifting to another
 			strictPort: true,
-			allowedHosts: true,
-			// Allow cross-origin requests from the renderer running on webserver port to Vite dev server.
-			cors: true,
+			// vite allows localhost, *.localhost and IP addresses by default
+			allowedHosts: siteNames,
+			// the renderer runs on the webserver port and loads its modules from this server
+			cors: { origin: (origin, callback) => callback(null, isAllowedOrigin(origin)) },
 			fs: {
 				// Allow serving custom Vue components and page scripts from any app, including ones
 				// symlinked from outside apps/
@@ -70,6 +74,7 @@ export default defineConfig(({ command }) => {
 				jinjaBootData: false,
 			}),
 			frameworkui(),
+			componentSlots(),
 			studioRootAlias(),
 			// Root must be the frontend dir
 			sharedDependencyResolver(path.resolve(__dirname)),
@@ -108,7 +113,9 @@ export default defineConfig(({ command }) => {
 			// www/studio.html and the renderer template read the entry assets from here
 			manifest: true,
 			target: "es2015",
-			sourcemap: true,
+			// Sourcemaps add about 500 MB to the build's peak memory.
+			sourcemap: false,
+			reportCompressedSize: false,
 			chunkSizeWarningLimit: 1000,
 		},
 		optimizeDeps: {

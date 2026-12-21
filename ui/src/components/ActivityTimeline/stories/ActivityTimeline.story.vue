@@ -150,6 +150,28 @@ const fixtures: Array<Activity | CustomActivity> = [
 			isPrivate: false,
 		},
 	},
+	// one author's rows fold into "added tags Urgent, VIP & removed tag Billing"
+	{
+		type: "tag_log",
+		key: "tag_log:T1",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T1", action: "added", tag: "Urgent" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T2",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T2", action: "added", tag: "VIP" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T3",
+		timestamp: "2026-06-28 11:25:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T3", action: "removed", tag: "Billing" },
+	},
 	{
 		type: "log",
 		key: "log:L1",

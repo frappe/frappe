@@ -299,10 +299,7 @@ class DbColumn:
 			return
 
 		# type
-		if current_def["type"] != column_type and not (
-			# XXX: MariaDB JSON is same as longtext and information schema still returns longtext
-			current_def["type"] == "longtext" and column_type == "json" and frappe.db.db_type == "mariadb"
-		):
+		if column_type_changed(current_def["type"], column_type):
 			self.table.change_type.append(self)
 
 		# unique
@@ -436,6 +433,13 @@ def validate_column_length(fieldname, max_length=None):
 		frappe.throw(_("Fieldname is limited to {0} characters ({1})").format(max_length, fieldname))
 
 
+def column_type_changed(current_type, column_type):
+	# XXX: MariaDB JSON is same as longtext and information schema still returns longtext
+	return current_type != column_type and not (
+		current_type == "longtext" and column_type == "json" and frappe.db.db_type == "mariadb"
+	)
+
+
 def get_definition(fieldtype, precision=None, length=None, *, options=None, duckdb=False):
 	if duckdb:
 		from frappe.database.duckdb.database import get_type_map
@@ -470,6 +474,9 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 			width = length if length else DEFAULT_DECIMAL_LENGTH
 			precision_is_set = precision not in (None, "")
 			precision = precision if precision_is_set else DEFAULT_DECIMAL_PRECISION
+			if not length:
+				# precision alone is a display setting, so it must not drop stored decimals
+				precision = max(cint(precision), DEFAULT_DECIMAL_PRECISION)
 			if cint(precision) > cint(width):
 				precision = width
 			assert cint(precision) <= cint(width), "decimal precision must not exceed width"

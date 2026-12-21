@@ -18,7 +18,7 @@ Building or editing a Studio app or page, rather than Studio itself: read
    - Choose clean code over clever code.
    - Write object oriented code as much as possible.
    - The size limits below are preferences, not quotas. Follow existing patterns and split code by responsibility.
-   - Keep function sizes small, ideally 10 lines.
+   - Keep functions small. Split one only when a part has its own job or is reused.
    - Write the main code/function first and write helper functions/building blocks below it in the order of usage.
    - Keep files small, upto 500 lines
    - Keep directories or module small, fewer than 15 files.

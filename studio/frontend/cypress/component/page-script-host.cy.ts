@@ -9,12 +9,16 @@ import {
 	onMounted,
 	onScopeDispose,
 	onUnmounted,
+	reactive,
 	ref,
 	watch,
 } from "vue"
 
 import { usePageScope } from "@/runtime/stores/codeStore"
 import PageScriptHost from "@/runtime/components/PageScriptHost.vue"
+import AppComponent from "@/runtime/components/AppComponent.vue"
+import { registerGlobalComponents } from "@/runtime/globals"
+import { getBlockInstance } from "@/runtime/utils/serializer"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
 
 const page = { name: "probe-page", script: "" } as StudioPage
@@ -38,6 +42,7 @@ function mountHost(slot?: () => any) {
 					? h(PageScriptHost, { key: scope.pageScriptVersion }, slot ? { default: slot } : undefined)
 					: null,
 		}),
+		{ global: { plugins: [pinia, { install: registerGlobalComponents }] } },
 	)
 }
 
@@ -153,6 +158,49 @@ describe("page script host", () => {
 			scope.evaluateDynamicValues("{{ missing }}")
 		})
 		cy.get("@consoleError").should("have.been.calledOnce")
+	})
+
+	it("syncs a control with a field of a reactive object the script returns", () => {
+		const scope = usePageScope()
+		const form = reactive({ leave_type: "", "postal-code": "411001", dates: ["2026-12-21"] })
+		const draft = reactive<Record<string, string>>({})
+		const count = ref(42)
+		const input = (componentId: string, name: string) =>
+			getBlockInstance({
+				componentName: "TextInput",
+				componentId,
+				componentProps: { modelValue: { $type: "variable", name } },
+			})
+		const blocks = [
+			input("leave-type", "form.leave_type"),
+			input("reason", "draft.reason"),
+			input("postal-code", 'form["postal-code"]'),
+			input("from-date", "form.dates.0"),
+			input("count-label", "count.label"),
+		]
+		cy.wrap(installPageScript(() => ({ form, draft, count })))
+		mountHost(() =>
+			h(
+				"div",
+				blocks.map((block) => h(AppComponent, { block })),
+			),
+		)
+
+		cy.get("input").first().type("Casual Leave")
+		cy.get("input").eq(1).type("Family event")
+		cy.get("input").eq(2).should("have.value", "411001").clear().type("560001")
+		cy.get("input").eq(3).should("have.value", "2026-12-21").clear().type("2026-12-22")
+		cy.get("input").eq(4).type("Total")
+		cy.then(() => {
+			expect(form.leave_type).to.equal("Casual Leave")
+			expect(draft.reason, "a field the object did not have yet").to.equal("Family event")
+			expect(form["postal-code"], "a key in brackets").to.equal("560001")
+			expect(form.dates[0], "a dot path that the Variables menu saves").to.equal("2026-12-22")
+			expect(count.value, "a field of a number").to.equal(42)
+			expect(scope.variables).not.to.have.any.keys("form", "draft", 'form["postal-code"]')
+			form.leave_type = "Sick Leave"
+		})
+		cy.get("input").first().should("have.value", "Sick Leave")
 	})
 
 	it("holds the page back until an async setup resolves", () => {

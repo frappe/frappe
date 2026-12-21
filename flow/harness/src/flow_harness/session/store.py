@@ -138,6 +138,10 @@ class SessionStore:
 		self._cache = self._session_cache.partition()
 		self.closing = asyncio.Event()  # set when the daemon shuts down; ends every event stream
 
+	def has_running(self) -> bool:
+		"""Whether any site's session is running a turn."""
+		return self._session_cache.has_running()
+
 	def allows_tool(self, name: str) -> bool:
 		"""The cap applies to built-in tools; a tool a loaded extension registers passes,
 		since the operator put its file on this partition's extension paths."""

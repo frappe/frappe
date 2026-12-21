@@ -15,6 +15,19 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 		{ label: "Kim Lee" },
 		{ label: "Max Hart" },
 	];
+
+	// keyboard focus moves to a neighbour, not back to the page top
+	const remove_tag = (e) => {
+		const tag = e.target.closest(".es-tag");
+		const group = tag.closest(".explorer-group");
+		const tags = [...group.querySelectorAll(".es-tag[tabindex]")];
+		const index = tags.indexOf(tag);
+		const next = tags[index + 1] || tags[index - 1];
+		if (tag.contains(document.activeElement)) {
+			(next || group.querySelector(".explorer-group__head button"))?.focus();
+		}
+		tag.remove();
+	};
 	const person_card = (person) =>
 		$('<div class="flex gap-3 items-center"></div>').append(
 			frappe.ui.avatar({ ...person, size: "xl" }),
@@ -74,17 +87,20 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Basic"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select status"),
 							options: ["Open", "Working", "Pending Review", "Closed"],
 							on_change: (value) =>
 								frappe.ui.toast({ message: __("Picked {0}", [value]) }),
 						},
 						{
+							value_input: true,
 							placeholder: __("Select status"),
 							value: "Working",
 							options: ["Open", "Working", "Closed"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Disabled"),
 							value: "Open",
 							disabled: true,
@@ -96,6 +112,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Rich rows: avatar, description, badge, disabled"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select customer"),
 							search_placeholder: __("Search customers..."),
 							options: [
@@ -131,6 +148,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 								frappe.ui.toast({ message: `${option.label} (${value})` }),
 						},
 						{
+							value_input: true,
 							placeholder: __("Select priority"),
 							options: [
 								{ label: "Urgent", value: "Urgent", icon: "flame" },
@@ -145,6 +163,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Groups"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select account"),
 							search_placeholder: __("Search 412 accounts..."),
 							options: [
@@ -181,6 +200,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Custom rows (footer) and empty state"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select customer"),
 							options: ["Acme Industries", "Ace Hardware Ltd"],
 							footer: [
@@ -200,11 +220,13 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Applied filters — every operator, many at once, long values"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("One filter"),
 							filters: ["Customer Group: Commercial"],
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Every operator"),
 							filters: [
 								"Customer Group: Commercial",
@@ -220,6 +242,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Long values"),
 							filters: [
 								"Company: Frappe Technologies Private Limited (Mumbai Head Office and Regional Branches)",
@@ -228,6 +251,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							options: ["Acme Industries", "Pacific Traders"],
 						},
 						{
+							value_input: true,
 							placeholder: __("Plain text form"),
 							filters:
 								"Customer Group equals Commercial and Territory is one of India, Nepal, Bhutan and Status is not Disabled",
@@ -239,6 +263,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("No search row (short lists)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select company"),
 							hide_search: true,
 							value: "Frappe Technologies",
@@ -250,6 +275,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Load more on scroll (page_size)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select item"),
 							search_placeholder: __("Search 143 items..."),
 							filterable: false,
@@ -275,6 +301,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					title: __("Async options (server search)"),
 					items: [
 						{
+							value_input: true,
 							placeholder: __("Select user"),
 							search_placeholder: __("Search users..."),
 							filterable: false,
@@ -343,10 +370,10 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					],
 				},
 				{
-					title: __("One line: extra values show as +N"),
+					title: __("Grid cells: extra values show as +N"),
 					items: [
 						{
-							one_line: true,
+							short_count: true,
 							value: ["Accounts User", "Sales User", "Stock User", "System Manager"],
 							options: [
 								"Accounts User",
@@ -717,7 +744,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					: "";
 				const $trigger = $(
 					`<a href="#" onclick="return false" class="text-base ${
-						avatar ? "d-inline-flex align-items-center gap-2" : ""
+						avatar ? "inline-flex items-center gap-2" : ""
 					}">${avatar}${frappe.utils.escape_html(opts.__trigger || __("@jane"))}</a>`
 				);
 				frappe.ui.hover_card($trigger, opts);
@@ -734,7 +761,7 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							content: () => {
 								const wrap = $(`
 									<div>
-										<div class="flex gap-3 align-items-center">
+										<div class="flex gap-3 items-center">
 											${frappe.ui.avatar.html({ label: "Jane Smith", theme: "blue", size: "lg" })}
 											<div>
 												<div class="text-base-medium text-ink-gray-8">Jane Smith</div>
@@ -923,6 +950,101 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 							side: "top",
 							align: "end",
 							content: "Hangs off the top edge, right ends lined up.",
+						},
+					],
+				},
+			],
+		},
+		Modal: {
+			helper: "frappe.ui.modal",
+			groups: [
+				{
+					title: __("Basic (your own actions in the footer)"),
+					items: [
+						{
+							button: { label: __("Archive project") },
+							title: __("Archive this project?"),
+							content: __("Its tasks stay readable, but nobody can add to them."),
+							actions: [
+								{ label: __("Cancel"), onclick: (e, modal) => modal.hide() },
+								{
+									label: __("Archive"),
+									variant: "solid",
+									onclick: (e, modal) => {
+										frappe.ui.toast({ message: __("Project archived") });
+										modal.hide();
+									},
+								},
+							],
+						},
+					],
+				},
+				{
+					title: __("Sizes"),
+					items: [
+						{
+							button: { label: __("Small") },
+							size: "small",
+							title: __("Small"),
+							content: __("Narrower than the default."),
+						},
+						{
+							button: { label: __("Default") },
+							title: __("Default"),
+							content: __("The width most dialogs use."),
+						},
+						{
+							button: { label: __("Large") },
+							size: "large",
+							title: __("Large"),
+							content: __("For forms with two columns."),
+						},
+						{
+							button: { label: __("Extra large") },
+							size: "extra-large",
+							title: __("Extra large"),
+							content: __("For forms with three or more columns."),
+						},
+					],
+				},
+				{
+					title: __("Near the top of the screen"),
+					items: [
+						{
+							button: { label: __("Top") },
+							position: "top",
+							title: __("Top"),
+							content: __(
+								"Sits near the top of the screen instead of in the middle."
+							),
+						},
+					],
+				},
+				{
+					title: __("Static (Escape and a click outside bounce it)"),
+					items: [
+						{
+							button: { label: __("Static") },
+							dismissible: "static",
+							show_close_button: false,
+							title: __("Static"),
+							content: __("Only the button closes it."),
+							actions: [{ label: __("Done"), onclick: (e, modal) => modal.hide() }],
+						},
+					],
+				},
+				{
+					title: __("Events (hide and hidden get the reason)"),
+					items: [
+						{
+							button: { label: __("Close me any way") },
+							title: __("Events"),
+							content: __(
+								"Press Escape, click outside, use the close button or Done."
+							),
+							actions: [{ label: __("Done"), onclick: (e, modal) => modal.hide() }],
+							on_hidden: (reason) =>
+								frappe.ui.toast({ message: __("Closed: {0}", [reason]) }),
 						},
 					],
 				},
@@ -2389,6 +2511,11 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 					],
 				},
 				{
+					title: __("Shade (see-through, so it shows on gray fields, rows and tags)"),
+					caption: "theme",
+					items: [{ label: "Sara Shah", theme: "shade" }],
+				},
+				{
 					title: __("Auto theme (picked from the name, same name same color)"),
 					items: [
 						{ label: "John Doe", theme: "auto" },
@@ -2703,6 +2830,93 @@ frappe.pages["component-explorer"].on_page_load = function (wrapper) {
 						{ label: "Medium", theme: "blue", icon: "check" },
 						{ label: "Large", theme: "red", icon: "check", size: "lg" },
 					],
+				},
+			],
+		},
+		Tag: {
+			helper: "frappe.ui.tag",
+			groups: [
+				{
+					title: __("Themes"),
+					caption: "theme",
+					items: [
+						{ label: "Open" },
+						{ label: "Info", theme: "blue" },
+						{ label: "Success", theme: "green" },
+						{ label: "Warning", theme: "amber" },
+						{ label: "Overdue", theme: "red" },
+						{ label: "Special", theme: "violet" },
+					],
+				},
+				{
+					title: __("Variants"),
+					caption: "variant",
+					items: [
+						{ label: "Subtle" },
+						{ label: "Solid", variant: "solid" },
+						{ label: "Outline", variant: "outline" },
+						{ label: "Ghost", variant: "ghost" },
+					],
+				},
+				{
+					title: __("Sizes"),
+					caption: "size",
+					items: [
+						{ label: "Small", size: "sm" },
+						{ label: "Medium" },
+						{ label: "Large", size: "lg" },
+					],
+				},
+				{
+					title: __("Filters (dismissible; a click opens the filter)"),
+					items: [
+						{
+							label: "Status: Open",
+							dismissible: true,
+							onclick: () => frappe.show_alert(__("Opens the filter")),
+							ondismiss: (e) => remove_tag(e),
+						},
+						{
+							label: "Owner: me",
+							dismissible: true,
+							onclick: () => frappe.show_alert(__("Opens the filter")),
+							ondismiss: (e) => remove_tag(e),
+						},
+					],
+				},
+				{
+					title: __("People (an avatar before the name)"),
+					items: [
+						{
+							label: PEOPLE[0].label,
+							avatar: PEOPLE[0],
+							dismissible: true,
+							ondismiss: (e) => remove_tag(e),
+						},
+						{
+							label: PEOPLE[1].label,
+							avatar: PEOPLE[1],
+							dismissible: true,
+							ondismiss: (e) => remove_tag(e),
+						},
+						{
+							label: PEOPLE[2].label,
+							avatar: PEOPLE[2],
+							variant: "outline",
+							size: "lg",
+						},
+					],
+				},
+				{
+					title: __("Icons"),
+					items: [
+						{ label: "Done", theme: "green", icon: "check" },
+						{ label: "Docs", variant: "outline", icon_right: "arrow-up-right" },
+					],
+				},
+				{
+					title: __("Disabled"),
+					items: [{ label: "Locked", dismissible: true, disabled: true }],
 				},
 			],
 		},

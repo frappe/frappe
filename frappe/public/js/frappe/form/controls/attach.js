@@ -30,6 +30,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			if (
 				!this.frm?.attachments ||
 				!file_url ||
+				!this.frm.attachments.is_local_file(file_url) ||
 				event.metaKey ||
 				event.ctrlKey ||
 				event.shiftKey ||
@@ -141,17 +142,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 					.text(filename || this.value)
 					.attr("href", href);
 			} else {
-				this.$wrapper.html(`
-					<div class="attached-file flex justify-between align-center">
-						<div class="ellipsis">
-							<a target="_blank"></a>
-						</div>
-					</div>
-				`);
-				this.$wrapper
-					.find("a")
-					.text(filename || this.value)
-					.attr("href", href);
+				this.set_disp_area(value);
 			}
 		} else {
 			this.$input?.toggle(true);

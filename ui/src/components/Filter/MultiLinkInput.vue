@@ -7,7 +7,8 @@
 
   Records already selected but absent from the current search results are merged
   back into the options (from a remembered cache) so their chips stay labelled as
-  the query narrows the list.
+  the query narrows the list. A selected record no search has returned yet, such
+  as one from a saved filter, reads its own title (`useLinkTitles`).
 -->
 <template>
 	<MultiSelect
@@ -26,26 +27,24 @@
 
 <script setup lang="ts">
 import { toIdOption, toLinkOption } from "../Link/linkOption";
+import { useLinkTitles } from "../Link/useLinkTitle";
 import { computed, ref, watch } from "vue";
 import { MultiSelect, createResource, frappeRequest, debounce } from "frappe-ui";
 import type { FilterField } from "./types";
+import type { LinkOption } from "../Link/types";
 
 const props = defineProps<{
 	field: FilterField;
 	modelValue: string[];
 	placeholder?: string;
+	/** Listed first; they are values, not records. */
+	extraOptions?: LinkOption[];
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [value: string[]] }>();
 
 // `name` stores IDs; server search still matches titles, so client filter is off.
 const isName = computed(() => props.field.fieldname === "name");
-
-interface LinkOption {
-	label: string;
-	value: string;
-	description?: string;
-}
 
 const selected = computed<string[]>(() =>
 	Array.isArray(props.modelValue) ? props.modelValue : []
@@ -71,12 +70,26 @@ watch(
 	}
 );
 
+// `name` shows IDs, so it reads no titles.
+const unseen = computed(() =>
+	selected.value.filter(
+		(v) => !known.value.has(v) && !props.extraOptions?.some((o) => o.value === v)
+	)
+);
+const readTitles = useLinkTitles(
+	() => props.field.options,
+	unseen,
+	() => !isName.value
+);
+
 const options = computed<LinkOption[]>(() => {
 	const byId = new Map<string, LinkOption>();
+	for (const o of props.extraOptions ?? []) byId.set(o.value, o);
 	for (const o of (resource.data as LinkOption[]) ?? []) byId.set(o.value, o);
 	// Merge selected-but-absent values so their chips stay resolvable.
 	for (const v of selected.value) {
-		if (!byId.has(v)) byId.set(v, known.value.get(v) ?? { label: v, value: v });
+		if (!byId.has(v))
+			byId.set(v, known.value.get(v) ?? { label: readTitles.value.get(v) ?? v, value: v });
 	}
 	return Array.from(byId.values());
 });

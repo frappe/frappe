@@ -753,6 +753,8 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		(this._quick_filter_fields || []).forEach((fn) => {
 			const f = page.fields_dict[fn];
 			if (f) {
+				f.datepicker?.destroy();
+				f.awesomplete?.destroy();
 				f.$wrapper && f.$wrapper.remove();
 				delete page.fields_dict[fn];
 			}
@@ -772,8 +774,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			)
 			.slice(0, 4); // keep the header a single row
 
+		const fieldnames = dfs.map((df) => df.fieldname);
 		dfs.forEach((df) => {
-			page.add_field(this.quick_filter_config(df), this.$quick_filters);
+			page.add_field(this.quick_filter_config(df, fieldnames), this.$quick_filters);
 			this._quick_filter_fields.push(df.fieldname);
 		});
 
@@ -781,10 +784,15 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	}
 
 	/** Mirrors the list view's standard filters. */
-	quick_filter_config(df) {
+	quick_filter_config(df, fieldnames = []) {
 		let fieldtype = df.fieldtype;
 		let condition = "=";
 		let options = df.options;
+		// without its DocType filter a Dynamic Link has nothing to search in
+		if (fieldtype === "Dynamic Link" && !fieldnames.includes(df.options)) {
+			fieldtype = "Data";
+			condition = "like";
+		}
 		if (
 			[
 				"Text",
@@ -1077,13 +1085,11 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			},
 			async ({ board_name }) => {
 				const { name, owner, creation, modified, modified_by, ...fields } = this.board_doc;
-				const board = await frappe.xcall("frappe.client.insert", {
-					doc: {
-						...fields,
-						kanban_board_name: board_name,
-						is_standard: "No",
-						module: null,
-					},
+				const board = await frappe.db.insert({
+					...fields,
+					kanban_board_name: board_name,
+					is_standard: "No",
+					module: null,
 				});
 				frappe.set_route("List", this.doctype, "Kanban", board.name);
 			},
@@ -1344,7 +1350,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const wrap = document.createElement("div");
 		wrap.className = "inline-flex items-center gap-1";
 
-		wrap.appendChild(this.tag_badge(tags[0], "lg"));
+		wrap.appendChild(this.tag_badge(tags[0], "md"));
 
 		if (tags.length > 1) {
 			const more = document.createElement("span");
@@ -1358,26 +1364,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		return wrap;
 	}
 
-	hash_theme(str) {
-		const themes = ["blue", "green", "amber", "red", "violet"];
-		let hash = 0;
-		const s = String(str || "");
-		for (let i = 0; i < s.length; i++) {
-			hash = (hash * 31 + s.charCodeAt(i)) % 997;
-		}
-		return themes[hash % themes.length];
-	}
-
-	tag_badge(tag, size = "md") {
+	tag_badge(tag, size = "sm") {
 		const MAX_TAG_CHARS = 15;
 		const label = tag.length > MAX_TAG_CHARS ? tag.slice(0, MAX_TAG_CHARS) + "…" : tag;
-		const $badge = frappe.ui.badge({
-			label,
-			theme: this.hash_theme(tag),
-			size,
-			title: tag,
-		});
-		return $badge[0];
+		return frappe.tags.make(tag, { label, size })[0];
 	}
 
 	age_badge(card) {
@@ -2144,7 +2134,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			icon.className = "text-ink-gray-5 shrink-0";
 			icon.innerHTML = frappe.utils.icon("tag", "sm");
 			right.appendChild(icon);
-			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "md")));
+			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "sm")));
 		}
 
 		if (comments || likes) {
@@ -2504,7 +2494,7 @@ frappe.views.KanbanV2View = class KanbanV2View {
  * adds no title, filter bar, quick filters or settings button, and leaves the route alone.
  * Always the v2 engine, whatever the board's "Use Kanban v2" says.
  *
- *   await frappe.require("kanban.bundle.js");
+ *   await frappe.require(["kanban.bundle.js", "kanban.bundle.css"]);
  *   const board = new frappe.views.KanbanV2Embed({
  *     container: frm.fields_dict.tasks_html.wrapper,
  *     board_name: "PROJ-0014",

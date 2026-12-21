@@ -71,8 +71,9 @@ const SIDEBAR_LAYERS = {
 // where the layer being edited reads, saves and resets, and this is not about one layer.
 const RESET_TO_STANDARD = "frappe.desk.doctype.custom_sidebar.custom_sidebar.reset_to_standard";
 
-// What an added entry may point at: the full `Sidebar Item.link_type` set, in its own order. An
-// option offered here that the column cannot hold would be dropped on save.
+// What an added entry may point at: the desk's link kinds, each a `Sidebar Item Type`, in their
+// own order. The layer's read says which of them this sidebar offers (`offered_item_types`), and
+// a save refuses the rest.
 const LINK_TYPES = ["DocType", "Page", "Report", "Workspace", "Dashboard", "URL"];
 
 frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEditor {
@@ -287,12 +288,14 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 		const config = this.layer_config;
 		if (!config.state) {
 			this.stamps = null;
+			this.item_types = null;
 			return frappe.xcall(config.read, this.layer_args(), "QUERY");
 		}
 
 		const args = { ...this.layer_args(), layer: config.layer };
 		const state = await frappe.xcall(config.state, args, "QUERY");
 		this.stamps = { modified: state.modified, site_modified: state.site_modified };
+		this.item_types = state.item_types || null;
 		return state.items;
 	}
 
@@ -318,6 +321,12 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 		return item.route ? `${key}|${item.route}` : key;
 	}
 
+	// Whether this sidebar lets a layer add items of `item_type`. The app's own layer is the
+	// sidebar itself, so its editor offers every desk kind.
+	offers(item_type) {
+		return !this.item_types || this.item_types.includes(item_type);
+	}
+
 	// Whether an entry leads anywhere. A section does not, which is what makes it a different
 	// kind of row. See `is_linked` on the server, which tests the same two columns.
 	is_linked(entry) {
@@ -341,15 +350,19 @@ frappe.ui.SidebarManager = class SidebarManager extends frappe.ui.ArrangementEdi
 					options: [
 						{ value: "Link", label: __("Link") },
 						{ value: "Section", label: __("Section") },
-					],
-					default: "Link",
+					].filter(({ value }) =>
+						value === "Link"
+							? LINK_TYPES.some((type) => this.offers(type))
+							: this.offers(value)
+					),
+					default: LINK_TYPES.some((type) => this.offers(type)) ? "Link" : "Section",
 				},
 				{
 					fieldtype: "Select",
 					fieldname: "link_type",
 					label: __("Links To"),
-					options: LINK_TYPES,
-					default: "DocType",
+					options: LINK_TYPES.filter((type) => this.offers(type)),
+					default: LINK_TYPES.find((type) => this.offers(type)),
 					depends_on: 'eval:doc.kind == "Link"',
 				},
 				{

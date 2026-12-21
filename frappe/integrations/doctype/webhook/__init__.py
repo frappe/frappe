@@ -11,6 +11,7 @@ supported_events = {
 	"on_trash",
 	"on_update_after_submit",
 	"on_change",
+	"after_rename",
 }
 
 
@@ -49,21 +50,29 @@ def run_webhooks(doc, method):
 	if not webhooks_for_doc:
 		# no webhooks, quit
 		return
-	event_list = ["on_update", "after_insert", "on_submit", "on_cancel", "on_trash", "on_update_after_submit"]
+	event_list = [
+		"on_update",
+		"after_insert",
+		"on_submit",
+		"on_cancel",
+		"on_trash",
+		"on_update_after_submit",
+		"after_rename",
+	]
 
 	if not doc.flags.in_insert:
 		# value change is not applicable in insert
 		event_list.append("on_change")
 		event_list.append("before_update_after_submit")
 
-	from frappe.integrations.doctype.webhook.webhook import get_context
+	from frappe.integrations.doctype.webhook.webhook import get_condition_context
 
 	for webhook in webhooks_for_doc:
 		trigger_webhook = False
 		event = method if method in event_list else None
 		if not webhook.condition:
 			trigger_webhook = True
-		elif frappe.safe_eval(webhook.condition, eval_locals=get_context(doc)):
+		elif frappe.safe_eval(webhook.condition, eval_locals=get_condition_context(doc)):
 			trigger_webhook = True
 
 		if trigger_webhook and event and webhook.webhook_docevent == event:

@@ -1536,6 +1536,15 @@ Object.assign(frappe.utils, {
 		blue: "#0289F7",
 		gray: "#7B808A",
 	},
+	directional_icon(icon_name) {
+		const mirrored = {
+			"chevron-left": "chevron-right",
+			"chevron-right": "chevron-left",
+			"arrow-left": "arrow-right",
+			"arrow-right": "arrow-left",
+		};
+		return (frappe.utils.is_rtl() && mirrored[icon_name]) || icon_name;
+	},
 	icon(
 		icon_name,
 		size = "sm",
@@ -1550,7 +1559,7 @@ Object.assign(frappe.utils, {
 		}
 		let size_class = "";
 
-		icon_name = `${"#icon-" + icon_name}`;
+		icon_name = `#icon-${frappe.utils.directional_icon(icon_name)}`;
 		if (typeof size == "object") {
 			icon_style += ` width: ${size.width}; height: ${size.height}`;
 		} else {
@@ -1882,35 +1891,26 @@ Object.assign(frappe.utils, {
 					<span class="label">${selected_action.label}</span>
 				</button>
 
-				<button type="button" class="btn ${btn_type} btn-sm dropdown-toggle dropdown-toggle-split" data-toggle="dropdown">
+				<button type="button" class="btn ${btn_type} btn-sm dropdown-toggle-split">
 					${frappe.utils.icon("chevron-down", "xs")}
 				</button>
-
-				<ul class="dropdown-menu dropdown-menu-right" role="menu"></ul>
 			</div>
 		`);
 
-		actions.forEach((action) => {
-			$(`<li>
-				<a class="dropdown-item flex">
-					<div class="tick-icon mr-2">${frappe.utils.icon("check", "xs")}</div>
-					<div>
-						<div class="item-label">${action.label}</div>
-						<div class="item-description text-muted small">${action.description || ""}</div>
-					</div>
-				</a>
-			</li>`)
-				.appendTo($select_group_button.find(".dropdown-menu"))
-				.click((e) => {
-					selected_action = action;
-					$select_group_button.find(".selected-button .label").text(action.label);
-
-					$(e.currentTarget).find(".tick-icon").addClass("selected");
-					$(e.currentTarget).siblings().find(".tick-icon").removeClass("selected");
-				});
+		new frappe.ui.Dropdown({
+			trigger: $select_group_button.find(".dropdown-toggle-split"),
+			align: "end",
+			options: () =>
+				actions.map((action) => ({
+					label: action.label,
+					description: action.description,
+					selected: action === selected_action,
+					onclick: () => {
+						selected_action = action;
+						$select_group_button.find(".selected-button .label").text(action.label);
+					},
+				})),
 		});
-
-		$select_group_button.find(".dropdown-menu li:first-child .tick-icon").addClass("selected");
 
 		$select_group_button.find(".selected-button").click((event) => {
 			event.stopPropagation();
@@ -1972,7 +1972,9 @@ Object.assign(frappe.utils, {
 		if (!doctype || !name) {
 			return;
 		}
-		return frappe
+		const key = doctype + "::" + name;
+		frappe._link_title_requests ??= {};
+		frappe._link_title_requests[key] ??= frappe
 			.xcall("frappe.desk.search.get_link_title", {
 				doctype: doctype,
 				docname: name,
@@ -1981,7 +1983,9 @@ Object.assign(frappe.utils, {
 				frappe.utils.add_link_title(doctype, name, title);
 				return title;
 			})
-			.catch(() => name);
+			.catch(() => name)
+			.finally(() => delete frappe._link_title_requests[key]);
+		return frappe._link_title_requests[key];
 	},
 
 	only_allow_num_decimal(input) {
@@ -2091,7 +2095,10 @@ Object.assign(frappe.utils, {
 	},
 
 	load_video_player() {
-		return frappe.require("video_player.bundle.js");
+		return frappe.require([
+			"video_player.bundle.js",
+			frappe.utils.is_rtl() ? "rtl_video_player.bundle.css" : "video_player.bundle.css",
+		]);
 	},
 
 	is_current_user(user) {

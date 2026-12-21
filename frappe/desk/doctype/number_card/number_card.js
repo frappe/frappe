@@ -268,6 +268,9 @@ frappe.ui.form.on("Number Card", {
 			if (!frm.has_perm("write")) {
 				return;
 			}
+			if (frm.doc.type == "Report" && !frappe.views.QueryReport) {
+				return frappe.views.load_reports().then(() => table.trigger("click"));
+			}
 
 			if (!frappe.boot.developer_mode && frm.doc.is_standard) {
 				frappe.throw(__("Cannot edit filters for standard number cards"));
@@ -504,11 +507,12 @@ frappe.ui.form.on("Number Card", {
 						<input type="text" class="form-control input-xs filter-expression">
 					</td>
 					<td class="text-center">
-						<a class="remove-filter text-muted" style="cursor: pointer;">
-							<svg class="icon icon-sm">
-								<use href="#icon-x" class="close"></use>
-							</svg>
-						</a>
+						${frappe.ui.button.html({
+							icon: "x",
+							variant: "ghost",
+							title: __("Remove filter"),
+							css_class: "remove-filter",
+						})}
 					</td>
 				</tr>
 			`;

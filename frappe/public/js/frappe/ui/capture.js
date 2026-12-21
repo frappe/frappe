@@ -272,7 +272,7 @@ frappe.ui.Capture = class {
 
 		$(field.wrapper).html(`
 			<div class="row mt-2">
-				<div class="offset-4 col-4 d-flex justify-content-center">${msg}</b></div>
+				<div class="offset-4 col-4 flex justify-center">${msg}</b></div>
 			</div>
 		`);
 	}

@@ -82,11 +82,6 @@ es-bottom-bar.desk-mobile-nav {
 	flex: none;
 	margin-inline-start: calc(var(--spacing) * -2);
 	margin-inline-end: var(--spacing);
-
-	// points the other way in a right-to-left language
-	[dir="rtl"] & .icon {
-		transform: scaleX(-1);
-	}
 }
 
 // The dock, as a row of tiles across the top of the navigation sheet.

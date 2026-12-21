@@ -4,7 +4,7 @@ from contextlib import suppress
 from enum import Enum, StrEnum
 
 from werkzeug.exceptions import NotFound
-from werkzeug.routing import Map, Submount
+from werkzeug.routing import Map, PathConverter, Submount
 from werkzeug.wrappers import Request, Response
 
 import frappe
@@ -85,6 +85,20 @@ def handle(request: Request):
 	return data
 
 
+class DocNameConverter(PathConverter):
+	"""`path` that also matches a leading slash, e.g. a document named "/abc"."""
+
+	regex = ".+?"
+	part_isolating = False
+
+
+class FinalDocNameConverter(DocNameConverter):
+	"""`docname` that ends the route and takes the optional trailing slash, so ".../abc//" gives "abc/"."""
+
+	def to_python(self, value: str) -> str:
+		return value.removesuffix("/")
+
+
 # Merge all API version routing rules
 from frappe.api.v1 import url_rules as v1_rules
 from frappe.api.v2 import url_rules as v2_rules
@@ -98,6 +112,7 @@ API_URL_MAP = Map(
 	],
 	strict_slashes=False,  # Allows skipping trailing slashes
 	merge_slashes=False,
+	converters={"docname": DocNameConverter, "final_docname": FinalDocNameConverter},
 )
 
 

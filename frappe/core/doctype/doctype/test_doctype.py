@@ -24,18 +24,24 @@ from frappe.core.doctype.doctype.doctype import (
 )
 from frappe.core.doctype.rq_job.test_rq_job import wait_for_completion
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.database.schema import DBTable
+from frappe.database.schema import DBTable, get_definition
 from frappe.desk.form.load import getdoc
 from frappe.model.delete_doc import delete_controllers
 from frappe.model.meta import Meta
 from frappe.model.sync import remove_orphan_doctypes
 from frappe.modules.import_file import import_doc
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import delete_docs_if_committed, drop_new_doctypes_on_cleanup
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_table_name, get_user_by_email
+from frappe.utils.safe_exec import safe_exec
 
 
 class TestDocType(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		drop_new_doctypes_on_cleanup(self)
+
 	def tearDown(self):
 		frappe.db.rollback()
 
@@ -53,6 +59,20 @@ class TestDocType(IntegrationTestCase):
 
 			doc = new_doctype(name).insert()
 			doc.delete()
+
+	def test_controller_files_need_developer_mode(self):
+		with self.enable_safe_exec(), patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError,
+				safe_exec,
+				"frappe.get_doc('DocType', 'ToDo').make_controller_template()",
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_validate_name_fits_postgres_identifier(self):
@@ -364,6 +384,14 @@ class TestDocType(IntegrationTestCase):
 		doc.fields[1].fieldname = "name"
 		self.assertRaises(InvalidFieldNameError, doc.save)
 
+	def test_fieldname_from_label_with_symbols(self):
+		doc = new_doctype()
+		for label, fieldtype in (("Size & Weight", "Data"), ("# Assign", "Data"), ("%", "Section Break")):
+			doc.append("fields", {"label": label, "fieldtype": fieldtype})
+		doc.scrub_field_names()
+		self.assertEqual([d.fieldname for d in doc.fields[1:3]], ["size__weight", "assign"])
+		self.assertTrue(doc.fields[3].fieldname.startswith("section_break_"))
+
 	def test_illegal_mandatory_validation(self):
 		doc = new_doctype("Test Illegal mandatory")
 		field_1 = doc.append("fields", {})
@@ -468,15 +496,6 @@ class TestDocType(IntegrationTestCase):
 		self.assertEqual(data_link_doc.docstatus, 2)
 		self.assertEqual(data_doc.docstatus, 2)
 
-		# delete doctype record
-		data_doc.delete()
-		data_link_doc.delete()
-
-		# delete doctype
-		link_doc.delete()
-		doc.delete()
-		frappe.db.commit()
-
 	def test_ignore_cancelation_of_linked_doctype_during_cancel(self):
 		import json
 
@@ -558,18 +577,6 @@ class TestDocType(IntegrationTestCase):
 
 		# ignored doctype 2 during cancel
 		self.assertEqual(data_doc.docstatus, 1)
-
-		# delete doctype record
-		data_doc.cancel()
-		data_doc.delete()
-		data_doc_2.delete()
-		data_link_doc_1.delete()
-
-		# delete doctype
-		link_doc.delete()
-		doc.delete()
-		test_doc_1.delete()
-		frappe.db.commit()
 
 	def test_links_table_fieldname_validation(self):
 		doc = new_doctype("Test Links Table Validation")
@@ -815,12 +822,15 @@ class TestDocType(IntegrationTestCase):
 			new_vue_component_doctype("frappe.summary").insert()
 
 	def test_a_normal_user_saves_and_loads_a_doc_with_a_vue_component_field(self):
+		# creating the DocType below commits the role and the user on MariaDB and Postgres
 		role = "Vue Component Tester"
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc(doctype="Role", role_name=role, desk_access=1).insert()
+			self.addCleanup(delete_docs_if_committed, "Role", role)
 		email = "vue-component-user@example.com"
 		if not (user := get_user_by_email(email)):
 			user = frappe.new_doc("User", email=email, first_name="Vue", send_welcome_email=0).insert().name
+			self.addCleanup(delete_docs_if_committed, "User", user)
 		frappe.get_doc("User", user).add_roles(role)
 
 		with patch("frappe.utils.island.get_ui_islands", return_value=["frappe.summary"]):
@@ -1160,6 +1170,10 @@ class TestDocType(IntegrationTestCase):
 			self.assertEqual((length, precision), (30, 3))
 		elif frappe.db.db_type == "mariadb":
 			self.assertIn("(30,3)", decimal_field_type.lower())
+
+	def test_decimal_precision_without_length_keeps_default_scale(self):
+		for precision in (0, "0", 2):
+			self.assertEqual(get_definition("Currency", precision=precision), get_definition("Currency"))
 
 	def test_decimal_field_precision_exceeds_length(self):
 		doctype = new_doctype(

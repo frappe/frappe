@@ -39,8 +39,12 @@ body {
 {%- endif %}
 
 {% if primary_color %}
-.btn.btn-primary {
-	color: color-yiq($primary);
+.btn.btn-primary,
+.es-button[data-variant="solid" i]:not([data-theme]) {
+	--bt-solid-bg: #{$primary};
+	--bt-solid-bg-hover: #{darken($primary, 7.5%)};
+	--bt-solid-bg-active: #{darken($primary, 10%)};
+	--bt-solid-fg: #{color-yiq($primary)};
 }
 {% endif -%}
 
@@ -51,7 +55,6 @@ body {
 	{% if primary_color %}
 	--primary: #{$primary};
 	--primary-color: #{$primary};
-	--btn-primary: #{$primary};
 	{% endif -%}
 	{% if background_color %}
 	--bg-color: #{$body-bg};

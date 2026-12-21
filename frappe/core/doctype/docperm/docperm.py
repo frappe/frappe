@@ -19,6 +19,7 @@ class DocPerm(Document):
 		cancel: DF.Check
 		create: DF.Check
 		delete: DF.Check
+		deleted: DF.Check
 		email: DF.Check
 		export: DF.Check
 		if_owner: DF.Check
@@ -34,6 +35,7 @@ class DocPerm(Document):
 		select: DF.Check
 		share: DF.Check
 		submit: DF.Check
+		sync_to_custom_permissions: DF.Check
 		write: DF.Check
 	# end: auto-generated types
 

@@ -20,7 +20,7 @@ from frappe.utils.data import get_filter
 from frappe.utils.scheduler import is_scheduler_inactive
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_submitted_linked_docs(
 	doctype: str, name: str, ignore_doctypes_on_cancel_all: str | list[str] | None = None
 ) -> list[tuple]:
@@ -61,7 +61,8 @@ def collect_cancellation_blockers(
 	doctype: str, name: str, ignore_doctypes_on_cancel_all=None, limit: int | None = None
 ) -> tuple[list, bool]:
 	"""Walk the submitted linked documents, deepest documents first in the
-	result; past `limit` discovered documents, give up and report truncated."""
+	result; unreadable ones are neither returned nor traversed. Past `limit`
+	discovered documents, give up and report truncated."""
 	ignore_doctypes_on_cancel_all = frappe.parse_json(ignore_doctypes_on_cancel_all) or []
 
 	tree = SubmittableDocumentTree(doctype, name)
@@ -118,11 +119,13 @@ class SubmittableDocumentTree:
 					self.truncated = True
 					return defaultdict(list)
 				for linked_dt, linked_names in child_docs.items():
-					new_child_docs = (
-						set(linked_names)
+					new_child_docs = {
+						linked_name
+						for linked_name in set(linked_names)
 						- set(self.visited_documents.get(linked_dt, []))
 						- set(next_level_children[linked_dt])
-					)
+						if frappe.has_permission(linked_dt, doc=linked_name)
+					}
 					next_level_children[linked_dt].extend(new_child_docs)
 					for linked_name in new_child_docs:
 						self.depth_by_document[(linked_dt, linked_name)] = depth
@@ -427,7 +430,7 @@ def get_referencing_documents(
 MAX_SYNCHRONOUS_LINKED_DOCS = 50
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def cancel_all_linked_docs(
 	docs: str | list | None = None,
 	ignore_doctypes_on_cancel_all: str | list[str] | None = None,
@@ -462,7 +465,7 @@ def cancel_all_linked_docs(
 			return enqueue_discovery("cancel", root_doctype, root_name, ignore_doctypes_on_cancel_all)
 		# the root goes last, in the same transaction as its links
 		to_cancel = [*to_cancel, frappe._dict(doctype=root_doctype, name=root_name)]
-	process_linked_docs_in_dependency_order(to_cancel, cancel_linked_doc, _("Cancelling documents"))
+	process_linked_docs_in_dependency_order(to_cancel, cancel_linked_doc)
 
 
 def cancel_linked_doc(docinfo):
@@ -480,7 +483,7 @@ def is_cancelled_in_background(doctype):
 MAX_LINKED_DOCUMENTS_LISTED = 500
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_docs_to_delete(doctype: str, name: str) -> dict:
 	"""Get the documents blocking deletion of the given document, recursively,
 	deepest first; unreadable ones are neither returned nor traversed. Past
@@ -524,7 +527,7 @@ def collect_deletion_blockers(doctype: str, name: str, limit: int | None = None)
 	return docs, False
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_all_linked_docs(
 	docs: str | list | None = None, root_doctype: str | None = None, root_name: str | None = None
 ) -> dict | None:
@@ -548,7 +551,6 @@ def delete_all_linked_docs(
 		# the root goes last: its on_trash may remove blockers nothing else can
 		to_delete = [*to_delete, frappe._dict(doctype=root_doctype, name=root_name)]
 
-	# no realtime progress: late events strand the dialog; the freeze overlay suffices
 	process_linked_docs_in_dependency_order(to_delete, delete_linked_doc)
 
 
@@ -682,19 +684,10 @@ def deduplicated(docs):
 DEFERRABLE_ERRORS = (frappe.ValidationError, frappe.PermissionError, frappe.QueryTimeoutError)
 
 
-def process_linked_docs_in_dependency_order(docs, process, progress_title=None):
+def process_linked_docs_in_dependency_order(docs, process):
 	"""Run process over docs, deferring blocked ones to later passes until a
 	pass makes no progress, then raise the first blocker's error."""
-	total = len(docs)
-	processed = 0
 	save_point = "process_linked_doc"
-
-	def mark_processed():
-		nonlocal processed
-		processed += 1
-		if progress_title:
-			frappe.publish_progress(percent=processed / total * 100, title=progress_title)
-
 	while docs:
 		deferred = []
 		for doc in docs:
@@ -709,12 +702,10 @@ def process_linked_docs_in_dependency_order(docs, process, progress_title=None):
 				deferred.append(doc)
 				continue
 			frappe.db.release_savepoint(save_point)
-			mark_processed()
 
 		if len(deferred) == len(docs):
 			# surface the blocker's error; a success means the block was transient
 			process(deferred[0])
-			mark_processed()
 			deferred = deferred[1:]
 		docs = deferred
 
@@ -980,7 +971,7 @@ def count_linked_docs(doctype: str, filters: list, or_filters: list, ignore_perm
 	return frappe.qb.from_(query).select(Count("*")).run()[0][0]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get(
 	doctype: str,
 	docname: str,
@@ -1005,7 +996,7 @@ def get(
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_linked_doctypes(doctype: str, without_ignore_user_permissions_enabled: int | bool = False):
 	"""add list of doctypes this doctype is 'linked' with.
 
@@ -1053,9 +1044,8 @@ def get_parent_doctypes(
 	if without_ignore_user_permissions_enabled:
 		filters.append(["ignore_user_permissions", "!=", 1])
 
-	rows = frappe.get_all("DocField", filters=filters, fields=["parent", "options"]) + frappe.get_all(
-		"Custom Field", filters=filters, fields=["dt as parent", "options"]
-	)
+	rows = frappe.get_all("DocField", filters=filters, fields=["parent", "options"])
+	rows += get_custom_fields_of_existing_doctypes(filters, fields=["dt as parent", "options"])
 	for row in rows:
 		parents[row.options].append(row.parent)
 	return parents
@@ -1091,8 +1081,11 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		filters.append(["ignore_user_permissions", "!=", 1])
 
 	# find links of parents
-	links = frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1)
-	links += frappe.get_all("Custom Field", fields=["dt as parent", "fieldname"], filters=filters, as_list=1)
+	links = list(frappe.get_all("DocField", fields=["parent", "fieldname"], filters=filters, as_list=1))
+	links += [
+		(row.parent, row.fieldname)
+		for row in get_custom_fields_of_existing_doctypes(filters, fields=["dt as parent", "fieldname"])
+	]
 
 	ret = {}
 
@@ -1137,6 +1130,18 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 		ret.pop(dt, None)
 
 	return ret
+
+
+def get_custom_fields_of_existing_doctypes(filters, fields) -> list[dict]:
+	# an uninstalled app's doctypes are dropped, but customizations on them are kept
+	rows = frappe.get_all("Custom Field", filters=filters, fields=fields)
+	if not rows:
+		return rows
+
+	existing = set(
+		frappe.get_all("DocType", filters={"name": ("in", {row.parent for row in rows})}, pluck="name")
+	)
+	return [row for row in rows if row.parent in existing]
 
 
 def get_dynamic_linked_fields(doctype, without_ignore_user_permissions_enabled=False):

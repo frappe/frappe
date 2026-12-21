@@ -39,7 +39,7 @@ class DeletedDocument(Document):
 		frappe.db.delete(table, filters=(table.creation < (Now() - Interval(days=days))))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def restore(name: str | int, alert: bool = True):
 	frappe.only_for("System Manager")
 	deleted = frappe.get_doc("Deleted Document", name)

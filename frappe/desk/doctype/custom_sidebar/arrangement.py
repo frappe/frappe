@@ -21,8 +21,10 @@ from collections.abc import Callable
 import frappe
 from frappe import _
 from frappe.desk.desk_views import DeskViews
-from frappe.desk.doctype.sidebar.sidebar import LINKED_IDENTITY_FIELDS, is_linked, item_key
-from frappe.desk.layers import apply_layer
+from frappe.desk.doctype.sidebar.sidebar import LINKED_IDENTITY_FIELDS, is_computed_key, is_linked, item_key
+from frappe.desk.doctype.sidebar_item.sidebar_item import as_payload_shape, payload_columns
+from frappe.desk.layers import anchor_attempts, apply_layer
+from frappe.model.document import Document
 from frappe.utils import cint
 
 SECTION = "Section Break"
@@ -87,8 +89,10 @@ def resolve_rows(
 	"""
 	resolved = [dict(item) for item in items]
 	hidden = {item_key(item): bool(item.get("hidden")) for item in resolved}
+	aliases = key_aliases(resolved)
 
 	for rows in layers:
+		rows = [by_fixed_key(row, aliases) for row in rows] if aliases else rows
 		if visible is None or is_anchored(rows):
 			resolved = apply_sidebar_layer(resolved, rows, hidden)
 			continue
@@ -129,6 +133,41 @@ def is_seen(item: dict) -> bool:
 	"""Whether a row reaches the viewer: one the permission filter kept, or one a layer added,
 	which its callers check themselves (`allowed_added_item`)."""
 	return bool(item.get("added")) or not item.get("unseen")
+
+
+def key_aliases(items: list[dict]) -> dict[str, str]:
+	"""The identity each item with a fixed key had before its app gave it one, mapped to the key.
+
+	A layer saved before that names the item, and anchors to it, by its columns or its label's hash.
+	Read through these, an app can key a row it already ships without detaching what was changed.
+	"""
+	aliases = {}
+	for item in items:
+		key = item.get("key")
+		# A section's hash is its identity, not a fixed key, though a translated label recomputes it
+		# differently.
+		if not key or "|" in key or is_computed_key(key):
+			continue
+		if (computed := item_key({**item, "key": None})) != key:
+			aliases[computed] = key
+	return aliases
+
+
+def by_fixed_key(row, aliases: dict[str, str]):
+	"""`row` naming its item, and anchoring, by fixed key where it named one by an older identity.
+	The next save stores the key itself."""
+	named = item_key(row)
+	attempts = anchor_attempts(row.get("anchors"))
+	renamed = [{field: aliases.get(name, name) for field, name in attempt.items()} for attempt in attempts]
+	if named not in aliases and renamed == attempts:
+		return row
+
+	copy = frappe._dict(row.as_dict() if isinstance(row, Document) else row)
+	if named in aliases and not copy.get("added"):
+		copy.key = aliases[named]
+	if renamed != attempts:
+		copy.anchors = json.dumps(renamed)
+	return copy
 
 
 def apply_sidebar_layer(items: list[dict], rows: list, hidden: dict[str, bool]) -> list[dict]:
@@ -240,6 +279,8 @@ def shape_added_item(row) -> dict:
 	from frappe.desk.doctype.sidebar.sidebar import attach_report
 
 	item = {field: row.get(field) for field in ADDED_ITEM_FIELDS}
+	# A stored row says what it is with `item_type`; the payload still says it the old way.
+	item["type"], item["link_type"] = payload_columns(row)
 	item.update(
 		{
 			"key": item_key(row),
@@ -248,7 +289,7 @@ def shape_added_item(row) -> dict:
 			"added": 1,
 		}
 	)
-	attach_report(item, row.get("link_type"), row.get("link_to"))
+	attach_report(item, item["link_type"], row.get("link_to"))
 	return item
 
 
@@ -379,7 +420,11 @@ def arranged_by(
 
 
 def as_sent(row: dict) -> frappe._dict:
-	"""One row of a save: an added row narrowed to what it may carry, a reference as it came."""
+	"""One row of a save: an added row narrowed to what it may carry, a reference as it came.
+
+	A client may send a row as `item_type` / `link_doctype`; the save reads the payload's shape.
+	"""
+	row = as_payload_shape(row)
 	if int(row.get("added") or 0):
 		return frappe._dict(shape_row(row))
 
@@ -451,9 +496,14 @@ def own_row(row: frappe._dict, anchors: list | None) -> dict:
 
 
 def identity_of(item: dict) -> dict:
-	"""The columns a stored reference names `item` by: a linked item's own, else its key."""
+	"""The columns a stored reference names `item` by: a linked item's own, else its key. A linked
+	item its app gave a fixed key is named by that key as well, since the key is its identity."""
 	if is_linked(item):
-		return {**{field: item.get(field) for field in LINKED_IDENTITY_FIELDS}, "key": None}
+		key = item_key(item)
+		return {
+			**{field: item.get(field) for field in LINKED_IDENTITY_FIELDS},
+			"key": None if "|" in key else key,
+		}
 
 	return {
 		"type": item.get("type"),
@@ -481,7 +531,8 @@ def shape_row(row: dict) -> dict:
 	shaped = {
 		**{field: row.get(field) for field in LINKED_IDENTITY_FIELDS},
 		**{field: row.get(field) for field in ADDED_ITEM_FIELDS},
-		"key": row.get("key"),
+		# A linked row names itself by its columns, so it cannot claim another item's fixed key.
+		"key": None if is_linked(row) else row.get("key"),
 		"hidden": int(row.get("hidden") or 0),
 		"added": 1,
 		"child": int(row.get("child") or 0),

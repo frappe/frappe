@@ -351,8 +351,11 @@ class TestCustomFunctionsPostgres(IntegrationTestCase):
 		query = Match("Notes")
 		self.assertEqual("TO_TSVECTOR('english','Notes')", query.get_sql())
 		query = Match("Notes").Against("text")
+		tsquery = "'''text'':*'"
 		self.assertEqual(
-			"TO_TSVECTOR('english','Notes') @@ PLAINTO_TSQUERY('english', 'text')", query.get_sql()
+			f"TO_TSVECTOR('english','Notes') @@ CASE WHEN NUMNODE(TO_TSQUERY('english', {tsquery})) > 0 "
+			f"THEN TO_TSQUERY('english', {tsquery}) ELSE TO_TSQUERY('simple', {tsquery}) END",
+			query.get_sql(),
 		)
 
 	def test_constant_column(self):

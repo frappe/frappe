@@ -14,14 +14,17 @@ import frappe.exceptions
 from frappe.client import set_value
 from frappe.core.doctype.user.user import (
 	User,
+	_name_ranges,
 	bulk_add_roles,
 	bulk_remove_roles,
 	change_password,
+	confirm_email_change,
 	create_contact,
 	get_all_roles,
 	get_perm_info,
 	handle_password_test_fail,
 	needs_password_setup,
+	request_email_change,
 	reset_password,
 	rewrite_owner_fields,
 	set_first_password,
@@ -37,8 +40,8 @@ from frappe.model.delete_doc import delete_doc
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import change_settings
 from frappe.tests.test_api import FrappeAPITestCase
-from frappe.tests.test_query_builder import db_type_is, unimplemented_for
-from frappe.tests.utils import toggle_test_mode
+from frappe.tests.test_query_builder import db_type_is, run_only_if, unimplemented_for
+from frappe.tests.utils import delete_committed_docs, toggle_test_mode
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import (
 	add_days,
@@ -60,18 +63,37 @@ from frappe.www.login import sanitize_redirect
 user_module = frappe.core.doctype.user.user
 
 
+PASSWORD_SETTINGS = ("enable_password_policy", "minimum_password_score", "password_reset_limit")
+
+
 class TestUser(IntegrationTestCase):
 	def setUp(self):
 		counter_prefix = "rl:frappe.core.doctype.user.user.update_password:"
 		frappe.cache.delete_keys(counter_prefix)
 		self.addCleanup(frappe.cache.delete_keys, counter_prefix)
+		self.password_settings = get_password_settings()
+		# the tests expect no password policy, and the rollback after each test turns it back on
+		frappe.db.set_single_value(
+			"System Settings", {"enable_password_policy": 0, "minimum_password_score": ""}
+		)
 
 	def tearDown(self):
-		# disable password strength test
-		frappe.db.set_single_value("System Settings", "enable_password_policy", 0)
-		frappe.db.set_single_value("System Settings", "minimum_password_score", "")
-		frappe.db.set_single_value("System Settings", "password_reset_limit", 3)
+		# code under test that commits also commits these settings, and the rollback then undoes
+		# their restore, so put back the values the test found
+		frappe.db.rollback()
+		frappe.clear_document_cache("System Settings", "System Settings")
 		frappe.set_user("Administrator")
+		if changed := {
+			field: value
+			for field, value in get_password_settings().items()
+			if value != self.password_settings[field]
+		}:
+			for field in changed:
+				value, default = self.password_settings[field]
+				frappe.db.set_single_value("System Settings", field, value)
+				# saving System Settings also copies the field to the site defaults
+				frappe.db.set_default(field, default)
+			frappe.db.commit()
 
 	def test_role_listing_requires_role_read(self):
 		desk_user = frappe.get_doc(
@@ -286,6 +308,23 @@ class TestUser(IntegrationTestCase):
 		self.assertTrue(not frappe.db.sql("""select * from `tabToDo` where allocated_to=%s""", (user.name,)))
 
 		frappe.copy_doc(self.globalTestRecords["Role"][1]).insert()
+
+	def test_disable_outside_request_ends_sessions(self):
+		with (
+			test_user(roles=[], user_type="Website User") as user,
+			patch.object(frappe.local, "login_manager", None, create=True),
+			patch.object(frappe.db, "commit") as commit,
+		):
+			sessions = frappe.qb.DocType("Sessions")
+			frappe.qb.into(sessions).columns(sessions.user, sessions.sid, sessions.sessiondata).insert(
+				*[(user.name, f"sid-to-end-{i}", "{}") for i in range(101)]
+			).run()
+			user.enabled = 0
+			user.save()
+			commit.assert_not_called()
+			self.assertEqual(frappe.db.count("Sessions", {"user": user.name}), 101)
+			frappe.db.after_commit.run()
+			self.assertEqual(frappe.db.count("Sessions", {"user": user.name}), 0)
 
 	def test_get_value(self):
 		user = get_user_by_email("test@example.com")
@@ -515,10 +554,26 @@ class TestUser(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True, ignore_if_duplicate=True)
 
-		frappe.rename_doc("User", user.name, new_name)
+		frappe.rename_doc("User", user.name, new_name, force=True)
 		self.assertTrue(frappe.db.exists("Notification Settings", new_name))
 
 		frappe.delete_doc("User", new_name)
+
+	def test_user_rename_refuses_another_users_email(self):
+		with test_user(roles=[], generated_id=True) as other:
+			user = frappe.new_doc(
+				"User", email="rename-clash@example.com", first_name="Clash", send_welcome_email=0
+			)
+			user.flags.random_id = True
+			user.insert()
+
+			with self.assertRaisesRegex(frappe.ValidationError, "already another user's email"):
+				frappe.rename_doc("User", user.name, other.email, force=True)
+
+			frappe.rename_doc("User", user.name, "rename-clash-renamed", force=True)
+			self.assertEqual(
+				frappe.db.get_value("User", "rename-clash-renamed", "email"), "rename-clash@example.com"
+			)
 
 	def test_user_rename_defers_the_owner_sweep(self):
 		new_name = "test_user_rename_owner_new@example.com"
@@ -530,7 +585,7 @@ class TestUser(IntegrationTestCase):
 		)
 
 		with patch("frappe.enqueue") as enqueue:
-			frappe.rename_doc("User", old_name, new_name)
+			frappe.rename_doc("User", old_name, new_name, force=True)
 
 		enqueue.assert_any_call(
 			"frappe.core.doctype.user.user.rewrite_owner_fields",
@@ -575,6 +630,151 @@ class TestUser(IntegrationTestCase):
 			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
 		)
 
+	def test_owner_sweep_in_batches_rewrites_every_range(self):
+		old_name = get_or_create_user("test_owner_sweep_batches@example.com")
+		new_name = "test_owner_sweep_batches_new@example.com"
+		taken_at = frappe.db.get_value("User", old_name, "creation")
+
+		todos = [frappe.get_doc({"doctype": "ToDo", "description": "swept"}).insert() for _ in range(6)]
+		for i, todo in enumerate(todos):
+			# odd rows were written by a new user who took the old name: they stay theirs
+			written_at = add_to_date(taken_at, minutes=1 if i % 2 else -1)
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", [t.name for t in todos])})
+
+		ranges = []
+
+		def name_ranges(table, size):
+			for bounds in _name_ranges(table, size):
+				ranges.append(bounds)
+				yield bounds
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			# one row per range, so every row starts a range and a wrong bound misses it
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
+
+		self.assertGreaterEqual(len(ranges), len(todos))
+		for i, todo in enumerate(todos):
+			expected = old_name if i % 2 else new_name
+			self.assertEqual(
+				frappe.db.get_value("ToDo", todo.name, ["owner", "modified_by"]), (expected, expected)
+			)
+
+	def test_owner_sweep_leaves_rows_of_a_user_who_takes_the_old_name_midway(self):
+		old_name, new_name = "test_owner_sweep_taken_midway", "test_owner_sweep_taken_midway_new"
+		email = "test_owner_sweep_taken_midway@example.com"
+		frappe.delete_doc("User", get_user_by_email(email), force=True, ignore_missing=True)
+		now = frappe.utils.now_datetime()
+
+		before, after = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("written before the rename", "written by the new holder")
+		)
+		for todo, written_at in ((before, add_to_date(now, days=-1)), (after, add_to_date(now, days=1))):
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+		# the sweep commits as it goes
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "User", old_name, force=True, ignore_missing=True)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (before.name, after.name))})
+
+		def name_ranges(table, size):
+			ranges = _name_ranges(table, size)
+			first = next(ranges)
+			# the old name is free when the sweep starts, and taken before its first range runs
+			frappe.new_doc("User", email=email, first_name="_Test", send_welcome_email=0).insert(
+				ignore_permissions=True, set_name=old_name
+			)
+			yield first
+			yield from ranges
+
+		with (
+			patch.object(frappe.db, "get_tables", return_value=["tabToDo"]),
+			patch("frappe.core.doctype.user.user._name_ranges", name_ranges),
+		):
+			rewrite_owner_fields(old_name, new_name, commit=True, batch_size=1)
+
+		self.assertEqual(
+			frappe.db.get_value("ToDo", before.name, ["owner", "modified_by"]), (new_name, new_name)
+		)
+		self.assertEqual(
+			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
+		)
+
+	@run_only_if(db_type_is.MARIADB)
+	def test_owner_sweep_does_not_block_writes_to_other_rows(self):
+		old_name, new_name = "test_owner_sweep_lock@example.com", "test_owner_sweep_lock_new@example.com"
+		swept, other_row = (
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+			for description in ("owned by the renamed user", "owned by someone else")
+		)
+		frappe.db.set_value("ToDo", swept.name, "owner", old_name, update_modified=False)
+		# the second connection only sees committed rows
+		frappe.db.commit()  # nosemgrep
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "ToDo", {"name": ("in", (swept.name, other_row.name))})
+
+		conf = frappe.conf
+		other = get_db(
+			socket=conf.db_socket,
+			host=conf.db_host,
+			port=conf.db_port,
+			user=conf.db_user,
+			password=conf.db_password,
+			cur_db_name=conf.db_name,
+		)
+		other.connect()
+		self.addCleanup(other.close)
+		other.sql("set session innodb_lock_wait_timeout = 1")
+
+		blocked = []
+		commit = frappe.db.commit
+
+		def delete_other_row_before_the_sweep_commits():
+			# the sweep's UPDATE on tabToDo has run and still holds its locks
+			if frappe.db.last_query.startswith("UPDATE `tabToDo`") and not blocked:
+				try:
+					other.sql("delete from `tabToDo` where name = %s", other_row.name)
+					blocked.append(False)
+				except frappe.QueryTimeoutError:
+					blocked.append(True)
+				other.rollback()
+			commit()
+
+		with patch.object(frappe.db, "commit", delete_other_row_before_the_sweep_commits):
+			rewrite_owner_fields(old_name, new_name, commit=True)
+
+		self.assertEqual(blocked, [False])
+		self.assertEqual(frappe.db.get_value("ToDo", swept.name, "owner"), new_name)
+
+		# the caller's transaction is back at REPEATABLE READ: it doesn't see a commit made after it began
+		def read():
+			return frappe.db.sql("select description from `tabToDo` where name = %s", other_row.name)
+
+		before = read()
+		other.sql("update `tabToDo` set description = 'changed' where name = %s", other_row.name)
+		other.commit()
+		self.assertEqual(read(), before)
+		# end the snapshot: with innodb_snapshot_isolation on, the cleanup's delete of the row
+		# changed above would fail with 1020
+		frappe.db.rollback()
+
 	def test_user_rename_and_delete_blocked_while_owner_sweep_is_pending(self):
 		freed, renamed, other, unrelated = (
 			get_or_create_user(email)
@@ -604,18 +804,20 @@ class TestUser(IntegrationTestCase):
 			patch("frappe.core.doctype.user.user.get_running_jobs_in_queue", return_value=[]),
 		):
 			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
-				frappe.rename_doc("User", renamed, "test_user_rename_pending_new@example.com")
+				frappe.rename_doc("User", renamed, "test_user_rename_pending_new@example.com", force=True)
 
 			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
-				frappe.rename_doc("User", other, renamed, merge=True)
+				frappe.rename_doc("User", other, renamed, merge=True, force=True)
 
 			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
-				frappe.rename_doc("User", freed, "test_user_rename_pending_freed_new@example.com")
+				frappe.rename_doc("User", freed, "test_user_rename_pending_freed_new@example.com", force=True)
 
 			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
 				frappe.delete_doc("User", freed)
 
-			frappe.rename_doc("User", unrelated, "test_user_rename_pending_unrelated_new@example.com")
+			frappe.rename_doc(
+				"User", unrelated, "test_user_rename_pending_unrelated_new@example.com", force=True
+			)
 
 	def test_user_rename_updates_private_workspace(self):
 		old_email = "test_user_rename_ws@example.com"
@@ -675,7 +877,7 @@ class TestUser(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 		with self.set_user(actor_name):
-			frappe.rename_doc("User", old_name, new_name)
+			frappe.rename_doc("User", old_name, new_name, force=True)
 
 		new_workspace = f"Test Rename Workspace-{new_name}"
 		self.assertTrue(frappe.db.exists("Workspace", new_workspace))
@@ -731,6 +933,26 @@ class TestUser(IntegrationTestCase):
 				self.assertEqual(frappe.local.response["http_status_code"], 429)
 			finally:
 				frappe.local.response = response
+
+	@IntegrationTestCase.change_settings("Website Settings", disable_signup=0)
+	def test_signup_roles(self):
+		from frappe.website.doctype.website_settings.website_settings import (
+			add_signup_role,
+			get_signup_roles,
+			remove_signup_role,
+		)
+
+		for role in ("Website Manager", "Knowledge Base Contributor", "Website Manager"):
+			add_signup_role(role)
+			self.addCleanup(remove_signup_role, role)
+		self.assertEqual(get_signup_roles(), ["Website Manager", "Knowledge Base Contributor"])
+
+		email = frappe.mock("email")
+		status, _ = sign_up(email, frappe.mock("name"), "")
+		self.assertEqual(status, 1)
+		roles = frappe.get_roles(get_user_by_email(email))
+		self.assertIn("Website Manager", roles)
+		self.assertIn("Knowledge Base Contributor", roles)
 
 	@IntegrationTestCase.change_settings("System Settings", password_reset_limit=6)
 	def test_reset_password(self):
@@ -874,12 +1096,12 @@ class TestUser(IntegrationTestCase):
 			user.save()
 			self.assertFalse(user.default_app)
 
-			frappe.set_user(user.name)
-			user.db_set("default_app", "next_erp")
-			user.reload()
-			self.assertTrue(user.default_app)
+			with self.set_user(user.name):
+				user.db_set("default_app", "next_erp")
+				user.reload()
+				self.assertTrue(user.default_app)
 
-			get_default_path()  # defaults will also trigger hooks logic
+				get_default_path()  # defaults will also trigger hooks logic
 
 	def test_reset_password_finds_the_user_by_email(self):
 		from frappe.core.doctype.user.user import reset_password
@@ -1099,6 +1321,7 @@ class TestUser(IntegrationTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			self.addCleanup(delete_alerts_for, user.name)
 			response = self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
 				{"user": user.name, "reason": "test", "sid": self.sid},
@@ -1108,6 +1331,23 @@ class TestImpersonation(FrappeAPITestCase):
 			self.assertEqual(resp.json["message"], user.name)
 
 
+def get_password_settings() -> dict:
+	return {
+		field: (
+			frappe.db.get_single_value("System Settings", field),
+			frappe.db.get_value("DefaultValue", {"parent": "__default", "defkey": field}, "defvalue"),
+		)
+		for field in PASSWORD_SETTINGS
+	}
+
+
+def delete_alerts_for(user):
+	frappe.db.rollback()
+	delete_committed_docs(
+		"Notification Log", *frappe.get_all("Notification Log", {"for_user": user}, pluck="name")
+	)
+
+
 class TestUserEmailHelpers(IntegrationTestCase):
 	def test_get_email_addresses(self):
 		with test_user(roles=[], generated_id=True) as user:
@@ -1115,9 +1355,14 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
 			)
 
+		with test_user(roles=[], generated_id=True, enabled=0) as user:
+			self.assertEqual(get_email_addresses([user.name]), set())
+			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
+
 	def test_get_mail_sender(self):
-		self.assertIsNone(get_mail_sender("Administrator"))
-		self.assertIsNone(get_mail_sender("Guest"))
+		self.assertEqual(get_mail_sender("Administrator"), "Administrator")
+		self.assertEqual(get_mail_sender("Guest"), "Guest")
 
 		with test_user(roles=[], generated_id=True) as user:
 			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
@@ -1134,16 +1379,12 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		with test_user(roles=[], generated_id=True) as user:
 			frappe.db.set_value("User", user.name, "email", f"{user.name}@frappe.invalid")
 			user = frappe.get_doc("User", user.name)
-			user.flags.skip_email_from_name = True
 			user.first_name = "Renamed"
 			user.save()
 
 			user.email = f"{user.name}-new@frappe.invalid"
 			with self.assertRaises(frappe.ValidationError):
 				user.save()
-
-		with test_user(roles=[]) as user, self.assertRaises(frappe.ValidationError):
-			frappe.rename_doc("User", user.name, f"{user.name}.invalid")
 
 	def test_email_patch_resets_a_standard_users_email_that_a_users_id_has(self):
 		from frappe.patches.v16_0.set_user_email_from_name import execute
@@ -1154,7 +1395,8 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		def add_user_named(name):
 			user = frappe.new_doc("User", email=f"_test_{frappe.generate_hash(length=6)}@example.com")
 			user.first_name = "Clash"
-			user.flags.skip_email_from_name = True
+			# a clash from before v17, which validation refuses now
+			user.flags.ignore_validate = True
 			user.insert(set_name=name)
 
 		def alerts_to(user):
@@ -1197,11 +1439,253 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		for name in ("_test_owner@example.com", "admin@example.com", "admin@frappe.invalid"):
 			user = frappe.new_doc("User", email=f"_test_{frappe.generate_hash(length=6)}@example.com")
 			user.first_name = "Clash"
-			user.flags.skip_email_from_name = True
+			user.flags.ignore_validate = True
 			user.insert(set_name=name)
 
 		with self.assertRaisesRegex(frappe.ValidationError, r"_test_owner@example\.com \([^)]*Administrator"):
 			execute()
+
+	def test_new_users_get_a_random_id(self):
+		with test_user(roles=[], generated_id=True, email="_test_random_id@example.com") as user:
+			self.assertNotIn("@", user.name)
+			self.assertEqual(user.email, "_test_random_id@example.com")
+
+			user.reload()
+			user.first_name = "Renamed"
+			user.save()
+			self.assertEqual(user.email, "_test_random_id@example.com")
+
+	def request_email_change_codes(self, user, new_email):
+		"""Request an email change as `user`; returns the codes sent to the current and the new email."""
+		with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+			request_email_change(new_email)
+
+		codes = {call.kwargs["recipients"]: call.kwargs["args"]["code"] for call in sendmail.call_args_list}
+		self.assertEqual(set(codes), {user.email, new_email.strip().lower()})
+		return codes[user.email], codes[new_email.strip().lower()]
+
+	def test_users_change_their_email_with_codes_sent_to_both_addresses(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(
+				user, " _Test_Email_Change_Code@Example.com "
+			)
+			with self.set_user(user.name):
+				confirm_email_change(current_code, new_code)
+				self.assertEqual(
+					frappe.db.get_value("User", user.name, "email"), "_test_email_change_code@example.com"
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
+				)
+
+	def test_email_change_needs_both_codes(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(user, "_test_both_codes@example.com")
+			with self.set_user(user.name):
+				self.assertRaisesRegex(
+					frappe.ValidationError, "current email", confirm_email_change, new_code, new_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "new email", confirm_email_change, current_code, current_code
+				)
+			self.assertNotEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_both_codes@example.com"
+			)
+
+	def test_email_change_request_ends_after_five_wrong_codes(self):
+		with test_user(roles=[], generated_id=True) as user:
+			current_code, new_code = self.request_email_change_codes(user, "_test_wrong_codes@example.com")
+			wrong_code = f"{(int(new_code) + 1) % 10**6:06}"
+			with self.set_user(user.name):
+				for _ in range(4):
+					self.assertRaisesRegex(
+						frappe.ValidationError, "incorrect", confirm_email_change, current_code, wrong_code
+					)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "Too many", confirm_email_change, current_code, wrong_code
+				)
+				self.assertRaisesRegex(
+					frappe.ValidationError, "expired", confirm_email_change, current_code, new_code
+				)
+
+	def test_a_new_email_change_request_replaces_the_old_one(self):
+		with test_user(roles=[], generated_id=True) as user:
+			first_codes = self.request_email_change_codes(user, "_test_first_new_email@example.com")
+			second_codes = self.request_email_change_codes(user, "_test_second_new_email@example.com")
+			with self.set_user(user.name):
+				self.assertRaises(frappe.ValidationError, confirm_email_change, *first_codes)
+				confirm_email_change(*second_codes)
+			self.assertEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_second_new_email@example.com"
+			)
+
+	def test_email_change_is_refused_for_a_taken_email(self):
+		with (
+			test_user(roles=[], generated_id=True) as user,
+			test_user(roles=[], generated_id=True) as other,
+		):
+			with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+				self.assertRaises(frappe.ValidationError, request_email_change, other.email)
+			sendmail.assert_not_called()
+
+			codes = self.request_email_change_codes(user, "_test_taken_later@example.com")
+			other.reload()
+			other.email = "_test_taken_later@example.com"
+			other.save()
+
+			with self.set_user(user.name):
+				self.assertRaisesRegex(frappe.ValidationError, "already used", confirm_email_change, *codes)
+			self.assertNotEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_taken_later@example.com"
+			)
+
+	def test_email_change_accepts_only_a_plain_email_address(self):
+		with test_user(roles=[], generated_id=True) as user:
+			for new_email in (
+				'"<b>Approve this</b>" <_test_display_name@example.com>',
+				"_test_first@example.com, _test_second@example.com",
+			):
+				with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+					self.assertRaises(frappe.InvalidEmailAddressError, request_email_change, new_email)
+				sendmail.assert_not_called()
+
+	def test_email_change_is_refused_if_the_email_changed_meanwhile(self):
+		with test_user(roles=[], generated_id=True) as user:
+			codes = self.request_email_change_codes(user, "_test_requested_email@example.com")
+			frappe.db.set_value("User", user.name, "email", "_test_changed_by_admin@example.com")
+
+			with self.set_user(user.name):
+				self.assertRaisesRegex(frappe.ValidationError, "changed after", confirm_email_change, *codes)
+			self.assertEqual(
+				frappe.db.get_value("User", user.name, "email"), "_test_changed_by_admin@example.com"
+			)
+
+	def test_email_change_can_be_disallowed(self):
+		with (
+			test_user(roles=[], generated_id=True) as user,
+			change_settings("System Settings", disallow_email_change=1),
+			self.set_user(user.name),
+		):
+			self.assertRaises(
+				frappe.PermissionError, request_email_change, "_test_disallowed_email@example.com"
+			)
+
+	def test_change_email_shows_only_for_own_profile_when_allowed(self):
+		with (
+			test_user(roles=["Desk User"], generated_id=True) as user,
+			test_user(roles=["System Manager"], generated_id=True) as manager,
+		):
+			with self.set_user(user.name):
+				doc = frappe.get_doc("User", user.name)
+				doc.run_method("onload")
+				self.assertTrue(doc.get_onload().get("can_request_email_change"))
+
+				with change_settings("System Settings", disallow_email_change=1):
+					doc = frappe.get_doc("User", user.name)
+					doc.run_method("onload")
+					self.assertFalse(doc.get_onload().get("can_request_email_change"))
+
+			with self.set_user(manager.name):
+				doc = frappe.get_doc("User", manager.name)
+				doc.run_method("onload")
+				self.assertFalse(doc.get_onload().get("can_request_email_change"))
+
+	def test_only_system_managers_change_emails(self):
+		with test_user(roles=["Desk User"], generated_id=True) as user, self.set_user(user.name):
+			user = frappe.get_doc("User", user.name)
+			user.email = "_test_changed_myself@example.com"
+			self.assertRaises(frappe.PermissionError, user.save)
+
+			admin = frappe.get_doc("User", "Administrator")
+			admin.email = "_test_changed_admin@example.com"
+			self.assertRaises(frappe.PermissionError, admin.run_method, "validate")
+
+	def test_email_as_user_id_in_tests_when_any_installed_app_sets_it(self):
+		from frappe.core.doctype.user.user import email_as_user_id_in_tests
+
+		with patch("frappe.get_hooks", return_value=[]):
+			self.assertFalse(email_as_user_id_in_tests())
+		with patch("frappe.get_hooks", return_value=[True]):
+			self.assertTrue(email_as_user_id_in_tests())
+
+	def test_test_user_id_follows_email_as_user_id_in_tests(self):
+		with patch("frappe.core.doctype.user.user.email_as_user_id_in_tests", return_value=False):
+			with test_user(roles=[]) as user:
+				self.assertNotEqual(user.name, user.email)
+			with test_user(roles=[], email_as_id=True) as user:
+				self.assertEqual(user.name, user.email)
+
+		with patch("frappe.core.doctype.user.user.email_as_user_id_in_tests", return_value=True):
+			with test_user(roles=[]) as user:
+				self.assertEqual(user.name, user.email)
+			with test_user(roles=[], generated_id=True) as user:
+				self.assertNotEqual(user.name, user.email)
+
+	def test_changing_the_email_invalidates_a_sent_reset_link(self):
+		with test_user(roles=[], generated_id=True) as user:
+			user.db_set("reset_password_key", "_test_reset_key")
+			user.reload()
+			user.email = "_test_changed_email@example.com"
+			user.save()
+
+			self.assertFalse(frappe.db.get_value("User", user.name, "reset_password_key"))
+
+	def test_email_cant_be_another_users_id(self):
+		with (
+			test_user(roles=[], email="_test_old_id@example.com") as old,
+			test_user(roles=[], generated_id=True) as new,
+		):
+			old.email = "_test_new_address@example.com"
+			old.save()
+
+			new.reload()
+			new.email = old.name
+			self.assertRaises(frappe.ValidationError, new.save)
+
+			admin = frappe.get_doc("User", "Administrator")
+			admin.email = old.name
+			self.assertRaises(frappe.ValidationError, admin.run_method, "validate")
+
+	def test_id_cant_be_another_users_email(self):
+		with test_user(roles=[], generated_id=True, email="_test_taken_address@example.com"):
+			user = frappe.new_doc("User", email="_test_other_address@example.com", first_name="Taken")
+			self.assertRaises(frappe.ValidationError, user.insert, set_name="_Test_Taken_Address@example.com")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		user = frappe.new_doc("User", email="_test_other_address@example.com", first_name="Taken")
+		self.assertRaises(frappe.ValidationError, user.insert, set_name=admin_email)
+
+	def test_email_can_be_the_users_own_id_in_another_case(self):
+		user = frappe.new_doc("User", email="_test_mixed_case_other@example.com", first_name="Mixed")
+		user.insert(set_name="_Test_Mixed_Case@Example.com")
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_permissions=True)
+
+		user.email = "_test_mixed_case@example.com"
+		user.save()
+		self.assertEqual(user.email, "_test_mixed_case@example.com")
+
+	def test_import_keeps_the_given_id(self):
+		user = frappe.new_doc("User", email="_test_imported@example.com", first_name="Imported")
+		user.name = "_Test_Imported@Example.com"
+		frappe.flags.in_import = True
+		try:
+			user.insert()
+		finally:
+			frappe.flags.in_import = False
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_permissions=True)
+
+		self.assertEqual(user.name, "_Test_Imported@Example.com")
+
+	def test_standard_users_need_a_valid_email(self):
+		admin = frappe.get_doc("User", "Administrator")
+		admin.email = "not-an-email"
+		self.assertRaises(frappe.InvalidEmailAddressError, admin.run_method, "validate")
+
+	def test_guests_email_cant_be_changed(self):
+		guest = frappe.get_doc("User", "Guest")
+		guest.email = "_test_guest_inbox@example.com"
+		guest.flags.ignore_permissions = True
+		self.assertRaises(frappe.ValidationError, guest.run_method, "validate")
 
 	def test_users_are_found_by_email(self):
 		from frappe.core.doctype.user.user import user_query
@@ -1279,7 +1763,8 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
 		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
-		self.assertIsNone(get_user_display_id(None))
+		with self.set_user("Guest"):
+			self.assertEqual(get_user_display_id(), "Guest")
 
 	def test_get_system_managers(self):
 		from frappe.email import get_system_managers as get_system_manager_emails
@@ -1410,19 +1895,19 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				frappe.get_all("Contact", filters={"user": user.name}, pluck="name"), [contact.name]
 			)
 
-	def test_contact_follows_a_renamed_user(self):
-		old_name = "_test_contact_rename@example.com"
+	def test_renamed_user_keeps_their_email_and_contact(self):
+		email = "_test_contact_rename@example.com"
 		new_name = "_test_contact_renamed@example.com"
-		user = frappe.new_doc("User", email=old_name, first_name="Renamed")
+		user = frappe.new_doc("User", email=email, first_name="Renamed")
 		user.insert()
 		self.addCleanup(frappe.delete_doc, "User", new_name, force=True)
-		contact = frappe.db.get_value("Contact", {"user": old_name})
-		frappe.db.set_value("Contact", contact, "owner", old_name)
+		contact = frappe.db.get_value("Contact", {"user": user.name})
 
-		frappe.rename_doc("User", old_name, new_name, force=True)
+		frappe.rename_doc("User", user.name, new_name, force=True)
 
+		self.assertEqual(frappe.db.get_value("User", new_name, "email"), email)
 		self.assertEqual(frappe.get_all("Contact", filters={"user": new_name}, pluck="name"), [contact])
-		self.assertEqual(frappe.db.get_value("Contact", contact, "email_id"), new_name)
+		self.assertEqual(frappe.db.get_value("Contact", contact, "email_id"), email)
 
 
 @contextmanager
@@ -1433,13 +1918,15 @@ def test_user(
 	roles: list[str],
 	commit=False,
 	generated_id=False,
+	email_as_id=False,
 	**kwargs,
 ):
 	"""Create a user for the duration of the test.
 
-	`generated_id` gives the user a random ID instead of their email. Saving a freshly loaded copy
-	of such a user fails: validation copies the ID into the email.
+	The user's ID follows `email_as_user_id_in_tests`. `generated_id` gives them a random ID, like new
+	users get; `email_as_id` makes their email the ID, for tests about users created before v17.
 	"""
+	assert not (generated_id and email_as_id), "pass only one of `generated_id` and `email_as_id`"
 	try:
 		first_name = first_name or frappe.generate_hash()
 		email = email or (first_name + "@example.com")
@@ -1451,13 +1938,19 @@ def test_user(
 			**kwargs,
 		)
 		user.append_roles(*roles)
-		user.flags.skip_email_from_name = generated_id
-		user.insert(set_name=frappe.generate_hash(length=10) if generated_id else None)
+		user.flags.random_id = generated_id
+		user.flags.email_as_id = email_as_id
+		user.insert()
 		yield user
 		commit and frappe.db.commit()
 	finally:
-		user.delete(force=True, ignore_permissions=True)
-		commit and frappe.db.commit()
+		if commit:
+			delete_committed_docs("User", user.name)
+		else:
+			contacts = frappe.get_all("Contact", {"user": user.name}, pluck="name")
+			user.delete(force=True, ignore_permissions=True)
+			for contact in contacts:
+				frappe.delete_doc("Contact", contact, force=True, ignore_permissions=True)
 
 
 def get_or_create_user(email: str) -> str:

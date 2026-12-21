@@ -23,6 +23,9 @@ const FILTERABLE_FIELDTYPES = new Set([
   "Datetime",
 ]);
 
+/** The standard column holding a record's assignees, as a JSON list of user IDs. */
+export const ASSIGNED_TO = "_assign";
+
 /** Standard fields every doctype can be filtered on, prepended ahead of the
  *  meta fields. Mirrors the `standard_fields` list in `get_filterable_fields`. */
 const STANDARD_FIELDS: ReadonlyArray<
@@ -43,7 +46,14 @@ const STANDARD_FIELDS: ReadonlyArray<
   },
   { fieldname: "_user_tags", fieldtype: "Data", label: "Tags" },
   { fieldname: "_liked_by", fieldtype: "Data", label: "Like" },
-  { fieldname: "_assign", fieldtype: "Text", label: "Assigned To" },
+  // A Text column, so it keeps text operators; `options` says its values are
+  // users, so the value input picks one.
+  {
+    fieldname: ASSIGNED_TO,
+    fieldtype: "Text",
+    label: "Assigned To",
+    options: "User",
+  },
   { fieldname: "creation", fieldtype: "Datetime", label: "Created On" },
   { fieldname: "modified", fieldtype: "Datetime", label: "Last Updated On" },
 ];

@@ -608,7 +608,7 @@ class SendMailContext:
 		file.insert()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def retry_sending(queues: str | list[str]):
 	if not frappe.has_permission("Email Queue", throw=True):
 		return
@@ -626,7 +626,7 @@ def retry_sending(queues: str | list[str]):
 	).where(email_queue.name.isin(queues) & (email_queue.status == "Error")).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_now(name: str | int, force_send: bool = False):
 	record = EmailQueue.find(name)
 	if record:
@@ -634,7 +634,7 @@ def send_now(name: str | int, force_send: bool = False):
 		record.send(force_send=force_send)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def toggle_sending(enable: bool | int | str):
 	frappe.only_for("System Manager")
 	suspend_value = 0 if sbool(enable) else 1
@@ -809,7 +809,7 @@ class QueueBuilder:
 
 	@property
 	def sender(self):
-		if not self._sender or self._sender == "Administrator":
+		if not self._sender or self._sender in frappe.STANDARD_USERS:
 			email_account = self.get_outgoing_email_account()
 			return email_account.default_sender
 		return self._sender
@@ -1018,6 +1018,7 @@ class QueueBuilder:
 					),
 					now=frappe.in_test or send_now,
 					queue="long",
+					enqueue_after_commit=not (frappe.in_test or send_now),
 				)
 
 	def send_emails(self, queue_data, final_recipients):

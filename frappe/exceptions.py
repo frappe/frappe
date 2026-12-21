@@ -42,6 +42,10 @@ class PermissionError(Exception):
 	http_status_code = 403
 
 
+class WebsiteUserNotAllowedError(PermissionError):
+	pass
+
+
 class DoesNotExistError(ValidationError):
 	http_status_code = 404
 
@@ -232,6 +236,7 @@ class CircularLinkingError(ValidationError):
 
 
 class SecurityException(Exception):
+	http_status_code = 429
 	skip_error_log = True
 
 
@@ -277,6 +282,11 @@ class InReadOnlyMode(ValidationError):
 	skip_error_log = True
 
 
+class BackgroundJobStopped(Exception):
+	"""Raised into a running job's own thread to force it to stop (lite mode's worker has
+	no process of its own to send a real stop signal to)."""
+
+
 class SessionBootFailed(ValidationError):
 	http_status_code = 500
 
@@ -286,6 +296,10 @@ class QueueOverloaded(ValidationError):
 
 
 class PrintFormatError(ValidationError):
+	pass
+
+
+class DocumentAccessNotAllowedError(ValidationError):
 	pass
 
 
