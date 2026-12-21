@@ -61,6 +61,22 @@ export async function fetchBootConfig(): Promise<BootConfig> {
   }
 }
 
+// What the site's public apps ship, by kind: the names an event may carry as they are.
+export type PublicNames = Partial<Record<"apps" | "doctypes", string[]>> &
+  Record<string, string[] | undefined>;
+
+export const PUBLIC_NAMES_METHOD =
+  "frappe.utils.telemetry.pulse.client.public_names";
+
+// Degrades to {} on any error, so every name goes as "custom".
+export async function fetchPublicNames(): Promise<PublicNames> {
+  try {
+    return (await call(PUBLIC_NAMES_METHOD)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
 export const DEFAULT_PULSE_CLIENT_URL =
   "https://pulse.m.frappe.cloud/assets/pulse/js/pulse_client.js";
 

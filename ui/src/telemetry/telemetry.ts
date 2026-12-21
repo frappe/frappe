@@ -3,10 +3,12 @@ import type { Router, RouteLocationNormalized } from "vue-router";
 
 import {
   fetchBootConfig,
+  fetchPublicNames,
   loadPulseClient,
   type BootConfig,
   type PulseAnonymousMode,
   type PulseClient,
+  type PublicNames,
   type PulseContext,
 } from "./pulse";
 
@@ -21,6 +23,12 @@ let askAgainRun = 0;
 // A host can answer "off" for a moment while it finishes setting up a new site, and a page
 // asks only once. The first page a new site's owner opens (setup) asks again a few times.
 const ASK_AGAIN_AFTER_MS = [3_000, 10_000, 30_000];
+
+// What the site's public apps ship, asked for once and only when an event is sent.
+let publicNames: Promise<PublicNames> | null = null;
+const CUSTOM = "custom";
+// Names the app's own code chose: they go only if the app is a public one.
+const APP_NAMED = ["route", "step", "from_step", "to_step"];
 
 const appName = ref<string>();
 const isEnabled = ref(false);
@@ -46,7 +54,7 @@ export function useTelemetry() {
     askAgainWhileOff: () => askAgainWhileOff(0),
     capture: (event_name: string, data: Record<string, any> = {}) => {
       if (!isEnabled.value || !appName.value) return;
-      client?.capture(event_name, appName.value, data);
+      send(event_name, data);
     },
     getDistinctId: () => client?.getDistinctId?.() ?? "",
   });
@@ -68,6 +76,33 @@ export interface TelemetryPluginOptions {
   router?: Router;
   // Route → PII-safe string. Defaults to the matched path pattern (e.g. "/orders/:id").
   scrubRoute?: (to: RouteLocationNormalized) => string;
+}
+
+// A name goes out only if a public app ships it, else as "custom". An install with its own host
+// and key sends what it says.
+function send(event: string, data: Record<string, any>) {
+  const app = appName.value;
+  if (!app) return;
+  if (lastOptions && hasOwnConfig(lastOptions)) return client?.capture(event, app, data);
+
+  // in the order the events happened: the names are one promise
+  publicNames ??= fetchPublicNames();
+  publicNames.then((names) => client?.capture(event, app, withPublicNames(data, names, app)));
+}
+
+function withPublicNames(data: Record<string, any>, names: PublicNames, app: string) {
+  const public_ = new Set(names.apps);
+  const pick = (kind: string, name: unknown) =>
+    typeof name === "string" && names[kind]?.includes(name) ? name : CUSTOM;
+
+  const scrubbed = { ...data };
+  if ("doctype" in scrubbed) scrubbed.doctype = pick("doctypes", scrubbed.doctype);
+  if ("app" in scrubbed) scrubbed.app = pick("apps", scrubbed.app);
+  if (Array.isArray(scrubbed.apps)) scrubbed.apps = scrubbed.apps.map((a) => pick("apps", a));
+  for (const key of APP_NAMED) {
+    if (key in scrubbed && !public_.has(app)) scrubbed[key] = CUSTOM;
+  }
+  return scrubbed;
 }
 
 function defaultScrubRoute(to: RouteLocationNormalized): string {
@@ -100,6 +135,7 @@ async function installTelemetry(options: TelemetryPluginOptions) {
   // does, and `site` and `getContext` are ignored so no app can send either by name.
   const ownConfig = hasOwnConfig(options);
   const fetched: BootConfig = ownConfig ? {} : await fetchBootConfig();
+  publicNames = null;
 
   const getContext =
     (ownConfig && options.getContext) || (() => ({ user: fetched.user }));
@@ -167,7 +203,7 @@ function setupPageviewTracking(
     if (!isEnabled.value || !appName.value || to.fullPath === lastFullPath)
       return;
     lastFullPath = to.fullPath;
-    client?.capture("pageview", appName.value, { route: scrub(to) });
+    send("pageview", { route: scrub(to) });
   };
 
   // afterEach missed the initial navigation if it resolved during install's awaits,

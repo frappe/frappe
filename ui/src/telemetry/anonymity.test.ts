@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 
 const pulse = vi.hoisted(() => ({
   fetchBootConfig: vi.fn(),
+  fetchPublicNames: vi.fn(),
   loadPulseClient: vi.fn(),
 }));
 
@@ -23,6 +24,10 @@ beforeEach(() => {
     enabled: true,
     site: "site_0123456789abcdef",
     user: "user_0123456789abcdef",
+  });
+  pulse.fetchPublicNames.mockReset().mockResolvedValue({
+    apps: ["frappe", "suite"],
+    doctypes: ["Customer", "ToDo"],
   });
   pulse.loadPulseClient.mockReset().mockImplementation(async () => ({
     init: async () => true,
@@ -80,5 +85,67 @@ describe("what an app sends about its pages", () => {
     const [own] = pulse.loadPulseClient.mock.calls[1];
     expect(own.site).toBe("acme.example.com");
     expect(own.getContext()).toEqual(mine.getContext());
+  });
+
+  it("sends custom for a route of an app that is not a public one", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ["/", "/:doctype/:name"].map((path) => ({ path, component: page })),
+    });
+    await router.push("/");
+    await telemetryPlugin.install(undefined, { app_name: "acme_integrations", router });
+    await router.isReady();
+    await router.push("/Customer/ACME-SECRET-0001");
+
+    const routes = capture.mock.calls.map(([, , props]) => props.route);
+    expect(routes).toEqual(["custom", "custom"]);
+    expect(JSON.stringify(capture.mock.calls)).not.toContain("acme_integrations/");
+  });
+});
+
+describe("what an app sends in an event", () => {
+  it("sends a doctype only if a public app ships it", async () => {
+    await telemetryPlugin.install(undefined, { app_name: "suite" });
+    const { capture: send } = useTelemetry();
+
+    send("email_sent", { doctype: "Customer" });
+    send("email_sent", { doctype: "Tata Motors Vendor Visit" });
+    send("setup_step_viewed", { step: "invite_team", apps: ["frappe", "acme_integrations"] });
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(3));
+
+    expect(capture.mock.calls.map(([, , props]) => props)).toEqual([
+      { doctype: "Customer" },
+      { doctype: "custom" },
+      { step: "invite_team", apps: ["frappe", "custom"] },
+    ]);
+  });
+
+  it("sends custom for the steps of an app that is not a public one", async () => {
+    await telemetryPlugin.install(undefined, { app_name: "acme_integrations" });
+    useTelemetry().capture("setup_step_viewed", { step: "connect_acme_erp" });
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+
+    expect(capture.mock.calls[0][2]).toEqual({ step: "custom" });
+  });
+
+  it("sends custom for everything when the backend cannot say what is public", async () => {
+    pulse.fetchPublicNames.mockResolvedValue({});
+    await telemetryPlugin.install(undefined, { app_name: "suite" });
+    useTelemetry().capture("email_sent", { doctype: "Customer", step: "a" });
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+
+    expect(capture.mock.calls[0][2]).toEqual({ doctype: "custom", step: "custom" });
+  });
+
+  it("leaves what an app sends with its own key as the app wrote it", async () => {
+    await telemetryPlugin.install(undefined, {
+      app_name: "acme_integrations",
+      host: "https://p.example.com",
+      apiKey: "k",
+    });
+    useTelemetry().capture("email_sent", { doctype: "Tata Motors Vendor Visit" });
+
+    expect(capture.mock.calls[0][2]).toEqual({ doctype: "Tata Motors Vendor Visit" });
+    expect(pulse.fetchPublicNames).not.toHaveBeenCalled();
   });
 });

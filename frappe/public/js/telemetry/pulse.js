@@ -2,6 +2,18 @@
 // runtime, same as frappe-ui apps. There's no bundled framework copy to keep in
 // sync. Telemetry already depends on pulse being reachable (that's where events
 // POST), so loading the client from there adds no new failure mode.
+// what a name becomes unless a public app ships it
+const CUSTOM = "custom";
+// the views whose second route segment names a record, and the kind of record
+const SECOND_SEGMENT = {
+	Form: "doctypes",
+	List: "doctypes",
+	Tree: "doctypes",
+	print: "doctypes",
+	"query-report": "reports",
+	"dashboard-view": "dashboards",
+	Workspaces: "workspaces",
+};
 const DEFAULT_PULSE_CLIENT_URL = "https://pulse.m.frappe.cloud/assets/pulse/js/pulse_client.js";
 
 class PulseProvider {
@@ -71,38 +83,92 @@ class PulseProvider {
 		}
 
 		frappe.router.on("change", () => {
-			this.capture("pageview", "frappe", { route: this.scrub_route(frappe.get_route()) });
+			const route = frappe.get_route();
+			this.public_names().then((names) => {
+				this.capture("pageview", "frappe", { route: this.scrub_route(route, names) });
+			});
 		});
 	}
 
-	// Only the view and the doctype go out. Any other segment can be a document, report,
-	// dashboard or private page name.
-	scrub_route(route) {
+	// What the site's public apps ship: a name outside it goes as `custom`. Asked for once and
+	// only when an event needs it, so Desk's boot does not carry it. If it cannot be had,
+	// everything is `custom`.
+	public_names() {
+		this.names_promise ||= frappe
+			.call({
+				type: "GET",
+				method: "frappe.utils.telemetry.pulse.client.public_names",
+				silent: true,
+			})
+			.then((r) => r.message || {})
+			.catch(() => ({}))
+			.then((names) => {
+				const sets = {};
+				for (const [kind, list] of Object.entries(names)) sets[kind] = new Set(list);
+				return sets;
+			});
+		return this.names_promise;
+	}
+
+	pick(names, kind, name) {
+		return names[kind]?.has(name) ? name : CUSTOM;
+	}
+
+	// Only the view and the names a public app ships go out. Any other segment can be a
+	// document, a saved report or a private page.
+	scrub_route(route, names) {
 		if (!route?.length) return "";
 
-		const [view, doctype] = route;
-		const has_doctype = ["Form", "List", "Tree", "print"].includes(view);
+		const [view, name] = route;
 
 		return route
 			.map((part, i) => {
-				if (i === 0 || (i === 1 && has_doctype)) return part;
+				if (i === 0) {
+					if (view in SECOND_SEGMENT) return part;
+					// a page or a workspace
+					return names.pages?.has(part) || names.workspaces?.has(part) ? part : CUSTOM;
+				}
+				if (i === 1 && view in SECOND_SEGMENT)
+					return this.pick(names, SECOND_SEGMENT[view], part);
 				if (i === 2 && view === "List") {
 					if (frappe.router.list_views.includes(String(part).toLowerCase())) return part;
 				}
 				// a Single's form is named after its doctype
-				if (i === 2 && view === "Form" && part === doctype) return part;
+				if (i === 2 && view === "Form" && part === name) {
+					return this.pick(names, "doctypes", part);
+				}
 				return "*";
 			})
 			.join("/");
 	}
 
+	// The names in properties go through the same check as the server's: a doctype or app only
+	// this site has is `custom`.
+	scrub_props(props, names) {
+		if (!props) return props;
+
+		const scrubbed = { ...props };
+		if ("doctype" in scrubbed)
+			scrubbed.doctype = this.pick(names, "doctypes", scrubbed.doctype);
+		if ("app" in scrubbed) scrubbed.app = this.pick(names, "apps", scrubbed.app);
+		if (Array.isArray(scrubbed.apps)) {
+			scrubbed.apps = scrubbed.apps.map((app) => this.pick(names, "apps", app));
+		}
+		return scrubbed;
+	}
+
 	capture(event, app, props) {
 		if (!this.enabled) return;
-		if (this.client) {
-			this.client.capture(event, app, props);
-		} else {
-			this.pending.push([event, app, props]);
-		}
+
+		// in the order the events happened: the names are one promise
+		this.public_names().then((names) => {
+			props = this.scrub_props(props, names);
+			if (this.client) {
+				this.client.capture(event, app, props);
+			} else {
+				this.pending.push([event, app, props]);
+			}
+		});
 	}
 }
 
