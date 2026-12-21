@@ -145,13 +145,14 @@ test.describe("List View — Column resize handle without System Manager", () =>
 			user: test_user,
 			role: "System Manager",
 		});
+		const test_user_id = await admin.user_id(test_user);
 		todo = await admin.insert_doc("ToDo", {
 			description: "Column resize handle test",
-			allocated_to: test_user,
+			allocated_to: test_user_id,
 		});
 		await admin.call("frappe.tests.ui_test_helpers.create_list_layout_test_layout", {
 			filter_name: own_layout,
-			for_user: test_user,
+			for_user: test_user_id,
 			columns: layout_columns,
 		});
 		await admin.call("frappe.tests.ui_test_helpers.create_list_layout_test_layout", {

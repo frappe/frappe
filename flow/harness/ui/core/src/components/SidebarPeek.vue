@@ -43,8 +43,7 @@
 
 <script setup>
 import { computed, inject, ref } from "vue"
-import HoverCard from "frappe-ui/src/components/HoverCard/HoverCard.vue"
-import KeyboardShortcut from "frappe-ui/src/components/KeyboardShortcut/KeyboardShortcut.vue"
+import { HoverCard, KeyboardShortcut } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { __ } from "../translate.js"

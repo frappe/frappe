@@ -161,8 +161,7 @@
 
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
-import { usePortalTarget } from "frappe-ui/src/composables/usePortalTarget"
+import { Button, usePortalTarget } from "frappe-ui"
 
 import { buildTranscriptRows, formatCost, formatTime, formatTokens, userAttachments, userText } from "../transcript.js"
 import { __ } from "../translate.js"

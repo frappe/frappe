@@ -78,6 +78,7 @@ frappe.ready(function () {
 						field.only_select = true;
 					}
 					field.is_web_form = true;
+					setup_attach_options(field);
 				});
 
 				if (df.fieldtype === "Attach") {
@@ -99,12 +100,16 @@ frappe.ready(function () {
 			if (df.fieldtype === "Table MultiSelect") {
 				df.ignore_link_validation = true;
 			}
-			if (["Attach", "Attach Image"].includes(df.fieldtype)) {
-				if (typeof df.options !== "object") {
-					df.options = {};
-				}
-				df.options.disable_file_browser = true;
-			}
+			setup_attach_options(df);
 		});
+	}
+
+	function setup_attach_options(df) {
+		if (!["Attach", "Attach Image"].includes(df.fieldtype)) return;
+		if (!df.options || typeof df.options !== "object") {
+			df.options = {};
+		}
+		df.options.disable_file_browser = true;
+		df.options.allow_google_drive = false;
 	}
 });

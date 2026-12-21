@@ -12,5 +12,10 @@ frappe.views.calendar["Event"] = {
 		Public: "success",
 		Private: "info",
 	},
+	gantt_statuses: {
+		done: ["Completed", "Closed"],
+		stopped: ["Cancelled"],
+		never_late: true,
+	},
 	get_events_method: "frappe.desk.doctype.event.event.get_events",
 };

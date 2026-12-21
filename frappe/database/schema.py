@@ -299,10 +299,7 @@ class DbColumn:
 			return
 
 		# type
-		if current_def["type"] != column_type and not (
-			# XXX: MariaDB JSON is same as longtext and information schema still returns longtext
-			current_def["type"] == "longtext" and column_type == "json" and frappe.db.db_type == "mariadb"
-		):
+		if column_type_changed(current_def["type"], column_type):
 			self.table.change_type.append(self)
 
 		# unique
@@ -434,6 +431,13 @@ def validate_column_length(fieldname, max_length=None):
 		frappe.throw(_("Fieldname is limited to {0} bytes ({1})").format(max_length, fieldname))
 	if len(fieldname) > max_length:
 		frappe.throw(_("Fieldname is limited to {0} characters ({1})").format(max_length, fieldname))
+
+
+def column_type_changed(current_type, column_type):
+	# XXX: MariaDB JSON is same as longtext and information schema still returns longtext
+	return current_type != column_type and not (
+		current_type == "longtext" and column_type == "json" and frappe.db.db_type == "mariadb"
+	)
 
 
 def get_definition(fieldtype, precision=None, length=None, *, options=None, duckdb=False):

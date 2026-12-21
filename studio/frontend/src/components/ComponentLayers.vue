@@ -62,7 +62,7 @@
 							}"
 							:contenteditable="element.editable"
 							:title="element.blockId"
-							@dblclick="element.editable = true"
+							@dblclick="startRename($event, element)"
 							@keydown.enter.stop.prevent="element.editable = false"
 							@blur="setBlockName($event, element)"
 						>
@@ -212,6 +212,14 @@ const trackLayer = (layers: Map<string, LayerInstance>, id: string, el: unknown)
 
 interface LayerBlock extends Block {
 	editable: boolean
+}
+
+const startRename = async (ev: MouseEvent, block: LayerBlock) => {
+	const label = ev.currentTarget as HTMLElement
+	block.editable = true
+	await nextTick()
+	label.focus()
+	window.getSelection()?.selectAllChildren(label)
 }
 
 const setBlockName = (ev: Event, block: LayerBlock) => {

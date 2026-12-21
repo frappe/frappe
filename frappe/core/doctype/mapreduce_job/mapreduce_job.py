@@ -201,7 +201,7 @@ def pause_tasks(job: str):
 		qb.update(mpt).set("status", "Paused").where(mpt.name.isin(queued)).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def start_execution(job: str | int):
 	job = int(job) if isinstance(job, str) else job
 	frappe.has_permission("MapReduce Job", ptype="write", doc=job, throw=True)
@@ -220,7 +220,7 @@ def start_execution(job: str | int):
 	atomically_schedule_tasks(job, 4)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def force_retry(job: str | int):
 	job = int(job) if isinstance(job, str) else job
 	frappe.has_permission("MapReduce Job", ptype="write", doc=job, throw=True)
@@ -239,14 +239,14 @@ def force_retry(job: str | int):
 	atomically_schedule_tasks(job, 4)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def pause_execution(job: str | int):
 	job = int(job) if isinstance(job, str) else job
 	frappe.has_permission("MapReduce Job", ptype="write", doc=job, throw=True)
 	pause_tasks(job)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_progress(job: str | int):
 	job = int(job) if isinstance(job, str) else job
 	frappe.has_permission("MapReduce Job", ptype="write", doc=job, throw=True)

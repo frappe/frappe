@@ -20,3 +20,14 @@ frappe.utils.datatable.get_translations = function () {
 
 	return translations;
 };
+
+// DataTable replaces the header on refresh. Sortable retains the old row until destroyed.
+frappe.utils.datatable.release_header = function (datatable) {
+	const sortable = datatable?.columnmanager?.sortable;
+	if (sortable?.el) sortable.destroy();
+};
+
+frappe.utils.datatable.destroy = function (datatable) {
+	frappe.utils.datatable.release_header(datatable);
+	datatable?.destroy();
+};

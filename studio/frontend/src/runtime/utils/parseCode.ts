@@ -1,5 +1,5 @@
 import { parse, parseExpressionAt } from "acorn"
-import type { Node } from "acorn"
+import type { Expression, Node, Super } from "acorn"
 import { LRUCache } from "@/runtime/utils/cache"
 import { DYNAMIC_EXPRESSION_CONTENT_REGEX } from "@/runtime/utils/constants"
 import { isRef, unref } from "vue"
@@ -96,6 +96,37 @@ export function toOptionalChaining(expression: string): string {
 	} catch {
 		return expression
 	}
+}
+
+const pathPartsCache = new LRUCache<string[] | null>(100)
+// `form["postal-code"]` and `rows[0].name` give ["form", "postal-code"] and ["rows", "0", "name"];
+// anything that is not a chain of keys on a name gives null
+export function getPathParts(path: string): string[] | null {
+	const cached = pathPartsCache.get(path)
+	if (cached !== undefined) return cached
+
+	let parts: string[] | null = null
+	try {
+		const expression = parseExpressionAt(path, 0, { ecmaVersion: "latest" })
+		if (!path.slice(expression.end).trim()) parts = getMemberKeys(expression)
+	} catch {}
+	pathPartsCache.set(path, parts)
+	return parts
+}
+
+function getMemberKeys(node: Expression | Super): string[] | null {
+	if (node.type === "Identifier") return [node.name]
+	if (node.type === "ChainExpression") return getMemberKeys(node.expression)
+	if (node.type !== "MemberExpression") return null
+	const { property } = node
+	const key =
+		!node.computed && property.type === "Identifier"
+			? property.name
+			: property.type === "Literal" && ["string", "number"].includes(typeof property.value)
+				? String(property.value)
+				: null
+	const objectKeys = getMemberKeys(node.object)
+	return key !== null && objectKeys ? [...objectKeys, key] : null
 }
 
 // Describe a reactive binding's kind for display ("function" | "computed" | "ref" | typeof).

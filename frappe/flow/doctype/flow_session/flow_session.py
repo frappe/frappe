@@ -52,15 +52,16 @@ class FlowSession(Document):
 		from frappe.types import DF
 
 		agent: DF.Link
-		attachments: DF.Table[FlowSessionAttachment]
 		approval_mode: DF.Literal["Ask", "Auto", "Auto-approve"]
+		attachments: DF.Table[FlowSessionAttachment]
+		general_access: DF.Literal["Restricted", "Everyone"]
+		guest_token: DF.Data | None
 		last_synced_seq: DF.Int
 		messages: DF.Table[FlowSessionMessage]
 		model: DF.Link | None
 		personal_trigger: DF.Check
 		source: DF.Literal["Manual", "Trigger"]
 		title: DF.Data | None
-		guest_token: DF.Data | None
 	# end: auto-generated types
 
 	def before_insert(self):
@@ -68,7 +69,8 @@ class FlowSession(Document):
 		if not self.flags.ignore_permissions:
 			frappe.has_permission("Flow Agent", "read", self.agent, throw=True)
 		# the flow server keeps the model a chat starts on, so the chat names it, not the agent
-		self.model = self.model or frappe.db.get_value("Flow Agent", self.agent, "model")
+		if self.agent:
+			self.model = self.current_model()
 
 	def validate(self):
 		self._validate_agent_unchanged()
@@ -79,7 +81,7 @@ class FlowSession(Document):
 	def on_update(self):
 		# a model saved on the record, as from Desk, must reach the flow server too
 		if not self.flags.in_insert and self.has_value_changed("model"):
-			self._send_model(self.model or frappe.db.get_value("Flow Agent", self.agent, "model"))
+			self._send_model(self.current_model())
 
 	def on_trash(self):
 		try:
@@ -88,6 +90,20 @@ class FlowSession(Document):
 			throw_server_error(exc)
 		_delete_runs([self.name])
 		_purge_attachment_chunks(self.name)
+
+	def current_model(self) -> str:
+		"""The Flow Model this chat runs on: its own, else its agent's."""
+		from frappe.flow.lib.model import agent_model
+
+		model = self.model or agent_model(self.agent)
+		if not model:
+			frappe.throw(
+				_(
+					"{0} has no model. Pick one for this chat, or ask a System Manager to choose a default model in Flow Settings."
+				).format(frappe.db.get_value("Flow Agent", self.agent, "title")),
+				title=_("No Model"),
+			)
+		return model
 
 	def validate_share(self, docshare):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
@@ -122,38 +138,16 @@ class FlowSession(Document):
 
 	@staticmethod
 	def clear_old_logs(days=30):
-		"""Delete trigger sessions and guest chats idle for `days` with their runs, transcript
-		and server copies. A person's chats are kept."""
-		cutoff = frappe.utils.add_days(frappe.utils.now(), -days)
-		sessions = frappe.get_all(
-			"Flow Session",
-			filters={"modified": ["<", cutoff]},
-			or_filters={"source": "Trigger", "owner": "Guest"},
-			pluck="name",
-		)
-		for batch in frappe.utils.create_batch(sessions, 100):
-			# lock the chats before their rows, the order a sync takes
-			frappe.db.get_values("Flow Session", {"name": ["in", batch]}, "name", for_update=True)
-			try:
-				for name in batch:
-					_delete_server_session(name)
-			except DaemonError:
-				frappe.log_error(title="Flow Session purge stopped: the flow server refused")
+		"""Delete trigger sessions and guest chats idle for `days`, and any chat idle past its
+		agent's Session Retention Days, with their runs, transcript and server copies. A person's
+		other chats are kept."""
+		for batch in frappe.utils.create_batch(_idle_sessions(days), 100):
+			# lock the chats before their rows, the order a sync takes; one used since is kept
+			deleted, stopped = _delete_server_sessions(_idle_sessions(days, batch))
+			if deleted:
+				_delete_session_rows(deleted)
+			if stopped:
 				return
-			_delete_runs(batch)
-			frappe.db.delete("Flow Session Message", {"parent": ["in", batch]})
-			_delete_attachment_files(batch)
-			frappe.db.delete("Flow Session Attachment", {"parent": ["in", batch]})
-			frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", batch]})
-			# what sharing leaves on a session: its Shared / Unshared comments and notifications
-			frappe.db.delete(
-				"Comment", {"reference_doctype": "Flow Session", "reference_name": ["in", batch]}
-			)
-			frappe.db.delete(
-				"Notification Log", {"document_type": "Flow Session", "document_name": ["in", batch]}
-			)
-			frappe.db.delete("Flow Session", {"name": ["in", batch]})
-			_purge_attachment_chunks(batch)
 
 	def transcript(self) -> list[dict[str, Any]]:
 		"""Return the conversation history in OpenAI message format."""
@@ -163,7 +157,7 @@ class FlowSession(Document):
 		"""This session's flow server config. Tools go as schemas; the server calls back to run them."""
 		from frappe.flow.daemon import lifecycle
 		from frappe.flow.doctype.flow_agent.flow_agent import DEFAULT_MAX_ITERATIONS
-		from frappe.flow.lib.model import model_config
+		from frappe.flow.lib.model import is_model_supported, model_config
 		from frappe.flow.tools.builtins import SCREEN_TOOL_SLUG
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
@@ -178,7 +172,7 @@ class FlowSession(Document):
 		config = {
 			"session_id": self.name,
 			"title": self.title,
-			**model_config(self.model or agent.model, check_permission=not is_guest_chat(agent)),
+			**model_config(self.current_model(), check_permission=not is_guest_chat(agent)),
 			**agent.session_tool_config(self.name),
 			"subagents": agent.subagent_configs(self.name, context),
 			"skills_enabled": False,
@@ -206,7 +200,12 @@ class FlowSession(Document):
 				"Flow Settings", "Flow Settings", "search_api_key"
 			)
 		small_model = frappe.db.get_single_value("Flow Settings", "small_model")
-		if small_model and frappe.db.get_value("Flow Model", small_model, "enabled"):
+		# one on a provider Flow dropped is left out: the chat's own model does its side jobs
+		if (
+			small_model
+			and frappe.db.get_value("Flow Model", small_model, "enabled")
+			and is_model_supported(small_model)
+		):
 			config["small_model"] = model_config(small_model, check_permission=False)
 		if agent.token_budget:  # none: no cap
 			config["token_budget"] = agent.token_budget
@@ -354,7 +353,7 @@ class FlowSession(Document):
 			frappe.throw(_("Flow Agent {0} is disabled.").format(agent.name), title=_("Disabled Agent"))
 		if self.model and not frappe.db.exists("Flow Model", self.model):
 			frappe.throw(_("This chat's model was deleted. Pick another model."), title=_("Model Deleted"))
-		model_config(self.model or agent.model, check_permission=not guest)
+		model_config(self.current_model(), check_permission=not guest)
 
 	def set_model(self, model: str) -> None:
 		self._send_model(model)
@@ -371,6 +370,7 @@ class FlowSession(Document):
 				api_key=config["api_key"],
 				api_base=config["api_base"],
 				model_params=config.get("model_params"),
+				api=config.get("api"),
 			)
 
 	def set_title(self, title: str) -> None:
@@ -507,6 +507,54 @@ def _delete_server_session(name: str) -> None:
 		except DaemonError as exc:
 			if exc.status != 404:
 				raise
+
+
+def _delete_server_sessions(names: list[str]) -> tuple[list[str], bool]:
+	"""Drop the flow server's copies of these chats. Return the ones it let go, and whether it
+	stopped answering. A chat with a run still going is kept for a later purge."""
+	deleted = []
+	for name in names:
+		try:
+			_delete_server_session(name)
+		except DaemonError as exc:
+			if exc.status == 409:
+				continue
+			frappe.log_error(title="Flow Session purge stopped: the flow server refused")
+			return deleted, True
+		deleted.append(name)
+	return deleted, False
+
+
+def _delete_session_rows(batch: list[str]) -> None:
+	"""Delete these chats with their runs, transcript, files and what sharing left on them."""
+	_delete_runs(batch)
+	frappe.db.delete("Flow Session Message", {"parent": ["in", batch]})
+	_delete_attachment_files(batch)
+	frappe.db.delete("Flow Session Attachment", {"parent": ["in", batch]})
+	frappe.db.delete("DocShare", {"share_doctype": "Flow Session", "share_name": ["in", batch]})
+	frappe.db.delete("Comment", {"reference_doctype": "Flow Session", "reference_name": ["in", batch]})
+	frappe.db.delete("Notification Log", {"document_type": "Flow Session", "document_name": ["in", batch]})
+	frappe.db.delete("Flow Session", {"name": ["in", batch]})
+	_purge_attachment_chunks(batch)
+
+
+def _idle_sessions(days: int, lock: list[str] | None = None) -> list[str]:
+	"""Trigger and guest chats idle for `days`, and chats idle past their agent's Session
+	Retention Days. With `lock`, only those of these chats, locked."""
+	table, now = frappe.qb.DocType("Flow Session"), frappe.utils.now()
+
+	def idle_for(days):
+		return table.modified < frappe.utils.add_days(now, -days)
+
+	idle = idle_for(days) & ((table.source == "Trigger") | (table.owner == "Guest"))
+	for agent in frappe.get_all(
+		"Flow Agent", filters={"session_retention_days": [">", 0]}, fields=["name", "session_retention_days"]
+	):
+		idle |= (table.agent == agent.name) & idle_for(agent.session_retention_days)
+	query = frappe.qb.from_(table).select(table.name).where(idle)
+	if lock is not None:
+		query = query.where(table.name.isin(lock)).for_update()
+	return query.run(pluck=True)
 
 
 def _delete_runs(sessions: list[str]) -> None:

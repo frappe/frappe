@@ -47,17 +47,17 @@
    "description": "Shipped by an app: the Desk can switch it on or off, nothing else.",
    "fieldname": "is_system_generated",
    "fieldtype": "Check",
-   "label": "System Generated",
+   "label": "Is Standard",
    "no_copy": 1,
    "read_only": 1
   },
   {
-   "description": "The app that ships this trigger.",
+   "description": "The app this trigger belongs to. It shows in that app's settings; with no app, it shows in every app's.",
    "fieldname": "app",
-   "fieldtype": "Data",
+   "fieldtype": "Autocomplete",
    "label": "App",
-   "no_copy": 1,
-   "read_only": 1
+   "options": "Installed Applications",
+   "read_only_depends_on": "eval:doc.is_system_generated"
   },
   {
    "fieldname": "column_break_meta",
@@ -169,7 +169,7 @@
    "link_fieldname": "trigger"
   }
  ],
- "modified": "2026-11-13 13:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Trigger",

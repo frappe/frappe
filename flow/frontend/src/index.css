@@ -1,4 +1,5 @@
 @import "@flow/ui-core/flow.css";
+@import "./lists.css";
 
 /* The same theme tuning as the harness web app, so the shared components look alike. */
 :root {
@@ -22,12 +23,6 @@
 	--outline-gray-1: #242424;
 	--outline-gray-2: #383838;
 	--outline-gray-3: #424242;
-}
-
-/* the island lays out by its own width (build-islands.mjs turns width media queries into
-   container queries), so a narrow panel beside a page gets the narrow layout */
-:host {
-	container-type: inline-size;
 }
 
 /* the panel's dialogs and menus cover the window, so they lay out by its width: the portal is a
@@ -67,16 +62,4 @@ body {
 /* the panel's dialogs cover the page, but its toasts keep to the panel */
 :host([data-panel]) [data-sonner-toaster] {
 	position: absolute;
-}
-
-/* Add model's list keeps one width while its results change with the id typed; the marker is on
-   its search box, where the Combobox puts the attributes it is given */
-[data-slot="content"]:has([data-add-model]) {
-	width: min(26rem, calc(100vw - 2rem));
-}
-
-/* the first run's model list is as wide as its box; the marker is on its rows, the only place
-   this Combobox lets one into the list */
-[data-slot="content"]:has([data-pick-model]) {
-	width: var(--reka-combobox-trigger-width);
 }

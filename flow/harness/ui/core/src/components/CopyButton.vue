@@ -26,7 +26,7 @@
 
 <script setup>
 import { onBeforeUnmount, ref } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
+import { Button } from "frappe-ui"
 
 import { __ } from "../translate.js"
 

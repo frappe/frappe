@@ -243,6 +243,8 @@ class ResolvedModelAuth:
 	provider_id: str | None = None
 	# Set only for an OAuth credential; the adapter runs it via `run_with_retries`.
 	refresh: RefreshAuth | None = None
+	# Set only for a custom endpoint: the API its server speaks
+	api: str | None = None
 
 
 async def resolve_model_auth(
@@ -265,6 +267,7 @@ async def resolve_model_auth(
 			base_url=credential.base_url,
 			source="Custom endpoint",
 			provider_id=custom_id,
+			api=credential.api,
 		)
 
 	spec = get_provider(provider_id) if provider_id else provider_for_model(model)

@@ -5,6 +5,7 @@ import frappe
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import (
 	SAFE_EXEC_CONFIG_KEY,
@@ -75,6 +76,14 @@ class TestSafeExec(IntegrationTestCase):
 		_locals = dict(out=None)
 		safe_exec("""out = frappe.utils.cint("1")""", None, _locals)
 		self.assertEqual(_locals["out"], 1)
+
+	def test_user_utils(self):
+		_locals = dict(out=None)
+		safe_exec("out = frappe.utils.get_email_address('Administrator')", None, _locals)
+		self.assertEqual(_locals["out"], frappe.db.get_value("User", "Administrator", "email"))
+
+		template = "{{ frappe.utils.get_user_display_id('Guest') }}"
+		self.assertEqual(render_template(template, {}, restrict_globals=True), "Guest")
 
 	def test_safe_eval_reads_documents(self):
 		note = frappe.new_doc("Note", title="Title")
@@ -419,9 +428,7 @@ class TestSafeDoc(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.delete_doc("DocType", "Test SafeDoc Parent", ignore_missing=True, force=True)
-		frappe.delete_doc("DocType", "Test SafeDoc Row", ignore_missing=True, force=True)
-		frappe.db.commit()
+		drop_test_doctypes("Test SafeDoc Parent", "Test SafeDoc Row")
 		super().tearDownClass()
 
 	def _make_parent(self, absolute_value=0):
@@ -560,6 +567,8 @@ class TestJinjaGlobals(IntegrationTestCase):
 		first = get_jenv()
 		# reinit to create a new local ctx, this "simulates" two request running in two diff
 		# thread.
+		frappe.db.rollback()
+		frappe.db.close()
 		frappe.init(frappe.local.site, force=True)
 		frappe.connect()
 		second = get_jenv()

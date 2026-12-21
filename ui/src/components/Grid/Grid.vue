@@ -192,7 +192,7 @@
 											:style="{ right: '0' }"
 											@click.stop
 										>
-											<Dropdown :options="rowMenu(row, rowIndex)">
+											<Dropdown :options="rowMenuOptions(row, rowIndex)">
 												<Button
 													variant="ghost"
 													icon="lucide-ellipsis"
@@ -280,6 +280,8 @@ import type { CellAt, RowAction } from "./cellNavigation";
 import { acceptsPaste, isBlock, parseBlock, planPaste } from "./pasteBlock";
 import type { PastePlan } from "./pasteBlock";
 import { translate as __ } from "../../utils/translate";
+import { menuOptions } from "../ActionMenu/menuOptions";
+import type { ActionMenuItem } from "../ActionMenu/types";
 import type { GridColumn, GridEmits, GridProps, GridSlots } from "./types";
 
 // Mirrors frappe-ui's `FrappeUIError` (an `Error` whose `messages?: string[]`
@@ -521,7 +523,7 @@ function insertRow(index: number, row = freshRow()): boolean {
 }
 
 // Without `canAddRows` only Edit is left, as v1's row form drops its insert buttons.
-function rowMenu(row: Record<string, any>, index: number) {
+function rowMenu(row: Record<string, any>, index: number): ActionMenuItem[] {
 	const edit = {
 		label: __("Edit"),
 		icon: "lucide-square-pen",
@@ -533,19 +535,31 @@ function rowMenu(row: Record<string, any>, index: number) {
 		{
 			label: __("Insert Above"),
 			icon: "lucide-arrow-up",
+			shortcut: rowShortcutHint("Mod+ArrowUp"),
 			onClick: () => runRowAction("insertAbove", index),
 		},
 		{
 			label: __("Insert Below"),
 			icon: "lucide-arrow-down",
+			shortcut: rowShortcutHint("Mod+ArrowDown"),
 			onClick: () => runRowAction("insertBelow", index),
 		},
 		{
 			label: __("Duplicate"),
 			icon: "lucide-copy",
+			shortcut: rowShortcutHint("Shift+Alt+ArrowDown"),
 			onClick: () => runRowAction("duplicate", index),
 		},
 	];
+}
+
+// The row keys work only while cells take typing (see onCellKeydown).
+function rowShortcutHint(combo: string) {
+	return cellsReadOnly.value ? undefined : combo;
+}
+
+function rowMenuOptions(row: Record<string, any>, index: number) {
+	return menuOptions([{ items: rowMenu(row, index) }]);
 }
 
 // One context menu serves every row; the row under the pointer sets its items
@@ -554,7 +568,7 @@ const contextRowIndex = ref<number | null>(null);
 const contextMenu = computed(() => {
 	const index = contextRowIndex.value;
 	const row = index == null ? undefined : rows.value[index];
-	return row ? rowMenu(row, index!) : [];
+	return row ? rowMenuOptions(row, index!) : [];
 });
 
 // Capture phase: an arrow must move cells before a closed picker opens on it.

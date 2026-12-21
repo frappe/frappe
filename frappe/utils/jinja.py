@@ -65,6 +65,8 @@ def _get_jenv():
 	# frappe will be loaded last, so app templates will get precedence
 	jenv = FrappeSandboxedEnvironment(loader=get_jloader(), undefined=DebugUndefined, cache_size=32)
 	set_filters(jenv)
+	# letter heads are also rendered where no copy is printed
+	jenv.globals["copy_label"] = ""
 
 	return jenv
 

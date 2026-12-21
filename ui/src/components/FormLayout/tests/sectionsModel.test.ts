@@ -5,10 +5,9 @@ import FormLayout from "../FormLayout.vue";
 import type { FormLayoutSchema, Section } from "../types";
 
 // The reader keeps their open and closed sections when the form is rebuilt.
-// `Tabs` is stubbed because reka-ui paints nothing under happy-dom.
-vi.mock("frappe-ui", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  Tabs: defineComponent({
+// The strip (`FormLayoutTabs`) is stubbed because reka-ui paints nothing under happy-dom.
+vi.mock("../FormLayoutTabs.vue", () => ({
+  default: defineComponent({
     props: { tabs: { type: Array, required: true }, modelValue: [String, Number] },
     emits: ["update:modelValue"],
     setup(props, { emit, slots }) {

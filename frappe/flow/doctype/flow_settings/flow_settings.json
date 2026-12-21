@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "default_model",
   "small_model",
   "web_search_section",
   "search_provider",
@@ -13,10 +14,19 @@
  ],
  "fields": [
   {
+   "description": "Runs every agent without a model of its own. The first chat model added is set here.",
+   "fieldname": "default_model",
+   "fieldtype": "Link",
+   "label": "Default Model",
+   "link_filters": "[[\"Flow Model\", \"enabled\", \"=\", 1], [\"Flow Model\", \"embedding\", \"=\", 0]]",
+   "options": "Flow Model"
+  },
+  {
    "description": "Does quick side jobs, like chat titles. A cheaper model saves credits.",
    "fieldname": "small_model",
    "fieldtype": "Link",
    "label": "Helper Model",
+   "link_filters": "[[\"Flow Model\", \"enabled\", \"=\", 1], [\"Flow Model\", \"embedding\", \"=\", 0]]",
    "options": "Flow Model"
   },
   {
@@ -55,7 +65,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-19 12:00:00.000000",
+ "modified": "2026-12-16 12:35:56.731354",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Settings",

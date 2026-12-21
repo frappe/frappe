@@ -87,7 +87,7 @@ def get_google_contacts_object(g_contact):
 	return google_contacts, account
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def sync(g_contact: str | None = None):
 	filters = {"enable": 1}
 

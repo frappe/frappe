@@ -23,6 +23,14 @@ Tests use `pytest-asyncio` automatic mode. Use the keyless `mock` model for loop
 
 Formatting and static checks use Ruff and ty. The codebase uses tabs, double quotes, and a 110-character Ruff line limit.
 
+## Model list
+
+`src/flow_harness/model/models.json` holds what Flow knows about each model: context window, output limit, image input, tool use, thinking options, and prices. It is a cut of [models.dev](https://models.dev) for the API-key providers Flow lists, with OpenRouter's models taken from OpenRouter's own list. The script also holds the fixes for what models.dev gets wrong. Refresh the list, then commit the diff:
+
+```bash
+uv run python scripts/update_models.py
+```
+
 ## Run Flow
 
 | Command | Behavior |

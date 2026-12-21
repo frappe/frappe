@@ -39,7 +39,7 @@
 
 <script setup>
 import { ref } from "vue"
-import { Button } from "frappe-ui/src/components/Button"
+import { Button } from "frappe-ui"
 
 import { layout } from "../layout.js"
 import { __ } from "../translate.js"

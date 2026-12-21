@@ -10,7 +10,8 @@ from frappe.utils import add_days, get_datetime, now_datetime
 
 class TestScheduledEmail(IntegrationTestCase):
 	def setUp(self):
-		if not frappe.db.exists("Email Account", {"default_outgoing": 1}):
+		# CI sends through the site config's mail server; a site without one needs an account
+		if not frappe.conf.mail_server and not frappe.db.exists("Email Account", {"default_outgoing": 1}):
 			frappe.get_doc(
 				{
 					"doctype": "Email Account",
@@ -27,6 +28,8 @@ class TestScheduledEmail(IntegrationTestCase):
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
+		# the outgoing account is cached per process, and a rollback does not clear it
+		frappe.local.outgoing_email_account = {}
 
 	def schedule(self, **fields):
 		return make(

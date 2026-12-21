@@ -1,7 +1,9 @@
 # imports - standard imports
+import json
 import logging
 import os
 from copy import deepcopy
+from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from typing import Literal
 
@@ -11,11 +13,50 @@ from frappe.utils import get_sites
 
 default_log_level = logging.WARNING if frappe._dev_server else logging.ERROR
 stream_logging = os.environ.get("FRAPPE_STREAM_LOGGING")
+json_logging = os.environ.get("FRAPPE_LOG_FORMAT") == "json"
+log_form_dict = os.environ.get("FRAPPE_LOG_FORM_DICT")
+
+STANDARD_RECORD_KEYS = {*logging.LogRecord("", 0, "", 0, "", (), None).__dict__, "message", "asctime"}
+
+
+class JSONFormatter(logging.Formatter):
+	"""Format each record as a single JSON line."""
+
+	def __init__(self, module):
+		super().__init__()
+		self.module = module
+
+	def format(self, record) -> str:
+		entry = {
+			"timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+			"level": record.levelname,
+			"logger": self.module,
+			"message": record.getMessage(),
+		}
+
+		site = getattr(frappe.local, "site", None)
+		if site:
+			entry["site"] = site
+
+		if record.exc_info:
+			entry["exception"] = self.formatException(record.exc_info)
+
+		if record.stack_info:
+			entry["stack"] = self.formatStack(record.stack_info)
+
+		for key, value in record.__dict__.items():
+			if key not in STANDARD_RECORD_KEYS:
+				entry.setdefault(key, value)
+
+		return json.dumps(entry, default=str)
 
 
 def create_handler(module, site=None, max_size=100_000, file_count=20, stream_only=False):
 	"""Create and return a Frappe-specific logging handler."""
-	formatter = logging.Formatter(f"%(asctime)s %(levelname)s {module} %(message)s")
+	if json_logging:
+		formatter = JSONFormatter(module)
+	else:
+		formatter = logging.Formatter(f"%(asctime)s %(levelname)s {module} %(message)s")
 	sites_path = getattr(frappe.local, "sites_path", None) or "."
 
 	if stream_only:
@@ -50,6 +91,7 @@ def get_logger(
 	Args:
 	        module (str, optional): Name of your logger and consequently your log file. Defaults to None.
 	        with_more_info (bool, optional): Will log the form dict using the SiteContextFilter. Defaults to False.
+	                Set FRAPPE_LOG_FORMAT=json to emit JSON Lines; the form dict is then only logged if FRAPPE_LOG_FORM_DICT is set.
 	        allow_site ((str, bool), optional): Pass site name to explicitly log under it's logs. If True and unspecified, guesses which site the logs would be saved under. Defaults to True.
 	        filter (function, optional): Add a filter function for your logger. Defaults to None.
 	        max_size (int, optional): Max file size of each log file in bytes. Defaults to 100_000.
@@ -100,6 +142,11 @@ class SiteContextFilter(logging.Filter):
 	"""This is a filter which injects request information (if available) into the log."""
 
 	def filter(self, record) -> bool:
+		if json_logging:
+			if log_form_dict:
+				record.form_dict = sanitized_dict(getattr(frappe.local, "form_dict", None))
+			return True
+
 		if "Form Dict" not in str(record.msg):
 			site = getattr(frappe.local, "site", None)
 			form_dict = sanitized_dict(getattr(frappe.local, "form_dict", None))

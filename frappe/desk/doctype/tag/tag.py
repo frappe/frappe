@@ -5,6 +5,7 @@ import frappe
 from frappe import _, get_installed_apps
 from frappe.model.document import Document
 from frappe.query_builder import DocType
+from frappe.query_builder.functions import Lower
 from frappe.utils import unique
 
 
@@ -70,13 +71,13 @@ def check_user_tags(dt):
 			DocTags(dt).setup()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_tag(tag: str, dt: str, dn: str, color: str | None = None):
 	"""Add a tag to a record and create the Tag master; return the stored tag name."""
 	return DocTags(dt).add(dn, tag, color=color)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str | None = None):
 	"adds a new tag to a record, and creates the Tag master"
 
@@ -92,27 +93,27 @@ def add_tags(tags: str | list[str], dt: str, docs: str | list[str], color: str |
 
 def desk_tag_color(tag: str) -> str:
 	"""The colour Desk drew the tag in before tags had colours, so new Desk tags keep that look.
-	Keep in step with `get_tag_theme` in frappe/public/js/frappe/ui/tags.js."""
+	Keep in step with `frappe.tags.theme` in frappe/public/js/frappe/ui/tags.js."""
 	tag_hash = 0
 	for char in tag:
 		tag_hash = (tag_hash * 31 + ord(char)) % 997
 	return ("Blue", "Green", "Amber", "Red", "Violet")[tag_hash % 5]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def remove_tag(tag: str, dt: str, dn: str):
 	"removes tag from the record"
 	DocTags(dt).remove(dn, tag)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tagged_docs(doctype: str, tag: str):
 	frappe.has_permission(doctype, throw=True)
 	doctype = DocType(doctype)
 	return (frappe.qb.from_(doctype).where(doctype._user_tags.like(tag)).select(doctype.name)).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tags(doctype: str, txt: str):
 	tag = frappe.get_list("Tag", filters=[["name", "like", f"%{txt}%"]])
 	tags = [t.name for t in tag]
@@ -121,13 +122,15 @@ def get_tags(doctype: str, txt: str):
 
 
 @frappe.whitelist(methods=["GET"])
-def get_tags_for_app(app: str, txt: str = "") -> list[dict]:
+def get_tags_for_app(app: str, txt: str = "", limit: int = 0) -> list[dict]:
+	"""Tags of `app` whose name contains `txt`, at most `limit` of them (all when 0)."""
 	validate_app(app)
 	return frappe.get_list(
 		"Tag",
 		filters=[["Tag App", "app_name", "=", app], ["name", "like", f"%{txt}%"]],
 		fields=["name", "color"],
 		order_by="name asc",
+		limit=limit,
 	)
 
 
@@ -207,10 +210,16 @@ class DocTags:
 		A new Tag gets `color` (default Gray); an existing Tag keeps its colour."""
 		if app:
 			validate_app(app)
-		if existing := frappe.db.exists("Tag", tag):
+		if existing := stored_tag_name(tag):
 			# Tag names match case-insensitively; reuse the stored spelling.
 			tag = existing
 		else:
+			# validate_name keeps "New Tag..." names for unsaved documents
+			if tag.startswith("New Tag"):
+				frappe.throw(
+					_("A tag name cannot start with {0}").format(frappe.bold("New Tag")),
+					title=_("Invalid Tag Name"),
+				)
 			# MariaDB 11.6+ (snapshot isolation) still rolls back a request that loses this race with 1020.
 			frappe.get_doc({"doctype": "Tag", "name": tag, "color": color or "Gray"}).insert(
 				ignore_permissions=True, ignore_if_duplicate=True
@@ -322,7 +331,7 @@ def update_tags(doc, tags):
 		frappe.db.delete("Tag Link", {"document_type": doc.doctype, "document_name": doc.name, "tag": tag})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_documents_for_tag(tag: str):
 	"""Search for given text in Tag Link.
 
@@ -345,6 +354,15 @@ def get_documents_for_tag(tag: str):
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_tags_list_for_awesomebar():
 	return frappe.get_list("Tag", pluck="name", order_by=None)
+
+
+def stored_tag_name(tag: str) -> str | None:
+	"""Name of the Tag that matches `tag` in any case. Postgres and SQLite compare names by case."""
+	if existing := frappe.db.exists("Tag", tag):
+		return existing
+	Tag = DocType("Tag")
+	query = frappe.qb.from_(Tag).select(Tag.name).where(Lower(Tag.name) == tag.lower()).limit(1)
+	return next(iter(query.run(pluck=True)), None)

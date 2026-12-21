@@ -9,6 +9,7 @@ export { default as CommentComposer } from "./CommentComposer/CommentComposer.vu
 // page that mounts `RecordEmailDock` gets it docked there by `openEmail`. The CSS variable
 // `--email-pill-bottom` lifts the minimized writer's pill over a page's own bottom bar. A page
 // reads and seeds a record's draft with `getEmailDraft`, `setEmailDraft` and `emailDraftPreview`.
+// `openEmailTemplates` opens the writer with its template picker showing.
 export { default as EmailComposerHost } from "./RecordEmail/EmailComposerHost.vue";
 export { default as RecordEmailDock } from "./RecordEmail/RecordEmailDock.vue";
 export {
@@ -20,6 +21,7 @@ export {
   hasEmailDraft,
   openEmail,
   openEmailAway,
+  openEmailTemplates,
   setEmailDraft,
 } from "./RecordEmail/emailStore";
 export { replyDraft } from "./RecordEmail/emailReply";

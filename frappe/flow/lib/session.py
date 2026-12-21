@@ -339,9 +339,7 @@ def _default_agent_name() -> str:
 
 	if not frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
 		frappe.throw(
-			_("The {0} agent is missing. Create a Flow Model first to auto-provision it.").format(
-				ASSISTANT_AGENT_TITLE
-			),
+			_("The {0} agent is missing. Migrate the site to add it.").format(ASSISTANT_AGENT_TITLE),
 			title=_("Missing Default Agent"),
 		)
 	return ASSISTANT_AGENT_NAME

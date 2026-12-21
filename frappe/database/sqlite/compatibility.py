@@ -76,6 +76,10 @@ def convert_sqlite_time(value: bytes) -> timedelta:
 	return parse_mariadb_time_duration(value)
 
 
+def adapt_sqlite_time(value: time) -> str:
+	return value.replace(tzinfo=None).isoformat()
+
+
 def combine_date_with_time_duration(date_value, time_value):
 	"""Add a MariaDB-style TIME duration to a date or datetime."""
 	if date_value is None or time_value is None:

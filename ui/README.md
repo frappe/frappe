@@ -88,6 +88,35 @@ import { Link } from "@framework/ui";
 
 Subpaths work too (via the `./*` export), e.g. `import { FormLayout } from '@framework/ui/FormLayout'`.
 
+### Flow's chat — `@framework/ui/FlowChat`
+
+A frappe-ui app shows Flow's chat on one of its pages by compiling it into its own Vue tree. The chat shows the conversation only, on the app's theme, dialogs and toasts; the app keeps its sidebar, header and address. Desk, and an app that must work without frappe, use the launcher's island instead.
+
+```vue
+<script setup>
+import { FlowChat } from "@framework/ui/FlowChat";
+</script>
+
+<template>
+  <!-- path: the chat's route, such as /s/<session>; asked: the chat the page asked for -->
+  <FlowChat
+    :path="path"
+    :asked="session"
+    @navigate="(to) => (path = to)"
+    @title="(title) => (header.title = title)"
+    @actions="(actions) => (header.actions = actions)"
+  />
+</template>
+```
+
+It needs, beyond the steps above:
+
+- `frameworkUI()` in the Vite config. It resolves the chat's imports against the app, as it does this package's own.
+- Flow's packages, which are optional peers of this package: `@lobehub/icons-static-svg`, `highlight.js` 11, `socket.io-client`, and `@codemirror/lang-json`, `@codemirror/lang-python` and `@codemirror/lint`.
+- Tailwind's `content` to cover the chat's source: `../../frappe/flow/frontend/src/**/*.{vue,js}` and `../../frappe/flow/harness/ui/core/src/**/*.{vue,js}`.
+
+While the chat is on the page, the launcher's panel stays closed, and Cmd/Ctrl+I, `data-flow-toggle` and `window.flow.open({ session })` go to this chat.
+
 ## Desk islands
 
 An **island** is a Vue UI unit. An app builds it, and a host mounts it in a shadow root. The app owns the bundle. The island carries its own Vue, its own frappe-ui and everything else it imports, so the page needs nothing loaded before the island. Framework owns one **seam**, the contract between a host and the app: a name, a URL and a `mount(el, context)` export. See [the decisions](island/decisions/).
@@ -219,7 +248,7 @@ const emit = defineEmits(["title", "actions"]);
 
 The island is named `<app>.page.<page name>`, derived from the Page on both sides, so `<Island name="insights.page.sales-dashboard">` hosts the same page inside a frappe-ui app.
 
-**What a page island may import.** Framework builds these, one build for every page on the bench, rooted at `apps/frappe/island-toolchain/`. So a page island compiles against `frappe-ui`, `@framework/ui`, `vue` and what those bring, and nothing of the app's own. See [decision 0013](island/decisions/0013-framework-builds-page-islands.md).
+**What a page island may import.** Framework builds these, one build per app into `sites/assets/<app>/dist/island/pages/`, rooted at `apps/frappe/island-toolchain/`. So a page island compiles against `frappe-ui`, `@framework/ui`, `vue` and what those bring, and nothing of the app's own. See [decision 0013](island/decisions/0013-framework-builds-page-islands.md) and [decision 0018](island/decisions/0018-each-app-builds-its-page-islands.md).
 
 **A page the app draws itself.** A page that needs the app's own components names one of the app's islands instead, in the Page's `island` field:
 
@@ -235,7 +264,7 @@ Framework then builds nothing for the page and scaffolds nothing beside its json
 
 ### CSS
 
-The app ships one stylesheet for all its islands. Tailwind scans the modules the bundle is built from, so there is no `content` option. Under `watch` the scan list is fixed at start-up. A file imported after start-up **fails the build**. Restart the watch to scan it. See [decision 0003](island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md) and [decision 0004](island/decisions/0004-an-app-ships-one-island-stylesheet.md).
+The app ships one stylesheet for all its islands. Tailwind scans the modules the bundle is built from, so there is no `content` option. Under `watch` every rebuild scans again, so a newly imported file is in the next stylesheet. See [decision 0003](island/decisions/0003-tailwind-scans-the-module-list-not-a-glob.md) and [decision 0004](island/decisions/0004-an-app-ships-one-island-stylesheet.md).
 
 Pass `tailwindPlugins` for the app's own Tailwind plugins, by module specifier. Without them, the app's `@container` variants compile to nothing.
 

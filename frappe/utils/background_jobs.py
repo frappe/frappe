@@ -1,14 +1,16 @@
+import logging
 import os
 import random
 import signal
 import socket
+import sqlite3
 import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import suppress
 from functools import lru_cache
-from threading import Thread
+from threading import Lock, Thread, get_ident
 from typing import Any, NoReturn
 from uuid import uuid4
 
@@ -26,6 +28,8 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 
 import frappe
 import frappe.monitor
+import frappe.utils.error
+import frappe.utils.logger
 from frappe import _
 from frappe.utils import CallbackManager, cint, get_bench_id, get_sites
 from frappe.utils.caching import site_cache
@@ -48,6 +52,60 @@ QUEUE_STARVATION_THRESHOLD = 16
 
 
 _redis_queue_conn = None
+
+# Lite mode runs jobs on threads of one process, not separate worker processes, so a
+# stuck job cannot be stopped by signaling its process. Tracking its SQLite connection
+# here lets another thread interrupt the in-flight statement directly instead.
+_sqlite_job_connections: dict[int, sqlite3.Connection] = {}
+_sqlite_job_connections_lock = Lock()
+
+
+def register_sqlite_connection() -> None:
+	"""Track this thread's SQLite connection under its thread id, for interrupt_sqlite_connection."""
+	if frappe.conf.db_type != "sqlite":
+		return
+	with _sqlite_job_connections_lock:
+		_sqlite_job_connections[get_ident()] = frappe.local.db._conn
+
+
+def unregister_sqlite_connection() -> None:
+	with _sqlite_job_connections_lock:
+		_sqlite_job_connections.pop(get_ident(), None)
+
+
+def interrupt_sqlite_connection(thread_id: int) -> bool:
+	"""Abort the SQLite statement the thread is currently running, if any.
+
+	This frees SQLite's single writer lock right away, instead of waiting for the job
+	to finish or to notice a stop request between statements. Returns whether a tracked
+	connection was found for the thread.
+	"""
+	with _sqlite_job_connections_lock:
+		conn = _sqlite_job_connections.get(thread_id)
+	if conn is None:
+		return False
+	conn.interrupt()
+	return True
+
+
+def raise_in_thread(thread_id: int, exception: type[BaseException]) -> bool:
+	"""Schedule `exception` to be raised in the thread's own bytecode loop.
+
+	Unlike interrupt_sqlite_connection, this reaches a job however it spends its
+	time - in plain Python or in many short statements, not just one stuck inside
+	a single long-running statement - because it fires between bytecode
+	instructions rather than inside SQLite's own execution. It still cannot
+	preempt a thread that is blocked inside one long non-SQLite C call until that
+	call returns. Returns whether a thread with this id was found.
+	"""
+	import ctypes
+
+	result = ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_long(thread_id), ctypes.py_object(exception))
+	if result > 1:
+		# Matched more than one thread state: undo it so we don't corrupt an unrelated thread.
+		ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_long(thread_id), None)
+		return False
+	return result == 1
 
 
 class _DeferredEnqueueAfterCommit:
@@ -320,11 +378,12 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 	if is_async:
 		frappe.init(site, force=True, is_job=True)
-		frappe.connect()
 		if os.environ.get("CI"):
 			from frappe.tests.utils import toggle_test_mode
 
 			toggle_test_mode(True)
+		frappe.connect()
+		register_sqlite_connection()
 
 		if user:
 			frappe.set_user(user)
@@ -370,6 +429,7 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 			frappe.job.after_job.reset()
 			retrying = True
 			if is_async:
+				unregister_sqlite_connection()
 				frappe.destroy()
 			time.sleep(retry + 1)
 
@@ -386,6 +446,8 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 
 		else:
 			frappe.log_error(title=method_name)
+			if frappe.utils.error.log_failure_records:
+				frappe.utils.error.log_failure_record_safely(e)
 			raise
 
 	except Exception as e:
@@ -393,7 +455,10 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 		frappe.log_error(title=method_name)
 		frappe.monitor.add_data_to_monitor(exception=e.__class__.__name__)
 		frappe.db.commit(chain=True)
-		print(frappe.get_traceback())
+		if frappe.utils.error.log_failure_records:
+			frappe.utils.error.log_failure_record_safely(e)
+		else:
+			print(frappe.get_traceback())
 		raise
 
 	else:
@@ -414,6 +479,7 @@ def _execute_job(site, method, event, job_name, kwargs, user=None, is_async=True
 					import sentry_sdk
 
 					sentry_sdk.flush()
+				unregister_sqlite_connection()
 				frappe.destroy()
 
 
@@ -458,7 +524,31 @@ def start_worker(
 	)
 
 
+def log_rq_as_json():
+	"""Make RQ write its own log as JSON Lines, without the arguments of the job."""
+	rq_logger = logging.getLogger("rq")
+	if rq_logger.handlers:
+		return
+
+	handler = logging.StreamHandler()
+	handler.setFormatter(frappe.utils.logger.JSONFormatter("rq"))
+	handler.addFilter(remove_job_arguments)
+	rq_logger.addHandler(handler)
+	rq_logger.propagate = False
+
+
+def remove_job_arguments(record: logging.LogRecord) -> bool:
+	record.__dict__.pop("arguments", None)
+	record.__dict__.pop("kwargs", None)
+	return True
+
+
 class FrappeBaseWorker(Worker):
+	def work(self, *args, **kwargs):
+		if frappe.utils.logger.json_logging:
+			log_rq_as_json()
+		return super().work(*args, **kwargs)
+
 	def heartbeat(self, *args, **kwargs):
 		"""Re-register if the worker key expired, e.g. after host sleep or a Redis restart."""
 		# RQ keeps writing to an expired key, leaving a hash without pid or queues.
@@ -564,6 +654,9 @@ def start_worker_pool(
 
 		multiprocessing.set_start_method("fork", force=True)
 		worker_klass = FrappeWorker
+
+	if frappe.utils.logger.json_logging:
+		log_rq_as_json()
 
 	pool = WorkerPool(
 		queues=queues,

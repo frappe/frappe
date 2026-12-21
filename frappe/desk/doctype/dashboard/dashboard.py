@@ -93,7 +93,7 @@ def get_permission_query_conditions(user):
 	return f" (`tabDashboard`.`module` in ({','.join(allowed_modules)}) or {module_not_set}) "
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permitted_charts(dashboard_name: str):
 	permitted_charts = []
 	dashboard = frappe.get_doc("Dashboard", dashboard_name)
@@ -113,7 +113,7 @@ def get_permitted_charts(dashboard_name: str):
 	return permitted_charts
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_permitted_cards(dashboard_name: str):
 	permitted_cards = []
 	dashboard = frappe.get_doc("Dashboard", dashboard_name)

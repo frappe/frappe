@@ -3,6 +3,10 @@
 
 frappe.provide("frappe.views.list_view");
 
+// gantt.bundle.js puts the real view here; an app that patches it has to load that bundle first
+frappe.views.GanttView = class GanttView {};
+const gantt_loaded = () => frappe.views.GanttView.prototype instanceof frappe.views.ListView;
+
 window.cur_list = null;
 frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 	make(route) {
@@ -31,11 +35,39 @@ frappe.views.ListFactory = class ListFactory extends frappe.views.Factory {
 					me.set_cur_list();
 				};
 				if (use_v2) {
-					frappe.require("kanban.bundle.js", () => build(frappe.views.KanbanV2View));
+					frappe.require(
+						[
+							"kanban.bundle.js",
+							frappe.utils.is_rtl() ? "rtl_kanban.bundle.css" : "kanban.bundle.css",
+						],
+						() => build(frappe.views.KanbanV2View)
+					);
 				} else {
 					build(frappe.views.KanbanView);
 				}
 			});
+			return;
+		}
+
+		if (view_name === "Gantt" && !gantt_loaded()) {
+			const page_name = me.page_name;
+			const css = frappe.utils.is_rtl() ? "rtl_gantt.bundle.css" : "gantt.bundle.css";
+			frappe.require(["gantt.bundle.js", css]).then(() => {
+				// frappe.require resolves on a failed script too; the user may have left meanwhile
+				const still_here =
+					frappe.get_route_str() === page_name && !frappe.pages[page_name];
+				if (!still_here) return;
+				if (gantt_loaded()) me.make(route);
+				else
+					frappe.msgprint(
+						__("The Gantt view could not load. Reload the page and try again.")
+					);
+			});
+			return;
+		}
+
+		if (view_name === "Report" && !frappe.views.ReportView) {
+			frappe.views.load_reports().then(() => this.make(route));
 			return;
 		}
 
