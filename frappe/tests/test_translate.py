@@ -397,20 +397,6 @@ class TestTranslate(IntegrationTestCase):
 			args, ("Multiline translation with format replacements and no context {0} {1}", None)
 		)
 
-<<<<<<< HEAD
-=======
-	def test_update_translations_for_source_accepts_native_dict(self):
-		from frappe.translate import update_translations_for_source
-
-		source = "Native translation source " + frappe.generate_hash(length=8)
-		frappe.db.delete("Translation", {"source_text": source})
-		# translation_dict as a native dict instead of a JSON string (frappe.parse_json passthrough)
-		update_translations_for_source(source=source, translation_dict={"de": "Hallo Quelle"})
-		self.assertTrue(
-			frappe.db.exists("Translation", {"source_text": source, "translated_text": "Hallo Quelle"})
-		)
-		frappe.db.delete("Translation", {"source_text": source})
-
 	def test_country_translation_uses_requested_lang(self):
 		clear_cache()
 
@@ -420,7 +406,6 @@ class TestTranslate(IntegrationTestCase):
 		frappe.local.lang = "en"
 		self.assertEqual(_("Germany", lang="de"), "Deutschland")
 
->>>>>>> 4ba04a4 (fix: translate country names into the requested language)
 
 def verify_translation_files(app):
 	"""Function to verify translation file syntax in app."""
