@@ -302,33 +302,55 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const fill_panel = (id, parts) => this.panels[id]?.replaceChildren(...parts);
 
 		const assigned = (docinfo.assignments || []).map((a) => a.owner);
-		fill_panel("assigned", [
-			this.make_tab_head(
-				this.summarize_people(assigned),
-				() => this.pick_people("assign"),
-				__("Assign")
-			),
-			this.make_people_list(
-				assigned,
-				(user) => this.unassign_user(user),
-				__("Nobody is assigned yet.")
-			),
-		]);
+		const assign = () => this.pick_people("assign");
+		fill_panel(
+			"assigned",
+			assigned.length
+				? [
+						this.make_tab_head(this.summarize_people(assigned), assign, __("Assign")),
+						this.make_people_list(assigned, (user) => this.unassign_user(user)),
+				  ]
+				: [
+						this.make_empty_state({
+							icon: "user-plus",
+							title: __("Nobody is assigned"),
+							action: __("Assign"),
+							onclick: assign,
+						}),
+				  ]
+		);
 
 		const files = frm.attachments ? frm.attachments.get_attachments() : [];
 		const can_attach = frm.has_perm("write") && !frm.attachments?.max_reached();
-		fill_panel("files", [
-			this.make_tab_head(
-				this.summarize_files(files),
-				can_attach && (() => this.open_uploader()),
-				__("Attach File")
-			),
-			this.make_file_list(files),
-		]);
+		const attach = can_attach && (() => this.open_uploader());
+		fill_panel(
+			"files",
+			files.length
+				? [
+						this.make_tab_head(this.summarize_files(files), attach, __("Attach File")),
+						this.make_file_list(files),
+				  ]
+				: [
+						this.make_empty_state({
+							icon: "paperclip",
+							title: __("No files attached"),
+							action: __("Attach File"),
+							onclick: attach,
+						}),
+				  ]
+		);
 
 		const tags = (frm.doc._user_tags || "").split(",").filter(Boolean);
+		const add_tag = () => this.pick_tags();
 		fill_panel("tags", [
-			this.make_tab_head(__("On this record"), () => this.pick_tags(), __("Add Tag")),
+			tags.length
+				? this.make_tab_head(__("On this record"), add_tag, __("Add Tag"))
+				: this.make_empty_state({
+						icon: "tag",
+						title: __("No tags yet"),
+						action: __("Add Tag"),
+						onclick: add_tag,
+				  }),
 			this.make_tag_board(tags),
 		]);
 
@@ -337,18 +359,31 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const has_everyone = shares.some((s) => s.everyone);
 		const shared = shares.filter((s) => s.user && !s.everyone).map((s) => s.user);
 		if (has_everyone) shared.unshift(EVERYONE);
-		fill_panel("shared", [
-			this.make_tab_head(
-				has_everyone ? __("Everyone") : this.summarize_people(shared),
-				can_share && (() => this.pick_people("share")),
-				__("Share")
-			),
-			this.make_people_list(
-				shared,
-				can_share && ((user) => this.remove_share(user)),
-				__("Only people with the role can see this.")
-			),
-		]);
+		const share = can_share && (() => this.pick_people("share"));
+		fill_panel(
+			"shared",
+			shared.length
+				? [
+						this.make_tab_head(
+							has_everyone ? __("Everyone") : this.summarize_people(shared),
+							share,
+							__("Share")
+						),
+						this.make_people_list(
+							shared,
+							can_share && ((user) => this.remove_share(user))
+						),
+				  ]
+				: [
+						this.make_empty_state({
+							icon: "share-2",
+							title: __("Not shared with anyone"),
+							description: __("Only people with the role can see this."),
+							action: __("Share"),
+							onclick: share,
+						}),
+				  ]
+		);
 
 		fill_panel("info", [this.make_history(docinfo)]);
 	}
@@ -383,7 +418,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return files.length === 1 ? __("1 file") : __("{0} files", [files.length]);
 	}
 
-	make_people_list(users, remove, empty_text) {
+	make_people_list(users, remove) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__pills flex flex-wrap";
 		const draw_people = (all) => {
@@ -416,7 +451,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				more.addEventListener("click", () => draw_people(!all));
 				wrap.append(more);
 			}
-			if (!users.length) wrap.append(this.make_empty_state(empty_text));
 		};
 		draw_people(false);
 		return wrap;
@@ -432,11 +466,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return x;
 	}
 
-	make_empty_state(text) {
-		const empty = document.createElement("p");
-		empty.className = "form-menu-sheet__empty";
-		empty.textContent = text;
-		return empty;
+	make_empty_state({ icon, title, description, action, onclick }) {
+		return frappe.ui.empty_state({
+			icon,
+			title,
+			description,
+			actions: onclick ? [{ label: action, variant: "solid", icon: "plus", onclick }] : [],
+		})[0];
 	}
 
 	make_file_list(files) {
@@ -478,7 +514,6 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			}
 			wrap.append(item);
 		}
-		if (!files.length) wrap.append(this.make_empty_state(__("No files attached.")));
 		return wrap;
 	}
 
@@ -503,8 +538,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			chip.append(this.make_remove_button(tag, () => this.set_tags(tag, "remove_tag")));
 			on.append(chip);
 		}
-		if (!tags.length) on.append(this.make_empty_state(__("No tags yet.")));
-		wrap.append(on);
+		if (tags.length) wrap.append(on);
 
 		const suggested = [...counts.keys()]
 			.filter((tag) => !tags.includes(tag))

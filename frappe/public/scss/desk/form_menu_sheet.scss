@@ -296,18 +296,6 @@
 	}
 }
 
-.form-menu-sheet__empty {
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--ink-gray-5);
-	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2);
-}
-
-.form-menu-sheet__pills > .form-menu-sheet__empty,
-.form-menu-sheet__tags > .form-menu-sheet__empty {
-	padding-inline: 0;
-}
-
 .form-menu-sheet__copy {
 	position: relative;
 
