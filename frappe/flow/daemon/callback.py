@@ -183,15 +183,23 @@ def _error(message: str) -> dict:
 
 
 def _answer(result: Any) -> dict:
-	"""A result as the flow server takes it: text, or images as base64."""
+	"""A result as the flow server takes it: text, or the images it can store, as base64."""
+	from flow_harness.session.attachments import MAX_ATTACHMENTS_PER_MESSAGE, MAX_SOURCE_BYTES
+
 	images = [result] if isinstance(result, ToolImage) else result
 	if not (isinstance(images, list) and images and all(isinstance(image, ToolImage) for image in images)):
 		return {"content": _text(result)}
+	# the rest, encoded, could pass the flow server's request limit
+	shown = [
+		image for image in images[:MAX_ATTACHMENTS_PER_MESSAGE] if len(image.content) <= MAX_SOURCE_BYTES
+	]
+	left = len(images) - len(shown)
 	return {
-		"content": "",
-		"images": [
-			{"name": image.name, "data": base64.b64encode(image.content).decode()} for image in images
-		],
+		"content": f"[{left} of {len(images)} images not shown: a result shows at most "
+		f"{MAX_ATTACHMENTS_PER_MESSAGE}, each at most {MAX_SOURCE_BYTES // 1024 // 1024} MB]"
+		if left
+		else "",
+		"images": [{"name": image.name, "data": base64.b64encode(image.content).decode()} for image in shown],
 	}
 
 
