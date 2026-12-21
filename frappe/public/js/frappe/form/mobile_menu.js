@@ -304,7 +304,11 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			assigned.length
 				? [
 						this.make_tab_head(this.summarize_people(assigned), assign, __("Assign")),
-						this.make_people_list(assigned, (user) => this.unassign_user(user)),
+						this.make_people_list(
+							assigned,
+							(user) => this.unassign_user(user),
+							(user) => user === frappe.session.user || frm.has_perm("write")
+						),
 				  ]
 				: [
 						this.make_empty_state({
@@ -415,7 +419,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return files.length === 1 ? __("1 file") : __("{0} files", [files.length]);
 	}
 
-	make_people_list(users, remove) {
+	make_people_list(users, remove, can_remove = () => true) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__pills flex flex-wrap";
 		const draw_people = (all) => {
@@ -435,7 +439,8 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					})[0],
 					document.createTextNode(everyone ? name : name.split(" ")[0])
 				);
-				if (remove) pill.append(this.make_remove_button(name, () => remove(user)));
+				if (remove && can_remove(user))
+					pill.append(this.make_remove_button(name, () => remove(user)));
 				wrap.append(pill);
 			}
 			const hidden = users.length - PEOPLE_SHOWN;
