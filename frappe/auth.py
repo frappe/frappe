@@ -205,12 +205,14 @@ class LoginManager:
 		self.authenticate(user=user, pwd=pwd)
 		frappe.clear_cache(user=self.user)
 
+		amr = ["pwd"]
 		if should_run_2fa(self.user):
 			authenticate_for_2factor(self.user)
 			if not confirm_otp_token(self):
 				return False
+			amr.append("otp")
 
-		return self.finish_login()
+		return self.finish_login(amr)
 
 	def login_with_link(self, tmp_id: str) -> bool | None:
 		"""Finish a login that a login link started: the link stands in for the password."""
@@ -220,14 +222,17 @@ class LoginManager:
 		self.user = user
 		frappe.clear_cache(user=self.user)
 
-		if should_run_2fa(self.user) and not confirm_otp_token(self, tmp_id=tmp_id):
-			frappe.local.response.pop("tmp_id", None)
-			return False
+		amr = []
+		if should_run_2fa(self.user):
+			if not confirm_otp_token(self, tmp_id=tmp_id):
+				frappe.local.response.pop("tmp_id", None)
+				return False
+			amr.append("otp")
 
 		end_login_link_2fa(tmp_id)
-		return self.finish_login()
+		return self.finish_login(amr)
 
-	def finish_login(self):
+	def finish_login(self, amr: list[str] | None = None):
 		if self.force_user_to_reset_password():
 			doc = frappe.get_doc("User", self.user)
 			doc._reset_password(send_email=True, password_expired=True)
@@ -235,14 +240,16 @@ class LoginManager:
 			return False
 
 		frappe.form_dict.pop("pwd", None)
-		self.post_login()
+		self.post_login(amr=amr)
 
-	def post_login(self, session_end: str | None = None, audit_user: str | None = None):
+	def post_login(
+		self, session_end: str | None = None, audit_user: str | None = None, amr: list[str] | None = None
+	):
 		self.run_trigger("on_login")
 		validate_ip_address(self.user)
 		self.validate_hour()
 		self.get_user_info()
-		self.make_session(session_end=session_end, audit_user=audit_user)
+		self.make_session(session_end=session_end, audit_user=audit_user, amr=amr)
 		self.setup_boot_cache()
 		self.set_user_info()
 
@@ -301,7 +308,11 @@ class LoginManager:
 		frappe.local.cookie_manager.delete_cookie("preferred_language")
 
 	def make_session(
-		self, resume: bool = False, session_end: str | None = None, audit_user: str | None = None
+		self,
+		resume: bool = False,
+		session_end: str | None = None,
+		audit_user: str | None = None,
+		amr: list[str] | None = None,
 	):
 		# start session
 		frappe.local.session_obj = Session(
@@ -311,6 +322,7 @@ class LoginManager:
 			user_type=self.user_type,
 			session_end=session_end,
 			audit_user=audit_user,
+			amr=amr,
 		)
 
 		# reset user if changed to Guest
@@ -442,9 +454,20 @@ class LoginManager:
 		"""login as guest"""
 		self.login_as("Guest")
 
-	def login_as(self, user: str, session_end: str | None = None, audit_user: str | None = None):
+	def login_as(
+		self,
+		user: str,
+		session_end: str | None = None,
+		audit_user: str | None = None,
+		amr: list[str] | None = None,
+	):
+		"""Start a session for `user`.
+
+		`amr` lists how the caller checked who they are, such as `["pwd", "otp"]`. Use the values of
+		RFC 8176 and name only what was checked; without it, the session records no method.
+		"""
 		self.user = user
-		self.post_login(session_end, audit_user)
+		self.post_login(session_end, audit_user, amr)
 
 	def impersonate(self, user):
 		current_user = frappe.session.user

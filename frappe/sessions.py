@@ -8,6 +8,7 @@ permission, homepage, default variables, system defaults etc
 """
 
 import json
+import time
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
@@ -254,6 +255,7 @@ class Session:
 		user_type: str | None = None,
 		session_end: str | None = None,
 		audit_user: str | None = None,
+		amr: list[str] | None = None,
 	):
 		request = getattr(frappe.local, "request", None)
 		self.sid = cstr(
@@ -279,7 +281,7 @@ class Session:
 		else:
 			if self.user:
 				self.validate_user()
-				self.start(session_end, audit_user)
+				self.start(session_end, audit_user, amr)
 
 	@property
 	def sid_hash(self) -> str:
@@ -295,7 +297,9 @@ class Session:
 				frappe.ValidationError,
 			)
 
-	def start(self, session_end: str | None = None, audit_user: str | None = None):
+	def start(
+		self, session_end: str | None = None, audit_user: str | None = None, amr: list[str] | None = None
+	):
 		"""start a new session"""
 		# generate sid
 		if self.user == "Guest":
@@ -326,6 +330,9 @@ class Session:
 					"full_name": self.full_name,
 					"user_type": self.user_type,
 					"csrf_token": frappe.generate_hash(),
+					# OpenID Connect names: when the user signed in (Unix time), and how (RFC 8176)
+					"auth_time": int(time.time()),
+					"amr": amr or [],
 				}
 			)
 
