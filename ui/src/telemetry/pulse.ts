@@ -90,6 +90,14 @@ export async function loadPulseClient(
   const { clientUrl, ...clientOptions } = options;
   try {
     const url = trustedClientUrl(clientUrl, clientOptions.host);
+    // preloaded this way, the script's request has no Referer naming this site
+    document.head.appendChild(
+      Object.assign(document.createElement("link"), {
+        rel: "modulepreload",
+        href: url,
+        referrerPolicy: "no-referrer",
+      }),
+    );
     const mod = await import(/* @vite-ignore */ url);
     return new mod.PulseClient(clientOptions) as PulseClient;
   } catch (error) {

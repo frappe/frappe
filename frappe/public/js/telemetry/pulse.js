@@ -39,6 +39,14 @@ class PulseProvider {
 		// A runtime variable (not a string literal) so the bundler leaves this as
 		// a real runtime import of the remote module instead of trying to bundle it.
 		const url = t.client_url || DEFAULT_PULSE_CLIENT_URL;
+		// preloaded this way, the script's request has no Referer naming this site
+		document.head.appendChild(
+			Object.assign(document.createElement("link"), {
+				rel: "modulepreload",
+				href: url,
+				referrerPolicy: "no-referrer",
+			})
+		);
 		const mod = await import(url);
 		return new mod.PulseClient({
 			host: t.host,
