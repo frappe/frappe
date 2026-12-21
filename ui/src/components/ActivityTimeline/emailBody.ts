@@ -11,8 +11,6 @@ const QUOTE_KINDS: QuoteKind[] = [
 	{ selector: "div.gmail_quote", holds: "element" },
 	{ selector: "div#appendonsend", holds: "marker" },
 	{ selector: "p.reply-to-content", holds: "marker" },
-	// Apple Mail and Thunderbird
-	{ selector: 'blockquote[type="cite"]', holds: "element" },
 	{ selector: "div.yahoo_quoted", holds: "element" },
 ];
 
@@ -20,6 +18,8 @@ const QUOTE_KINDS: QuoteKind[] = [
 export function prepareEmailBody(html: string): { html: string; hasQuote: boolean } {
 	const doc = new DOMParser().parseFromString(html, "text/html");
 	stripActiveContent(doc);
+	// the sender's own copy of the class would hide text with no ⋯ to show it
+	doc.querySelectorAll(`.${QUOTE_CLASS}`).forEach((el) => el.classList.remove(QUOTE_CLASS));
 	const kind = firstQuoteKind(doc);
 	let hasQuote = false;
 	if (kind) {

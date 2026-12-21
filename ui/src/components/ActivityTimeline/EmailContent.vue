@@ -14,7 +14,7 @@
 		/>
 		<div v-else class="h-10" aria-hidden="true" />
 		<Button
-			v-if="body.hasQuote"
+			v-if="isNear && body.hasQuote"
 			class="mt-2"
 			variant="ghost"
 			icon="lucide-ellipsis"
@@ -153,8 +153,18 @@ function syncHeight() {
 // set in place, as the theme is: a reactive srcdoc would reload the iframe
 function toggleQuote() {
 	showQuote.value = !showQuote.value;
-	iframeRef.value?.contentDocument?.documentElement.setAttribute("data-quote", quoteState.value);
+	const doc = iframeRef.value?.contentDocument;
+	doc?.documentElement.setAttribute("data-quote", quoteState.value);
 	syncHeight();
+	if (showQuote.value) scrollToQuote(doc);
+}
+
+// a long email caps the iframe, so a quote opened below the visible part scrolls into it
+function scrollToQuote(doc?: Document | null) {
+	const quote = doc?.querySelector<HTMLElement>(`.${QUOTE_CLASS}`);
+	const view = doc?.defaultView;
+	if (!quote || !view || quote.offsetTop < view.scrollY + view.innerHeight) return;
+	view.scrollTo({ top: quote.offsetTop - 24, behavior: "smooth" });
 }
 
 watch(iframeRef, (iframe) => {
