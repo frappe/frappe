@@ -198,7 +198,7 @@ jobs:
       - id: system
         name: Install system packages
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@v2.0.4
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
 
