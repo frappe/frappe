@@ -50,6 +50,19 @@ jobs:
       - id: set-indices
         run: |
           indices=$(seq -s ',' 1 ${{ inputs.parallel-runs }}); echo "indices=[${indices}]" >> $GITHUB_OUTPUT
+      - name: Restore test timings
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: v16-test-timings-mariadb-${{ github.run_id }}
+          restore-keys: v16-test-timings-mariadb-
+      - name: Upload test timings snapshot
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-timings-input
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
 
   integration-test:
     needs: gen-idx-integration
@@ -84,7 +97,7 @@ jobs:
         image: mariadb:11.8
         ports:
           - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3
         env:
           MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
       smtp_server:
@@ -100,19 +113,80 @@ jobs:
           python-version: ${{ inputs.python-version }}
           node-version: ${{ inputs.node-version }}
           disable-socketio: true
+          disable-web: true
+          disable-workers: true
           enable-coverage: ${{ inputs.enable-coverage }}
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
           db: ${{ matrix.db }}
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
 
+      - name: Download test timings snapshot
+        continue-on-error: true
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: test-timings-input
+          path: ${{ runner.temp }}
+
       - name: Run Tests
         run: |
-          bench --site test_site \
-            run-parallel-tests \
+          status=0
+          coverage_flag=""
+          if [ "$CAPTURE_COVERAGE" = "true" ]; then coverage_flag="--coverage"; fi
+          workers_flag=""
+          if [ "${{ matrix.db }}" != "postgres" ]; then workers_flag="--workers 3"; fi
+
+          bench --site test_site run-tests \
             --app "${{ github.event.repository.name }}" \
-            --total-builds ${{ inputs.parallel-runs }} \
-            --build-number ${{ matrix.index }} 2> >(tee -a stderr.log >&2)
+            $workers_flag \
+            --shard "${{ matrix.index }}/${{ inputs.parallel-runs }}" \
+            --retries 1 \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${{ matrix.index }}.json" \
+            $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
+
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/parallel-coverage.xml
+          fi
+
+          if [ "${{ matrix.index }}" = "1" ]; then
+            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
+            export FRAPPE_TEST_WEB_SERVER=1
+            if ! curl --fail --silent --show-error \
+              --retry 30 --retry-delay 1 --retry-connrefused \
+              http://test_site:8000/api/method/ping > /dev/null; then
+              echo "Frappe web server did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_web.log"
+              exit 1
+            fi
+            bench --site test_site run-tests \
+              --app "${{ github.event.repository.name }}" \
+              --test-service web-server \
+              --retries 1 \
+              $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/web-server-coverage.xml
+            fi
+          fi
+
+          if [ "${{ matrix.index }}" = "${{ inputs.parallel-runs }}" ]; then
+            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
+            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+            export FRAPPE_TEST_BACKGROUND_WORKER=1
+            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
+              echo "Frappe background worker did not become ready"
+              cat "$GITHUB_WORKSPACE/bench_worker.log"
+              exit 1
+            fi
+            bench --site test_site run-tests \
+              --app "${{ github.event.repository.name }}" \
+              --test-service background-worker \
+              --retries 1 \
+              $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
+            if [ -f sites/coverage.xml ]; then
+              mv sites/coverage.xml sites/background-worker-coverage.xml
+            fi
+          fi
 
           # Process warnings and create annotations
           if [ -s stderr.log ] && [ "$DB" == "mariadb" ]; then
@@ -133,11 +207,21 @@ jobs:
           else
             echo "No deprecation warnings found."
           fi
+
+          exit "$status"
         env:
           DB: ${{ matrix.db }}
-          # consumed by bench run-parallel-tests
           CAPTURE_COVERAGE: ${{ inputs.enable-coverage }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
+
+      - name: Upload test timings
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-timings-${{ matrix.db }}-${{ matrix.index }}
+          path: ./sites/test-timings-*.json
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v6
