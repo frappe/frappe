@@ -838,6 +838,26 @@ class TestSessionEndpoints(ApiCase):
 		self.assertEqual((shared.type, shared.link), ("Share", get_url(f"/flow/s/{name}")))
 		self.assertIn("&lt;b&gt;Q3&lt;/b&gt;", shared.subject)
 
+	def test_a_chat_holding_another_documents_private_file_is_not_shared(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "private"}).insert()
+		theirs = self.upload("theirs.txt", "their body")
+		frappe.db.set_value(
+			"File", theirs.name, {"attached_to_doctype": "ToDo", "attached_to_name": todo.name}
+		)
+		holding, shared = self.create(), self.create()
+		api.run(holding, "read", attachments=json.dumps([theirs.name]))
+		viewer = _ensure_user("blocked-viewer@example.com")
+		for share in (
+			lambda: api.share_session(holding, viewer),
+			lambda: api.set_general_access(holding, "Everyone"),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
+				share()
+		# nor is such a file sent to a chat already shared
+		api.set_general_access(shared, "Everyone")
+		with self.assertRaisesRegex(frappe.PermissionError, "shared chat"):
+			api.run(shared, "read", attachments=json.dumps([theirs.name]))
+
 	def test_a_chat_is_shared_only_with_active_flow_users(self):
 		name = self.create()
 		found = _ensure_user("api-share-found@example.com")
