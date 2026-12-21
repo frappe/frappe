@@ -15,6 +15,7 @@ from frappe.printing.fieldtypes import CONTENT_FIELDTYPES
 from frappe.printing.layout import iter_fields, iter_layout_columns, iter_zones, zone_repeats, zone_show_on
 from frappe.utils.data import cint, cstr, flt
 from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.print_utils import run_after_print
 
 ZONE_PAGE_CLASSES = {
 	"first_page": "visible-first-page",
@@ -739,8 +740,14 @@ class PrintFormatGenerator:
 	def render_pdf(self, password=None, pdf_generator=None):
 		"""Return PDF bytes using the format's renderer, with one copy per row of the format's Copies."""
 		if len(self.copy_labels) < 2:
-			return self._render_pdf(password, pdf_generator)
+			pdf, from_custom_generator = self._render_pdf(password, pdf_generator)
+		else:
+			pdf, from_custom_generator = self._render_copies(password, pdf_generator)
+		if from_custom_generator:
+			return pdf
+		return run_after_print(self.doc, pdf, password=password)
 
+	def _render_copies(self, password=None, pdf_generator=None):
 		from frappe.printing.doctype.print_format.print_format import throw_pdf_standard_with_copies
 		from frappe.utils.pdf_generator.pdf_merge import merge_copies
 		from frappe.utils.print_utils import copy_print_doc, resolve_pdf_generator
@@ -752,7 +759,8 @@ class PrintFormatGenerator:
 		):
 			throw_pdf_standard_with_copies()
 
-		copies = [self._render_pdf(pdf_generator=pdf_generator)]
+		pdf, from_custom_generator = self._render_pdf(pdf_generator=pdf_generator)
+		copies = [pdf]
 		first_doc, first_layout = self.doc, self.layout
 		try:
 			for label in self.copy_labels[1:]:
@@ -760,14 +768,17 @@ class PrintFormatGenerator:
 				doc.flags.copy_label = label
 				self.doc = self.context.doc = doc
 				self.layout = self.context.layout = self.get_layout(self.print_format)
-				copies.append(self._render_pdf(pdf_generator=pdf_generator))
+				copies.append(self._render_pdf(pdf_generator=pdf_generator)[0])
 		finally:
 			self.doc = self.context.doc = first_doc
 			self.layout = self.context.layout = first_layout
-		return merge_copies(copies, password)
+		return merge_copies(copies, password if from_custom_generator else None), from_custom_generator
 
 	def _render_pdf(self, password=None, pdf_generator=None):
-		"""Return the PDF of one copy.
+		"""Return the PDF of one copy and whether a custom renderer made it.
+
+		A custom renderer applies the password itself. All other PDFs are plain
+		and still need `run_after_print`.
 
 		Renderers other than the built-in Chromium are resolved through the
 		`pdf_generator` hook, so an app can register its own the same way the
@@ -777,6 +788,7 @@ class PrintFormatGenerator:
 		pf = self.print_format
 		generator_name = resolve_pdf_generator(pf, pdf_generator)
 		if generator_name not in HTML_PDF_GENERATORS:
+			is_frappe_generator = generator_name == "Typst"
 			previous = getattr(frappe.local, "print_format_generator", None)
 			frappe.local.print_format_generator = self
 			try:
@@ -792,7 +804,7 @@ class PrintFormatGenerator:
 						pdf_generator=generator_name,
 					)
 					if pdf:
-						return pdf
+						return pdf, not is_frappe_generator
 			finally:
 				frappe.local.print_format_generator = previous
 		from frappe.utils.typst_emitter import has_typst_blocks
@@ -813,18 +825,14 @@ class PrintFormatGenerator:
 		}
 		if self._header_absorbs_top_margin:
 			options["header-includes-top-margin"] = True
-		if password:
-			options["password"] = password
 		options.update(self.page_options())
 		background = self.layout.get("background")
-		if background:
-			options.pop("password", None)
 		pdf = render_html_pdf(pf.name, html, options, generator_name)
-		return self.underlay_background(pdf, background, password, generator_name) if background else pdf
+		if background:
+			pdf = self.underlay_background(pdf, background, pdf_generator=generator_name)
+		return pdf, False
 
-	def underlay_background(
-		self, pdf: bytes, background: dict, password: str | None = None, pdf_generator: str = "chrome"
-	) -> bytes:
+	def underlay_background(self, pdf: bytes, background: dict, pdf_generator: str = "chrome") -> bytes:
 		"""Draw the page background under every page of ``pdf``, edge to edge."""
 		from io import BytesIO
 
@@ -843,10 +851,6 @@ class PrintFormatGenerator:
 		writer = PdfWriter(clone_from=BytesIO(pdf))
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
-		if password:
-			from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
-
-			writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		out = BytesIO()
 		writer.write(out)
 		return out.getvalue()
@@ -884,7 +888,6 @@ class PrintFormatGenerator:
 
 		import typst
 
-		from frappe.utils.pdf import encrypt_pdf
 		from frappe.utils.typst_emitter import (
 			TypstEmitter,
 			ensure_typst_fonts,
@@ -974,8 +977,6 @@ class PrintFormatGenerator:
 					_("This document cannot be printed as {0}: {1}").format(pdf_standard, reason),
 					title=_("PDF Standard"),
 				)
-		if password:
-			pdf = encrypt_pdf(pdf, password)
 		return pdf
 
 	def _build_html_for_chrome(self):
