@@ -2,6 +2,7 @@ import os
 import platform
 import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -18,6 +19,21 @@ from frappe.utils.print_utils import find_or_download_chromium_executable
 
 class ChromePDFGenerator:
 	_instance = None
+	_lock = threading.RLock()
+
+	@classmethod
+	def acquire(cls):
+		"""Return (generator, token). Chromium stays open until the token is released."""
+		with cls._lock:
+			generator = cls()
+			token = frappe.utils.random_string(10)
+			generator.add_browser(token)
+			return generator, token
+
+	def release(self, token):
+		with ChromePDFGenerator._lock:
+			self.remove_browser(token)
+			self._close_browser()
 
 	def add_browser(self, browser):
 		self._browsers.append(browser)
@@ -260,6 +276,11 @@ class ChromePDFGenerator:
 				continue
 
 	def _set_devtools_url(self, retry=True):
+		with ChromePDFGenerator._lock:
+			if not self._devtools_url:
+				self._set_devtools_url_locked(retry)
+
+	def _set_devtools_url_locked(self, retry):
 		"""
 		Monitor Chromium's stderr for the DevTools WebSocket URL
 		----------------
@@ -302,6 +323,10 @@ class ChromePDFGenerator:
 		"""
 		Close the headless Chromium browser.
 		"""
+		with ChromePDFGenerator._lock:
+			self._close_browser_locked()
+
+	def _close_browser_locked(self):
 		if self._browsers:
 			frappe.log("Cannot close Chromium as there are active browser instances.")
 			return
