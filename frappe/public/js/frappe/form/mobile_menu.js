@@ -241,10 +241,14 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		wrap.className = "form-menu-sheet__actions flex flex-col";
 
 		if (custom_buttons.length) {
+			const in_tab = (row) => Array.isArray(row.submenu) && row.label === __("Actions");
 			const loose = custom_buttons
+				.flatMap((row) => (in_tab(row) ? row.submenu : row))
 				.filter((row) => !Array.isArray(row.submenu))
 				.map((row) => ({ ...row, icon: row.icon || "square-mouse-pointer" }));
-			const groups = custom_buttons.filter((row) => Array.isArray(row.submenu));
+			const groups = custom_buttons.filter(
+				(row) => Array.isArray(row.submenu) && !in_tab(row)
+			);
 			if (loose.length) wrap.append(this.sheet.build_options(loose));
 			wrap.append(...groups.map((row) => this.make_group_row(row)));
 		}
