@@ -1,11 +1,13 @@
 import { pinia } from "../support/component"
 
-import { defineComponent, h } from "vue"
+import { defineComponent, h, ref } from "vue"
 import { setActivePinia } from "pinia"
+import { createMemoryHistory, createRouter } from "vue-router"
 // @ts-ignore
 import { FrappeUIProvider, resourcesPlugin } from "frappe-ui"
 
 import StudioCanvas from "@/components/StudioCanvas.vue"
+import ComponentStyles from "@/components/ComponentStyles.vue"
 import Block from "@/runtime/utils/block"
 import { COMPONENTS } from "@/data/components"
 import { getBlockInstance } from "@/runtime/utils/serializer"
@@ -124,5 +126,50 @@ describe("Escape in a fragment", () => {
 		pressEscape(document.getElementById("menu")!)
 		cy.wait(10)
 		cy.then(() => expect(canvasStore.editingMode).to.equal("fragment"))
+	})
+})
+
+describe("selection from outside the canvas", () => {
+	it("keeps the breakpoint, so Styles shows the Stack fields of a flex component", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		const canvasStore = useCanvasStore()
+		const canvas = ref()
+		const memoryRouter = createRouter({
+			history: createMemoryHistory(),
+			routes: [{ path: "/", component: { render: () => null } }],
+		})
+		const layersRow = document.createElement("div")
+		cy.mount(
+			defineComponent({
+				setup: () => () =>
+					h("div", { class: "flex" }, [
+						h(StudioCanvas as any, {
+							ref: canvas,
+							componentTree: getBlockInstance({
+								...getBlockTemplate("body"),
+								children: [getBlockTemplate("list")],
+							}),
+						}),
+						h(ComponentStyles, { class: "w-72" }),
+					]),
+			}),
+			{ global: { plugins: [pinia, memoryRouter, resourcesPlugin, { install: registerGlobalComponents }] } },
+		).then(() => {
+			canvasStore.activeCanvas = canvas.value
+			document.body.appendChild(layersRow)
+		})
+		// ListCell has no saved display: it is flex from its own class
+		cy.get('.__studio_component__[data-component-id^="ListCell-"][data-breakpoint="desktop"]')
+			.first()
+			.then(($cell) => {
+				const cell = canvasStore.activeCanvas.findBlock($cell[0].dataset.componentId)
+				// a drop in Layers selects the moved block with the drop event
+				layersRow.addEventListener("dragend", (e) => canvasStore.activeCanvas.selectBlock(cell, e))
+				layersRow.dispatchEvent(new DragEvent("dragend"))
+				expect(canvasStore.activeCanvas.activeBreakpoint).to.equal("desktop")
+			})
+		cy.contains("Gap").should("be.visible")
+		cy.then(() => layersRow.remove())
 	})
 })
