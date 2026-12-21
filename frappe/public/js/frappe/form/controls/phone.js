@@ -45,7 +45,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 	set_default_country() {
 		if (!this.get_value()) {
 			const default_country = frappe.sys_defaults?.country || "India";
-			if (this.country_codes && this.country_codes[default_country]) {
+			if (this.country_code_picker && this.country_codes?.[default_country]) {
 				this.country_code_picker.on_change(default_country, false);
 			}
 		}
