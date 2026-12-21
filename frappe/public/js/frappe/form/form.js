@@ -71,7 +71,7 @@ frappe.ui.form.get_breadcrumbs = function (frm) {
 	if (frappe.utils.is_html(title)) title = strip_html(title);
 	const { MobileOverview } = frappe.ui.form;
 	items.push({
-		label: MobileOverview.shows_title(frm) ? MobileOverview.page_title(frm) : title,
+		label: MobileOverview.shows_title(frm) ? MobileOverview.get_page_title(frm) : title,
 	});
 
 	return items;
@@ -817,7 +817,7 @@ frappe.ui.form.Form = class FrappeForm {
 		} else {
 			this.layout.wrapper.find(".form-page").prepend($dashboard);
 		}
-		this.mobile_overview.attach();
+		this.mobile_overview.attach_wrapper();
 
 		old_wrapper.remove();
 

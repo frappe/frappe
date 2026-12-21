@@ -164,7 +164,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.set_height(this.popover ? "auto" : this.snap_points[0] || this.height);
 
 		this.lift_layers(layer_above_open_dialogs(root));
-		if (!this.popover) this.stack_on(this.sheet_below());
+		if (!this.popover) this.stack_on_sheet(this.find_sheet_below());
 		document.body.appendChild(root);
 		if (this.popover) this.place_popover();
 		root.setAttribute("data-state", "open");
@@ -188,7 +188,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		const root = this.root;
 		this.root = null;
 		this.unbind();
-		this.unstack();
+		this.unstack_sheet();
 		open_sheets.delete(this);
 		if (!open_sheets.size) {
 			document.documentElement.classList.remove(
@@ -217,12 +217,12 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.is_open ? this.close("owner") : this.open();
 	}
 
-	sheet_below() {
+	find_sheet_below() {
 		const below = [...open_sheets].pop();
 		return below && !below.popover ? below : null;
 	}
 
-	stack_on(below) {
+	stack_on_sheet(below) {
 		if (!below) return;
 		this.below = below;
 		below.above = this;
@@ -237,7 +237,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		below.panel.setAttribute("data-behind", "");
 	}
 
-	unstack() {
+	unstack_sheet() {
 		const below = this.below;
 		this.below = null;
 		if (!below || below.above !== this) return;

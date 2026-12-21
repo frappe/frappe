@@ -28,9 +28,9 @@ const GROUP_ICONS = {
 	Status: "circle-dot",
 };
 
-const lookup = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
+const find_by_label = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
 
-const when = (value) =>
+const format_time = (value) =>
 	cint(frappe.boot.user.show_absolute_datetime_in_timeline) ||
 	frappe.defaults.is_enabled("show_absolute_datetime_in_timeline")
 		? frappe.datetime.str_to_user(value)
@@ -49,40 +49,42 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		this.frm = frm;
 	}
 
-	sheet_opts(rows) {
+	get_sheet_options(rows) {
 		const frm = this.frm;
 		const flat = (rows || [])
 			.flatMap((row) => (row && row.options ? row.options : [row]))
 			.filter(Boolean)
-			.map((row) => ({ ...row, icon: row.icon || lookup(ROW_ICONS, row.label) }));
+			.map((row) => ({ ...row, icon: row.icon || find_by_label(ROW_ICONS, row.label) }));
 		const custom_buttons = flat
 			.filter((row) => row.user_action)
 			.map((row) => ({ ...row, icon: row.mobile_icon || row.icon }));
-		const hidden = this.hidden_labels();
+		const hidden = this.get_hidden_labels();
 		const standard = flat.filter((row) => !row.user_action && !hidden.includes(row.label));
-		const take = (label) => standard.find((row) => row.label === label);
-		const danger = [take(__("Discard")), take(__("Delete"))]
+		const find_row = (label) => standard.find((row) => row.label === label);
+		const danger = [find_row(__("Discard")), find_row(__("Delete"))]
 			.filter(Boolean)
 			.map((row) => ({ ...row, theme: "red" }));
-		const new_doc = take(__("New {0}", [__(frm.doctype)]));
-		const copy = take(__("Copy to Clipboard"));
+		const new_doc = find_row(__("New {0}", [__(frm.doctype)]));
+		const copy = find_row(__("Copy to Clipboard"));
 		const ordered = [
 			new_doc && { ...new_doc, icon: "plus" },
 			...["Print", "Email", "Remind Me", "Rename", "Duplicate"].map((label) =>
-				take(__(label))
+				find_row(__(label))
 			),
-			take(__("Follow")) || take(__("Unfollow")),
-			this.like_row(),
+			find_row(__("Follow")) || find_row(__("Unfollow")),
+			this.make_like_row(),
 		].filter(Boolean);
 		const placed = [copy, ...danger, ...ordered].map((row) => row?.label);
 		const actions = [...ordered, ...standard.filter((row) => !placed.includes(row.label))];
 
 		return {
 			...(frm.is_new()
-				? { title: this.title(), subtitle: __(frm.doctype) }
+				? { title: this.get_title(), subtitle: __(frm.doctype) }
 				: {
 						header: () =>
-							[this.heading(), copy && this.copy_button(copy)].filter(Boolean),
+							[this.make_heading(), copy && this.make_copy_button(copy)].filter(
+								Boolean
+							),
 				  }),
 			show_close: true,
 			content: (sheet) => {
@@ -93,7 +95,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
-	copy_button(row) {
+	make_copy_button(row) {
 		return frappe.ui.button({
 			icon: row.icon,
 			variant: "ghost",
@@ -107,7 +109,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	}
 
 	// these stay in the desktop menu
-	hidden_labels() {
+	get_hidden_labels() {
 		const labels = [
 			__("Jump to field"),
 			__("Undo"),
@@ -139,7 +141,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		];
 	}
 
-	title() {
+	get_title() {
 		const frm = this.frm;
 		if (frm.is_new()) return __("New {0}", [__(frm.doctype)]);
 		const value = frm.meta.title_field && frm.doc[frm.meta.title_field];
@@ -152,7 +154,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		// iOS Safari applies :active only inside an element that listens for touches
 		root.addEventListener("touchstart", () => {}, { passive: true });
 
-		const action_rows = this.action_rows({ custom_buttons, actions, danger });
+		const action_rows = this.make_action_rows({ custom_buttons, actions, danger });
 		if (this.frm.is_new() || !this.frm.sidebar) {
 			root.append(action_rows);
 			return root;
@@ -166,13 +168,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			{ id: "shared", label: __("Shared") },
 			{ id: "info", label: __("Info") },
 		].filter(Boolean);
-		root.append(...this.tabs(tabs));
+		root.append(...this.render_tabs(tabs));
 		this.panels.actions.append(action_rows);
 		this.refresh_details();
 		return root;
 	}
 
-	tabs(tabs) {
+	render_tabs(tabs) {
 		const tablist = document.createElement("div");
 		tablist.className = "form-menu-sheet__tabs flex";
 		tablist.setAttribute("role", "tablist");
@@ -182,7 +184,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		this.panels = {};
 		const buttons = [];
 
-		const select = (id, focus) => {
+		const select_tab = (id, focus) => {
 			this.tab = id;
 			for (const button of buttons) {
 				const on = button.dataset.tab === id;
@@ -205,7 +207,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			button.textContent = tab.label;
 			button.setAttribute("role", "tab");
 			button.setAttribute("aria-controls", id);
-			button.addEventListener("click", () => select(tab.id));
+			button.addEventListener("click", () => select_tab(tab.id));
 			buttons.push(button);
 
 			const panel = document.createElement("div");
@@ -226,19 +228,19 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			else if (e.key === "End") next = buttons.length - 1;
 			else return;
 			e.preventDefault();
-			select(buttons[next].dataset.tab, true);
+			select_tab(buttons[next].dataset.tab, true);
 		});
 
 		tablist.append(...buttons);
 		holder.append(...Object.values(this.panels));
-		select(tabs[0].id);
+		select_tab(tabs[0].id);
 		return [tablist, holder];
 	}
 
-	action_rows({ custom_buttons, actions, danger }) {
+	make_action_rows({ custom_buttons, actions, danger }) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__actions flex flex-col";
-		const block = (...children) => {
+		const make_block = (...children) => {
 			const el = document.createElement("div");
 			el.className = "form-menu-sheet__block flex flex-col";
 			el.append(...children);
@@ -250,22 +252,22 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				.filter((row) => !Array.isArray(row.submenu))
 				.map((row) => ({ ...row, icon: row.icon || "square-mouse-pointer" }));
 			const groups = custom_buttons.filter((row) => Array.isArray(row.submenu));
-			block(
+			make_block(
 				...(loose.length ? [this.sheet.build_options(loose)] : []),
-				...groups.map((row) => this.group_row(row))
+				...groups.map((row) => this.make_group_row(row))
 			);
 		}
-		if (actions.length) block(this.sheet.build_options(actions));
-		if (danger.length) block(this.sheet.build_options(danger));
+		if (actions.length) make_block(this.sheet.build_options(actions));
+		if (danger.length) make_block(this.sheet.build_options(danger));
 		return wrap;
 	}
 
-	group_row(row) {
+	make_group_row(row) {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "form-menu-sheet__group-row flex items-center";
 		button.setAttribute("aria-haspopup", "dialog");
-		const icon = row.icon || lookup(GROUP_ICONS, row.label) || "square-mouse-pointer";
+		const icon = row.icon || find_by_label(GROUP_ICONS, row.label) || "square-mouse-pointer";
 		button.innerHTML = `
 			${frappe.utils.icon(icon, "sm", "", "", "form-menu-sheet__icon")}
 			<span class="form-menu-sheet__label"></span>
@@ -298,33 +300,37 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		if (!this.panels || !this.sheet) return;
 		const frm = this.frm;
 		const docinfo = frm.get_docinfo() || {};
-		const fill = (id, parts) => this.panels[id]?.replaceChildren(...parts);
+		const fill_panel = (id, parts) => this.panels[id]?.replaceChildren(...parts);
 
 		const assigned = (docinfo.assignments || []).map((a) => a.owner);
-		fill("assigned", [
-			this.tab_head(
-				this.people_summary(assigned),
+		fill_panel("assigned", [
+			this.make_tab_head(
+				this.summarize_people(assigned),
 				() => this.pick_people("assign"),
 				__("Assign")
 			),
-			this.people(assigned, (user) => this.unassign(user), __("Nobody is assigned yet.")),
+			this.make_people_list(
+				assigned,
+				(user) => this.unassign_user(user),
+				__("Nobody is assigned yet.")
+			),
 		]);
 
 		const files = frm.attachments ? frm.attachments.get_attachments() : [];
 		const can_attach = frm.has_perm("write") && !frm.attachments?.max_reached();
-		fill("files", [
-			this.tab_head(
-				this.files_summary(files),
-				can_attach && (() => this.upload()),
+		fill_panel("files", [
+			this.make_tab_head(
+				this.summarize_files(files),
+				can_attach && (() => this.open_uploader()),
 				__("Attach File")
 			),
-			this.files(files),
+			this.make_file_list(files),
 		]);
 
 		const tags = (frm.doc._user_tags || "").split(",").filter(Boolean);
-		fill("tags", [
-			this.tab_head(__("On this record"), () => this.pick_tags(), __("Add Tag")),
-			this.tag_board(tags),
+		fill_panel("tags", [
+			this.make_tab_head(__("On this record"), () => this.pick_tags(), __("Add Tag")),
+			this.make_tag_board(tags),
 		]);
 
 		const can_share = frappe.model.can_share(null, frm);
@@ -332,23 +338,23 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const has_everyone = shares.some((s) => s.everyone);
 		const shared = shares.filter((s) => s.user && !s.everyone).map((s) => s.user);
 		if (has_everyone) shared.unshift(EVERYONE);
-		fill("shared", [
-			this.tab_head(
-				has_everyone ? __("Everyone") : this.people_summary(shared),
+		fill_panel("shared", [
+			this.make_tab_head(
+				has_everyone ? __("Everyone") : this.summarize_people(shared),
 				can_share && (() => this.pick_people("share")),
 				__("Share")
 			),
-			this.people(
+			this.make_people_list(
 				shared,
-				can_share && ((user) => this.unshare(user)),
+				can_share && ((user) => this.remove_share(user)),
 				__("Only people with the role can see this.")
 			),
 		]);
 
-		fill("info", [this.history(docinfo)]);
+		fill_panel("info", [this.make_history(docinfo)]);
 	}
 
-	tab_head(summary, add, add_label) {
+	make_tab_head(summary, add, add_label) {
 		const head = document.createElement("div");
 		head.className = "form-menu-sheet__head flex items-center";
 		const text = document.createElement("span");
@@ -368,20 +374,20 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return head;
 	}
 
-	people_summary(users) {
+	summarize_people(users) {
 		if (!users.length) return "";
 		return users.length === 1 ? __("1 person") : __("{0} people", [users.length]);
 	}
 
-	files_summary(files) {
+	summarize_files(files) {
 		if (!files.length) return "";
 		return files.length === 1 ? __("1 file") : __("{0} files", [files.length]);
 	}
 
-	people(users, remove, empty_text) {
+	make_people_list(users, remove, empty_text) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__pills flex flex-wrap";
-		const draw = (all) => {
+		const draw_people = (all) => {
 			wrap.replaceChildren();
 			for (const user of all ? users : users.slice(0, PEOPLE_SHOWN)) {
 				const everyone = user === EVERYONE;
@@ -398,7 +404,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					})[0],
 					document.createTextNode(everyone ? name : name.split(" ")[0])
 				);
-				if (remove) pill.append(this.chip_remove(name, () => remove(user)));
+				if (remove) pill.append(this.make_remove_button(name, () => remove(user)));
 				wrap.append(pill);
 			}
 			const hidden = users.length - PEOPLE_SHOWN;
@@ -408,16 +414,16 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				more.className = "form-menu-sheet__pill form-menu-sheet__pill-more";
 				more.setAttribute("aria-expanded", String(all));
 				more.textContent = all ? __("Show less") : __("{0} more", [hidden]);
-				more.addEventListener("click", () => draw(!all));
+				more.addEventListener("click", () => draw_people(!all));
 				wrap.append(more);
 			}
-			if (!users.length) wrap.append(this.empty(empty_text));
+			if (!users.length) wrap.append(this.make_empty_state(empty_text));
 		};
-		draw(false);
+		draw_people(false);
 		return wrap;
 	}
 
-	chip_remove(name, onclick) {
+	make_remove_button(name, onclick) {
 		const x = document.createElement("button");
 		x.type = "button";
 		x.className = "form-menu-sheet__pill-remove";
@@ -427,14 +433,14 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return x;
 	}
 
-	empty(text) {
+	make_empty_state(text) {
 		const empty = document.createElement("p");
 		empty.className = "form-menu-sheet__empty";
 		empty.textContent = text;
 		return empty;
 	}
 
-	files(files) {
+	make_file_list(files) {
 		const wrap = document.createElement("div");
 		wrap.className = "flex flex-col";
 		const can_delete = files.length && this.frm.attachments.can_delete_attachment();
@@ -473,16 +479,16 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			}
 			wrap.append(item);
 		}
-		if (!files.length) wrap.append(this.empty(__("No files attached.")));
+		if (!files.length) wrap.append(this.make_empty_state(__("No files attached.")));
 		return wrap;
 	}
 
 	// the record's tags, then the doctype's other tags a tap away, each with how many records carry it
-	tag_board(tags) {
+	make_tag_board(tags) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__tag-board flex flex-col";
 		const counts = this.tag_counts || new Map();
-		const count = (tag) => {
+		const count_records = (tag) => {
 			const span = document.createElement("span");
 			span.className = "form-menu-sheet__tag-count";
 			span.textContent = counts.has(tag) ? String(counts.get(tag)) : "";
@@ -495,11 +501,11 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			const chip = document.createElement("span");
 			chip.className = "form-menu-sheet__tag flex items-center";
 			chip.innerHTML = frappe.utils.icon("hash", "xs");
-			chip.append(document.createTextNode(tag), count(tag));
-			chip.append(this.chip_remove(tag, () => this.set_tags(tag, "remove_tag")));
+			chip.append(document.createTextNode(tag), count_records(tag));
+			chip.append(this.make_remove_button(tag, () => this.set_tags(tag, "remove_tag")));
 			on.append(chip);
 		}
-		if (!tags.length) on.append(this.empty(__("No tags yet.")));
+		if (!tags.length) on.append(this.make_empty_state(__("No tags yet.")));
 		wrap.append(on);
 
 		const suggested = [...counts.keys()]
@@ -519,7 +525,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				"form-menu-sheet__tag form-menu-sheet__tag-suggested flex items-center";
 			chip.setAttribute("aria-label", __("Add {0}", [tag]));
 			chip.innerHTML = frappe.utils.icon("plus", "xs");
-			chip.append(document.createTextNode(tag), count(tag));
+			chip.append(document.createTextNode(tag), count_records(tag));
 			chip.addEventListener("click", () => this.set_tags(tag, "add_tag"));
 			others.append(chip);
 		}
@@ -543,7 +549,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.finally(() => (this.loading_tags = null));
 	}
 
-	history(docinfo) {
+	make_history(docinfo) {
 		const { doc } = this.frm;
 		const rows = (docinfo.versions || []).map((v) => ({ user: v.owner, at: v.creation }));
 		if (!rows.length && doc.modified !== doc.creation) {
@@ -565,7 +571,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			const label = document.createElement("p");
 			label.textContent = text;
 			const time = document.createElement("span");
-			time.textContent = when(row.at);
+			time.textContent = format_time(row.at);
 			time.title = frappe.datetime.str_to_user(row.at);
 			item.append(
 				frappe.ui.avatar({
@@ -581,7 +587,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return list;
 	}
 
-	like_row() {
+	make_like_row() {
 		const frm = this.frm;
 		if (frm.is_new()) return null;
 		const liked = frappe.ui.is_liked(frm.doc);
@@ -598,8 +604,8 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		};
 	}
 
-	heading() {
-		const title = this.title();
+	make_heading() {
+		const title = this.get_title();
 		const section = document.createElement("div");
 		section.className = "es-bottom-sheet__titles flex flex-col min-w-0";
 		section.innerHTML = `
@@ -614,7 +620,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 
 	pick_people(kind) {
 		const frm = this.frm;
-		const current = () => {
+		const get_current_users = () => {
 			const docinfo = frm.get_docinfo() || {};
 			return kind === "assign"
 				? (docinfo.assignments || []).map((a) => a.owner)
@@ -623,7 +629,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 						.map((s) => s.user);
 		};
 
-		this.search_sheet({
+		this.open_search_sheet({
 			title: kind === "assign" ? __("Assign To") : __("Share With"),
 			placeholder: __("Search people"),
 			fetch: (txt) =>
@@ -634,7 +640,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					page_length: 20,
 				}),
 			options: (users) => {
-				const chosen = current();
+				const chosen = get_current_users();
 				return users.map(({ value: user }) => ({
 					label: frappe.user.full_name(user),
 					description: frappe.user.full_name(user) === user ? undefined : user,
@@ -642,9 +648,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					selected: chosen.includes(user),
 					onclick: () => {
 						if (kind === "assign") {
-							return chosen.includes(user) ? this.unassign(user) : this.assign(user);
+							return chosen.includes(user)
+								? this.unassign_user(user)
+								: this.assign_user(user);
 						}
-						return chosen.includes(user) ? this.unshare(user) : this.share(user);
+						return chosen.includes(user)
+							? this.remove_share(user)
+							: this.add_share(user);
 					},
 				}));
 			},
@@ -652,9 +662,9 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	}
 
 	pick_tags() {
-		const current = () => (this.frm.doc._user_tags || "").split(",").filter(Boolean);
-		const create = (tag) => this.set_tags(tag, "add_tag");
-		const search = this.search_sheet({
+		const get_current_tags = () => (this.frm.doc._user_tags || "").split(",").filter(Boolean);
+		const create_tag = (tag) => this.set_tags(tag, "add_tag");
+		const search = this.open_search_sheet({
 			title: __("Add Tag"),
 			placeholder: __("Search or create a tag"),
 			fetch: (txt) =>
@@ -663,7 +673,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					txt: txt.toLowerCase(),
 				}),
 			options: (tags, txt) => {
-				const chosen = current();
+				const chosen = get_current_tags();
 				const known = txt ? tags : [...new Set([...chosen, ...tags])];
 				const rows = known.map((tag) => ({
 					label: tag,
@@ -676,12 +686,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					rows.unshift({
 						label: __("Create {0}", [txt]),
 						icon: "plus",
-						onclick: () => create(txt).then(() => search.clear()),
+						onclick: () => create_tag(txt).then(() => search.clear()),
 					});
 				}
 				return rows;
 			},
-			on_enter: (txt) => !current().includes(txt) && create(txt).then(() => search.clear()),
+			on_enter: (txt) =>
+				!get_current_tags().includes(txt) && create_tag(txt).then(() => search.clear()),
 		});
 	}
 
@@ -689,7 +700,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	 * A sheet on top of the menu: a search box over rows that toggle. A tap keeps it
 	 * open and redraws it. The box waits for a tap, so the keyboard doesn't cover the list.
 	 */
-	search_sheet({ title, placeholder, fetch, options, on_enter }) {
+	open_search_sheet({ title, placeholder, fetch, options, on_enter }) {
 		const field = document.createElement("div");
 		field.className = "form-menu-sheet__search-field";
 		const list = document.createElement("div");
@@ -707,15 +718,15 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			height: "full",
 		});
 
-		const value = () => (search.$input.val() || "").trim();
-		const draw = (results, txt) => {
+		const get_query = () => (search.$input.val() || "").trim();
+		const draw_results = (results, txt) => {
 			// a reply can arrive after the sheet is closed, or after more typing
-			if (!sheet.is_open || value() !== txt) return;
+			if (!sheet.is_open || get_query() !== txt) return;
 			const rows = options(results, txt).map((row) => ({
 				...row,
 				onclick: () =>
 					Promise.resolve(row.onclick()).then(() => {
-						draw(results, txt);
+						draw_results(results, txt);
 						return false;
 					}),
 			}));
@@ -734,29 +745,29 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			});
 			list.replaceChildren(built);
 		};
-		const find = () => {
-			const txt = value();
-			return fetch(txt).then((results) => draw(results || [], txt));
+		const run_search = () => {
+			const txt = get_query();
+			return fetch(txt).then((results) => draw_results(results || [], txt));
 		};
-		search.$input.on("input", frappe.utils.debounce(find, 200));
+		search.$input.on("input", frappe.utils.debounce(run_search, 200));
 		if (on_enter) {
 			search.$input.on("keydown", (e) => {
-				if (e.key !== "Enter" || e.originalEvent?.isComposing || !value()) return;
+				if (e.key !== "Enter" || e.originalEvent?.isComposing || !get_query()) return;
 				e.preventDefault();
-				on_enter(value());
+				on_enter(get_query());
 			});
 		}
 		sheet.open();
-		find();
+		run_search();
 		return {
 			clear: () => {
 				search.$input.val("");
-				return find();
+				return run_search();
 			},
 		};
 	}
 
-	upload() {
+	open_uploader() {
 		const menu = this.sheet;
 		const attachments = this.frm.attachments;
 		const body = document.createElement("div");
@@ -766,7 +777,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			wrapper: body,
 			on_success: (file) => {
 				attachments.attachment_uploaded(file);
-				this.after_change();
+				this.apply_change();
 				const done = file_uploader.uploader.files.every((f) => f.request_succeeded);
 				if (done) sheet?.close("option");
 			},
@@ -777,27 +788,27 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			if (this.sheet !== menu) return;
 			sheet = new frappe.ui.BottomSheet({
 				title: __("Upload"),
-				subtitle: this.title(),
+				subtitle: this.get_title(),
 				content: body,
 			});
 			sheet.open();
 		});
 	}
 
-	assign(user) {
+	assign_user(user) {
 		const frm = this.frm;
 		return frappe
 			.xcall("frappe.desk.form.assign_to.add", {
 				args: { assign_to: [user], doctype: frm.doctype, name: frm.docname },
 			})
-			.then((assignments) => this.after_change(() => frm.assign_to.render(assignments)));
+			.then((assignments) => this.apply_change(() => frm.assign_to.render(assignments)));
 	}
 
-	unassign(user) {
-		return Promise.resolve(this.frm.assign_to.remove(user)).then(() => this.after_change());
+	unassign_user(user) {
+		return Promise.resolve(this.frm.assign_to.remove(user)).then(() => this.apply_change());
 	}
 
-	share(user) {
+	add_share(user) {
 		const frm = this.frm;
 		return frappe
 			.xcall("frappe.share.add", {
@@ -810,7 +821,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			.then(() => this.reload_docinfo());
 	}
 
-	unshare(user) {
+	remove_share(user) {
 		const frm = this.frm;
 		const everyone = user === EVERYONE;
 		return frappe
@@ -847,7 +858,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 					else counts?.delete(tag);
 				}
 				editor.update_user_tags(tags.join(","));
-				this.after_change();
+				this.apply_change();
 			});
 	}
 
@@ -855,13 +866,13 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		return new Promise((resolve) =>
 			this.frm.sidebar.reload_docinfo(() => {
 				this.frm.shared?.refresh();
-				this.after_change();
+				this.apply_change();
 				resolve();
 			})
 		);
 	}
 
-	after_change(update) {
+	apply_change(update) {
 		update && update();
 		this.refresh_details();
 	}

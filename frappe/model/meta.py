@@ -240,15 +240,15 @@ class Meta(Document):
 
 		`usable(df)` narrows both lists."""
 
-		def ok(df):
+		def is_usable_field(df):
 			return (
 				df.fieldtype not in NO_VALUE_FIELDS
 				and df.fieldtype not in table_fields
 				and (usable is None or usable(df))
 			)
 
-		return [df for df in self.fields if df.get(flag) and ok(df)] or [
-			df for df in self.fields if df.get(fallback) and ok(df)
+		return [df for df in self.fields if df.get(flag) and is_usable_field(df)] or [
+			df for df in self.fields if df.get(fallback) and is_usable_field(df)
 		]
 
 	def get_code_fields(self):

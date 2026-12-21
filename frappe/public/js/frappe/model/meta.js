@@ -109,9 +109,11 @@ $.extend(frappe.meta, {
 	 * `usable(df)` narrows both lists. Mirrors Meta.get_display_fields on the server.
 	 */
 	get_display_fields: function (meta, flag, { fallback = "reqd", usable = () => true } = {}) {
-		const ok = (df) => frappe.model.is_value_type(df.fieldtype) && usable(df);
-		const marked = meta.fields.filter((df) => df[flag] && ok(df));
-		return marked.length ? marked : meta.fields.filter((df) => df[fallback] && ok(df));
+		const is_usable_field = (df) => frappe.model.is_value_type(df.fieldtype) && usable(df);
+		const marked = meta.fields.filter((df) => df[flag] && is_usable_field(df));
+		return marked.length
+			? marked
+			: meta.fields.filter((df) => df[fallback] && is_usable_field(df));
 	},
 
 	get_linked_fields: function (doctype) {

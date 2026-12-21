@@ -4,13 +4,13 @@
 const FACTS_SHOWN = 2;
 
 // whole words only: "INR" is in "Cash - INR", not in "Reinrich"
-const in_words = (text, part) => {
-	const words = (value) =>
+const includes_words = (text, part) => {
+	const normalize_words = (value) =>
 		` ${value
 			.toLowerCase()
 			.split(/[^\p{L}\p{M}\p{N}]+/u)
 			.join(" ")} `;
-	return words(text).includes(words(part));
+	return normalize_words(text).includes(normalize_words(part));
 };
 
 /**
@@ -25,14 +25,14 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 	constructor(frm) {
 		this.frm = frm;
 		this.$wrapper = $('<div class="form-mobile-overview hidden-lg"></div>');
-		this.attach();
+		this.attach_wrapper();
 	}
 
-	attach() {
+	attach_wrapper() {
 		this.$wrapper.prependTo(this.frm.layout.wrapper.find(".form-page").first());
 	}
 
-	static title(frm) {
+	static get_title(frm) {
 		return strip_html(__(frappe.model.get_doc_title(frm.doc)));
 	}
 
@@ -40,7 +40,7 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 		return frappe.is_mobile() && !frm.is_new() && !frm.meta.issingle;
 	}
 
-	static page_title(frm) {
+	static get_page_title(frm) {
 		return ["hash", "UUID"].includes(frm.meta.autoname) ? __(frm.doctype) : frm.docname;
 	}
 
@@ -49,12 +49,14 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 		this.$wrapper.empty();
 		if (!MobileOverview.shows_title(frm)) return;
 
-		const title = MobileOverview.title(frm);
-		if (strip_html(frappe.model.get_doc_title(frm.doc)) !== MobileOverview.page_title(frm)) {
+		const title = MobileOverview.get_title(frm);
+		if (
+			strip_html(frappe.model.get_doc_title(frm.doc)) !== MobileOverview.get_page_title(frm)
+		) {
 			$('<h2 class="form-mobile-overview__title"></h2>').text(title).appendTo(this.$wrapper);
 		}
 
-		const facts = this.fields()
+		const facts = this.get_fields()
 			.map((df) => ({
 				label: __(df.label, null, df.parent),
 				value: $("<div>")
@@ -69,7 +71,7 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 					.text()
 					.trim(),
 			}))
-			.filter(({ value }) => value && value !== frm.docname && !in_words(title, value))
+			.filter(({ value }) => value && value !== frm.docname && !includes_words(title, value))
 			.slice(0, FACTS_SHOWN);
 
 		if (facts.length) {
@@ -84,9 +86,9 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 		}
 	}
 
-	fields() {
+	get_fields() {
 		const frm = this.frm;
-		const usable = ({ fieldname }) => {
+		const is_usable = ({ fieldname }) => {
 			const df = frm.get_docfield(fieldname);
 			return (
 				!df.hidden &&
@@ -98,9 +100,10 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 				frappe.perm.get_field_display_status(df, frm.doc, frm.perm) !== "None"
 			);
 		};
-		const pick = (flag) => frappe.meta.get_display_fields(frm.meta, flag, { usable });
-		return [...new Set([...pick("in_preview"), ...pick("reqd")])].map(({ fieldname }) =>
-			frm.get_docfield(fieldname)
+		const pick_fields = (flag) =>
+			frappe.meta.get_display_fields(frm.meta, flag, { usable: is_usable });
+		return [...new Set([...pick_fields("in_preview"), ...pick_fields("reqd")])].map(
+			({ fieldname }) => frm.get_docfield(fieldname)
 		);
 	}
 };
