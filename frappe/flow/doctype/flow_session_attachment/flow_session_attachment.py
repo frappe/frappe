@@ -475,14 +475,20 @@ def _sending_key(session: str) -> str:
 def _attachment_text(session: str, file_doc: Document) -> str | None:
 	"""The text sent for this File: its saved row's, else the extraction staged at upload or a
 	fresh one (the first turn's tool calls can come before the rows are saved)."""
-	text = frappe.db.get_value(
-		"Flow Session Attachment", {"parent": session, "file": file_doc.name}, "extracted_text"
+	row = frappe.db.get_value(
+		"Flow Session Attachment",
+		{"parent": session, "file": file_doc.name},
+		["extracted_text", "mode"],
+		as_dict=True,
 	)
-	if text:
-		return text
+	if row and row.extracted_text:
+		return row.extracted_text
 	data = staged_attachment(file_doc.name) or _extract(file_doc)
 	if data["extracted_text"] is not None:
 		return data["extracted_text"]
+	if data.get("ocr_text") is None and row and row.mode != "Image":
+		# an image of another document sent as text: its row keeps none, and the upload's has expired
+		return extract_file(file_doc)
 	return data.get("ocr_text")
 
 
