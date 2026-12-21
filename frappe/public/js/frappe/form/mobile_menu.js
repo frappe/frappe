@@ -26,7 +26,6 @@ const GROUP_ICONS = {
 	Create: "file-plus-corner",
 	View: "eye",
 	Status: "circle-dot",
-	Actions: "zap",
 };
 
 const lookup = (map, label) => Object.entries(map).find(([key]) => __(key) === label)?.[1];
