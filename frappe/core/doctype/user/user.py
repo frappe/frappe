@@ -539,6 +539,7 @@ class User(Document):
 				content=_(
 					"The email of your account was changed by {0} ({1}), so this address won't get its emails anymore.<br>If you didn't expect this, please contact the Administrator."
 				).format(escape_html(changed_by), get_email_address()),
+				map_user_ids=False,
 			)
 
 	def set_system_user(self):
@@ -1815,6 +1816,7 @@ def _send_email_change_code(request: dict, step: str, code: str) -> None:
 		with_container=True,
 		wrapper="templates/emails/auth_email.html",
 		now=True,
+		map_user_ids=False,
 	)
 
 

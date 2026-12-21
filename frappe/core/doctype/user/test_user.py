@@ -1662,6 +1662,14 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			user.save()
 			self.assertFalse(change_email(user, "_test_changed_while_disabled@example.com"))
 
+	def test_email_change_notice_reaches_an_old_email_that_is_the_user_id(self):
+		with test_user(roles=[], email_as_id=True) as user:
+			user.email = "_test_new_for_old_id@example.com"
+			user.save()
+
+			email_queue = frappe.get_last_doc("Email Queue")
+			self.assertEqual([r.recipient for r in email_queue.recipients], [user.name])
+
 	def test_email_cant_be_another_users_id(self):
 		with (
 			test_user(roles=[], email="_test_old_id@example.com") as old,

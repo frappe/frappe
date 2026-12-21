@@ -187,6 +187,7 @@ def sendmail(
 	redact_message_after_send=False,
 	wrapper=None,
 	auto_submitted=None,
+	map_user_ids=True,
 ) -> EmailQueue | None:
 	"""Send email using user's default **Email Account** or global default **Email Account**.
 
@@ -222,6 +223,7 @@ def sendmail(
 	    :param add_css: Whether to add CSS from hooks/email_css to the email template
 	    :param redact_message_after_send: Replace the message body with a placeholder once sent, for emails carrying sensitive content.
 	    :param auto_submitted: Value of the `Auto-Submitted` header (RFC 3834), e.g. "auto-replied".
+	    :param map_user_ids: Replace user IDs among the addresses with the users' emails (until v18). Pass False to send to the addresses as given, e.g. a user's old email that is also their ID.
 	"""
 
 	from frappe.utils.jinja import get_email_from_template
@@ -261,7 +263,9 @@ def sendmail(
 
 	from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 
-	recipients, cc, bcc, (sender,) = _user_ids_to_emails(recipients, cc, bcc, [sender])
+	if map_user_ids:
+		recipients, cc, bcc, (sender,) = _user_ids_to_emails(recipients, cc, bcc, [sender])
+
 	builder = QueueBuilder(
 		recipients=recipients,
 		sender=sender,
