@@ -3,9 +3,10 @@ from typing import Any
 import frappe
 from frappe.deprecation_dumpster import deprecation_warning
 
+from .names import app_name, scrub_properties, shipped
 from .queue import EventQueue
 from .transport import PulseHTTP
-from .utils import anonymize_user, pulse_host, site_id, site_secret, utc_iso
+from .utils import anonymize_user, pulse_host, site_id, site_secret, utc_iso, website_analytics
 
 
 def is_enabled() -> bool:
@@ -43,7 +44,7 @@ def boot_config() -> dict:
 	if not is_enabled():
 		return {"enabled": False}
 
-	if frappe.session.user == "Guest" and not frappe.conf.get("pulse_website_analytics"):
+	if frappe.session.user == "Guest" and not website_analytics():
 		return {"enabled": False}
 
 	# Local import: telemetry/__init__ imports this module, so a top-level import
@@ -67,6 +68,19 @@ def boot_config() -> dict:
 		"user": anonymize_user(session_user),
 		"site_age": site_age(),
 	}
+
+
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
+def public_names() -> dict[str, list[str]]:
+	"""The names a client may send as they are: what the site's public apps ship.
+
+	Desk and frappe-ui send `custom` for any other doctype, report, page, workspace, dashboard,
+	app, onboarding or step. Signed-in users ask, portal users too; a guest cannot. Nothing here is the site's own.
+	"""
+	if not is_enabled():
+		return {}
+
+	return {kind: sorted(names) for kind, names in shipped().items()}
 
 
 def capture(
@@ -93,10 +107,10 @@ def capture(
 			{
 				"event_name": event_name,
 				"captured_at": captured_at or utc_iso(),
-				"app": app,
+				"app": app_name(app),
 				"site": site_id(),
 				"user": anonymize_user(user or frappe.session.user),
-				"properties": properties or {},
+				"properties": scrub_properties(properties),
 			},
 			interval=interval,
 		)

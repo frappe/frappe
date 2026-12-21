@@ -159,12 +159,13 @@ def reset_tour(tour_name: str):
 @frappe.whitelist(methods=["POST"])
 def update_user_status(value: str, step: str):
 	from frappe.utils.telemetry import capture
+	from frappe.utils.telemetry.pulse.names import CUSTOM, public_name
 
 	step = frappe.parse_json(step)
 	tour = frappe.parse_json(value)
 
 	# a tour made on the site is named by its users, and the name can say whose site it is
-	if frappe.db.get_value("Form Tour", step.parent, "is_standard"):
+	if public_name("form_tours", step.parent) != CUSTOM:
 		capture(
 			frappe.scrub(f"{step.parent}_{step.title}"),
 			app="frappe_ui_tours",

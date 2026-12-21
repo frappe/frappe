@@ -6,6 +6,7 @@ from frappe.patches.v17_0.drop_queued_pulse_events import execute as drop_queued
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.telemetry import capture_doc
+from frappe.utils.telemetry.pulse import names
 from frappe.utils.telemetry.pulse import utils as pulse_utils
 from frappe.utils.telemetry.pulse.app_heartbeat_event import capture_app_heartbeat
 from frappe.utils.telemetry.pulse.client import (
@@ -13,8 +14,10 @@ from frappe.utils.telemetry.pulse.client import (
 	boot_config,
 	capture,
 	is_enabled,
+	public_names,
 	send_queued_events,
 )
+from frappe.utils.telemetry.pulse.names import CUSTOM, app_name, public_name
 from frappe.utils.telemetry.pulse.utils import (
 	anonymize_user,
 	create_site_secret,
@@ -429,8 +432,8 @@ class TestCapture(TestPulseClient):
 		self.assertNotIn("team", events[0])
 
 
-class TestAnonymity(TestPulseClient):
-	"""No event can say who sent it: see what is queued and what goes over the wire."""
+class AnonymousPulse(TestPulseClient):
+	"""A signed-in user on a site that sends to Pulse. No tests of its own."""
 
 	EMAIL = "pulse-anonymity@example.com"
 	TEAM = "TEAM-PULSE-00001"
@@ -438,7 +441,7 @@ class TestAnonymity(TestPulseClient):
 
 	def setUp(self):
 		super().setUp()
-		if not frappe.db.exists("User", self.EMAIL):
+		if not frappe.db.get_value("User", {"email": self.EMAIL}):
 			frappe.get_doc({"doctype": "User", "email": self.EMAIL, "first_name": "Priya"}).insert(
 				ignore_permissions=True
 			)
@@ -483,6 +486,10 @@ class TestAnonymity(TestPulseClient):
 	def _assert_names_nobody(self, payload):
 		for secret in (frappe.local.site, self.EMAIL, self.user, self.TEAM, self.DOCNAME, "Priya"):
 			self.assertNotIn(secret, payload)
+
+
+class TestAnonymity(AnonymousPulse):
+	"""No event can say who sent it: see what is queued and what goes over the wire."""
 
 	def test_nothing_sent_names_the_site_user_team_or_document(self):
 		queued, bodies = self._capture_everything()
@@ -571,6 +578,129 @@ class TestAnonymity(TestPulseClient):
 		drop_queued_pulse_events()
 
 		self.assertEqual(EventQueue().length, 0)
+
+
+class TestNames(AnonymousPulse):
+	"""A name goes out only if a public app ships it; the rest is `custom`."""
+
+	DOCTYPE = "Acme Vendor Visit"
+	REPORT = "Acme Secret Report"
+	PRIVATE_APP = "acme_integrations"
+
+	def setUp(self):
+		super().setUp()
+		names.shipped.clear_cache()
+		self.addCleanup(names.shipped.clear_cache)
+		# the row alone: a real doctype would make a table, and that commits
+		doctype = frappe.new_doc("DocType")
+		doctype.update({"name": self.DOCTYPE, "custom": 1, "module": "Custom"})
+		doctype.db_insert()
+		frappe.get_doc(
+			{
+				"doctype": "Report",
+				"report_name": self.REPORT,
+				"ref_doctype": "ToDo",
+				"report_type": "Report Builder",
+				"is_standard": "No",
+			}
+		).insert(ignore_permissions=True)
+
+	def _queued(self, event="test_event", **kwargs):
+		capture(event, **kwargs)
+		return next(e for e in EventQueue().get_events() if e["event_name"] == event)
+
+	def test_names_a_public_app_ships_stay(self):
+		self.assertEqual(public_name("doctypes", "ToDo"), "ToDo")
+		self.assertEqual(
+			public_name("reports", "Permitted Documents For User"), "Permitted Documents For User"
+		)
+		self.assertEqual(public_name("pages", "setup-wizard"), "setup-wizard")
+		self.assertEqual(public_name("apps", "frappe"), "frappe")
+
+	def test_user_made_records_are_custom(self):
+		self.assertEqual(public_name("doctypes", self.DOCTYPE), CUSTOM)
+		self.assertEqual(public_name("reports", self.REPORT), CUSTOM)
+		self.assertEqual(public_name("pages", "acme-dashboard"), CUSTOM)
+		self.assertEqual(public_name("workspaces", None), CUSTOM)
+
+	def test_a_private_app_is_custom_and_a_public_one_that_opts_in_is_not(self):
+		with patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]):
+			with patch.object(names, "is_public_app", lambda app: app == "frappe"):
+				names.shipped.clear_cache()
+				self.assertEqual(app_name(self.PRIVATE_APP), CUSTOM)
+				self.assertEqual(app_name("frappe"), "frappe")
+
+			with patch.object(names, "is_public_app", lambda app: True):
+				names.shipped.clear_cache()
+				self.assertEqual(app_name(self.PRIVATE_APP), self.PRIVATE_APP)
+
+	def test_pseudo_apps_are_the_callers_own(self):
+		self.assertEqual(app_name("frappe_onboarding"), "frappe_onboarding")
+		self.assertIsNone(app_name(None))
+
+	def test_capture_sends_custom_for_what_only_this_site_has(self):
+		with (
+			patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]),
+			patch.object(names, "is_public_app", lambda app: app == "frappe"),
+		):
+			names.shipped.clear_cache()
+			event = self._queued(
+				app=self.PRIVATE_APP,
+				properties={
+					"doctype": self.DOCTYPE,
+					"app": self.PRIVATE_APP,
+					"apps": ["frappe", self.PRIVATE_APP],
+				},
+			)
+
+		self.assertEqual(event["app"], CUSTOM)
+		self.assertEqual(event["properties"], {"doctype": CUSTOM, "app": CUSTOM, "apps": ["frappe", CUSTOM]})
+
+		event = self._queued("public_event", properties={"doctype": "ToDo"})
+		self.assertEqual(event["properties"], {"doctype": "ToDo"})
+
+	def test_capture_doc_of_a_custom_doctype(self):
+		capture_doc(frappe.get_doc({"doctype": self.DOCTYPE, "title": "x", "name": "x"}), "Submit")
+
+		self.assertEqual(EventQueue().get_events()[-1]["properties"], {"doctype": CUSTOM, "action": "Submit"})
+
+	def test_a_private_apps_heartbeat_has_no_name_and_no_version(self):
+		with (
+			patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]),
+			patch.object(names, "is_public_app", lambda app: app == "frappe"),
+			patch("frappe.utils.telemetry.pulse.app_heartbeat_event.get_app_version", return_value="9.9.9"),
+		):
+			names.shipped.clear_cache()
+			capture_app_heartbeat(self.PRIVATE_APP)
+
+		event = EventQueue().get_events()[-1]
+		self.assertEqual(event["app"], CUSTOM)
+		self.assertIsNone(event["properties"]["app_version"])
+		self.assertNotIn(self.PRIVATE_APP, frappe.as_json(event))
+
+	def test_public_names_are_for_signed_in_users_and_hold_no_custom_name(self):
+		listed = public_names()
+
+		self.assertIn("ToDo", listed["doctypes"])
+		self.assertIn("frappe", listed["apps"])
+		self.assertEqual(listed["doctypes"], sorted(listed["doctypes"]))
+		self.assertNotIn(self.DOCTYPE, frappe.as_json(listed))
+		self.assertNotIn(self.REPORT, frappe.as_json(listed))
+		frappe.is_whitelisted(public_names)  # a portal user may ask
+
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			frappe.is_whitelisted(public_names)
+
+	def test_a_website_does_not_share_user_ids_with_its_anonymous_series(self):
+		anonymous = anonymize_user(self.user)
+		with patch.dict(frappe.conf, {"pulse_website_analytics": 1}):
+			self.assertNotEqual(anonymize_user(self.user), anonymous)
+			self.assertEqual(site_id(), frappe.local.site)
+		with patch.dict(frappe.conf, {"pulse_website_analytics": "False"}):
+			self.assertEqual(anonymize_user(self.user), anonymous)
+			self.assertEqual(site_id(), site_id())
+			self.assertRegex(site_id(), r"^site_[a-f0-9]{16}$")
 
 
 class TestUtils(TestPulseClient):

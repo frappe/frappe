@@ -2,6 +2,7 @@ import frappe
 from frappe.utils import get_app_version, get_frappe_version
 
 from .client import capture, is_enabled
+from .names import CUSTOM, app_name
 
 
 def capture_app_heartbeat(app):
@@ -9,11 +10,13 @@ def capture_app_heartbeat(app):
 		return
 
 	if app and app != "frappe":
+		# a private app is `custom`, and so is its version
+		is_public = app_name(app) != CUSTOM
 		capture(
 			event_name="app_heartbeat",
 			app=app,
 			properties={
-				"app_version": get_app_version(app),
+				"app_version": get_app_version(app) if is_public else None,
 				"frappe_version": get_frappe_version(),
 			},
 			interval="6h",

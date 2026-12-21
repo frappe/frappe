@@ -5,6 +5,7 @@ import secrets
 from datetime import UTC, datetime
 
 import frappe
+from frappe.utils import cint
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 DEFAULT_PULSE_HOST = "https://pulse.m.frappe.cloud"
@@ -21,11 +22,16 @@ def pulse_host() -> str:
 
 def site_id() -> str:
 	"""The ID this site is known by in Pulse. Unless it is a public website, it says nothing about which site it is."""
-	# Also sends this site's real name; set only on a public website such as frappe.io.
-	if frappe.conf.get("pulse_website_analytics"):
+	if website_analytics():
 		return frappe.local.site
 
 	return f"site_{_keyed_hash('site')}"
+
+
+def website_analytics() -> bool:
+	# Also sends this site's real name; set only on a public website such as frappe.io.
+	# A bench-wide common_site_config sets it for every site on the bench.
+	return bool(cint(frappe.conf.get("pulse_website_analytics")))
 
 
 def anonymize_user(user):
@@ -37,7 +43,9 @@ def anonymize_user(user):
 	if re.match(r"^user_[a-f0-9]{16}$", user):
 		return user
 
-	return f"user_{_keyed_hash(f'user:{user}')}"
+	# a website's users are not the users of the site's anonymous series
+	kind = "website-user" if website_analytics() else "user"
+	return f"user_{_keyed_hash(f'{kind}:{user}')}"
 
 
 def _keyed_hash(message: str) -> str:
