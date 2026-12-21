@@ -149,7 +149,7 @@
    "fieldname": "html",
    "fieldtype": "Code",
    "label": "HTML",
-   "mandatory_depends_on": "eval: doc.custom_format",
+   "mandatory_depends_on": "eval:doc.custom_format && !doc.raw_printing",
    "oldfieldname": "html",
    "oldfieldtype": "Text Editor",
    "options": "Jinja"
@@ -421,7 +421,7 @@
  "icon": "printer",
  "idx": 1,
  "links": [],
- "modified": "2026-11-22 20:28:18.722645",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",
