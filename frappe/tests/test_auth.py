@@ -455,6 +455,29 @@ class TestAllowedReferrer(UnitTestCase):
 		frappe.local.request = None
 
 
+class TestRequestIP(UnitTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
+
+
 class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 	"""Header-authenticated requests must honour the user's `restrict_ip` allowlist.
 
