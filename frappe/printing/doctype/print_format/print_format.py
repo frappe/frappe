@@ -377,7 +377,7 @@ class PrintFormat(Document):
 		self.export_doc()
 		self.clear_default_print_format_if_disabled()
 
-	def end_stored_prints(self, keep_doctype: str | None = None):
+	def end_stored_prints(self, keep_doctype: str | None = None) -> None:
 		# a site that is not migrated yet has no table
 		if not frappe.db.table_exists("Stored Print"):
 			return
@@ -414,7 +414,7 @@ class PrintFormat(Document):
 		frappe.clear_cache(doctype=self.doc_type)
 		return True
 
-	def before_rename(self, old: str, new: str, merge: bool = False):
+	def before_rename(self, old: str, new: str, merge: bool = False) -> None:
 		if merge:
 			self.end_stored_prints()
 

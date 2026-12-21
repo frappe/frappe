@@ -236,10 +236,10 @@ def get_attachments(dt, dn, include_stored_prints=False):
 		],
 		filters={"attached_to_name": str(dn), "attached_to_doctype": dt},
 	)
-	if not include_stored_prints:
+	if files and not include_stored_prints:
 		stored_files = get_stored_files(dt, dn)
 		files = [file for file in files if file.name not in stored_files]
-	elif frappe.get_meta(dt).max_attachments:
+	elif files and frappe.get_meta(dt).max_attachments:
 		stored_files = get_stored_files(dt, dn)
 		for file in files:
 			file.is_stored_print = file.name in stored_files

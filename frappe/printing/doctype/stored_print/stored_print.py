@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
 from hashlib import sha256
@@ -19,7 +20,7 @@ from frappe.translate import get_user_lang, print_language
 from frappe.utils import cint, cstr
 from frappe.utils.pdf import encrypt_pdf
 from frappe.utils.print_format import get_document_print_language
-from frappe.utils.print_format_generator import layout_page_settings
+from frappe.utils.print_format_generator import _format_page_settings
 from frappe.utils.print_utils import (
 	_print_format_doc_or_none,
 	_run_print_pdf_hooks,
@@ -59,12 +60,12 @@ class StoredPrint(Document):
 		)
 
 
-def store_on_submit(doc: Document, method: str | None = None):
+def store_on_submit(doc: Document, method: str | None = None) -> None:
 	if not is_bulk_load():
 		insert_stored_prints(doc.doctype, doc.name)
 
 
-def store_on_update_after_submit(doc: Document, method: str | None = None):
+def store_on_update_after_submit(doc: Document, method: str | None = None) -> None:
 	# a row saved on its own changes its document
 	doctype, name = (doc.parenttype, doc.parent) if doc.meta.istable else (doc.doctype, doc.name)
 	# what a print hook saves is not a new version to store
@@ -74,7 +75,7 @@ def store_on_update_after_submit(doc: Document, method: str | None = None):
 		insert_stored_prints(doctype, name)
 
 
-def end_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = False):
+def end_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = False) -> None:
 	# a PDF with the old name stays attached, so its row stays too
 	for stored_print in get_stored_prints(doc.doctype, old):
 		frappe.db.set_value(
@@ -82,13 +83,13 @@ def end_on_rename(doc: Document, method: str, old: str, new: str, merge: bool = 
 		)
 
 
-def delete_on_trash(doc: Document, method: str | None = None):
+def delete_on_trash(doc: Document, method: str | None = None) -> None:
 	for stored_print in get_stored_prints(doc.doctype, doc.name):
 		frappe.db.delete("Stored Print", {"name": stored_print.name})
 
 
 @contextmanager
-def printing_document(doctype: str, name: str | int):
+def printing_document(doctype: str, name: str | int) -> Iterator[None]:
 	"""Print hooks load the document themselves, so this can't be one of its flags."""
 	outer = frappe.flags.printed_documents or ()
 	frappe.flags.printed_documents = (*outer, (doctype, cstr(name)))
@@ -128,7 +129,7 @@ def get_formats_to_store(doctype: str) -> list[str]:
 	return [row.name for row in formats]
 
 
-def insert_stored_prints(doctype: str, name: str | int):
+def insert_stored_prints(doctype: str, name: str | int) -> None:
 	"""A row per format, without a file until its job has printed. Only the newest row of a
 	document and format counts, so this also ends the PDF stored before."""
 	for print_format in get_formats_to_store(doctype):
@@ -180,7 +181,9 @@ def get_stored_files(doctype: str, name: str | int) -> list[str]:
 	return [stored_print.file for stored_print in get_stored_prints(doctype, name) if stored_print.file]
 
 
-def enqueue_store(stored_print: str, doctype: str, name: str | int, print_format: str, submitted_by: str):
+def enqueue_store(
+	stored_print: str, doctype: str, name: str | int, print_format: str, submitted_by: str
+) -> None:
 	newest = get_stored_print(doctype, name, print_format)
 	if not newest or newest.name != stored_print:
 		return
@@ -201,7 +204,7 @@ def enqueue_store(stored_print: str, doctype: str, name: str | int, print_format
 		del frappe.local.message_log[messages:]
 
 
-def store(stored_print: str, doctype: str, name: str | int, submitted_by: str):
+def store(stored_print: str, doctype: str, name: str | int, submitted_by: str) -> None:
 	print_format = frappe.db.get_value("Stored Print", stored_print, "print_format")
 	newest = print_format and get_stored_print(doctype, name, print_format)
 	if not newest or newest.name != stored_print or newest.file:
@@ -231,7 +234,7 @@ def store(stored_print: str, doctype: str, name: str | int, submitted_by: str):
 		frappe.set_user(session_user)  # nosemgrep: frappe-setuser
 
 
-def render_and_store(stored_print: str, doc: Document, print_format: "PrintFormat"):
+def render_and_store(stored_print: str, doc: Document, print_format: "PrintFormat") -> None:
 	if print_format.disabled:
 		frappe.throw(_("Print Format {0} is disabled").format(print_format.name))
 
@@ -285,7 +288,7 @@ def report_failure(
 	print_format: str,
 	submitted_by: str,
 	defer_insert: bool = False,
-):
+) -> None:
 	frappe.log_error(
 		title="PDF not stored on submit",
 		reference_doctype=doctype,
@@ -424,7 +427,7 @@ def is_disabled_letter_head(letter_head: str) -> bool:
 def is_default_page(print_format: "PrintFormat", page_settings: dict) -> bool:
 	"""The bulk print dialog always sends a page, the default one included."""
 	if uses_beta_renderer(print_format):
-		default = layout_page_settings(frappe.parse_json(print_format.format_data))
+		default = _format_page_settings(print_format)
 	elif print_format.paper_size:
 		return False
 	else:

@@ -488,6 +488,31 @@ def layout_page_settings(layout: dict | list | None) -> dict:
 	return settings
 
 
+def _format_page_settings(print_format):
+	try:
+		layout = frappe.parse_json(print_format.format_data)
+	except ValueError:
+		return {}
+	if isinstance(layout, list):
+		from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
+		from frappe.utils.print_utils import parse_float_and_unit
+
+		if print_format.paper_size == "Custom" and print_format.paper_width and print_format.paper_height:
+			return {
+				"pdf_page_size": "Custom",
+				"pdf_page_width": print_format.paper_width,
+				"pdf_page_height": print_format.paper_height,
+			}
+		if receipt_width := RECEIPT_WIDTHS.get(print_format.paper_size):
+			return {
+				"pdf_page_size": "Custom",
+				"pdf_page_width": parse_float_and_unit(receipt_width)["value"],
+				"pdf_page_height": 297,
+			}
+		return layout_page_settings({"page": {"size": print_format.paper_size}})
+	return layout_page_settings(layout)
+
+
 @frappe.whitelist(methods=["GET", "POST"])
 def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
@@ -613,29 +638,7 @@ class PrintFormatGenerator:
 		return frappe.get_cached_doc("Letter Head", name)
 
 	def format_page_settings(self) -> dict:
-		try:
-			layout = frappe.parse_json(self.print_format.format_data)
-		except ValueError:
-			return {}
-		if isinstance(layout, list):
-			from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
-			from frappe.utils.print_utils import parse_float_and_unit
-
-			pf = self.print_format
-			if pf.paper_size == "Custom" and pf.paper_width and pf.paper_height:
-				return {
-					"pdf_page_size": "Custom",
-					"pdf_page_width": pf.paper_width,
-					"pdf_page_height": pf.paper_height,
-				}
-			if receipt_width := RECEIPT_WIDTHS.get(pf.paper_size):
-				return {
-					"pdf_page_size": "Custom",
-					"pdf_page_width": parse_float_and_unit(receipt_width)["value"],
-					"pdf_page_height": 297,
-				}
-			return layout_page_settings({"page": {"size": pf.paper_size}})
-		return layout_page_settings(layout)
+		return _format_page_settings(self.print_format)
 
 	def apply_page_overrides(self):
 		settings = self.print_settings
