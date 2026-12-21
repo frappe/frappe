@@ -205,17 +205,19 @@ class ChromePDFGenerator:
 			startupinfo.wShowWindow = subprocess.SW_HIDE
 			self._chromium_process = subprocess.Popen(
 				command_args,
-				stdout=subprocess.PIPE,
+				stdout=subprocess.DEVNULL,
 				stderr=subprocess.PIPE,
 				startupinfo=startupinfo,
 				text=True,
+				errors="replace",
 			)
 		else:
 			self._chromium_process = subprocess.Popen(
 				command_args,
-				stdout=subprocess.PIPE,
+				stdout=subprocess.DEVNULL,
 				stderr=subprocess.PIPE,
 				text=True,
+				errors="replace",
 				start_new_session=True,
 			)
 		return self._chromium_process
@@ -318,6 +320,9 @@ class ChromePDFGenerator:
 			self._stop_chromium_process()
 			self.start_chromium_process(debug=self.debug_mode)
 			self._set_devtools_url(retry=False)
+			return
+
+		threading.Thread(target=stderr.read, daemon=True).start()
 
 	def _close_browser(self):
 		"""
