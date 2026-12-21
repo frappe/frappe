@@ -140,14 +140,14 @@ class PrintFormat(Document):
 			and not frappe.in_test
 		):
 			self.validate_standard_format_changes()
-
-		known = get_pdf_generators()
-		if not self.pdf_generator:
-			generator = resolve_pdf_generator(self)
-			if generator in known:
-				self.pdf_generator = generator
-		elif self.pdf_generator not in known:
-			self.pdf_generator = "chrome"
+		else:
+			known = get_pdf_generators()
+			if not self.pdf_generator:
+				generator = resolve_pdf_generator(self)
+				if generator in known:
+					self.pdf_generator = generator
+			elif self.pdf_generator not in known:
+				self.pdf_generator = "chrome"
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
