@@ -2,8 +2,8 @@
 	<template v-if="isObjectEmpty(componentProps)">
 		<EmptyState v-if="showComponentEditorLink">
 			<span>
-				No editable properties yet. Add inputs inside the
-				<button class="cursor-pointer underline" @click="openComponentEditor">component editor</button>
+				No props yet. Add props in the
+				<button class="cursor-pointer underline" @click="openComponentEditor">component editor</button>.
 			</span>
 		</EmptyState>
 		<EmptyState

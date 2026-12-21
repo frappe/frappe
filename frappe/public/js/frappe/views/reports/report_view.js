@@ -237,7 +237,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		}
 
 		if (this.datatable && !force) {
-			this.datatable.refresh(this.get_data(this.data), this.columns);
+			this.refresh_datatable(this.columns);
 			return;
 		}
 		this.setup_datatable(this.data);
@@ -315,7 +315,18 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		});
 	}
 
+	refresh_datatable(columns) {
+		frappe.utils.datatable.release_header(this.datatable);
+		this.datatable.refresh(this.get_data(this.data), columns);
+	}
+
+	destroy_datatable() {
+		frappe.utils.datatable.destroy(this.datatable);
+		this.datatable = null;
+	}
+
 	setup_datatable(values) {
+		this.destroy_datatable();
 		this.$datatable_wrapper.empty();
 		this.datatable = new frappe.DataTable(this.$datatable_wrapper[0], {
 			columns: this.columns,
@@ -439,8 +450,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	setup_inline_filter_observer() {
 		this.setup_inline_filter_help_icons();
 
-		this.$datatable_wrapper.on(
-			"keyup",
+		this.$datatable_wrapper.off("keyup.inline-filter").on(
+			"keyup.inline-filter",
 			".dt-filter",
 			frappe.utils.debounce(() => {
 				this.update_count_for_inline_filter();
@@ -757,7 +768,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						const cell_at_index =
 							this.datatable.datamanager.rows[rowIndex]?.[colIndex];
 						if (cell_at_index?.name !== docname) {
-							this.datatable.refresh(this.get_data(this.data), this.columns);
+							this.refresh_datatable(this.columns);
 						}
 					})
 					.then(() => this.refresh_charts());
@@ -988,8 +999,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		this.build_fields();
 		this.setup_columns();
 
-		if (this.datatable) this.datatable.destroy();
-		this.datatable = null;
+		this.destroy_datatable();
 		this.refresh();
 	}
 
@@ -1643,7 +1653,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					this.save_view_user_settings({
 						add_totals_row: this.add_totals_row,
 					});
-					this.datatable.refresh(this.get_data(this.data));
+					this.refresh_datatable();
 				},
 			},
 			{
@@ -1724,8 +1734,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 							this.build_fields();
 							this.setup_columns();
 
-							this.datatable.destroy();
-							this.datatable = null;
+							this.destroy_datatable();
 							this.refresh();
 
 							d.hide();

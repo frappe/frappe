@@ -756,6 +756,8 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		(this._quick_filter_fields || []).forEach((fn) => {
 			const f = page.fields_dict[fn];
 			if (f) {
+				f.datepicker?.destroy();
+				f.awesomplete?.destroy();
 				f.$wrapper && f.$wrapper.remove();
 				delete page.fields_dict[fn];
 			}

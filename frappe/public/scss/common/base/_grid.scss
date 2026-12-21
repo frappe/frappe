@@ -55,9 +55,11 @@ $breakpoint-containers: ".container-sm, .container-md, .container-lg, .container
 	}
 }
 
-@media print {
-	.container {
-		min-width: 992px !important;
+@if $desk-element-styles or $website-element-styles {
+	@media print {
+		.container {
+			min-width: 992px !important;
+		}
 	}
 }
 

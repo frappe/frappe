@@ -103,3 +103,54 @@ it("passes the app to the skills and triggers tabs of advanced", async () => {
   await settle();
   expect(lastList("Flow Trigger")?.filters).toEqual(OWN);
 });
+
+async function created(
+  props: InstanceType<typeof FlowSettingsPanel>["$props"],
+  doctype: string,
+) {
+  call.mockClear();
+  await mount(props);
+  const button = (label: string) =>
+    [...root.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === label,
+    );
+  button("New")!.click();
+  await settle();
+  // an untouched form has nothing to save
+  expect(button("Create")!.disabled).toBe(true);
+  const title = root.querySelector<HTMLInputElement>("form input")!;
+  title.value = "Greeter";
+  title.dispatchEvent(new Event("input"));
+  await settle();
+  button("Create")!.click();
+  await settle();
+  const [, args] = call.mock.calls.find(
+    ([method]) => method === "frappe.client.insert",
+  )!;
+  expect(args.doc).toMatchObject({ doctype });
+  return args.doc;
+}
+
+it("makes a record of the host's own app, the first it names", async () => {
+  expect(
+    await created(
+      { panel: "agents", app: ["helpdesk", "frappe"] },
+      "Flow Agent",
+    ),
+  ).toMatchObject({ app: "helpdesk" });
+  expect(
+    await created({ panel: "skills", app: "helpdesk" }, "Flow Skill"),
+  ).toMatchObject({ app: "helpdesk" });
+  expect(
+    await created({ panel: "triggers", app: "helpdesk" }, "Flow Trigger"),
+  ).toMatchObject({ app: "helpdesk" });
+});
+
+it("makes a record of no app without a host's app, or where records have none", async () => {
+  expect(await created({ panel: "agents" }, "Flow Agent")).not.toHaveProperty(
+    "app",
+  );
+  expect(
+    await created({ panel: "tools", app: "helpdesk" }, "Flow Tool"),
+  ).not.toHaveProperty("app");
+});

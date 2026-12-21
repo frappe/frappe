@@ -35,7 +35,7 @@ test.beforeAll(async ({ admin }) => {
 	const [{ name: modelName }] = (
 		await admin.get_list("Flow Model", ["name"], [["enabled", "=", 1]])
 	).data;
-	// only an app's own code sets `app`: the test helper inserts as the app would
+	// these apps may not be installed: the test helper inserts as the app would
 	for (const [title, app] of AGENTS) {
 		await admin.remove_doc("Flow Agent", title, true);
 		await admin.create_records({

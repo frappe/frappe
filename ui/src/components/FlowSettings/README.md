@@ -34,12 +34,13 @@ const unsaved = ref(false);
   settings: Skills, Tools, Triggers, Memories and General, as tabs under one heading. A tab for a
   doctype the user cannot read is hidden. General always shows.
 - **`title`**: replaces the panel's heading, such as "AI agents" for `agents`.
-- **`app`**: the app's name, such as `helpdesk`. The lists of Agents, Skills and Triggers (also
-  inside `advanced`) then show only that app's records and the records made on the site, which
-  have no app. Other apps' records stay hidden. The other panels, and the pickers inside a
-  record, ignore it, so an app can pass the same `app` to every panel. /flow leaves it out and
-  lists everything. It is a view filter, not a permission: the hidden records stay readable
-  through /flow and the API. A filtered list shows a banner that links to /flow.
+- **`app`**: the app's name, such as `helpdesk`, or a list of names with the host's own first. The
+  lists of Agents, Skills and Triggers (also inside `advanced`) then show only those apps' records
+  and the records with no app, and a record made there belongs to the first app. Other apps' records
+  stay hidden. The other panels, and the pickers inside a record, ignore it, so an app can pass the
+  same `app` to every panel. /flow leaves it out, lists everything, and makes records with no app.
+  It is a view filter, not a permission: the hidden records stay readable through /flow and the
+  API.
 - **`dirty`**: true while a record's form in the panel has unsaved changes, false after a save,
   after leaving the form, and when the panel unmounts. The host uses it to guard its own
   navigation, such as closing its settings dialog.

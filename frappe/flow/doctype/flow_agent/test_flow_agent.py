@@ -206,17 +206,17 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		for label, error, change in (
 			(
 				"delete",
-				"Cannot delete system-generated",
+				"Cannot delete standard",
 				lambda: frappe.delete_doc("Flow Agent", self.agent.name),
 			),
 			(
 				"rename",
-				"Cannot rename system-generated",
+				"Cannot rename standard",
 				lambda: frappe.rename_doc("Flow Agent", self.agent.name, "Renamed Agent"),
 			),
 			(
 				"the builtin assistant, even by the app",
-				"Cannot delete system-generated",
+				"Cannot delete standard",
 				lambda: frappe.delete_doc("Flow Agent", ASSISTANT_AGENT_NAME, ignore_permissions=True),
 			),
 		):
@@ -226,7 +226,7 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		other = frappe.get_doc(_agent(self.model_doc.name, title="Other Agent")).insert()
 		skill = _skill_row("Expense Approval")
 		for field, value, error in (
-			("is_system_generated", 0, "Cannot remove the system-generated flag"),
+			("is_system_generated", 0, "Cannot turn off Is Standard"),
 			("instructions", "Be verbose.", "Cannot change Instructions"),
 			("description", "Finds things.", "Cannot change Description"),
 			("tools", [{"tool": "frappe/read"}], "Cannot change Tools"),
@@ -287,15 +287,11 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		self.assertIsNone(frappe.db.get_value("Flow Agent", self.agent.name, "additional_instructions"))
 
 	def test_only_an_app_creates_an_agent_named_after_it(self):
-		for overrides in ({"app": "frappe"}, {"is_system_generated": 1}):
-			with (
-				self.subTest(overrides),
-				self.assertRaisesRegex(frappe.ValidationError, "Only an app can create"),
-			):
-				frappe.get_doc(_agent(self.model_doc.name, title="Desk Agent", **overrides)).insert()
+		with self.assertRaisesRegex(frappe.ValidationError, "Only an app can create"):
+			frappe.get_doc(_agent(self.model_doc.name, title="Desk Agent", is_system_generated=1)).insert()
 		with self.subTest("a new name"), self.assertRaisesRegex(frappe.ValidationError, "cannot contain /"):
-			frappe.get_doc(_agent(self.model_doc.name, title="frappe/Desk Agent")).insert()
-		desk = frappe.get_doc(_agent(self.model_doc.name, title="Desk Agent")).insert()
+			frappe.get_doc(_agent(self.model_doc.name, title="frappe/Desk Agent", app="frappe")).insert()
+		desk = frappe.get_doc(_agent(self.model_doc.name, title="Desk Agent", app="frappe")).insert()
 		with self.subTest("a rename"), self.assertRaisesRegex(frappe.ValidationError, "cannot contain /"):
 			frappe.rename_doc("Flow Agent", desk.name, "frappe/Desk Agent")
 
