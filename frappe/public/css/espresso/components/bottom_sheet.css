@@ -16,8 +16,7 @@
  * frappe.ui.BottomSheet sets --es-sheet-keyboard on the root to the height
  * an on-screen keyboard covers, so the sheet rides above it.
  *
- * A sheet opened on another gets [data-nested] on its root, and the one below
- * gets [data-behind] on its panel until it closes. */
+ * A sheet opened on another gets [data-nested] on its root. */
 
 .es-bottom-sheet-root {
     position: fixed;
@@ -365,24 +364,7 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     margin: 0;
 }
 
-/* ---- a sheet open on top of this one: it steps back the way vaul's nested drawers do,
-   16px narrower and higher, and comes forward as that sheet is dragged down
-   (--es-sheet-forward, 0 to 1). Both move for half a second on the same curve. ---- */
-.es-bottom-sheet[data-behind] {
-    --es-sheet-step: calc(
-        var(--es-sheet-behind-scale, 1) + (1 - var(--es-sheet-behind-scale, 1)) *
-            var(--es-sheet-forward, 0)
-    );
-    transform: scale(var(--es-sheet-step))
-        translateY(calc(var(--spacing) * -4 * (1 - var(--es-sheet-forward, 0))));
-}
-
-.es-bottom-sheet[data-behind]:not([data-dragging]),
-.es-bottom-sheet[data-returning]:not([data-dragging]) {
-    transition: transform 500ms cubic-bezier(0.32, 0.72, 0, 1),
-        height 250ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-
+/* ---- a sheet opened on another: a darker scrim over the one below, which stays as it is ---- */
 .es-bottom-sheet-root[data-nested] .es-bottom-sheet__scrim {
     background: var(--black-200);
 }

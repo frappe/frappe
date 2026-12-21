@@ -90,9 +90,7 @@ test.describe("Form menu sheet", () => {
 		await expect(page.getByText("Only people with the role can see this.")).toBeVisible();
 	});
 
-	test("a search opens on top of the menu, which steps back until it closes", async ({
-		page,
-	}) => {
+	test("a search opens on top of the menu, which stays open under it", async ({ page }) => {
 		await page.goto(`/desk/todo/${todo.name}`);
 		const panel = await open_tab(page, "Assigned");
 		const menu = page.locator(".es-bottom-sheet", { has: panel });
@@ -100,11 +98,11 @@ test.describe("Form menu sheet", () => {
 
 		const search = page.getByRole("dialog", { name: "Assign To" });
 		await expect(search).toBeVisible();
-		await expect(menu).toHaveAttribute("data-behind", "");
+		await expect(menu).toBeVisible();
 
 		await page.keyboard.press("Escape");
 		await expect(search).toHaveCount(0);
-		await expect(menu).not.toHaveAttribute("data-behind");
+		await expect(menu).toBeVisible();
 		await expect(page.getByRole("tab", { name: "Assigned" })).toHaveAttribute(
 			"aria-selected",
 			"true"
