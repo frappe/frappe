@@ -471,7 +471,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			icon,
 			title,
 			description,
-			actions: onclick ? [{ label: action, variant: "solid", icon: "plus", onclick }] : [],
+			actions: onclick ? [{ label: action, icon: "plus", onclick }] : [],
 		})[0];
 	}
 
