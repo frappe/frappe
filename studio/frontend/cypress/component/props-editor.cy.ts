@@ -145,6 +145,22 @@ describe("dynamic value selector", () => {
 		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 
+	it("shows the sync switch when the page has nothing to pick", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
+		const block = getBlockInstance({ componentName: "TextInput", componentProps: {} })
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+
+		propRow("modelValue").find("button").first().click()
+		cy.get('[data-slot="footer"] [role="switch"]').should("have.attr", "aria-checked", "true").click()
+		cy.get('[data-slot="search"] input').type("1 + 1{enter}")
+		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ 1 + 1 }}")
+	})
+
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)

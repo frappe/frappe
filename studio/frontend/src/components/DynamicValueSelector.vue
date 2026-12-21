@@ -22,7 +22,7 @@
 
 		<template #item-typed-path="{ query }">Use "{{ query.trim() }}"</template>
 
-		<template #footer v-if="dynamicValueOptions.length > 0">
+		<template #footer>
 			<div
 				class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1 text-base"
 				@mousedown.prevent
