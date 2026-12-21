@@ -229,7 +229,10 @@ class TestBuildTurn(IntegrationTestCase):
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "files"}).insert()
 		loose = _file(content="loose body")
 		theirs = _file(
-			file_name="theirs.txt", content="their body", attached_to_doctype="ToDo", attached_to_name=todo.name
+			file_name="theirs.txt",
+			content="their body",
+			attached_to_doctype="ToDo",
+			attached_to_name=todo.name,
 		)
 		turn = build_turn(self.session, "read", [loose.name, theirs.name])
 		self.assertIn("their body", turn.message)
@@ -554,6 +557,21 @@ class TestReadAttachment(IntegrationTestCase):
 		)
 		self.session.save(ignore_permissions=True)
 		self.assertEqual(read_attachment(self.session.name, theirs.name), "their notes\n[Lines 1-1 of 1.]")
+
+	def test_an_image_of_another_document_sent_as_text_is_ocred_again(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		scan = _file(
+			file_name="scan.png", content=png_bytes(), attached_to_doctype="ToDo", attached_to_name=todo.name
+		)
+		frappe.set_user(self.user)
+		self.session.append(
+			"attachments",
+			{"file": scan.name, "file_name": scan.file_name, "file_size": scan.file_size, "mode": "Inline"},
+		)
+		self.session.save(ignore_permissions=True)
+		with patch(f"{MODULE}.extract_file", return_value="OCR"):
+			self.assertEqual(read_attachment(self.session.name, scan.name), "OCR\n[Lines 1-1 of 1.]")
 
 	def test_a_file_being_sent_is_readable_before_its_claim_commits(self):
 		loose = _file(content="first turn")
