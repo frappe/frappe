@@ -638,8 +638,8 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 				const chosen = current();
 				return users.map(({ value: user }) => ({
 					label: frappe.user.full_name(user),
-					description: user,
-					image: frappe.user.image(user) || undefined,
+					description: frappe.user.full_name(user) === user ? undefined : user,
+					avatar: user,
 					selected: chosen.includes(user),
 					onclick: () => {
 						if (kind === "assign") {
@@ -698,6 +698,7 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 		const search = frappe.ui.form.make_control({
 			df: { fieldtype: "Data", fieldname: "search", placeholder, input_class: "input-sm" },
 			parent: $(field),
+			only_input: true,
 			render_input: true,
 		});
 		const sheet = new frappe.ui.BottomSheet({
@@ -719,7 +720,20 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 						return false;
 					}),
 			}));
-			list.replaceChildren(sheet.build_options(rows));
+			const built = sheet.build_options(rows);
+			built.querySelectorAll(".es-bottom-sheet__option").forEach((el, i) => {
+				const user = rows[i].avatar;
+				if (!user) return;
+				const name = frappe.user.full_name(user);
+				el.prepend(
+					frappe.ui.avatar({
+						label: name,
+						image: frappe.user.image(user),
+						size: "sm",
+					})[0]
+				);
+			});
+			list.replaceChildren(built);
 		};
 		const find = () => {
 			const txt = value();

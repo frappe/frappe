@@ -38,7 +38,7 @@ const CLOSE_SHARE = 0.25;
 const FLICK = 0.5; // px per ms
 const EXPAND_DRAG = 40;
 const SETTLE_MS = 250; // keep in sync with the height transition in bottom_sheet.css
-const STEP_BACK_MS = 500; // keep in sync with the [data-behind] transition in bottom_sheet.css
+const STEP_BACK_MS = 500; // keep in sync with the [data-nested] and [data-behind] timings in bottom_sheet.css
 // how much narrower and higher a sheet gets while another is open on it
 const STEP_BACK_PX = 16;
 
@@ -202,7 +202,10 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 		// a swipe keeps its drag offset, so the exit slides on from there
 		root.setAttribute("data-state", "closed");
-		setTimeout(() => root.remove(), EXIT_MS + 50);
+		setTimeout(
+			() => root.remove(),
+			(root.hasAttribute("data-nested") ? STEP_BACK_MS : EXIT_MS) + 50
+		);
 
 		// back to where it came from, unless the tap that closed it moved focus on
 		// (an option that opened another sheet or a dialog)
