@@ -141,7 +141,7 @@ class TestTagLogActivities(IntegrationTestCase):
 		)
 
 
-class TestEmailAttachments(UnitTestCase):
+class TestEmailAttachments(FrappeTestCase):
 	def test_name_and_size_pass_through(self):
 		parsed = parse_email_attachments(
 			[{"file_url": "/files/a.pdf", "file_name": "Quote.pdf", "file_size": 2048, "is_private": 1}]
