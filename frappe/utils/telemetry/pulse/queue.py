@@ -104,15 +104,8 @@ class EventQueue:
 			return frappe.parse_json(event_json)
 
 	def get_events(self, limit=20):
-		events = []
-		for _ in range(limit):
-			event_json = frappe.cache.lindex(self.queue, _)
-			if not event_json:
-				break
-			data = self._decode_event(event_json)
-			if data:
-				events.append(data)
-		return events
+		queued = frappe.cache.lrange(self.queue, 0, limit - 1)
+		return [data for event_json in queued if (data := self._decode_event(event_json))]
 
 	def get_last_sent_events(self, limit=20):
 		events = []
