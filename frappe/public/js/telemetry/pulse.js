@@ -4,6 +4,10 @@
 // POST), so loading the client from there adds no new failure mode.
 // what a name becomes unless a public app ships it
 const CUSTOM = "custom";
+// names the framework gives events that are not an app's, and the events it sends for any app
+// (the same as in pulse/names.py)
+const PSEUDO_APPS = ["frappe_onboarding", "frappe_ui_tours", "setup"];
+const OWN_EVENTS = ["pageview", "app_heartbeat", "document_created", "document_modified"];
 // the views whose second route segment names a record, and the kind of record
 const SECOND_SEGMENT = {
 	Form: "doctypes",
@@ -110,6 +114,10 @@ class PulseProvider {
 		return this.names_promise;
 	}
 
+	pick_app(names, app) {
+		return !app || PSEUDO_APPS.includes(app) ? app : this.pick(names, "apps", app);
+	}
+
 	pick(names, kind, name) {
 		return names[kind]?.has(name) ? name : CUSTOM;
 	}
@@ -162,6 +170,10 @@ class PulseProvider {
 
 		// in the order the events happened: the names are one promise
 		this.public_names().then((names) => {
+			app = this.pick_app(names, app);
+			// an app that is not public sends only the events the framework does
+			if (app === CUSTOM && !OWN_EVENTS.includes(event)) return;
+
 			props = this.scrub_props(props, names);
 			if (this.client) {
 				this.client.capture(event, app, props);

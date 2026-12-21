@@ -1,4 +1,5 @@
 import time
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -24,6 +25,16 @@ from frappe.utils.telemetry.pulse.utils import (
 	parse_interval,
 	site_id,
 )
+
+
+@contextmanager
+def website_flag(value=1, in_site_config=True):
+	"""The site's config says `pulse_website_analytics`: `value`."""
+	with (
+		patch.dict(frappe.conf, {"pulse_website_analytics": value}),
+		patch.object(pulse_utils, "_set_in_site_config", return_value=in_site_config),
+	):
+		yield
 
 
 class TestPulseClient(IntegrationTestCase):
@@ -344,7 +355,7 @@ class TestTelemetryGate(TestPulseClient):
 			# They only get a config on a public website.
 			with (
 				patch.dict(frappe.session, {"user": "Guest"}),
-				patch.dict(frappe.conf, {"pulse_website_analytics": 1}),
+				website_flag(1),
 			):
 				self.assertIsNone(boot_config()["user"])
 			# Known users → the site-salted anonymized id.
@@ -533,7 +544,7 @@ class TestAnonymity(AnonymousPulse):
 		self.assertEqual(boot_config(), {"enabled": False})
 
 	def test_a_public_website_sends_its_real_name(self):
-		with patch.dict(frappe.conf, {"pulse_website_analytics": 1}):
+		with website_flag(1):
 			frappe.set_user("Guest")
 			cfg = boot_config()
 			self.assertEqual(cfg["site"], frappe.local.site)
@@ -645,6 +656,7 @@ class TestNames(AnonymousPulse):
 		):
 			names.shipped.clear_cache()
 			event = self._queued(
+				"document_created",
 				app=self.PRIVATE_APP,
 				properties={
 					"doctype": self.DOCTYPE,
@@ -703,6 +715,57 @@ class TestNames(AnonymousPulse):
 			self.assertEqual(public_name("onboardings", "Acme Onboarding"), "Acme Onboarding")
 			self.assertEqual(public_name("steps", "Acme Step"), "Acme Step")
 
+	def test_an_event_of_a_private_app_is_not_sent_unless_the_framework_sends_it(self):
+		with (
+			patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]),
+			patch.object(names, "is_public_app", lambda app: app == "frappe"),
+		):
+			names.shipped.clear_cache()
+			# an app that is not installed on this site names itself just the same
+			for app in (self.PRIVATE_APP, "acme_portal"):
+				capture("acme_invoice_sent", app=app)
+				self.assertEqual([e for e in EventQueue().get_events() if e["app"] == app], [])
+			self.assertFalse([e for e in EventQueue().get_events() if e["event_name"] == "acme_invoice_sent"])
+
+			event = self._queued("pageview", app=self.PRIVATE_APP)
+			self.assertEqual(event["app"], CUSTOM)
+
+		for app in ("frappe", "frappe_onboarding", "setup", "frappe_ui_tours"):
+			self.assertEqual(self._queued(f"event_of_{app}", app=app)["app"], app)
+
+	def test_a_record_flagged_as_shipped_without_a_folder_in_an_app_is_custom(self):
+		# standard and module are fields: a user with a role can set them on a record of their own
+		workspace = frappe.new_doc("Workspace")
+		workspace.update(
+			{"name": "Acme Corp Sales", "label": "Acme Corp Sales", "standard": 1, "module": "Core"}
+		)
+		workspace.db_insert()
+
+		names.shipped.clear_cache()
+		self.assertEqual(public_name("workspaces", "Acme Corp Sales"), CUSTOM)
+		self.assertNotIn("Acme Corp Sales", public_names()["workspaces"])
+
+		with patch.object(names, "_folders", return_value={"acme_corp_sales"}):
+			names.shipped.clear_cache()
+			self.assertEqual(public_name("workspaces", "Acme Corp Sales"), "Acme Corp Sales")
+
+	def test_only_the_site_own_config_turns_the_website_flag_on(self):
+		anonymous = site_id()
+		# a common_site_config.json value shows in frappe.conf, but not in the site's own file
+		with website_flag(1, in_site_config=False):
+			self.assertEqual(site_id(), anonymous)
+			frappe.set_user("Guest")
+			self.assertEqual(boot_config(), {"enabled": False})
+
+		for in_file, expected in (({"pulse_website_analytics": 1}, True), ({}, False)):
+			with (
+				patch.object(pulse_utils, "get_file_json", return_value=in_file),
+				patch.dict(frappe.conf, {"pulse_website_analytics": 1}),
+			):
+				pulse_utils._set_in_site_config.clear_cache()
+				self.assertEqual(pulse_utils.website_analytics(), expected)
+		pulse_utils._set_in_site_config.clear_cache()
+
 	def test_public_names_are_for_signed_in_users_and_hold_no_custom_name(self):
 		listed = public_names()
 
@@ -719,10 +782,10 @@ class TestNames(AnonymousPulse):
 
 	def test_a_website_does_not_share_user_ids_with_its_anonymous_series(self):
 		anonymous = anonymize_user(self.user)
-		with patch.dict(frappe.conf, {"pulse_website_analytics": 1}):
+		with website_flag(1):
 			self.assertNotEqual(anonymize_user(self.user), anonymous)
 			self.assertEqual(site_id(), frappe.local.site)
-		with patch.dict(frappe.conf, {"pulse_website_analytics": "False"}):
+		with website_flag("False"):
 			self.assertEqual(anonymize_user(self.user), anonymous)
 			self.assertEqual(site_id(), site_id())
 			self.assertRegex(site_id(), r"^site_[a-f0-9]{16}$")

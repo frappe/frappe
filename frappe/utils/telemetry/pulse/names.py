@@ -38,6 +38,13 @@ PUBLIC_APPS = frozenset(
 	}
 )
 
+# Names the framework gives events that are not an app's: they say no site's own names.
+PSEUDO_APPS = frozenset({"frappe_onboarding", "frappe_ui_tours", "setup"})
+
+# Events the framework itself sends for any app. Another event of an app that is not public is
+# not sent: its name says what the app is.
+OWN_EVENTS = frozenset({"pageview", "app_heartbeat", "document_created", "document_modified"})
+
 # What a Desk route or an event can name. The values are what the site's public apps ship.
 KINDS = (
 	"apps",
@@ -56,9 +63,23 @@ def is_public_app(app: str) -> bool:
 	return app in PUBLIC_APPS or bool(frappe.get_hooks("pulse_public_app", app_name=app))
 
 
+# Doctype, filters of the records a public app may ship, and the kinds that are in a file
+FILE_KINDS = {
+	"doctypes": ("DocType", {"custom": 0}),
+	"reports": ("Report", {"is_standard": "Yes"}),
+	"pages": ("Page", {"standard": "Yes"}),
+	"workspaces": ("Workspace", {"standard": 1}),
+	"dashboards": ("Dashboard", {"is_standard": 1}),
+	"form_tours": ("Form Tour", {"is_standard": 1}),
+}
+
+
 @site_cache(ttl=60 * 60)
 def shipped() -> dict[str, frozenset[str]]:
 	"""The names of everything the site's public apps ship, by kind.
+
+	A record ships if it has a folder in a public app: its flags (`standard`, `module`) are
+	fields that a user with a role can set on a record of their own.
 
 	Kept for an hour in each worker: a new app or doctype shows as `custom` until then, which
 	is the safe way round.
@@ -70,25 +91,41 @@ def shipped() -> dict[str, frozenset[str]]:
 		else []
 	)
 
-	def names(doctype: str, **filters) -> frozenset[str]:
-		if not modules:
-			return frozenset()
-		return frozenset(
-			frappe.get_all(doctype, filters={"module": ["in", modules], **filters}, pluck="name")
-		)
-
 	onboardings, steps = _shipped_onboardings(modules)
-	return {
-		"apps": frozenset(apps),
-		"doctypes": names("DocType", custom=0),
-		"reports": names("Report", is_standard="Yes"),
-		"pages": names("Page", standard="Yes"),
-		"workspaces": names("Workspace", standard=1),
-		"dashboards": names("Dashboard", is_standard=1),
-		"form_tours": names("Form Tour", is_standard=1),
-		"onboardings": onboardings,
-		"steps": steps,
-	}
+	names = {kind: _with_file(modules, doctype, filters) for kind, (doctype, filters) in FILE_KINDS.items()}
+	return {"apps": frozenset(apps), **names, "onboardings": onboardings, "steps": steps}
+
+
+def _has_file(module: str, doctype: str, name: str) -> bool:
+	folder = get_doc_path(module, doctype, name)
+	return os.path.exists(os.path.join(folder, f"{frappe.scrub(name)}.json"))
+
+
+def _with_file(modules: list[str], doctype: str, filters: dict) -> frozenset[str]:
+	"""The records with a folder in their module's directory in the app: one listing per module."""
+	if not modules:
+		return frozenset()
+
+	records = frappe.get_all(
+		doctype, filters={"module": ["in", modules], **filters}, fields=["name", "module"]
+	)
+	folders = {}
+	shipped_records = set()
+	for record in records:
+		if record.module not in folders:
+			folders[record.module] = _folders(record.module, doctype)
+		if frappe.scrub(record.name) in folders[record.module]:
+			shipped_records.add(record.name)
+
+	return frozenset(shipped_records)
+
+
+def _folders(module: str, doctype: str) -> set[str]:
+	path = os.path.join(frappe.get_module_path(module), frappe.scrub(doctype))
+	try:
+		return {entry.name for entry in os.scandir(path) if entry.is_dir()}
+	except OSError:
+		return set()
 
 
 def _shipped_onboardings(modules: list[str]) -> tuple[frozenset[str], frozenset[str]]:
@@ -96,15 +133,11 @@ def _shipped_onboardings(modules: list[str]) -> tuple[frozenset[str], frozenset[
 	if not modules:
 		return frozenset(), frozenset()
 
-	def has_file(module: str, doctype: str, name: str) -> bool:
-		folder = get_doc_path(module, doctype, name)
-		return os.path.exists(os.path.join(folder, f"{frappe.scrub(name)}.json"))
-
 	onboardings, steps = set(), set()
 	for onboarding in frappe.get_all(
 		"Module Onboarding", filters={"module": ["in", modules]}, fields=["name", "module"]
 	):
-		if not has_file(onboarding.module, "Module Onboarding", onboarding.name):
+		if not _has_file(onboarding.module, "Module Onboarding", onboarding.name):
 			continue
 		onboardings.add(onboarding.name)
 		for step in frappe.get_all(
@@ -112,7 +145,7 @@ def _shipped_onboardings(modules: list[str]) -> tuple[frozenset[str], frozenset[
 			filters={"parenttype": "Module Onboarding", "parent": onboarding.name},
 			pluck="step",
 		):
-			if has_file(onboarding.module, "Onboarding Step", step):
+			if _has_file(onboarding.module, "Onboarding Step", step):
 				steps.add(step)
 
 	return frozenset(onboardings), frozenset(steps)
@@ -127,14 +160,16 @@ def public_name(kind: str, name):
 
 
 def app_name(app):
-	"""The app as an event names it: an installed app that is not public is `custom`.
-
-	Names that are not apps (`frappe_onboarding`, `setup`) are the caller's own and stay.
-	"""
-	if not app or app in shipped()["apps"] or app not in frappe.get_installed_apps():
+	"""The app as an event names it: a public app or the framework's own name, else `custom`."""
+	if not app or app in PSEUDO_APPS or app in shipped()["apps"]:
 		return app
 
 	return CUSTOM
+
+
+def is_sendable(event_name: str, app) -> bool:
+	"""False for an event of an app that is not public, other than the ones the framework sends."""
+	return app_name(app) != CUSTOM or event_name in OWN_EVENTS
 
 
 def scrub_properties(properties: dict | None) -> dict:

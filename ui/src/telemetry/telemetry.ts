@@ -29,6 +29,9 @@ let publicNames: Promise<PublicNames> | null = null;
 const CUSTOM = "custom";
 // Names the app's own code chose: they go only if the app is a public one.
 const APP_NAMED = ["route", "step", "from_step", "to_step"];
+// The events the plugin sends for any app. Another event of an app that is not public is not
+// sent: its name says what the app is.
+const OWN_EVENTS = ["pageview"];
 
 const appName = ref<string>();
 const isEnabled = ref(false);
@@ -87,11 +90,14 @@ function send(event: string, data: Record<string, any>) {
 
   // in the order the events happened: the names are one promise
   publicNames ??= fetchPublicNames();
-  publicNames.then((names) => client?.capture(event, app, withPublicNames(data, names, app)));
+  publicNames.then((names) => {
+    const isPublic = names.apps?.includes(app);
+    if (!isPublic && !OWN_EVENTS.includes(event)) return;
+    client?.capture(event, isPublic ? app : CUSTOM, withPublicNames(data, names, isPublic));
+  });
 }
 
-function withPublicNames(data: Record<string, any>, names: PublicNames, app: string) {
-  const public_ = new Set(names.apps);
+function withPublicNames(data: Record<string, any>, names: PublicNames, isPublic: boolean) {
   const pick = (kind: string, name: unknown) =>
     typeof name === "string" && names[kind]?.includes(name) ? name : CUSTOM;
 
@@ -100,7 +106,7 @@ function withPublicNames(data: Record<string, any>, names: PublicNames, app: str
   if ("app" in scrubbed) scrubbed.app = pick("apps", scrubbed.app);
   if (Array.isArray(scrubbed.apps)) scrubbed.apps = scrubbed.apps.map((a) => pick("apps", a));
   for (const key of APP_NAMED) {
-    if (key in scrubbed && !public_.has(app)) scrubbed[key] = CUSTOM;
+    if (key in scrubbed && !isPublic) scrubbed[key] = CUSTOM;
   }
   return scrubbed;
 }

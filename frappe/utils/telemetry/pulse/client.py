@@ -3,7 +3,7 @@ from typing import Any
 import frappe
 from frappe.deprecation_dumpster import deprecation_warning
 
-from .names import app_name, scrub_properties, shipped
+from .names import app_name, is_sendable, scrub_properties, shipped
 from .queue import EventQueue
 from .transport import PulseHTTP
 from .utils import anonymize_user, pulse_host, site_id, site_secret, utc_iso, website_analytics
@@ -38,9 +38,11 @@ def boot_config() -> dict:
 	guest, and the browser client then mints its own per-browser `anon_` id.
 
 	A guest gets no config, or anyone who knows the site's address could ask it for its
-	ID. A public website sets `pulse_website_analytics` and sends its real name instead
-	(`site_id`), so its guests get the config. On such a site every event carries the name:
-	the browser's, the server's and the app heartbeats.
+	ID. A signed-in Website User still gets it: a site that lets anyone sign up cannot keep
+	the ID from them. A public website sets `pulse_website_analytics` in its own
+	`site_config.json` and sends its real name instead (`site_id`), so its guests get the
+	config. On such a site every event carries the name: the browser's, the server's and the
+	app heartbeats.
 	"""
 	if not is_enabled():
 		return {"enabled": False}
@@ -95,7 +97,11 @@ def capture(
 	*,
 	site: str | None = None,
 ):
-	"""Queue an event under this site's and user's Pulse IDs."""
+	"""Queue an event under this site's and user's Pulse IDs.
+
+	An event of an app that is not public is not queued, unless the framework sends it
+	(`names.OWN_EVENTS`): its name says what the app is.
+	"""
 	if not is_enabled():
 		return
 
@@ -103,6 +109,9 @@ def capture(
 		deprecation_warning("2026-12-21", "v18", "Pulse events are anonymous: `team` and `site` are ignored.")
 
 	try:
+		if not is_sendable(event_name, app):
+			return
+
 		eq = EventQueue()
 		eq.add(
 			{

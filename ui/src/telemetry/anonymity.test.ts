@@ -99,7 +99,8 @@ describe("what an app sends about its pages", () => {
 
     const routes = capture.mock.calls.map(([, , props]) => props.route);
     expect(routes).toEqual(["custom", "custom"]);
-    expect(JSON.stringify(capture.mock.calls)).not.toContain("acme_integrations/");
+    expect(capture.mock.calls.map(([, app]) => app)).toEqual(["custom", "custom"]);
+    expect(JSON.stringify(capture.mock.calls)).not.toContain("acme_integrations");
   });
 });
 
@@ -120,21 +121,23 @@ describe("what an app sends in an event", () => {
     ]);
   });
 
-  it("sends custom for the steps of an app that is not a public one", async () => {
+  it("sends only its pageviews for an app that is not a public one, as custom", async () => {
     await telemetryPlugin.install(undefined, { app_name: "acme_integrations" });
-    useTelemetry().capture("setup_step_viewed", { step: "connect_acme_erp" });
+    const { capture: send } = useTelemetry();
+    send("acme_invoice_sent", { doctype: "Customer" });
+    send("pageview", { step: "connect_acme_erp" });
     await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
 
-    expect(capture.mock.calls[0][2]).toEqual({ step: "custom" });
+    expect(capture.mock.calls).toEqual([["pageview", "custom", { step: "custom" }]]);
   });
 
   it("sends custom for everything when the backend cannot say what is public", async () => {
     pulse.fetchPublicNames.mockResolvedValue({});
     await telemetryPlugin.install(undefined, { app_name: "suite" });
-    useTelemetry().capture("email_sent", { doctype: "Customer", step: "a" });
+    useTelemetry().capture("pageview", { doctype: "Customer", step: "a" });
     await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
 
-    expect(capture.mock.calls[0][2]).toEqual({ doctype: "custom", step: "custom" });
+    expect(capture.mock.calls[0]).toEqual(["pageview", "custom", { doctype: "custom", step: "custom" }]);
   });
 
   it("leaves what an app sends with its own key as the app wrote it", async () => {

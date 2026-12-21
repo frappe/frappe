@@ -5,10 +5,12 @@ import secrets
 from datetime import UTC, datetime
 
 import frappe
-from frappe.utils import cint
+from frappe.utils import cint, get_file_json
+from frappe.utils.caching import site_cache
 from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 DEFAULT_PULSE_HOST = "https://pulse.m.frappe.cloud"
+WEBSITE_ANALYTICS = "pulse_website_analytics"
 
 _site_secrets: dict[str, str] = {}
 
@@ -30,8 +32,18 @@ def site_id() -> str:
 
 def website_analytics() -> bool:
 	# Also sends this site's real name; set only on a public website such as frappe.io.
-	# A bench-wide common_site_config sets it for every site on the bench.
-	return bool(cint(frappe.conf.get("pulse_website_analytics")))
+	# Only the site's own site_config.json counts: a common_site_config.json value would name
+	# every site on the bench.
+	return bool(cint(frappe.conf.get(WEBSITE_ANALYTICS))) and _set_in_site_config()
+
+
+@site_cache(ttl=60)
+def _set_in_site_config() -> bool:
+	path = frappe.get_site_path("site_config.json")
+	try:
+		return bool(cint(get_file_json(path).get(WEBSITE_ANALYTICS)))
+	except Exception:
+		return False
 
 
 def anonymize_user(user):
