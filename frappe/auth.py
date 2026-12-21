@@ -18,7 +18,14 @@ import frappe.utils.user
 from frappe import _
 from frappe.apps import get_default_app, get_default_path
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
-from frappe.sessions import Session, clear_sessions, delete_session, get_expiry_in_seconds
+from frappe.sessions import (
+	HOST_COOKIE_PREFIX,
+	Session,
+	clear_sessions,
+	delete_session,
+	get_expiry_in_seconds,
+	get_session_cookie_name,
+)
 from frappe.translate import get_language
 from frappe.twofactor import (
 	authenticate_for_2factor,
@@ -480,7 +487,9 @@ class CookieManager:
 			return
 
 		if frappe.session.sid:
-			self.set_cookie("sid", frappe.session.sid, max_age=get_expiry_in_seconds(), httponly=True)
+			self.set_cookie(
+				get_session_cookie_name(), frappe.session.sid, max_age=get_expiry_in_seconds(), httponly=True
+			)
 
 	def set_cookie(
 		self,
@@ -495,8 +504,8 @@ class CookieManager:
 		path="/",
 	):
 		request = getattr(frappe.local, "request", None)
-		if not secure and request is not None:
-			secure = request.scheme == "https"
+		if not secure:
+			secure = key.startswith(HOST_COOKIE_PREFIX) or (request is not None and request.scheme == "https")
 		if (
 			deduplicate
 			and not (expires or max_age)
@@ -537,7 +546,8 @@ class CookieManager:
 		# expires yesterday!
 		expires = datetime.datetime.now() + datetime.timedelta(days=-1)
 		for key in set(self.to_delete):
-			response.set_cookie(key, "", expires=expires)
+			# a browser ignores a `__Host-` cookie without `Secure`, even one that deletes it
+			response.set_cookie(key, "", expires=expires, secure=key.startswith(HOST_COOKIE_PREFIX))
 
 
 @frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
@@ -549,7 +559,7 @@ def clear_cookies():
 	if hasattr(frappe.local, "session"):
 		frappe.session.sid = ""
 	frappe.local.cookie_manager.delete_cookie(
-		["full_name", "user_id", "sid", "user_image", "user_lang", "system_user"]
+		["full_name", "user_id", get_session_cookie_name(), "user_image", "user_lang", "system_user"]
 	)
 
 

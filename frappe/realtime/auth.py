@@ -21,6 +21,8 @@ from frappe.realtime.util import get_hostname, get_url, read_header, resolve_sit
 
 logger = logging.getLogger("frappe.realtime")
 
+SESSION_COOKIES = ("sid", "__Host-sid")
+
 HttpMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 WebRequest = Callable[..., Awaitable[dict]]
 
@@ -29,14 +31,14 @@ WebRequest = Callable[..., Awaitable[dict]]
 class Credentials:
 	"""Client credential from the Socket.IO handshake."""
 
-	sid: str | None = None
+	session_cookies: str | None = None
 	authorization: str | None = None
 
 	def headers(self) -> dict[str, str]:
 		if self.authorization:
 			return {"Authorization": self.authorization}
-		if self.sid:
-			return {"Cookie": f"sid={self.sid}"}
+		if self.session_cookies:
+			return {"Cookie": self.session_cookies}
 		return {}
 
 
@@ -147,9 +149,11 @@ def _read_credentials(environ: dict) -> Credentials:
 			"Missing cookie and authorization header. Either one needed.",
 		)
 
-	credentials = Credentials(sid=_read_sid(cookie_header), authorization=authorization)
+	credentials = Credentials(
+		session_cookies=_read_session_cookies(cookie_header), authorization=authorization
+	)
 
-	if not credentials.sid and not credentials.authorization:
+	if not credentials.session_cookies and not credentials.authorization:
 		_reject(
 			"no sid cookie or authorization header",
 			"No authentication method used. Use cookie or authorization header.",
@@ -157,14 +161,15 @@ def _read_credentials(environ: dict) -> Credentials:
 	return credentials
 
 
-def _read_sid(cookie_header: str | None) -> str | None:
+def _read_session_cookies(cookie_header: str | None) -> str | None:
+	"""Both names a session cookie can have. The web process uses the one its site is set to."""
 	if not cookie_header:
 		return None
 
 	jar = SimpleCookie()
 	jar.load(cookie_header)
-	sid = jar.get("sid")
-	return sid.value if sid else None
+	# A decoded value can hold a `;`, which would add a cookie of the sender's choice.
+	return "; ".join(f"{name}={jar[name].coded_value}" for name in SESSION_COOKIES if name in jar) or None
 
 
 def _make_request(
