@@ -38,6 +38,9 @@ const CLOSE_SHARE = 0.25;
 const FLICK = 0.5; // px per ms
 const EXPAND_DRAG = 40;
 const SETTLE_MS = 250; // keep in sync with the height transition in bottom_sheet.css
+const STEP_BACK_MS = 500; // keep in sync with the [data-behind] transition in bottom_sheet.css
+// how much narrower and higher a sheet gets while another is open on it
+const STEP_BACK_PX = 16;
 
 // the menu layer; a sheet lifted to or past it has to lift what it opens as well
 const MENU_LAYER = 1060;
@@ -81,7 +84,8 @@ function slot_parts(content, sheet) {
  * forms and confirmations on phones. Modal: the page behind is dimmed and
  * doesn't scroll, focus stays inside until it closes. Drag the handle down
  * to close, or between snap points. A follow-up choice is a step pushed
- * into the same sheet (Back appears), never a second sheet.
+ * into the same sheet (Back appears). A sheet opened while another is open
+ * stacks on it: the one below steps back until it closes, and closes with it.
  *
  * Not part of the desk bundles: load its script and styles before the first use.
  * @example
@@ -160,6 +164,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.set_height(this.popover ? "auto" : this.snap_points[0] || this.height);
 
 		this.lift_layers(layer_above_open_dialogs(root));
+		if (!this.popover) this.stack_on(this.sheet_below());
 		document.body.appendChild(root);
 		if (this.popover) this.place_popover();
 		root.setAttribute("data-state", "open");
@@ -179,9 +184,11 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 	close(reason = "owner") {
 		if (!this.root) return;
+		this.above?.close(reason);
 		const root = this.root;
 		this.root = null;
 		this.unbind();
+		this.unstack();
 		open_sheets.delete(this);
 		if (!open_sheets.size) {
 			document.documentElement.classList.remove(
@@ -205,6 +212,42 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 	toggle() {
 		this.is_open ? this.close("owner") : this.open();
+	}
+
+	sheet_below() {
+		const below = [...open_sheets].pop();
+		return below && !below.popover ? below : null;
+	}
+
+	stack_on(below) {
+		if (!below) return;
+		this.below = below;
+		below.above = this;
+		this.root.setAttribute("data-nested", "");
+		const width = below.panel.offsetWidth;
+		below.panel.style.setProperty(
+			"--es-sheet-behind-scale",
+			String((width - STEP_BACK_PX) / width)
+		);
+		clearTimeout(below.step_timer);
+		below.panel.removeAttribute("data-returning");
+		below.panel.setAttribute("data-behind", "");
+	}
+
+	unstack() {
+		const below = this.below;
+		this.below = null;
+		if (!below || below.above !== this) return;
+		below.above = null;
+		if (!below.panel) return;
+		below.panel.style.removeProperty("--es-sheet-forward");
+		below.panel.removeAttribute("data-behind");
+		// comes forward at the pace it stepped back
+		below.panel.setAttribute("data-returning", "");
+		below.step_timer = setTimeout(
+			() => below.panel?.removeAttribute("data-returning"),
+			STEP_BACK_MS
+		);
 	}
 
 	destroy() {
@@ -601,6 +644,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 			...this.drag_room(),
 		};
 		this.panel.setAttribute("data-dragging", "");
+		this.below?.panel?.setAttribute("data-dragging", "");
 		this.ondragmove = (event) => this.drag_move(event);
 		this.ondragup = () => this.drag_release();
 		el.addEventListener("pointermove", this.ondragmove);
@@ -624,6 +668,10 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.panel.style.height = `${drag.height + grow - shrink}px`;
 		this.panel.style.transform = slide ? `translateY(${slide}px)` : "";
 		this.scrim.style.opacity = String(1 - slide / drag.height);
+		this.below?.panel?.style.setProperty(
+			"--es-sheet-forward",
+			String(Math.min(1, slide / drag.height))
+		);
 	}
 
 	// how far a drag may resize the sheet before it resists (up) or slides (down)
@@ -649,6 +697,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		}
 		this.panel.style.transform = "";
 		this.scrim.style.opacity = "";
+		this.below?.panel?.style.removeProperty("--es-sheet-forward");
 		if (next && next !== "close") {
 			this.panel.style.height = "";
 			this.set_height(next);
@@ -666,6 +715,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		const { el } = this.drag;
 		this.drag = null;
 		this.panel?.removeAttribute("data-dragging");
+		this.below?.panel?.removeAttribute("data-dragging");
 		el.removeEventListener("pointermove", this.ondragmove);
 		el.removeEventListener("pointerup", this.ondragup);
 		el.removeEventListener("pointercancel", this.ondragup);

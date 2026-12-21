@@ -14,7 +14,10 @@
  *   </div>
  *
  * frappe.ui.BottomSheet sets --es-sheet-keyboard on the root to the height
- * an on-screen keyboard covers, so the sheet rides above it. */
+ * an on-screen keyboard covers, so the sheet rides above it.
+ *
+ * A sheet opened on another gets [data-nested] on its root, and the one below
+ * gets [data-behind] on its panel until it closes. */
 
 .es-bottom-sheet-root {
     position: fixed;
@@ -360,6 +363,41 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
    then push the icon away from its label */
 .es-bottom-sheet__footer .es-button > .icon {
     margin: 0;
+}
+
+/* ---- a sheet open on top of this one: it steps back, 16px narrower and higher,
+   and comes forward again as that sheet is dragged down (--es-sheet-forward, 0 to 1) ---- */
+.es-bottom-sheet[data-behind] {
+    --es-sheet-step: calc(
+        var(--es-sheet-behind-scale, 1) + (1 - var(--es-sheet-behind-scale, 1)) *
+            var(--es-sheet-forward, 0)
+    );
+    transform: scale(var(--es-sheet-step))
+        translateY(calc(var(--spacing) * -4 * (1 - var(--es-sheet-forward, 0))));
+    transform-origin: top center;
+}
+
+.es-bottom-sheet[data-behind]:not([data-dragging]),
+.es-bottom-sheet[data-returning]:not([data-dragging]) {
+    transition: transform 500ms cubic-bezier(0.32, 0.72, 0, 1),
+        height 250ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet {
+    animation-duration: 500ms;
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__grip {
+    padding-top: calc(var(--spacing) * 3);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__handle {
+    width: calc(var(--spacing) * 12);
+    height: calc(var(--spacing) * 1.5);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__title {
+    font-size: var(--text-2xl);
 }
 
 /* ---- popover: a sheet with an anchor, on a screen wider than a phone ---- */
