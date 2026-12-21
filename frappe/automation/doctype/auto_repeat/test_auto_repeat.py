@@ -18,6 +18,12 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_model_utils import set_user
+from frappe.tests.utils import (
+	delete_audit_records_on_cleanup,
+	delete_committed_docs,
+	drop_columns,
+	drop_new_doctypes_on_cleanup,
+)
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import add_days, add_months, get_user_by_email, getdate, today
 
@@ -41,11 +47,22 @@ def add_custom_fields() -> "CustomField":
 	)
 
 
+def drop_todo_field(fieldname: str) -> None:
+	# adding the field altered the table, which commits, so delete it and its column for good
+	delete_committed_docs("Custom Field", f"ToDo-{fieldname}")
+	drop_columns("ToDo", fieldname)
+
+
 class TestAutoRepeat(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
+		# the custom field and the submittable DocType the tests share commit, with their audit rows
+		delete_audit_records_on_cleanup(cls)
+		# a site that repeats ToDos has the field already, and keeps it
+		if not frappe.db.exists("Custom Field", {"dt": "ToDo", "fieldname": "auto_repeat"}):
+			cls.addClassCleanup(drop_todo_field, "auto_repeat")
 		cls.custom_field = add_custom_fields()
-		cls.addClassCleanup(cls.custom_field.delete)
+		drop_new_doctypes_on_cleanup(cls)
 		return super().setUpClass()
 
 	def test_daily_auto_repeat(self):
@@ -57,7 +74,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -83,7 +99,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -109,7 +124,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -139,7 +153,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -216,10 +229,10 @@ class TestAutoRepeat(IntegrationTestCase):
 
 	def add_period_fields(self):
 		for fieldname in ("from_date", "to_date"):
-			field = create_custom_field(
+			if create_custom_field(
 				"ToDo", dict(fieldname=fieldname, label=fieldname, fieldtype="Date", insert_after="date")
-			) or frappe.get_doc("Custom Field", {"dt": "ToDo", "fieldname": fieldname})
-			self.addCleanup(field.delete)
+			):
+				self.addCleanup(drop_todo_field, fieldname)
 
 	def make_todo_date_mandatory(self):
 		property_setter = make_property_setter("ToDo", "date", "reqd", 1, "Check")
@@ -335,7 +348,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		)
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		new_todo = frappe.db.get_value("ToDo", {"auto_repeat": doc.name, "name": ("!=", todo.name)}, "name")
 
@@ -629,7 +641,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -664,7 +675,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		self.assertEqual(doc.next_schedule_date, today())
 		data = get_auto_repeat_entries(getdate(today()))
 		create_repeated_entries(data)
-		frappe.db.commit()
 
 		todo = frappe.get_doc(doc.reference_doctype, doc.reference_document)
 		self.assertEqual(todo.auto_repeat, doc.name)
@@ -672,15 +682,6 @@ class TestAutoRepeat(IntegrationTestCase):
 		new_todo_count = frappe.db.count("ToDo", {"auto_repeat": doc.name, "name": ("!=", todo.name)}, "name")
 
 		self.assertEqual(new_todo_count, 2)
-
-	def tearDown(self):
-		# every test here commits, so IntegrationTestCase's per-test rollback can't
-		# undo them. The assignee tests assign generated ToDos to Guest, which shares
-		# those ToDos with Guest; left behind, that lets anonymous API reads succeed
-		# in unrelated tests later in the same shard. Drop the committed artifacts.
-		frappe.db.delete("DocShare", {"share_doctype": "ToDo", "user": "Guest"})
-		# the leaked shares were committed, so the cleanup must be committed too
-		frappe.db.commit()  # nosemgrep
 
 
 def make_auto_repeat(**args):

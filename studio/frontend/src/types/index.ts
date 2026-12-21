@@ -1,4 +1,4 @@
-import type { ComponentProp, Operators } from "@/runtime/types"
+import type { ComponentProp } from "@/runtime/types"
 
 export type * from "@/runtime/types"
 
@@ -55,18 +55,10 @@ export type DocTypeField = {
 	description?: string
 }
 
-export type Filter = {
-	fieldname: string
-	operator: Operators
-	// in / not in carry a list of values; everything else a scalar
-	value?: string | string[] | number | null
-	field: DocTypeField
-}
-
 export type LeftPanelOptions = "Pages" | "Add Component" | "Layers" | "Data" | "Code" | "AI Assistant"
 export type RightPanelOptions = "Properties" | "Styles" | "Events"
 export type leftPanelComponentTabOptions = "Standard" | "Custom"
-export type SettingsTab = "app" | "pages" | "ai"
+export type SettingsTab = "app" | "pages"
 
 // right panel
 export type HashString = `#${string}`

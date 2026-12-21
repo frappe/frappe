@@ -109,7 +109,8 @@ class TestNewSession(ServerCase):
 	def test_new_session_defaults_to_the_assistant_under_the_same_read_checks(self):
 		from frappe.flow.assistant import ASSISTANT_AGENT_NAME, sync_builtin_assistant
 
-		sync_builtin_assistant(self.model.name)
+		sync_builtin_assistant()
+		frappe.db.set_single_value("Flow Settings", "default_model", self.model.name)
 		session = new_session()
 		self.assertEqual(session.agent, ASSISTANT_AGENT_NAME)
 		self.assertIn(session.name, self.daemon.configs)
@@ -165,7 +166,7 @@ class TestLoadSession(ServerCase):
 					"set_model",
 					session.name,
 					"openai/gpt-4o",
-					{"api_key": None, "api_base": None, "model_params": None},
+					{"api_key": None, "api_base": None, "model_params": None, "api": None},
 				)
 			],
 		)

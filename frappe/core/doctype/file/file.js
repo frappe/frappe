@@ -1,15 +1,7 @@
 frappe.ui.form.on("File", {
 	refresh: function (frm) {
 		if (frm.doc.file_url) {
-			frm.add_custom_button(__("View File"), () => {
-				if (!frappe.utils.is_url(frm.doc.file_url)) {
-					window.open(
-						window.location.origin + frm.doc.file_url + "?fid=" + frm.doc.name
-					);
-				} else {
-					window.open(frm.doc.file_url);
-				}
-			});
+			frm.add_custom_button(__("View File"), () => window.open(get_file_link(frm.doc)));
 		}
 
 		if (!frm.doc.is_folder) {
@@ -60,12 +52,15 @@ frappe.ui.form.on("File", {
 	},
 
 	preview_file: function (frm) {
+		const { file_url, file_name, file_type } = frm.doc;
+		if (!file_url) return;
+
 		let $preview = "";
-		let file_extension = frm.doc.file_type.toLowerCase();
-		const full_file_url = frm.doc.file_url + "?fid=" + frm.doc.name;
+		const file_extension = file_type?.toLowerCase();
+		const full_file_url = get_file_link(frm.doc);
 		const src_url = frappe.utils.escape_html(full_file_url);
 
-		if (frappe.utils.is_image_file(full_file_url)) {
+		if (frappe.utils.is_image_file(file_name) || frappe.utils.is_image_file(full_file_url)) {
 			$preview = $(`<div class="img_preview">
 				<img
 					class="img-responsive"
@@ -74,7 +69,10 @@ frappe.ui.form.on("File", {
 					onerror="${frm.toggle_display("preview", false)}"
 				/>
 			</div>`);
-		} else if (frappe.utils.is_video_file(full_file_url)) {
+		} else if (
+			frappe.utils.is_video_file(file_name) ||
+			frappe.utils.is_video_file(full_file_url)
+		) {
 			$preview = $(`<div class="img_preview">
 				<video width="480" height="320" controls>
 					<source src="${src_url}">
@@ -108,14 +106,9 @@ frappe.ui.form.on("File", {
 	},
 
 	download: function (frm) {
-		let file_url = frm.doc.file_url + "?fid=" + frm.doc.name;
-		if (frm.doc.file_name) {
-			file_url = file_url.replace(/#/g, "%23");
-		}
-
 		// create temporary link element to simulate a download click
 		var link = document.createElement("a");
-		link.href = file_url;
+		link.href = get_file_link(frm.doc);
 		link.download = frm.doc.file_name;
 		link.style.display = "none";
 
@@ -143,3 +136,12 @@ frappe.ui.form.on("File", {
 		});
 	},
 });
+
+function get_file_link({ file_url, name }) {
+	if (!file_url.startsWith("/files/") && !file_url.startsWith("/private/files/")) {
+		return file_url;
+	}
+
+	const path = file_url.split("/").map(encodeURIComponent).join("/");
+	return file_url.startsWith("/private/files/") ? `${path}?fid=${name}` : path;
+}

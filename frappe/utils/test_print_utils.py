@@ -200,6 +200,54 @@ class TestPrintUtils(IntegrationTestCase):
 		for pdf in (printed, attached):
 			self.assertIn("marker", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
 
+	def test_after_print_runs_once_for_all_copies(self):
+		"""A format with several copies prints as one PDF, so a handler gets every copy in one call."""
+		copies = [{"label": "Original"}, {"label": "Duplicate"}]
+		classic_format = frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": f"_Test After Print Copies {frappe.generate_hash(length=6)}",
+				"doc_type": "ToDo",
+				"custom_format": 1,
+				"print_format_type": "Jinja",
+				"standard": "No",
+				"html": "<p>marker</p>",
+				"copies": copies,
+			}
+		).insert()
+		builder_format = frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": f"_Test After Print Copies {frappe.generate_hash(length=6)}",
+				"doc_type": "ToDo",
+				"print_format_builder_beta": 1,
+				"standard": "No",
+				"copies": copies,
+			}
+		).insert()
+		for print_format in (classic_format, builder_format):
+			self.addCleanup(frappe.delete_doc, "Print Format", print_format.name, force=True)
+		todo = self._make_todo()
+		frappe.flags.after_print_pages = []
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.addCleanup(lambda: setattr(frappe.local, "doc_events_hooks", None))
+		frappe.set_user("test@example.com")
+
+		with self.patch_hooks(
+			{"doc_events": {"ToDo": {"after_print": "frappe.utils.test_print_utils.add_blank_page"}}}
+		):
+			frappe.local.doc_events_hooks = None
+			classic = frappe.get_print(
+				"ToDo", todo.name, print_format=classic_format.name, as_pdf=True, password="s3cret"
+			)
+			builder = frappe.get_print("ToDo", todo.name, print_format=builder_format.name, as_pdf=True)
+
+		self.assertEqual(frappe.flags.after_print_pages, [2, 2])
+		classic_reader = PdfReader(io.BytesIO(classic))
+		self.assertTrue(classic_reader.decrypt("s3cret"))
+		self.assertEqual(len(classic_reader.pages), 3)
+		self.assertEqual(len(PdfReader(io.BytesIO(builder)).pages), 3)
+
 	def test_links_in_a_merged_classic_print_point_to_its_pages(self):
 		print_format = frappe.get_doc(
 			{

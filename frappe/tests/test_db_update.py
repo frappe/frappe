@@ -6,21 +6,38 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.utils import find
 from frappe.custom.doctype.property_setter.property_setter import (
-	delete_property_setter,
 	make_property_setter,
 )
 from frappe.database import savepoint
+from frappe.database.utils import drop_index_if_exists
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import run_only_if, unimplemented_for
+from frappe.tests.utils import delete_committed_docs, drop_new_doctypes_on_cleanup
 from frappe.utils import cstr
 
 
 class TestDBUpdate(IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		drop_new_doctypes_on_cleanup(self)
+
+	def reset_user_fields(self, *fieldnames):
+		"""Remove the property setters a test made on User; updatedb committed them."""
+		names = {
+			f"User-{fieldname}-{prop}"
+			for fieldname in fieldnames
+			for prop in ("fieldtype", "default", "unique", "search_index")
+		}
+		delete_committed_docs("Property Setter", *names)
+		frappe.db.updatedb("User")
+		frappe.reload_doctype("User", force=True)
+
 	def test_db_update(self):
 		doctype = "User"
 		frappe.reload_doctype("User", force=True)
 		frappe.model.meta.trim_tables("User")
+		self.addCleanup(self.reset_user_fields, "bio", "middle_name", "enabled")
 		make_property_setter(doctype, "bio", "fieldtype", "Text", "Data")
 		make_property_setter(doctype, "middle_name", "fieldtype", "Data", "Text")
 		make_property_setter(doctype, "enabled", "default", "1", "Int")
@@ -51,14 +68,8 @@ class TestDBUpdate(IntegrationTestCase):
 		frappe.reload_doctype("User", force=True)
 		frappe.model.meta.trim_tables("User")
 
-		def _cleanup():
-			# DDL and inserts in this test auto-commit, so we must explicitly undo.
-			# Leaving middle_name with unique=1 breaks subsequent bench migrate runs.
-			delete_property_setter(doctype, field_name="middle_name")
-			frappe.db.updatedb(doctype)
-			frappe.reload_doctype(doctype, force=True)
-
-		self.addCleanup(_cleanup)
+		# Leaving middle_name with unique=1 breaks subsequent bench migrate runs.
+		self.addCleanup(self.reset_user_fields, "middle_name")
 
 		make_property_setter(doctype, "middle_name", "unique", "1", "Check")
 		frappe.db.updatedb(doctype)
@@ -101,7 +112,11 @@ class TestDBUpdate(IntegrationTestCase):
 		self.assertFalse(middle_name_in_table.index)
 		self.assertTrue(middle_name_in_table.unique)
 
-		# explicitly make a text index
+		# explicitly make a text index; adding it commits, with the property setter that keeps it
+		index_name = frappe.db.get_index_name(["email_signature(200)"])
+		if not frappe.db.has_index("tabUser", index_name):
+			self.addCleanup(drop_index_if_exists, "tabUser", index_name)
+			self.addCleanup(self.reset_user_fields, "email_signature(200)")
 		frappe.db.add_index(doctype, ["email_signature(200)"])
 		frappe.db.updatedb(doctype)
 		email_sig_column = get_table_column("User", "email_signature")
@@ -154,11 +169,6 @@ class TestDBUpdate(IntegrationTestCase):
 			]
 		).insert()
 		table = f"tab{doctype.name}"
-		# the type change below is DDL and commits itself, so the table outlives this test's
-		# rollback and has to be dropped (and that drop committed) whatever the assertions do
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f'DROP TABLE IF EXISTS "{table}" CASCADE')
-		self.addCleanup(doctype.delete)
 
 		for field in doctype.fields:
 			field.fieldtype = "Datetime" if field.fieldname == "starts_on" else "Date"
@@ -236,7 +246,6 @@ class TestDBUpdate(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(doctype.name, ticked.name, "flag"), 1)
 		self.assertEqual(frappe.db.get_value(doctype.name, unticked.name, "flag"), 0)
 
-	@run_only_if(db_type_is.POSTGRES)
 	def test_type_change_to_numeric_sets_not_null(self):
 		fieldtypes = {"quantity": "Int", "is_done": "Check", "amount": "Currency"}
 		doctype = new_doctype(
@@ -287,9 +296,6 @@ class TestDBUpdate(IntegrationTestCase):
 		"""An empty string only fails to cast because it is empty; migrate makes it the default"""
 
 		doctype = new_doctype(fields=[{"fieldname": "amount", "fieldtype": "Data"}]).insert()
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f"DROP TABLE IF EXISTS `tab{doctype.name}`")
-		self.addCleanup(doctype.delete)
 
 		blank = frappe.get_doc(doctype=doctype.name, amount="").insert()
 		priced = frappe.get_doc(doctype=doctype.name, amount="99.5").insert()
@@ -352,13 +358,6 @@ class TestDBUpdate(IntegrationTestCase):
 				{"fieldname": "payload", "fieldtype": "Data"},
 			]
 		).insert()
-		table = f"tab{doctype.name}"
-		# add_index is DDL and commits itself, so the table outlives this test's rollback and has
-		# to be dropped (and that drop committed) whatever the assertions do
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f'DROP TABLE IF EXISTS "{table}" CASCADE')
-		self.addCleanup(doctype.delete)
-		self.addCleanup(delete_property_setter, doctype.name, "search_index")
 
 		for index_name, kwargs in (
 			("zz_partial_idx", {"where": "status <> 'done'"}),
@@ -380,12 +379,6 @@ class TestDBUpdate(IntegrationTestCase):
 		"""A plain index added by hand on one field is kept by the next alter"""
 
 		doctype = new_doctype(fields=[{"fieldname": "status", "fieldtype": "Data"}]).insert()
-		# add_index is DDL and commits itself, so undo what it leaves behind
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f"DROP TABLE IF EXISTS `tab{doctype.name}`")
-		self.addCleanup(doctype.delete)
-		self.addCleanup(delete_property_setter, doctype.name, "search_index")
-
 		frappe.db.add_index(doctype.name, ["status"])
 		self.assertEqual(
 			frappe.db.get_value(
@@ -600,10 +593,6 @@ class TestDBUpdate(IntegrationTestCase):
 
 		doctype = new_doctype().insert()
 		table = f"tab{doctype.name}"
-		# the DDL below commits itself, so the table outlives this test's rollback
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.db.sql_ddl, f"DROP TABLE IF EXISTS `{table}`")
-		self.addCleanup(doctype.delete)
 
 		orphaned_columns = ["orphan_one", "orphan_two"]
 		for column in orphaned_columns:

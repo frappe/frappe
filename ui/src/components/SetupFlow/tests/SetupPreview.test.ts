@@ -3,7 +3,7 @@ import { createApp, h, nextTick, ref } from "vue";
 import type { App } from "vue";
 
 vi.mock("../../../telemetry", () => ({
-  useTelemetry: () => ({ capture: vi.fn() }),
+  useTelemetry: () => ({ capture: vi.fn(), askAgainWhileOff: vi.fn() }),
 }));
 
 // jsdom has no matchMedia; the header's theme switch reads the OS scheme through it.

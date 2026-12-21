@@ -369,7 +369,7 @@ def on_doctype_update():
 # ---------------------------------------------------------------------------------------
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def mark_as_standard(app: str) -> str:
 	"""Make `app`'s dock part of the app and return the document name.
 
@@ -445,7 +445,7 @@ def mark_as_standard(app: str) -> str:
 	return doc.name
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unmark_as_standard(app: str) -> None:
 	"""Give `app`'s dock back to the site by deleting its exported file and its document.
 
@@ -1197,13 +1197,13 @@ def destination(entry) -> dict:
 # ---------------------------------------------------------------------------------------
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_user_dock(app: str, items: list | str):
 	"""Save this user's own arrangement of `app`'s dock, applied on top of the site's."""
 	return _save_layer(app, items, user=frappe.session.user, require_visible=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_site_dock(app: str, items: list | str, modules: list | str | None = None):
 	"""Save the site's arrangement of `app`'s dock, for everyone.
 
@@ -1314,20 +1314,20 @@ def check_docked_app(app: str | None) -> str:
 # endpoint taking a layer name would put the gate in a branch instead.
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_user_dock_layer(app: str) -> list[dict]:
 	"""Return this user's own arrangement of one app's dock. No gate, because it is theirs and it
 	is all they can read."""
 	return get_user_dock(check_docked_app(app))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_site_dock_layer(app: str) -> list[dict]:
 	check_workspace_manager(_("You need to be Workspace Manager to see the dock's site layer."))
 	return get_site_dock(check_docked_app(app))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_app_dock(app: str, items: list | str, modules: list | str | None = None):
 	"""Save the app's own dock, the layer the other two are laid over.
 
@@ -1362,7 +1362,7 @@ def save_app_dock(app: str, items: list | str, modules: list | str | None = None
 	return saved_dock(resolve_app_dock(app), modules)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_app_dock_layer(app: str) -> list[dict]:
 	"""Return what the apps ship, in the shape the manager reads: the typed pair and the hidden
 	flag.
@@ -1386,7 +1386,7 @@ def get_app_dock_layer(app: str) -> list[dict]:
 # ---------------------------------------------------------------------------------------
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def reset_dock_for_everyone(app: str) -> list[dict]:
 	"""Drop every non-standard `Dock` for `app`, including the site's own layer, so everyone is
 	back on the app's exported dock.

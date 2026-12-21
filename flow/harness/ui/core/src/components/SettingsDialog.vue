@@ -108,9 +108,9 @@ import {
 	SettingsNavItem,
 	SettingsPanel,
 	SettingsSidebar,
-} from "frappe-ui/src/components/SettingsDialog"
+	usePortalTarget,
+} from "frappe-ui"
 import { dialogs } from "frappe-ui/src/utils/dialog"
-import { usePortalTarget } from "frappe-ui/src/composables/usePortalTarget"
 
 import { layout } from "../layout.js"
 import { provideSettingsBack } from "../settingsBack.js"

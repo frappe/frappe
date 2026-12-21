@@ -713,16 +713,9 @@ frappe.views.TreeView = class TreeView {
 			primary_action(values) {
 				dialog.hide();
 				frappe.dom.freeze(__("Moving {0}", [node.label]));
-				frappe.call({
-					method: "frappe.client.set_value",
-					args: {
-						doctype: me.doctype,
-						name: node.label,
-						fieldname: parent_fieldname,
-						value: values.new_parent,
-					},
-					callback: function (r) {
-						if (r.exc) return;
+				frappe.db
+					.set_value(me.doctype, node.label, parent_fieldname, values.new_parent)
+					.then(() => {
 						// re-render the branch it left and the one it joined
 						node.parent_node && me.tree.load_children(node.parent_node);
 						const target = me.tree.nodes[values.new_parent];
@@ -733,11 +726,8 @@ frappe.views.TreeView = class TreeView {
 							message: __("{0} moved under {1}", [node.label, values.new_parent]),
 							indicator: "green",
 						});
-					},
-					always: function () {
-						frappe.dom.unfreeze();
-					},
-				});
+					})
+					.finally(() => frappe.dom.unfreeze());
 			},
 		});
 		dialog.show();

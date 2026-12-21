@@ -58,8 +58,8 @@ frappe.ui.form.ControlTableMultiSelect = class ControlTableMultiSelect extends (
 						);
 					},
 					async () => {
-						frappe.model.clear_doc(this.df.options, removed_row.name);
 						await this.set_model_value(rows);
+						frappe.model.clear_doc(this.df.options, removed_row.name);
 
 						this.frm?.dirty();
 						this.refresh();

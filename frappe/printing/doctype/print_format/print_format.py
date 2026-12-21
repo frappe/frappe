@@ -11,7 +11,6 @@ from frappe.custom.doctype.property_setter.property_setter import delete_propert
 from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
 from frappe.utils.jinja import validate_template
-from frappe.utils.print_format_generator import download_pdf, get_html
 
 #: The fields the builder may hold in `draft_data`. Everything the builder can edit
 #: belongs here — a field left out stays live, so a margin would apply instantly
@@ -49,12 +48,14 @@ class PrintFormat(Document):
 
 	if TYPE_CHECKING:
 		from frappe.core.doctype.has_role.has_role import HasRole
+		from frappe.printing.doctype.print_format_copy.print_format_copy import PrintFormatCopy
 		from frappe.types import DF
 
 		absolute_value: DF.Check
 		align_labels_right: DF.Check
 		classic_format_data: DF.Code | None
 		converted_from: DF.Data | None
+		copies: DF.Table[PrintFormatCopy]
 		css: DF.Code | None
 		custom_format: DF.Check
 		default_print_language: DF.Link | None
@@ -132,9 +133,13 @@ class PrintFormat(Document):
 		self.published_by = self.modified_by
 
 	def get_html(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import get_html
+
 		return get_html(self.doc_type, docname, self.name, letterhead)
 
 	def download_pdf(self, docname, letterhead=None):
+		from frappe.utils.print_format_generator import download_pdf
+
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
@@ -169,6 +174,7 @@ class PrintFormat(Document):
 			validate_template(self.html)
 
 		self.validate_paper_size()
+		self.validate_copies()
 
 		if self.custom_format and self.raw_printing and not self.raw_commands:
 			frappe.throw(_("{0} are required").format(frappe.bold(_("Raw Commands"))), frappe.MandatoryError)
@@ -195,6 +201,10 @@ class PrintFormat(Document):
 				_("Enter a Paper Width and Paper Height above 0 for a Custom paper size."),
 				title=_("Invalid Paper Size"),
 			)
+
+	def validate_copies(self):
+		if self.pdf_generator == "Typst" and self.pdf_standard and len(get_copy_labels(self)) > 1:
+			throw_pdf_standard_with_copies()
 
 	def validate_plutoprint_renderer(self):
 		from frappe.utils.pdf_generator.pluto import plutoprint_blockers
@@ -261,6 +271,7 @@ class PrintFormat(Document):
 			markup = (df.get("typst") or "").strip() if df.get("fieldtype") == "Typst" else ""
 			if not markup:
 				continue
+			sources = [markup]
 			if has_jinja(markup):
 				if not sample_loaded:
 					sample_doc = self._typst_sample_doc()
@@ -270,14 +281,18 @@ class PrintFormat(Document):
 						# no document to render against — check the template alone
 						get_jenv().parse(markup)
 						continue
-					markup = render_typst_template(markup, {"doc": sample_doc})
+					sources = [
+						render_typst_template(markup, {"doc": sample_doc, "copy_label": label})
+						for label in get_copy_labels(self) or [""]
+					]
 				except Exception as e:
 					frappe.throw(
 						_("The Typst block in {0} has a template error: {1}").format(where, str(e)[:300]),
 						title=_("Invalid Typst markup"),
 					)
 			try:
-				compile_typst_source(markup)
+				for source in sources:
+					compile_typst_source(source)
 			except Exception as e:
 				frappe.throw(
 					_("The Typst block in {0} does not compile: {1}").format(where, str(e)[:300]),
@@ -336,19 +351,9 @@ class PrintFormat(Document):
 
 	def clear_default_print_format_if_disabled(self):
 		"""If this format is disabled while set as its DocType's default, unset it as default."""
-		if not (self.disabled and self.doc_type):
+		if not (self.disabled and self.doc_type and self.clear_default_print_format()):
 			return
 
-		meta = frappe.get_meta(self.doc_type)
-		if meta.default_print_format != self.name:
-			return
-
-		if meta.custom:
-			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
-		else:
-			delete_property_setter(self.doc_type, "default_print_format")
-
-		frappe.clear_cache(doctype=self.doc_type)
 		frappe.msgprint(
 			_(
 				"{0} was the default print format for {1}. Since it is now disabled, it has been removed as the default."
@@ -356,6 +361,19 @@ class PrintFormat(Document):
 			indicator="orange",
 			alert=True,
 		)
+
+	def clear_default_print_format(self) -> bool:
+		meta = frappe.get_meta(self.doc_type)
+		if meta.default_print_format != self.name:
+			return False
+
+		if meta.custom:
+			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
+		else:
+			delete_property_setter(self.doc_type, "default_print_format")
+
+		frappe.clear_cache(doctype=self.doc_type)
+		return True
 
 	def after_rename(self, old: str, new: str, *args, **kwargs):
 		if self.doc_type:
@@ -384,6 +402,8 @@ class PrintFormat(Document):
 	def on_trash(self):
 		if self.doc_type:
 			frappe.clear_cache(doctype=self.doc_type)
+			if frappe.db.exists("DocType", self.doc_type):
+				self.clear_default_print_format()
 
 
 def _iter_conditions(layout):
@@ -427,7 +447,7 @@ COPIED_PRINT_OPTIONS = (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_custom_format(doctype: str, name: str | int, based_on: str = "Standard"):
 	doc = frappe.new_doc("Print Format")
 	doc.doc_type = doctype
@@ -455,6 +475,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 		doc.format_data = source.format_data
 		for fieldname in COPIED_PRINT_OPTIONS:
 			doc.set(fieldname, source.get(fieldname))
+		doc.set("copies", [{"label": label} for label in get_copy_labels(source)])
 	else:
 		# seed the layout so the format prints something before its first Save & Apply
 		doc.format_data = frappe.as_json(create_default_layout(frappe.get_meta(doctype)))
@@ -493,7 +514,7 @@ def _writable_format(name: str, modified: str | datetime):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_draft(name: str, data: str | dict, modified: str | datetime):
 	"""Store the builder's in-progress changes without touching what prints."""
 	doc = _writable_format(name, modified)
@@ -511,7 +532,7 @@ def _check_draft(doc, payload):
 	doc.validate_conditions()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def apply_draft(name: str, modified: str | datetime, data: str | dict | None = None):
 	"""Copy the draft onto the fields that print, then clear it."""
 	doc = _writable_format(name, modified)
@@ -547,7 +568,7 @@ def _record_version(doc, snapshot_type: str, fields: dict, label: str | None = N
 	).insert(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_version(name: str, label: str, data: str | dict, modified: str | datetime):
 	"""Keep a named copy of the builder draft that can be restored later."""
 	_require_str(name=name, label=label)
@@ -564,7 +585,7 @@ def _require_str(**values):
 			frappe.throw(_("{0} must be text").format(key), frappe.ValidationError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_version(name: str, version: str):
 	"""Remove a recorded version; the format itself is untouched."""
 	_require_str(name=name, version=version)
@@ -573,7 +594,7 @@ def delete_version(name: str, version: str):
 	frappe.delete_doc("Version", version, ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_versions(name: str):
 	"""Versions recorded by the builder, newest first."""
 	_require_str(name=name)
@@ -604,7 +625,7 @@ def get_versions(name: str):
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_version_fields(name: str, version: str):
 	"""The builder fields a recorded version holds, for previewing it."""
 	_require_str(name=name, version=version)
@@ -620,7 +641,7 @@ def _version_snapshot(name: str, version: str) -> dict:
 	return snapshot
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def restore_version(name: str, version: str, modified: str | datetime):
 	"""Load a recorded version into the draft; what prints waits for Save & Apply."""
 	_require_str(name=name, version=version)
@@ -630,7 +651,7 @@ def restore_version(name: str, version: str, modified: str | datetime):
 	return doc.modified
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def discard_draft(name: str, modified: str | datetime):
 	"""Throw away the draft; what prints is untouched either way."""
 	doc = _writable_format(name, modified)
@@ -638,7 +659,7 @@ def discard_draft(name: str, modified: str | datetime):
 	return doc.modified
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_default(name: str):
 	"""Set print format as default"""
 	print_format = frappe.get_doc("Print Format", name)
@@ -678,6 +699,19 @@ def printable_sample(doctype: str) -> str | None:
 def can_print_with(print_format: "PrintFormat") -> bool:
 	roles = {row.role for row in print_format.get("roles") or []}
 	return not roles or bool(roles.intersection(frappe.get_roles()))
+
+
+def throw_pdf_standard_with_copies() -> None:
+	frappe.throw(
+		_("A PDF/A file cannot hold several copies. Remove the Copies or clear the PDF Standard."),
+		title=_("PDF Standard"),
+	)
+
+
+def get_copy_labels(print_format: "PrintFormat") -> list[str]:
+	if print_format.get("raw_printing") or print_format.get("print_format_for") == "Report":
+		return []
+	return [row.label for row in print_format.get("copies") or []]
 
 
 def check_print_format_roles(print_format: "PrintFormat") -> None:

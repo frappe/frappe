@@ -7,6 +7,7 @@ from babel.messages.pofile import read_po, write_po
 
 import frappe
 from frappe.gettext.translate import (
+	_get_ignored_strings,
 	generate_pot,
 	get_is_gitignored_function_for_app,
 	get_method_map,
@@ -179,3 +180,32 @@ class TestTranslate(IntegrationTestCase):
 		self.assertNotIn("test_translate_test_gitignore", get_pot_path("frappe").read_text())
 
 		self.assertTrue(get_is_gitignored_function_for_app(None)("frappe/public/dist"))
+
+	def test_ignored_strings_keep_strings_untranslated_by_dependency(self):
+		with tempfile.TemporaryDirectory() as tmp:
+			po_dirs = {app: Path(tmp) / app for app in ("frappe", "dependent_app")}
+			write_test_po(po_dirs["frappe"] / "main.pot", {"Translated": "", "Untranslated": ""})
+			write_test_po(po_dirs["frappe"] / "es.po", {"Translated": "Traducido", "Untranslated": ""})
+			write_test_po(
+				po_dirs["dependent_app"] / "es.po",
+				{"Translated": "Traducido", "Untranslated": "No traducido"},
+			)
+
+			with (
+				patch("frappe.gettext.translate.get_po_dir", side_effect=po_dirs.get),
+				patch("frappe.gettext.translate.frappe.get_hooks", return_value=["frappe"]),
+			):
+				ignored_strings = _get_ignored_strings("dependent_app")
+
+		self.assertIn(("Translated", None), ignored_strings)
+		self.assertNotIn(("Untranslated", None), ignored_strings)
+
+
+def write_test_po(path: Path, messages: dict[str, str]):
+	catalog = Catalog()
+	for message, translation in messages.items():
+		catalog.add(message, translation)
+
+	path.parent.mkdir(parents=True, exist_ok=True)
+	with open(path, "wb") as f:
+		write_po(f, catalog)

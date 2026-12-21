@@ -147,7 +147,9 @@ def get_print(
 	"""
 	import copy
 
+	from frappe.printing.doctype.print_format.print_format import get_copy_labels
 	from frappe.utils.pdf import get_pdf
+	from frappe.utils.pdf_generator.pdf_merge import merge_copies
 	from frappe.website.serve import get_response_without_exception_handling
 	from frappe.www.printview import get_print_doc
 
@@ -156,6 +158,50 @@ def get_print(
 	generator = resolve_pdf_generator(pf_doc, local.form_dict.get("pdf_generator") or pdf_generator)
 
 	settings = settings or local.form_dict.get("settings")
+
+	def get_printview_html():
+		response = get_response_without_exception_handling("printview", 200)
+		return str(response.data, "utf-8")
+
+	is_frappe_generator = generator in ("chrome", "PlutoPrint", "Typst")
+
+	def render_pdf(html, options, output=None):
+		"""Return the PDF and whether a custom generator made it.
+
+		A custom generator applies the password and `output` itself. All other PDFs
+		are plain bytes that still need `run_after_print`."""
+		plain_options = {key: value for key, value in options.items() if key != "password"}
+		hook_func = frappe.get_hooks("pdf_generator")
+		for hook in hook_func:
+			"""
+			check pdf_generator value in your hook function.
+			if it matches run and return pdf else return None
+			"""
+			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+			pdf = frappe.call(
+				hook,
+				print_format=print_format,
+				html=html,
+				options=plain_options if generator in HTML_PDF_GENERATORS else options,
+				output=None if is_frappe_generator else output,
+				pdf_generator=generator,
+			)
+			# if hook returns a value, assume it was the correct pdf_generator and return it
+			if pdf:
+				if is_frappe_generator:
+					return pdf, False
+				if output and isinstance(pdf, bytes):
+					from io import BytesIO
+
+					from pypdf import PdfReader
+
+					reader = PdfReader(BytesIO(pdf))
+					for page in reader.pages:
+						output.add_page(page)
+					return output, True
+				return pdf, True
+
+		return get_pdf(html, options=plain_options, output=None, print_format=print_format), False
 
 	original_form_dict = copy.deepcopy(local.form_dict)
 	try:
@@ -216,51 +262,51 @@ def get_print(
 				return output
 			return pdf
 
-		response = get_response_without_exception_handling("printview", 200)
-		html = str(response.data, "utf-8")
+		# the Typst renderer prints the copies of a builder format itself
+		renders_copies = pf_doc and generator == "Typst" and pf_doc.print_format_builder_beta
+		copy_labels = get_copy_labels(pf_doc) if as_pdf and pf_doc and not renders_copies else []
+		if len(copy_labels) > 1:
+			pdf_options = dict(pdf_options)
+			password = pdf_options.pop("password", None)
+			local.form_dict.trigger_print = None
+			printed = []
+			for copy_index in range(len(copy_labels)):
+				doc_copy = copy_print_doc(doc)
+				doc_copy.flags.copy_index = copy_index
+				local.form_dict.doc = doc_copy
+				printed.append((doc_copy, get_printview_html()))
+			_run_print_pdf_hooks(doctype, name, print_format)
+			pdfs = []
+			for doc_copy, html in printed:
+				local.form_dict.doc = doc_copy
+				pdf, from_custom_generator = render_pdf(html, dict(pdf_options))
+				pdfs.append(pdf)
+			if from_custom_generator:
+				return merge_copies(pdfs, password, output)
+			first_copy = printed[0][0]
+			return run_after_print(doc=first_copy, pdf=merge_copies(pdfs), password=password, output=output)
 
+		html = get_printview_html()
 		if not as_pdf:
 			return html
 
 		_run_print_pdf_hooks(doctype, name, print_format)
-
-		hook_func = frappe.get_hooks("pdf_generator")
-		options_with_password = dict(pdf_options)
-		password = pdf_options.pop("password", None)
-		is_frappe_generator = generator in ("chrome", "PlutoPrint", "Typst")
-		for hook in hook_func:
-			"""
-			check pdf_generator value in your hook function.
-			if it matches run and return pdf else return None
-			"""
-			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
-			pdf = frappe.call(
-				hook,
-				print_format=print_format,
-				html=html,
-				options=pdf_options if generator in HTML_PDF_GENERATORS else options_with_password,
-				output=None if is_frappe_generator else output,
-				pdf_generator=generator,
-			)
-			# if hook returns a value, assume it was the correct pdf_generator and return it
-			if pdf:
-				if is_frappe_generator:
-					return run_after_print(doc=doc, pdf=pdf, password=password, output=output)
-				if output and isinstance(pdf, bytes):
-					from io import BytesIO
-
-					from pypdf import PdfReader
-
-					reader = PdfReader(BytesIO(pdf))
-					for page in reader.pages:
-						output.add_page(page)
-					return output
-				return pdf
-
-		pdf = get_pdf(html, options=pdf_options, output=None, print_format=print_format)
-		return run_after_print(doc=doc, pdf=pdf, password=password, output=output)
+		pdf, from_custom_generator = render_pdf(html, pdf_options, output)
+		if from_custom_generator:
+			return pdf
+		return run_after_print(doc=doc, pdf=pdf, password=pdf_options.get("password"), output=output)
 	finally:
 		local.form_dict = original_form_dict
+
+
+def copy_print_doc(doc):
+	"""A document of its own for each copy, because `before_print` and templates may change it."""
+	import copy
+
+	doc_copy = copy.deepcopy(doc)
+	for row in doc_copy.get_all_children():
+		row.parent_doc = doc_copy
+	return doc_copy
 
 
 def _render_builder_pdf(

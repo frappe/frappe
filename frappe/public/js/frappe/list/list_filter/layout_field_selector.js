@@ -1,3 +1,5 @@
+import { is_tag_field, with_tag_field } from "../tag_column";
+
 frappe.provide("frappe.ui");
 
 /** Drag-and-drop column picker (shared by layout create/edit). */
@@ -10,8 +12,8 @@ export default class LayoutFieldSelector {
 		this.max_number_of_fields = 50;
 		this.set_subject_field(this.meta);
 		this.preserved_widths = preserved_widths || [];
-		this.fields = this.normalize_fields(fields || this.get_default_fields()).uniqBy(
-			(f) => f.fieldname
+		this.fields = with_tag_field(
+			this.normalize_fields(fields || this.get_default_fields()).uniqBy((f) => f.fieldname)
 		);
 		this.render();
 	}
@@ -122,27 +124,29 @@ export default class LayoutFieldSelector {
 	render() {
 		let rows = ``;
 		for (let idx in this.fields) {
-			if (idx == this.max_number_of_fields) break;
+			// the Tag row is not counted
+			if (idx == this.max_number_of_fields + 1) break;
 
 			const field = this.fields[idx];
 			const is_subject = idx == 0;
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-			const can_remove = is_subject || is_status ? "hide" : "d-flex";
+			const can_remove = is_subject || is_status || is_tag_field(field) ? "hide" : "flex";
+			const hidden = is_tag_field(field) && !this.list_view.tags_shown ? "hide" : "";
 			const width = this.get_field_width(field, idx);
 
 			rows += `
-				<div class="control-input form-control fields_order ${is_sortable} flex"
+				<div class="control-input form-control fields_order ${is_sortable} flex ${hidden}"
 					style="margin-bottom: 5px; padding-bottom: 1.5px;"
 					data-fieldname="${field.fieldname}"
 					data-label="${field.label}"
 					data-type="${field.type || ""}">
-					<div class="row flex-fill align-items-center">
-						<div class="col-1 flex align-items-center justify-content-center px-1">
+					<div class="row flex-fill items-center">
+						<div class="col-1 flex items-center justify-center px-1">
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_handle)}
 						</div>
-						<div class="col flex align-items-center px-0">
+						<div class="col flex items-center px-0">
 							${frappe.utils.escape_html(__(field.label, null, this.doctype))}
 						</div>
 						<div class="col-2">
@@ -155,8 +159,8 @@ export default class LayoutFieldSelector {
 								value="${width}"
 							>
 						</div>
-						<div class="col-1 flex align-items-center justify-content-center px-0">
-							<a class="text-muted remove-field align-items-center ${can_remove}"
+						<div class="col-1 flex items-center justify-center px-0">
+							<a class="text-muted remove-field items-center ${can_remove}"
 								data-fieldname="${field.fieldname}">
 								${frappe.utils.icon("x", "xs")}
 							</a>
@@ -270,6 +274,7 @@ export default class LayoutFieldSelector {
 
 		d.set_primary_action(__("Save"), (dialog_values) => {
 			const values = frappe.utils.sort_by_order(dialog_values.fields || [], field_order);
+			const previous = this.fields;
 
 			this.fields = [];
 			this.fields.push({ ...this.subject_field });
@@ -292,7 +297,10 @@ export default class LayoutFieldSelector {
 				}
 			}
 
-			this.fields = this.fields.uniqBy((f) => f.fieldname);
+			this.fields = with_tag_field(
+				this.fields.uniqBy((f) => f.fieldname),
+				previous
+			);
 			this.render();
 			d.hide();
 		});

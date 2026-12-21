@@ -8,7 +8,7 @@ frappe.provide("frappe.ui");
  * @property {"gray"|"blue"|"green"|"amber"|"red"|"violet"|"orange"} [theme="gray"] "orange" means amber (same as frappe-ui). Old indicator colors (yellow, cyan, purple, pink, grey, darkgrey, light-blue) still work through badge-legacy-colors.css.
  * @property {string} [icon] Lucide icon name, shown before the label.
  * @property {string} [icon_left] Same as `icon`.
- * @property {string} [icon_right] Lucide icon name, shown after the label inside an `.es-badge__affix` wrapper (the frappe-ui suffix-slot markup). Unlike direct icons, the affix accepts pointer events — bind to `.es-badge__affix` for a clickable suffix (dismissible tags).
+ * @property {string} [icon_right] Lucide icon name, shown after the label inside an `.es-badge__affix` wrapper (the frappe-ui suffix-slot markup). Unlike direct icons, the affix accepts pointer events — bind to `.es-badge__affix` for a clickable suffix. For a removable tag use `frappe.ui.tag` with `dismissible`.
  * @property {string} [title] Tooltip; doubles as aria-label when the badge has no visible label.
  * @property {"sm"|"md"|"lg"} [size="md"]
  * @property {"solid"|"subtle"|"outline"|"ghost"} [variant="subtle"]

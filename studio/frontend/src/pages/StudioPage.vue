@@ -119,6 +119,9 @@
 					right: `${store.studioLayout.showRightPanel ? store.studioLayout.rightPanelWidth : 0}px`,
 				}"
 			>
+				<template v-slot:header>
+					<ViteDevServerAlert />
+				</template>
 				<template v-slot:afterCanvas="{ rootBlock }">
 					<OverlayList v-if="rootBlock" :rootBlock="rootBlock" />
 				</template>
@@ -214,6 +217,7 @@ import Code from "@/components/Code.vue"
 import PasteConflictDialog from "@/components/PasteConflictDialog.vue"
 import StudioCommandPalette from "@/components/CommandPalette/StudioCommandPalette.vue"
 import PageScriptHost from "@/runtime/components/PageScriptHost.vue"
+import ViteDevServerAlert from "@/components/ViteDevServerAlert.vue"
 
 import useStudioStore from "@/stores/studioStore"
 import useCanvasStore from "@/stores/canvasStore"
@@ -303,8 +307,7 @@ watch(
 			!pageCanvas.value?.canvasProps?.settingCanvas &&
 			!store.settingPage &&
 			!store.savingPage &&
-			!store.pageConflict &&
-			!canvasStore.isAIStreaming
+			!store.pageConflict
 		) {
 			store.savingPage = true
 			if (canvasStore.editingMode === "page") {

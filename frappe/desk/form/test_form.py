@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import frappe
+from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
 from frappe.desk.form.utils import _sort_field_fallback, add_comment, get_next
 from frappe.tests import IntegrationTestCase
@@ -44,6 +45,32 @@ class TestForm(IntegrationTestCase):
 
 		doc.reload()
 		self.assertEqual((doc.docstatus, doc.test), (2, "original"))
+
+	def test_savedocs_keeps_the_rows_of_other_documents(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.desk.form.save import savedocs
+
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1, "if_owner": 1}],
+		).insert()
+		self.addCleanup(parent.delete, force=True)
+		user = create_user("test_form_child_rows@example.com", "_Test Role")
+		other = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "other"}]}).insert()
+
+		with set_user(user.name):
+			doc = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "own"}]}).insert()
+			sent = doc.as_dict(convert_dates_to_str=True)
+			sent["items"].append({"doctype": child, "name": other.items[0].name, "some_fieldname": "sent"})
+			savedocs(sent, "Save")
+
+		self.assertEqual(
+			frappe.db.get_value(child, other.items[0].name, ["parent", "some_fieldname"]),
+			(other.name, "other"),
+		)
+		doc.reload()
+		self.assertEqual([d.some_fieldname for d in doc.items], ["own", "sent"])
 
 	def test_cancel_ignores_non_workflow_field(self):
 		from frappe.desk.form.save import cancel
@@ -111,3 +138,31 @@ class TestForm(IntegrationTestCase):
 		finally:
 			for name in notes:
 				frappe.delete_doc("Note", name, force=1, ignore_permissions=True)
+
+	def test_get_next_needs_read_on_the_current_document(self):
+		user = create_user("get-next@example.com", "Desk User")
+		hidden = frappe.get_doc(
+			doctype="Event", subject="Hidden", event_type="Private", starts_on="2026-01-01 10:00:00"
+		).insert()
+
+		with set_user(user.name):
+			first, second = (
+				frappe.get_doc(
+					doctype="Event", subject=subject, event_type="Private", starts_on="2026-01-01 10:00:00"
+				).insert()
+				for subject in ("A", "B")
+			)
+			filters = {"name": ["in", [first.name, second.name]]}
+
+			self.assertEqual(
+				get_next(
+					"Event", first.name, prev=0, sort_field="subject", sort_order="asc", filters=filters
+				),
+				second.name,
+			)
+			with self.assertRaises(frappe.PermissionError):
+				get_next(
+					"Event", hidden.name, prev=0, sort_field="subject", sort_order="asc", filters=filters
+				)
+			with self.assertRaises(frappe.PermissionError):
+				get_next("Event", first.name, prev=0, sort_field="not_a_column", filters=filters)

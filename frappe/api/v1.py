@@ -32,7 +32,7 @@ def document_list(doctype: str):
 			frappe.form_dict[param] = sbool(param_val)
 
 	# evaluate frappe.get_list
-	return frappe.call(frappe.client.get_list, doctype, **frappe.form_dict)
+	return frappe.call(frappe.client.list_documents, doctype, **frappe.form_dict)
 
 
 def handle_rpc_call(method: str):
@@ -47,11 +47,18 @@ def handle_rpc_call(method: str):
 def create_doc(doctype: str):
 	data = get_request_form_data()
 	data.pop("doctype", None)
+	if frappe.is_table(doctype):
+		_parent, row = frappe.client.insert_child_doc({**data, "doctype": doctype})
+		return row.copy_with_fieldlevel_read_permissions()
 	return frappe.new_doc(doctype, **data).insert().copy_with_fieldlevel_read_permissions()
 
 
 def update_doc(doctype: str, name: str):
 	data = get_request_form_data()
+
+	if frappe.is_table(doctype):
+		_parent, row = frappe.client.update_child_doc(doctype, name, data)
+		return row.copy_with_fieldlevel_read_permissions()
 
 	doc = frappe.get_doc(doctype, name, for_update=True)
 	doc.check_permission("write")
@@ -61,16 +68,11 @@ def update_doc(doctype: str, name: str):
 	doc.update(data)
 	doc.save()
 
-	# check for child table doctype
-	if doc.get("parenttype"):
-		frappe.get_doc(doc.parenttype, doc.parent).save()
-
 	return doc.copy_with_fieldlevel_read_permissions()
 
 
 def delete_doc(doctype: str, name: str):
-	# TODO: child doc handling
-	frappe.delete_doc(doctype, name, ignore_missing=False)
+	frappe.client.delete_doc(doctype, name)
 	frappe.response.http_status_code = 202
 	return "ok"
 
@@ -150,8 +152,8 @@ url_rules = [
 	Rule("/method/<path:method>", endpoint=handle_rpc_call),
 	Rule("/resource/<doctype>", methods=["GET", "QUERY"], endpoint=document_list),
 	Rule("/resource/<doctype>", methods=["POST"], endpoint=create_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["GET"], endpoint=read_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["PUT"], endpoint=update_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["DELETE"], endpoint=delete_doc),
-	Rule("/resource/<doctype>/<path:name>/", methods=["POST", "QUERY"], endpoint=execute_doc_method),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["GET"], endpoint=read_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["PUT"], endpoint=update_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["DELETE"], endpoint=delete_doc),
+	Rule("/resource/<doctype>/<final_docname:name>", methods=["POST", "QUERY"], endpoint=execute_doc_method),
 ]

@@ -12,6 +12,11 @@ Object.assign(frappe.defaults, {
 			// Check for default user permission values
 			let user_default = this.get_user_permission_default(key, defaults);
 			if (user_default) d = user_default;
+		} else if (!frappe.defaults.is_a_user_permission_key(key)) {
+			let value = $.isArray(d) ? d[0] : d;
+			if (!value || !frappe.defaults.in_user_permission(key, value)) {
+				d = this.get_user_permission_default(frappe.model.unscrub(key), defaults) || d;
+			}
 		}
 		if ($.isArray(d)) d = d[0];
 

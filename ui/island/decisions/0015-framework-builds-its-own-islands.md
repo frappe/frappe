@@ -10,6 +10,8 @@ The entries are a table in `ui/vite/island/framework.js`, not a scan. They are a
 
 `bench build` runs it straight after esbuild, and a failure fails the command. The page-island build still runs from `after_app_build` and only warns. `bench watch` starts both watchers.
 
+Amended by [0018](0018-each-app-builds-its-page-islands.md). The page-island build runs inside the app build, after the apps' own build commands, and still only warns.
+
 This amends 0013, which had framework run one island build, from the hook. Each build ships one stylesheet ([0004](0004-an-app-ships-one-island-stylesheet.md)), so framework now ships two: one for its own islands, one for page islands.
 
 The cost is a second build pass and a second copy of Vue and frappe-ui on disk. A page that shows a chart and a page island loads both.

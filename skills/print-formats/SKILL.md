@@ -76,6 +76,15 @@ frappe.get_doc({
 
 The template gets `doc`. Use `doc.get_formatted("fieldname")` for values so currency, dates and numbers follow the user's settings. `validate_template` checks the Jinja on save.
 
+`get_qr_code(value)` and `get_barcode(value, barcode_format="CODE128", show_text=True)` return an SVG data URI, or an empty string when the value cannot be encoded:
+
+```html
+{% set qr = get_qr_code(doc.name) %}
+{% if qr %}<img src="{{ qr }}" style="width: 30mm">{% endif %}
+```
+
+`barcode_format` is one of the `LINEAR_BARCODE_FORMATS` in `frappe/utils/print_format_generator.py`, or `QR`. Set a width: the QR SVG has none of its own. An app that defines a Jinja method with the same name replaces these, arguments included.
+
 ## Check your work
 
 Always render the format and look at the result. Never hand over a format you did not render.

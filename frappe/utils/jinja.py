@@ -65,6 +65,8 @@ def _get_jenv():
 	# frappe will be loaded last, so app templates will get precedence
 	jenv = FrappeSandboxedEnvironment(loader=get_jloader(), undefined=DebugUndefined, cache_size=32)
 	set_filters(jenv)
+	# letter heads are also rendered where no copy is printed
+	jenv.globals["copy_label"] = ""
 
 	return jenv
 
@@ -105,7 +107,10 @@ def validate_template(html, restrict_globals=None):
 	try:
 		jenv.from_string(html)
 	except TemplateSyntaxError as e:
-		frappe.throw(f"Syntax error in template as line {e.lineno}: {e.message}")
+		frappe.throw(
+			frappe._("Syntax error in template at line {0}: {1}").format(e.lineno, e.message),
+			title=frappe._("Invalid Template"),
+		)
 
 
 def render_template(template, context=None, is_path=None, safe_render=True, *, restrict_globals=None):

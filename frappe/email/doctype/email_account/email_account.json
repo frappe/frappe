@@ -93,7 +93,6 @@
   "section_break_jdoz",
   "uidvalidity",
   "uidnext",
-  "no_failed",
   "column_break_wojv"
  ],
  "fields": [
@@ -486,17 +485,8 @@
    "hide_days": 1,
    "hide_seconds": 1,
    "label": "UIDNEXT",
+   "length": 20,
    "no_copy": 1
-  },
-  {
-   "fieldname": "no_failed",
-   "fieldtype": "Int",
-   "hidden": 1,
-   "hide_days": 1,
-   "hide_seconds": 1,
-   "label": "no failed attempts",
-   "no_copy": 1,
-   "read_only": 1
   },
   {
    "fieldname": "section_break_12",
@@ -769,7 +759,7 @@
  "index_web_pages_for_search": 1,
  "links": [],
  "make_attachments_public": 1,
- "modified": "2026-08-21 23:24:23.931446",
+ "modified": "2026-12-12 03:48:20.520017",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Email Account",

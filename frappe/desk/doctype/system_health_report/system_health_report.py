@@ -393,7 +393,7 @@ class SystemHealthReport(Document):
 		raise NotImplementedError
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @no_wait(get_redis_conn)
 def get_job_status(job_id: str | None = None):
 	frappe.only_for("System Manager")

@@ -18,6 +18,7 @@
 		top: auto;
 		left: auto;
 		margin: 0;
+		min-height: 0;
 		width: 600px;
 		max-width: calc(100vw - 40px);
 		transform: none !important;
@@ -180,6 +181,7 @@
 			.control-input-wrapper {
 				flex: 1;
 				width: auto;
+				min-width: 0;
 			}
 
 			.control-input,
@@ -246,40 +248,10 @@
 			@include get_textstyle("base", "regular");
 		}
 
-		// Beats the multiselect's own pill style, which loads later.
 		.table-multiselect .email-composer-recipient-tag {
-			display: inline-flex;
-			flex-shrink: 0;
-			width: fit-content;
-			background: var(--surface-gray-2);
-			height: 24px;
 			// With no row gap, every wrapped line is as tall as a single one.
 			margin-block: 2px;
-			max-width: 100%;
-			border: none;
-			padding-inline: 6px;
-			border-radius: var(--radius-2);
-			color: var(--ink-gray-7);
 			cursor: grab;
-			@include get_textstyle("sm", "regular");
-			line-height: 1.15;
-
-			.email-composer-tag-avatar {
-				flex-shrink: 0;
-			}
-
-			.pill-label {
-				min-width: 0;
-			}
-
-			.es-badge__affix {
-				cursor: pointer;
-
-				&:hover,
-				&:focus-visible {
-					color: var(--ink-gray-9);
-				}
-			}
 		}
 
 		.table-multiselect.is-collapsed {
@@ -430,16 +402,6 @@
 	.email-composer-attachments {
 		padding: var(--padding-sm) 16px;
 
-		.email-composer-attach-pill .es-badge {
-			.pill-label {
-				min-width: 0;
-			}
-
-			.es-badge__affix {
-				cursor: pointer;
-			}
-		}
-
 		&:has(.attach-list:empty) {
 			padding: 0;
 		}
@@ -486,34 +448,34 @@
 	.email-composer-icon-row .es-button.active {
 		background-color: var(--surface-gray-3);
 	}
+}
 
-	.email-composer-more-menu {
-		border-radius: var(--radius-lg);
-		padding: 4px;
+.es-popover.email-composer-more-popover {
+	width: auto;
+	padding: 4px;
+}
+
+.email-composer-menu-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	user-select: none;
+	color: var(--ink-gray-7);
+
+	> span:not(.switch-visual) {
+		flex: 1;
 	}
 
-	.email-composer-menu-toggle {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		cursor: pointer;
-		user-select: none;
+	&.active {
+		background-color: transparent;
 		color: var(--ink-gray-7);
 
-		> span:not(.switch-visual) {
-			flex: 1;
-		}
+		.switch-visual {
+			background-color: var(--ink-gray-8);
 
-		&.active {
-			background-color: transparent;
-			color: var(--ink-gray-7);
-
-			.switch-visual {
-				background-color: var(--ink-gray-8);
-
-				.switch-thumb {
-					transform: translateX(10px);
-				}
+			.switch-thumb {
+				transform: translateX(10px);
 			}
 		}
 	}

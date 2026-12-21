@@ -164,4 +164,36 @@ test.describe("Form", () => {
 		expect(dialogs).toEqual(["beforeunload"]);
 		await expect(page).toHaveURL(/\/data-export/);
 	});
+
+	test("passes the previous value to field change handlers", async ({ page, desk }) => {
+		await desk.new_form("ToDo");
+		const old_value = await page.evaluate(async () => {
+			let old_value;
+			frappe.ui.form.on(
+				"ToDo",
+				"priority",
+				(frm, cdt, cdn, previous) => (old_value = previous)
+			);
+			await frappe.container.page.frm.set_value("priority", "High");
+			return old_value;
+		});
+		expect(old_value).toBe("Medium");
+	});
+
+	test("frappe.db.get_doc keeps unsaved edits of an open form", async ({
+		page,
+		desk,
+		admin,
+	}) => {
+		const todo = await admin.insert_doc("ToDo", { description: "get_doc unsaved edits" });
+		await page.goto(`/desk/todo/${todo.name}`);
+		await desk.ready();
+		const priority = await page.evaluate(async () => {
+			const frm = frappe.container.page.frm;
+			await frm.set_value("priority", "High");
+			await frappe.db.get_doc("ToDo", frm.doc.name);
+			return frm.doc.priority;
+		});
+		expect(priority).toBe("High");
+	});
 });

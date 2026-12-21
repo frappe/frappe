@@ -164,7 +164,9 @@ function getComponentDefinitions(componentName: string) {
 
 function getSinglePropType(propTypes: string | string[]) {
 	if (typeof propTypes === "string") return propTypes
-	const hasNonPrimitiveType = propTypes.find((type: string) =>
+	const types = propTypes.filter((type) => type && type.toLowerCase() !== "null")
+	if (types.length === 1) return types[0]
+	const hasNonPrimitiveType = types.find((type: string) =>
 		["array", "object", "function"].includes(type?.toLowerCase()),
 	)
 	if (hasNonPrimitiveType) {
@@ -187,7 +189,7 @@ function resolveProperty(
 			const propTypes = propertySchema.anyOf.map((p: any) => p?.type)
 			type = getSinglePropType(propTypes)
 		} else {
-			type = propertySchema?.type
+			type = propertySchema.type && getSinglePropType(propertySchema.type)
 			if (!type && propertySchema?.$ref) {
 				// handle reference types
 				const refName = propertySchema.$ref.split("/").pop()
@@ -221,4 +223,4 @@ function resolveProperty(
 	return { type: type as string, inputType, options }
 }
 
-export { getComponentProps, componentFolders }
+export { getComponentProps }

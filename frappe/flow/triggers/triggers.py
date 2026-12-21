@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from jinja2.sandbox import SandboxedEnvironment
 
 import frappe
+from frappe.flow.lib.model import agent_model
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document
@@ -26,7 +27,7 @@ def dispatch(doc: Document, method: str | None = None) -> None:
 	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_install_db:
 		return
 
-	triggers = _doctype_triggers(doc.doctype, method)
+	triggers = [t for t in _doctype_triggers(doc.doctype, method) if agent_model(t.agent)]
 	# a deleted document can't be loaded once the job runs, so it travels with the job
 	deleted_doc = doc.as_dict() if triggers and method == "on_trash" else None
 
@@ -52,9 +53,12 @@ def dispatch_scheduled() -> None:
 	triggers = frappe.get_all(
 		"Flow Trigger",
 		filters={"event": "Scheduled", "enabled": 1},
-		fields=["name", "cron_expression", "last_fired_at", "creation"],
+		fields=["name", "agent", "cron_expression", "last_fired_at", "creation"],
 	)
 	for t in triggers:
+		# an app's agent may come before the site's first model
+		if not agent_model(t.agent):
+			continue
 		# Anchor on last fire; fall back to creation so the first run isn't deferred forever.
 		anchor = frappe.utils.get_datetime(t.last_fired_at or t.creation)
 		try:
@@ -144,7 +148,7 @@ def _enabled_doctype_triggers(target_doctype: str) -> list:
 	return frappe.get_all(
 		"Flow Trigger",
 		filters={"event": "DocType Event", "target_doctype": target_doctype, "enabled": 1},
-		fields=["name", "doc_event", "condition", "run_as", "owner"],
+		fields=["name", "agent", "doc_event", "condition", "run_as", "owner"],
 	)
 
 
@@ -159,9 +163,9 @@ class _Fields(dict):
 
 def _eval_condition(condition: str, doc: _Fields) -> bool:
 	from frappe.flow.utils.conditions import evaluate_condition
-	from frappe.utils.safe_exec import get_safe_globals
+	from frappe.utils.safe_exec import expression_safe_globals
 
-	context = {"doc": doc, "utils": get_safe_globals().get("frappe").get("utils")}
+	context = {"doc": doc, "utils": expression_safe_globals().frappe.utils}
 	try:
 		return evaluate_condition(condition, context)
 	except Exception:

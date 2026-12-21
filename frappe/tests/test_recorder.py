@@ -1,6 +1,7 @@
 # Copyright (c) 2019, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import inspect
 import time
 
 import sqlparse
@@ -83,6 +84,24 @@ class TestRecorder(IntegrationTestCase):
 
 		self.assertNotEqual(len(request["calls"]), 0)
 
+	def test_query_stack_ends_at_the_calling_line(self):
+		line = inspect.currentframe().f_lineno + 1
+		frappe.db.sql("select 1")
+		self.stop_recording()
+
+		request = frappe.recorder.get(frappe.recorder.get()[0]["uuid"])
+		stack = request["calls"][0]["stack"]
+
+		self.assertEqual(
+			stack[-1],
+			{
+				"filename": "frappe/frappe/tests/test_recorder.py",
+				"lineno": line,
+				"function": "test_query_stack_ends_at_the_calling_line",
+			},
+		)
+		self.assertTrue(all(frame["filename"].startswith(("frappe/", "<")) for frame in stack))
+
 	def test_explain(self):
 		frappe.db.sql("SELECT * FROM tabDocType")
 		frappe.db.sql("COMMIT")
@@ -94,6 +113,15 @@ class TestRecorder(IntegrationTestCase):
 
 		self.assertTrue(request["calls"][0]["explain_result"])
 		self.assertEqual(len(request["calls"][1]["explain_result"]), 0)
+
+	def test_explain_runs_the_executed_query(self):
+		frappe.db.sql("select name from tabDocType where name = %s or name = %s", ("\\", "-- x"))
+		self.stop_recording()
+
+		requests = frappe.recorder.get()
+		request = frappe.recorder.get(requests[0]["uuid"])
+
+		self.assertTrue(request["calls"][0]["explain_result"])
 
 	def test_multiple_queries(self):
 		queries = [

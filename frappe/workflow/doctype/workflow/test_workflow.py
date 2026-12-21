@@ -7,6 +7,7 @@ import responses
 
 import frappe
 from frappe.model.workflow import (
+	WorkflowPermissionError,
 	WorkflowTransitionError,
 	apply_workflow,
 	can_cancel_document,
@@ -16,8 +17,17 @@ from frappe.model.workflow import (
 	get_workflow_names,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import make_test_records
+from frappe.tests.utils import (
+	delete_audit_records_on_cleanup,
+	delete_committed_docs,
+	drop_columns,
+	drop_test_doctypes,
+	make_test_records,
+	recording_inserts,
+)
 from frappe.utils import get_user_by_email, random_string
+
+TASK_DOCTYPES = ("Workflow Transition Tasks", "Server Script", "Webhook")
 
 
 class TestWorkflow(IntegrationTestCase):
@@ -26,9 +36,30 @@ class TestWorkflow(IntegrationTestCase):
 		super().setUpClass()
 		make_test_records("User")
 		cls.enterClassContext(cls.enable_safe_exec())
-		create_workflow_state_field("ToDo")
-		create_workflow_state_field("Domain")
+		# adding the field commits its permission log, which is removed when the class ends
+		delete_audit_records_on_cleanup(cls)
+		cls.created_role = not frappe.db.exists("Role", "Test Approver")
+		cls.task_docs = cls.enterClassContext(recording_inserts(*TASK_DOCTYPES))
+		for doctype in ("ToDo", "Domain"):
+			if create_workflow_state_field(doctype):
+				cls.addClassCleanup(drop_workflow_state_field, doctype)
+		if not frappe.db.exists("DocType", "Test Submittable Doc"):
+			cls.addClassCleanup(drop_test_doctypes, "Test Submittable Doc")
 		create_new_submittable_doctype()
+
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		frappe.set_user("Administrator")
+		# what setUp makes is committed whenever a test or a class cleanup commits
+		delete_committed_docs("Workflow", "Test ToDo", "Test Domain")
+		for doctype in TASK_DOCTYPES:
+			delete_committed_docs(doctype, *cls.task_docs[doctype])
+		if user := get_user_by_email("test2@example.com"):
+			frappe.get_doc("User", user).remove_roles("Test Approver", "System Manager")
+		frappe.db.commit()  # nosemgrep
+		if cls.created_role:
+			delete_committed_docs("Role", "Test Approver")
 
 	def setUp(self):
 		self.patcher = patch("frappe.attach_print", return_value={})
@@ -230,6 +261,58 @@ class TestWorkflow(IntegrationTestCase):
 		self.assertEqual(doc.docstatus, 2)
 		self.assertEqual(doc.workflow_state, "Cancelled")
 		self.assertEqual(frappe.db.get_value(dt.name, doc.name, "workflow_state"), "Cancelled")
+
+	def test_direct_submit_needs_a_submit_transition(self):
+		dt = create_new_submittable_doctype()
+		workflow = create_submittable_workflow(dt.name)
+		workflow._update_state_docstatus = True
+		workflow.states[1].doc_status = 1
+		workflow.transitions[0].allow_self_approval = 0
+		workflow.save()
+		self.addCleanup(reset_submittable_workflow, workflow.name)
+
+		with self.set_user(create_user_with_submit_permission(dt.name)):
+			doc = frappe.get_doc({"doctype": dt.name, "test_field": "test"}).insert()
+			self.assertRaises(WorkflowPermissionError, doc.submit)
+
+		approver = create_user_without_roles()
+		frappe.get_doc("User", approver).add_roles("System Manager")
+		with self.set_user(approver):
+			doc = frappe.get_doc({"doctype": dt.name, "test_field": "test"}).insert()
+			self.assertRaises(WorkflowPermissionError, doc.submit)
+
+		doc = frappe.get_doc(dt.name, doc.name)
+		doc.submit()
+		self.assertEqual(doc.workflow_state, "Approved")
+
+	def test_direct_cancel_needs_a_cancel_transition(self):
+		dt = create_new_submittable_doctype()
+		workflow = create_submittable_workflow(dt.name)
+		frappe.get_doc({"doctype": "Workflow State", "workflow_state_name": "Cancelled"}).insert(
+			ignore_if_duplicate=True
+		)
+		frappe.get_doc({"doctype": "Workflow Action Master", "workflow_action_name": "Cancel"}).insert(
+			ignore_if_duplicate=True
+		)
+		workflow._update_state_docstatus = True
+		workflow.states[1].doc_status = 1
+		workflow.append("states", {"state": "Cancelled", "allow_edit": "System Manager", "doc_status": 2})
+		workflow.append(
+			"transitions",
+			{"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": "System Manager"},
+		)
+		workflow.save()
+		self.addCleanup(reset_submittable_workflow, workflow.name)
+
+		doc = frappe.get_doc({"doctype": dt.name, "test_field": "test"}).insert()
+		doc.submit()
+
+		with self.set_user(create_user_with_cancel_permission(dt.name)):
+			self.assertRaises(WorkflowPermissionError, frappe.get_doc(dt.name, doc.name).cancel)
+
+		doc.reload()
+		doc.cancel()
+		self.assertEqual(doc.workflow_state, "Cancelled")
 
 	def test_workflow_action_email_leaves_out_a_draft_print_when_drafts_cannot_print(self):
 		from frappe.workflow.doctype.workflow_action.workflow_action import get_common_email_args
@@ -579,6 +662,8 @@ def reset_submittable_workflow(name):
 	workflow._update_state_docstatus = True
 	workflow.states = workflow.states[:2]
 	workflow.states[1].doc_status = 0
+	workflow.transitions = workflow.transitions[:1]
+	workflow.transitions[0].allow_self_approval = 1
 	workflow.save()
 
 
@@ -622,7 +707,9 @@ class TestConditionalWorkflow(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		create_workflow_state_field("ToDo")
+		delete_audit_records_on_cleanup(cls)
+		if create_workflow_state_field("ToDo"):
+			cls.addClassCleanup(drop_workflow_state_field, "ToDo")
 
 	def setUp(self):
 		"""Start from a doctype no workflow governs.
@@ -875,7 +962,7 @@ def create_workflow_state_field(doctype):
 	for every test that follows.
 	"""
 	if frappe.get_meta(doctype).get_field("workflow_state"):
-		return
+		return False
 
 	frappe.get_doc(
 		{
@@ -890,6 +977,14 @@ def create_workflow_state_field(doctype):
 			"allow_on_submit": 1,
 		}
 	).insert(ignore_if_duplicate=True)
+	return True
+
+
+def drop_workflow_state_field(doctype):
+	delete_committed_docs("Custom Field", f"{doctype}-workflow_state")
+	drop_columns(doctype, "workflow_state")
+	frappe.db.commit()  # nosemgrep
+	frappe.clear_cache(doctype=doctype)
 
 
 def create_user_without_roles() -> str:
@@ -902,6 +997,21 @@ def create_user_without_roles() -> str:
 	user.remove_roles(*[d.role for d in user.roles])
 
 	return user.name
+
+
+def create_user_with_submit_permission(doctype: str) -> str:
+	from frappe.permissions import add_permission, update_permission_property
+
+	role = frappe.get_doc({"doctype": "Role", "role_name": "Test Workflow Submitter"})
+	role.insert(ignore_if_duplicate=True)
+	add_permission(doctype, role.name)
+	for ptype in ("write", "create", "submit"):
+		update_permission_property(doctype, role.name, 0, ptype, 1)
+
+	user = create_user_without_roles()
+	frappe.get_doc("User", user).add_roles(role.name)
+
+	return user
 
 
 def create_user_with_cancel_permission(doctype: str) -> str:
@@ -1028,14 +1138,12 @@ class TestWorkflowFieldLevelRead(IntegrationTestCase):
 		try:
 			frappe.db.rollback()
 			frappe.set_user("Administrator")
-			for action in frappe.get_all(
-				"Workflow Action", {"reference_doctype": self.doctype}, pluck="name"
-			):
-				frappe.delete_doc("Workflow Action", action, force=True)
-			frappe.delete_doc("Workflow", self.workflow.name, force=True)
-			frappe.delete_doc("DocType", self.doctype, force=True)
-			frappe.delete_doc_if_exists("User", self.user)
-			frappe.db.commit()  # nosemgrep
+			actions = frappe.get_all("Workflow Action", {"reference_doctype": self.doctype}, pluck="name")
+			delete_committed_docs("Workflow Action", *actions)
+			delete_committed_docs("Workflow", self.workflow.name)
+			delete_committed_docs(self.doctype, *frappe.get_all(self.doctype, pluck="name"))
+			drop_test_doctypes(self.doctype)
+			delete_committed_docs("User", self.user)
 		finally:
 			super().tearDown()
 

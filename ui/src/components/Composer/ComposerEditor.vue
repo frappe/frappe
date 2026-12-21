@@ -23,7 +23,7 @@
 					<EditorTableMenu />
 
 					<div
-						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2.5"
+						class="composer-body flex max-h-[50vh] min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2.5"
 					>
 						<EditorContent
 							class="prose-sm max-w-full flex-1 pb-8 pt-4 [&_p.reply-to-content]:hidden"
@@ -109,20 +109,21 @@
 						<!-- Host content pinned above the utilities row, e.g. actions staged for send. -->
 						<slot name="footer" />
 
-						<div class="flex items-center justify-between gap-2 px-2.5 pb-2.5">
-							<!-- Starts 8px into the gutter: 6px is the sm icon inset, which puts
-							     the first glyph's box on the body text edge, and 2px absorb the
-							     glyph's own side bearing so its ink lines up with the text ink. -->
-							<div class="relative -ml-3.5 overflow-hidden" style="max-width: 70%">
+						<div
+							class="flex items-center justify-between gap-2 border-t border-outline-gray-1 pl-[22px] pr-5 py-1.5"
+						>
+							<!-- Puts the first icon's ink as far from the edge as Send's right edge. -->
+							<div class="-ml-3.5 overflow-hidden" style="max-width: 70%">
 								<!-- p-0.5 keeps button focus rings from being clipped by overflow-x-auto. -->
 								<div
 									ref="toolbarScroller"
-									class="ml-[3px] flex items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+									:style="toolbarFadeMask"
+									class="ml-1 flex items-center gap-1 overflow-x-auto p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 								>
 									<Button
 										v-if="uploadFunction"
 										variant="ghost"
-										size="sm"
+										size="xs"
 										:icon="LucidePaperclip"
 										aria-label="Attach file"
 										class="shrink-0"
@@ -144,39 +145,18 @@
 									<!-- Same divider the menu uses between its own sections. -->
 									<span
 										v-if="uploadFunction || $slots.actions"
-										class="mx-1 h-5 w-px shrink-0 bg-surface-gray-3"
+										class="mx-1 h-3.5 w-px shrink-0 bg-surface-gray-3"
 										aria-hidden="true"
 									/>
-									<EditorFixedMenu :items="emailToolbar" button-size="sm" />
+									<EditorFixedMenu :items="toolbar" />
 								</div>
-								<div
-									v-show="!toolbarArrived.left"
-									class="pointer-events-none absolute inset-y-0 left-0 w-8"
-									style="
-										background: linear-gradient(
-											to right,
-											var(--surface-base, white),
-											transparent
-										);
-									"
-								/>
-								<div
-									v-show="!toolbarArrived.right"
-									class="pointer-events-none absolute inset-y-0 right-0 w-8"
-									style="
-										background: linear-gradient(
-											to left,
-											var(--surface-base, white),
-											transparent
-										);
-									"
-								/>
 							</div>
-							<div class="-mr-2 flex shrink-0 items-center gap-2">
-								<Button v-if="!isEmpty" label="Discard" @click="reset" />
+							<div class="flex shrink-0 items-center gap-2">
+								<Button v-if="!isEmpty" size="xs" label="Discard" @click="reset" />
 								<!-- The spinner trails the label; Button's own `loading` would lead it. -->
 								<Button
 									variant="solid"
+									size="xs"
 									:label="submitLabel"
 									:disabled="isDisabled"
 									:icon-right="submitting ? Spinner : undefined"
@@ -194,8 +174,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
-import { useScroll } from "@vueuse/core";
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
+import { useEventListener, useResizeObserver } from "@vueuse/core";
 import { Button, Spinner, toast } from "frappe-ui";
 import LucidePaperclip from "~icons/lucide/paperclip";
 import {
@@ -204,60 +184,17 @@ import {
 	EditorFixedMenu,
 	EditorTableMenu,
 	RichTextKit,
-	Paragraph,
-	H2,
-	H3,
-	H4,
-	Separator,
-	Bold,
-	Italic,
-	FontColor,
-	AlignLeft,
-	AlignCenter,
-	AlignRight,
-	BulletList,
-	OrderedList,
-	InsertImage,
-	InsertVideo,
-	InsertLink,
-	Blockquote,
-	InlineCode,
-	HorizontalRule,
-	InsertTable,
 } from "frappe-ui/editor";
 import { sanitizeHtml } from "../../utils/sanitize";
 import { isAllowedType } from "../FileUpload/useUploader";
 import type { ComposerEditorProps, CoreSubmitPayload, UploadedFile } from "./types";
-
-const emailToolbar = [
-	Paragraph,
-	H2,
-	H3,
-	H4,
-	Separator,
-	Bold,
-	Italic,
-	FontColor,
-	Separator,
-	AlignLeft,
-	AlignCenter,
-	AlignRight,
-	BulletList,
-	OrderedList,
-	Separator,
-	InsertImage,
-	InsertVideo,
-	InsertLink,
-	Blockquote,
-	InlineCode,
-	HorizontalRule,
-	InsertTable,
-];
+import { fullToolbar } from "./toolbar";
 
 const props = withDefaults(defineProps<ComposerEditorProps>(), {
 	placeholder: "Type your message…",
 	submitLabel: "Send",
 	maxAttachments: 10,
+	toolbar: () => fullToolbar,
 });
 
 const emit = defineEmits<{
@@ -272,7 +209,25 @@ const editor = computed(() => editorRef.value?.editor);
 
 // Edge fades track scroll position so each side fades only while clipped.
 const toolbarScroller = useTemplateRef<HTMLElement>("toolbarScroller");
-const { arrivedState: toolbarArrived } = useScroll(toolbarScroller);
+const toolbarArrived = reactive({ left: true, right: true });
+// measured on resize too: a row that mounts hidden or narrows overflows without scrolling
+function measureToolbar() {
+	const row = toolbarScroller.value;
+	if (!row) return;
+	toolbarArrived.left = row.scrollLeft <= 0;
+	toolbarArrived.right = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+}
+useEventListener(toolbarScroller, "scroll", measureToolbar, { passive: true });
+useResizeObserver(toolbarScroller, measureToolbar);
+// A mask fades the icons themselves, so it matches whatever surface the composer sits on.
+const toolbarFadeMask = computed(() => {
+	const left = toolbarArrived.left ? "black 0" : "transparent 0, black 2rem";
+	const right = toolbarArrived.right
+		? "black 100%"
+		: "black calc(100% - 2rem), transparent 100%";
+	const mask = `linear-gradient(to right, ${left}, ${right})`;
+	return { maskImage: mask, WebkitMaskImage: mask };
+});
 
 const mentionItems = computed(() =>
 	(props.mentions ?? []).map((option) => ({
@@ -377,9 +332,9 @@ const CHIP_LEAVE = "transition duration-100 ease-in motion-reduce:transition-non
 const CHIP_HIDDEN = "scale-90 opacity-0";
 // Height animates through grid rows (0fr ↔ 1fr), which needs no measured height.
 const ROW_ENTER =
-	"overflow-hidden transition-[grid-template-rows,opacity] duration-150 ease-out motion-reduce:transition-none";
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
 const ROW_LEAVE =
-	"overflow-hidden transition-[grid-template-rows,opacity] duration-150 ease-in motion-reduce:transition-none";
+	"overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-in-out motion-reduce:transition-none";
 const ROW_HIDDEN = "!grid-rows-[0fr] opacity-0";
 const isUploading = ref(false);
 function addAttachment(file: UploadedFile) {
@@ -479,12 +434,13 @@ function reset() {
 defineExpose({ editor, focus, reset, submit });
 </script>
 
-<style scoped>
-/* The body scrolls straight into the toolbar with no separator, so a scrolled
-   line would be sliced at the toolbar edge. Fade the bottom 18px instead; the
-   body's own bottom padding keeps the last line clear of it at the scroll end. */
-.composer-body {
-	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
-	mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+<style>
+/* Keep the placeholder while focused, like an input, until the user types. */
+.composer-body .ProseMirror-focused p.is-editor-empty::before {
+	content: attr(data-placeholder);
+	float: inline-start;
+	color: var(--ink-gray-4);
+	pointer-events: none;
+	height: 0;
 }
 </style>

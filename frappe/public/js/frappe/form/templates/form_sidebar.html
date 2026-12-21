@@ -9,10 +9,10 @@
 		{% endif %}
 	</div>
 	{% if image_field %}
-	<div class="align-items-baseline flex form-stats-likes">
+	<div class="items-baseline flex form-stats-likes">
 		<div class="form-title-edit"></div>
 		<div class="form-print"></div>
-		<span class="liked-by like-action d-flex align-items-center">
+		<span class="liked-by like-action flex items-center">
 			<svg class="icon icon-sm like-icon pointer">
 				<use href="#icon-heart"></use>
 			</svg>
@@ -47,16 +47,16 @@
 			</div>
 			{% endif %}
 			{% if (title && title !== frm.doc.name) { %}
-			<div class="form-name-container mt-1 flex justify-between form-name-copy" data-copy="{%= frappe.utils.escape_html(frappe.utils.html2text(frm.doc.name)) %}" title="{%= frappe.utils.escape_html(frappe.utils.html2text(frm.doc.name)) %}" >
+			<div class="form-name-container mt-1 flex justify-between form-name-copy" data-copy="{%= frappe.utils.escape_html(frappe.utils.html2text(frm.doc.name)) %}">
 				<span class="ellipsis mr-3">{%= frappe.utils.escape_html(frappe.utils.html2text(frm.doc.name)) %}</span>
 			</div>
 			{% } %}
 		</div>
 		{% if not image_field %}
-		<div class="align-items-baseline flex form-stats-likes">
+		<div class="items-baseline flex form-stats-likes">
 			<div class="form-title-edit"></div>
 			<div class="form-print"></div>
-			<span class="liked-by like-action d-flex align-items-center">
+			<span class="liked-by like-action flex items-center">
 				<svg class="icon icon-sm like-icon pointer">
 					<use href="#icon-heart"></use>
 				</svg>

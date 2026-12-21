@@ -87,7 +87,7 @@ const props = withDefaults(
 		passwordLength?: number;
 		/** Whether the password step can save the password: Continue is enabled with it. */
 		ready?: boolean;
-		/** Shows "Login with Email Link", as /login does when email links are on. */
+		/** Shows "Sign in with email link", as /login does when email links are on. */
 		emailLink?: boolean;
 		labels?: Partial<SetupPreviewLoginLabels>;
 	}>(),
@@ -106,7 +106,7 @@ const defaults: SetupPreviewLoginLabels = {
 	password: "Password",
 	forgot: "Forgot password?",
 	submit: "Continue",
-	emailLink: "Login with Email Link",
+	emailLink: "Sign in with email link",
 };
 const text = computed(() => ({ ...defaults, ...props.labels }));
 </script>

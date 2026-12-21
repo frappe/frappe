@@ -71,7 +71,7 @@ def record_sql(*args, **kwargs):
 
 	stack = []
 	if frappe.local._recorder.config.capture_stack:
-		stack = list(get_current_stack_frames())
+		stack = get_current_stack_frames()
 
 	data = {
 		"query": str(query),
@@ -88,18 +88,21 @@ def record_sql(*args, **kwargs):
 def get_current_stack_frames():
 	from frappe.utils.safe_exec import SERVER_SCRIPT_FILE_PREFIX
 
-	try:
-		current = inspect.currentframe()
-		frames = inspect.getouterframes(current, context=10)
-		for frame, filename, lineno, function, context, index in list(reversed(frames))[:-2]:  # noqa: B007
-			if "/apps/" in filename or SERVER_SCRIPT_FILE_PREFIX in filename:
-				yield {
+	frames = []
+	frame = inspect.currentframe().f_back.f_back
+	while frame:
+		filename = frame.f_code.co_filename
+		if "/apps/" in filename or SERVER_SCRIPT_FILE_PREFIX in filename:
+			frames.append(
+				{
 					"filename": TRACEBACK_PATH_PATTERN.sub("", filename),
-					"lineno": lineno,
-					"function": function,
+					"lineno": frame.f_lineno,
+					"function": frame.f_code.co_name,
 				}
-	except Exception:
-		pass
+			)
+		frame = frame.f_back
+
+	return frames[::-1]
 
 
 def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[str], list[str]]:
@@ -141,7 +144,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 	# on_change doesn't fire on insert; and each webhook's condition is evaluated per-document.
 	try:
 		from frappe.integrations.doctype.webhook import get_all_webhooks, supported_events
-		from frappe.integrations.doctype.webhook.webhook import get_context
+		from frappe.integrations.doctype.webhook.webhook import get_condition_context
 
 		if method in supported_events and not (
 			flags.in_import or flags.in_patch or flags.in_install or flags.in_migrate
@@ -155,7 +158,7 @@ def _doc_event_contributors(doctype: str, method: str, doc=None) -> tuple[list[s
 					continue
 				condition = webhook.get("condition")
 				if condition and doc is not None:
-					if not frappe.safe_eval(condition, eval_locals=get_context(doc)):
+					if not frappe.safe_eval(condition, eval_locals=get_condition_context(doc)):
 						continue
 				handlers.append(f"Webhook: {webhook.get('name')}")
 				apps.add("webhook")
@@ -343,16 +346,17 @@ def post_process():
 
 	for request in result:
 		for call in request["calls"]:
-			formatted_query = sqlparse.format(
-				call["query"].strip(), keyword_case="upper", reindent=True, strip_comments=True
+			executed_query = call["query"].strip()
+			call["query"] = sqlparse.format(
+				executed_query, keyword_case="upper", reindent=True, strip_comments=True
 			)
-			call["query"] = formatted_query
 
 			# Collect EXPLAIN for executed query
-			if config.explain and is_query_type(formatted_query, ("select", "update", "delete")):
+			if config.explain and is_query_type(executed_query, ("select", "update", "delete")):
 				# Only SELECT/UPDATE/DELETE queries can be "EXPLAIN"ed
 				try:
-					call["explain_result"] = frappe.db.sql(f"EXPLAIN {formatted_query}", as_dict=True)
+					# nosemgrep: frappe-semgrep-rules.rules.security.frappe-sql-format-injection
+					call["explain_result"] = frappe.db.sql(f"EXPLAIN {executed_query}", as_dict=True)
 				except Exception:
 					pass
 		mark_duplicates(request)
@@ -568,14 +572,14 @@ def administrator_only(function):
 	return wrapper
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @do_not_record
 @administrator_only
 def status(*args, **kwargs):
 	return bool(frappe.cache.get_value(RECORDER_INTERCEPT_FLAG))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @do_not_record
 @administrator_only
 def start(
@@ -606,7 +610,7 @@ def start(
 	frappe.cache.expire_key(RECORDER_INTERCEPT_FLAG, RECORDER_AUTO_DISABLE)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @do_not_record
 @administrator_only
 def stop(*args, **kwargs):
@@ -614,7 +618,7 @@ def stop(*args, **kwargs):
 	frappe.enqueue(post_process, now=frappe.in_test)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @do_not_record
 @administrator_only
 def get(uuid: str | None = None, *args, **kwargs):
@@ -625,14 +629,14 @@ def get(uuid: str | None = None, *args, **kwargs):
 	return result
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @do_not_record
 @administrator_only
 def export_data(*args, **kwargs):
 	return list(frappe.cache.hgetall(RECORDER_REQUEST_HASH).values())
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @do_not_record
 @administrator_only
 def delete(*args, **kwargs):
@@ -657,7 +661,7 @@ def record_queries(func: Callable):
 	return wrapped
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @do_not_record
 @administrator_only
 def import_data(file: str) -> None:

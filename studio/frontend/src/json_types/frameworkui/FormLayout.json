@@ -47,6 +47,9 @@
                     "hideLabel": {
                       "type": "boolean"
                     },
+                    "description": {
+                      "type": "string"
+                    },
                     "hideBorder": {
                       "type": "boolean"
                     },
@@ -55,6 +58,9 @@
                     },
                     "collapsible": {
                       "type": "boolean"
+                    },
+                    "collapsibleDependsOn": {
+                      "type": "string"
                     },
                     "hidden": {
                       "type": "boolean"
@@ -76,6 +82,12 @@
                           "hideLabel": {
                             "type": "boolean"
                           },
+                          "hidden": {
+                            "type": "boolean"
+                          },
+                          "dependsOn": {
+                            "type": "string"
+                          },
                           "fields": {
                             "type": "array",
                             "items": {
@@ -87,6 +99,9 @@
                                   "properties": {
                                     "component": {
                                       "type": "string"
+                                    },
+                                    "ownBox": {
+                                      "type": "boolean"
                                     },
                                     "props": {
                                       "type": "object",
@@ -138,18 +153,90 @@
                                 "options": {
                                   "type": "string"
                                 },
+                                "linkMark": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "color",
+                                        "image"
+                                      ]
+                                    },
+                                    "field": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "field"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "filters": {
                                   "type": "object",
                                   "additionalProperties": {}
                                 },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "filters": {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "label"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "linkFilters": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "items": {}
+                                    }
+                                  ]
+                                },
                                 "childFields": {
                                   "type": "array",
                                   "items": {
-                                    "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+                                    "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
                                   }
                                 },
                                 "childLayout": {
-                                  "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+                                  "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                                },
+                                "rowLayout": {
+                                  "type": "object"
                                 },
                                 "reqd": {
                                   "type": "boolean"
@@ -160,7 +247,19 @@
                                 "precision": {
                                   "type": "number"
                                 },
+                                "maxHeight": {
+                                  "type": "string"
+                                },
+                                "hideDays": {
+                                  "type": "boolean"
+                                },
+                                "hideSeconds": {
+                                  "type": "boolean"
+                                },
                                 "width": {
+                                  "type": "number"
+                                },
+                                "gridColumns": {
                                   "type": "number"
                                 },
                                 "description": {
@@ -179,6 +278,15 @@
                                   "type": "boolean"
                                 },
                                 "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "cannotAddRows": {
+                                  "type": "boolean"
+                                },
+                                "cannotDeleteRows": {
+                                  "type": "boolean"
+                                },
+                                "editableGrid": {
                                   "type": "boolean"
                                 },
                                 "dependsOn": {
@@ -270,6 +378,12 @@
             ],
             "additionalProperties": false
           }
+        },
+        "autofocus": {
+          "type": "boolean"
+        },
+        "doctype": {
+          "type": "string"
         }
       },
       "required": [
@@ -277,7 +391,7 @@
       ],
       "additionalProperties": false
     },
-    "alias-1952944880-2597-3003-1952944880-0-7083": {
+    "alias-76664263-2788-3194-76664263-0-9504": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -286,6 +400,9 @@
           "properties": {
             "component": {
               "type": "string"
+            },
+            "ownBox": {
+              "type": "boolean"
             },
             "props": {
               "type": "object",
@@ -337,18 +454,90 @@
         "options": {
           "type": "string"
         },
+        "linkMark": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "color",
+                "image"
+              ]
+            },
+            "field": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "field"
+          ],
+          "additionalProperties": false
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
         "filters": {
           "type": "object",
           "additionalProperties": {}
         },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "filters": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "linkFilters": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {}
+            }
+          ]
+        },
         "childFields": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+            "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
           }
         },
         "childLayout": {
-          "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+          "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+        },
+        "rowLayout": {
+          "type": "object"
         },
         "reqd": {
           "type": "boolean"
@@ -359,7 +548,19 @@
         "precision": {
           "type": "number"
         },
+        "maxHeight": {
+          "type": "string"
+        },
+        "hideDays": {
+          "type": "boolean"
+        },
+        "hideSeconds": {
+          "type": "boolean"
+        },
         "width": {
+          "type": "number"
+        },
+        "gridColumns": {
           "type": "number"
         },
         "description": {
@@ -380,6 +581,15 @@
         "readOnly": {
           "type": "boolean"
         },
+        "cannotAddRows": {
+          "type": "boolean"
+        },
+        "cannotDeleteRows": {
+          "type": "boolean"
+        },
+        "editableGrid": {
+          "type": "boolean"
+        },
         "dependsOn": {
           "type": "string"
         },
@@ -395,7 +605,7 @@
         "fieldtype"
       ]
     },
-    "alias-1952944880-6455-6494-1952944880-0-7083": {
+    "alias-76664263-8291-8330-76664263-0-9504": {
       "type": "array",
       "items": {
         "type": "object",
@@ -438,6 +648,9 @@
                 "hideLabel": {
                   "type": "boolean"
                 },
+                "description": {
+                  "type": "string"
+                },
                 "hideBorder": {
                   "type": "boolean"
                 },
@@ -446,6 +659,9 @@
                 },
                 "collapsible": {
                   "type": "boolean"
+                },
+                "collapsibleDependsOn": {
+                  "type": "string"
                 },
                 "hidden": {
                   "type": "boolean"
@@ -467,6 +683,12 @@
                       "hideLabel": {
                         "type": "boolean"
                       },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "dependsOn": {
+                        "type": "string"
+                      },
                       "fields": {
                         "type": "array",
                         "items": {
@@ -478,6 +700,9 @@
                               "properties": {
                                 "component": {
                                   "type": "string"
+                                },
+                                "ownBox": {
+                                  "type": "boolean"
                                 },
                                 "props": {
                                   "type": "object",
@@ -529,18 +754,90 @@
                             "options": {
                               "type": "string"
                             },
+                            "linkMark": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "color",
+                                    "image"
+                                  ]
+                                },
+                                "field": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "field"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "choices": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
                             "filters": {
                               "type": "object",
                               "additionalProperties": {}
                             },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "filters": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                },
+                                "required": [
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "linkFilters": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "array",
+                                  "items": {}
+                                }
+                              ]
+                            },
                             "childFields": {
                               "type": "array",
                               "items": {
-                                "$ref": "#/definitions/alias-1952944880-2597-3003-1952944880-0-7083"
+                                "$ref": "#/definitions/alias-76664263-2788-3194-76664263-0-9504"
                               }
                             },
                             "childLayout": {
-                              "$ref": "#/definitions/alias-1952944880-6455-6494-1952944880-0-7083"
+                              "$ref": "#/definitions/alias-76664263-8291-8330-76664263-0-9504"
+                            },
+                            "rowLayout": {
+                              "type": "object"
                             },
                             "reqd": {
                               "type": "boolean"
@@ -551,7 +848,19 @@
                             "precision": {
                               "type": "number"
                             },
+                            "maxHeight": {
+                              "type": "string"
+                            },
+                            "hideDays": {
+                              "type": "boolean"
+                            },
+                            "hideSeconds": {
+                              "type": "boolean"
+                            },
                             "width": {
+                              "type": "number"
+                            },
+                            "gridColumns": {
                               "type": "number"
                             },
                             "description": {
@@ -570,6 +879,15 @@
                               "type": "boolean"
                             },
                             "readOnly": {
+                              "type": "boolean"
+                            },
+                            "cannotAddRows": {
+                              "type": "boolean"
+                            },
+                            "cannotDeleteRows": {
+                              "type": "boolean"
+                            },
+                            "editableGrid": {
                               "type": "boolean"
                             },
                             "dependsOn": {

@@ -15,11 +15,14 @@ for (const name of [
 ])
 	globalThis[name] = dom.window[name];
 const { createApp, nextTick, reactive } = await import("vue");
-const { dialog, loadComponent, toast, transport } = await import("./helpers/components.js");
-const DocPanel = await loadComponent("settings/DocPanel.vue");
-const DocForm = await loadComponent("settings/DocForm.vue");
-const FieldControl = await loadComponent("settings/FieldControl.vue");
-const { SPECS, newDoc } = await import("../src/settings/specs.js");
+const { dialog, loadComponent, loadModule, toast, transport } = await import(
+	"./helpers/components.js"
+);
+const DocPanel = await loadComponent("@framework/ui/components/FlowSettings/DocPanel.vue");
+const DocForm = await loadComponent("@framework/ui/components/FlowSettings/DocForm.vue");
+const FieldControl = await loadComponent("@framework/ui/components/FlowSettings/FieldControl.vue");
+const ConnectSetup = await loadComponent("@framework/ui/components/FlowSettings/ConnectSetup.vue");
+const { getSpecs, newDoc } = await loadModule("@framework/ui/components/FlowSettings/specs.ts");
 
 const changes = [];
 const renames = [];
@@ -108,10 +111,10 @@ test("settings load and search beyond the first 200 records, keeping the rows sh
 
 test("while server scripts are off, a tool that can't run says so in the list, and an agent names the ones it has", async (t) => {
 	const boot = { unavailable_tools: ["frappe/execute", "weather"] };
-	assert.match(SPECS.tools.notice({ name: "weather" }, boot), /can't run/);
-	assert.equal(SPECS.tools.notice({ name: "frappe/create" }, boot), "");
-	assert.equal(SPECS.tools.notice({ name: "weather" }, {}), "");
-	const tools = SPECS.agents.fields.find((field) => field.name === "tools");
+	assert.match(getSpecs().tools.notice({ name: "weather" }, boot), /can't run/);
+	assert.equal(getSpecs().tools.notice({ name: "frappe/create" }, boot), "");
+	assert.equal(getSpecs().tools.notice({ name: "weather" }, {}), "");
+	const tools = getSpecs().agents.fields.find((field) => field.name === "tools");
 	const agent = { tools: ["frappe/create", "frappe/execute", "weather"] };
 	assert.match(tools.note(agent, boot), /can't run: execute, weather\.$/);
 	assert.equal(tools.note({ tools: ["frappe/create"] }, boot), "");
@@ -120,23 +123,31 @@ test("while server scripts are off, a tool that can't run says so in the list, a
 		{ name: "frappe/create", title: "Create", type: "Imported", enabled: 1 },
 		{ name: "frappe/execute", title: "Execute", type: "Imported", enabled: 1 },
 	];
-	const el = mount(t, DocPanel, { spec: SPECS.tools }, { boot });
+	const el = mount(t, DocPanel, { spec: getSpecs().tools }, { boot });
 	await until(() => el.querySelectorAll("li").length === 2);
 	assert.deepEqual(
-		[...el.querySelectorAll("[data-stub=Badge]")].map((badge) => badge.getAttribute("label")),
-		["Enabled", "Unavailable"]
+		[...el.querySelectorAll("li")].map(
+			(row) => row.querySelector("[data-stub=Badge]")?.getAttribute("label") ?? ""
+		),
+		["", "Unavailable"]
 	);
 });
 
 test("an older settings search cannot overwrite a newer result", async (t) => {
 	let finishOld;
+	// 10 rows, so the list offers a search
+	const tools = Array.from({ length: 10 }, (_, i) => ({ name: `tool-${i}`, title: `T ${i}` }));
 	transport.answers["frappe.client.get_list"] = ({ or_filters }) => {
-		if (or_filters.length) return [{ name: "new", title: "Matching" }];
-		return new Promise((resolve) => (finishOld = resolve));
+		if (!or_filters.length) return tools;
+		if (or_filters[0][2] === "%Stale%") return new Promise((resolve) => (finishOld = resolve));
+		return [{ name: "new", title: "Matching" }];
 	};
 	const el = mount(t, DocPanel, { spec });
+	await until(() => el.querySelectorAll("li").length === 10);
+	type(el, "Stale");
+	await until(() => finishOld);
 	type(el, "Matching");
-	await until(() => el.querySelector("li"));
+	await until(() => el.querySelectorAll("li").length === 1);
 	finishOld([{ name: "old", title: "Stale" }]);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(el.querySelectorAll("li").length, 1);
@@ -150,7 +161,7 @@ test("saving keeps the form open; deleting goes back to the list, without the re
 	];
 	const el = mount(t, DocPanel, { spec });
 	await until(() => el.querySelectorAll("li").length === 2);
-	[...el.querySelectorAll("button")].find((b) => b.textContent === "New tool").click();
+	[...el.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "New tool").click();
 	await nextTick();
 	// the form is a stub here, so emit its events for it
 	const form = () => el.querySelector("[data-stub=DocForm]");
@@ -172,6 +183,17 @@ test("saving keeps the form open; deleting goes back to the list, without the re
 	assert.equal(asked.querySelector("[data-stub=DocForm]").getAttribute("title"), "New tool");
 	const again = mount(t, DocPanel, { spec: { ...spec, key: "tools" } });
 	assert.equal(again.querySelector("[data-stub=DocForm]"), null);
+});
+
+test("a record that comes with an app has no Delete; one made on the site has", async (t) => {
+	const menu = async (record) => {
+		transport.answers["frappe.client.get"] = () => ({ name: "source-1", title: "ToDo", ...record });
+		const el = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
+		await until(() => el.querySelector("input"));
+		return el.querySelector("[aria-label='More actions']");
+	};
+	assert.equal(await menu({ is_system_generated: 1 }), null);
+	assert.ok(await menu({ is_system_generated: 0 }));
 });
 
 test("link and multilink search the server, keeping their options while it loads and the selection always", async (t) => {
@@ -211,6 +233,93 @@ test("link and multilink search the server, keeping their options while it loads
 	);
 });
 
+test("a link's untouched pick is not a search: every option shows, with the pick's label when it isn't among the first", async (t) => {
+	const searched = [];
+	transport.answers["frappe.desk.search.search_link"] = ({ txt }) => {
+		searched.push(txt);
+		const far = { value: "far", label: "Far Model" };
+		return txt ? [far, { value: "far-2", label: "Far Model 2" }] : [{ value: "near", label: "Near Model" }];
+	};
+	const el = mount(t, FieldControl, {
+		field: { name: "model", type: "link", label: "Model", link: "Flow Model" },
+		doc: { doctype: "Flow Agent", model: "far" },
+	});
+	await until(() => el.textContent.includes("Near Model"));
+	const options = () => [...el.querySelectorAll("button")].map((b) => b.textContent);
+	// the combobox puts the pick's label in its input: first its name, then its title
+	type(el, "far");
+	await until(() => el.textContent.includes("Far Model"));
+	type(el, "Far Model");
+	await new Promise((resolve) => setTimeout(resolve, 700));
+	assert.deepEqual(options(), ["Near Model", "Far Model"]);
+	assert.deepEqual(searched, ["", "", "far", ""], "and it stops there");
+});
+
+test("an agent may leave its model empty and says what it then runs on; model pickers offer only models of their kind that are on", async (t) => {
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	const searches = {};
+	transport.answers["frappe.desk.search.search_link"] = ({ doctype, filters, reference_doctype }) => {
+		if (doctype === "Flow Model") searches[reference_doctype] = filters;
+		return [];
+	};
+	const specs = getSpecs();
+	const field = (key, name) => specs[key].fields.find((item) => item.name === name);
+	for (const [key, name] of [
+		["agents", "model"],
+		["flow_settings", "default_model"],
+		["knowledge_settings", "embedding_model"],
+	])
+		mount(t, FieldControl, { field: field(key, name), doc: { doctype: specs[key].doctype } });
+	await until(() => Object.keys(searches).length === 3);
+	assert.deepEqual(searches, {
+		"Flow Agent": { enabled: 1, embedding: 0 },
+		"Flow Settings": { enabled: 1, embedding: 0 },
+		"Flow Knowledge Settings": { enabled: 1, embedding: 1 },
+	});
+
+	const model = field("agents", "model");
+	assert.ok(!model.required);
+	assert.equal(model.note({ model: "" }, { default_model: "Sonnet" }), "Uses the default model, Sonnet.");
+	assert.equal(model.note({ model: "" }, {}), "No default model is set. Pick a model here, or choose a default in General.");
+	assert.equal(
+		model.note({ model: "" }, { default_model: "Sonnet", default_model_needed: true }),
+		"Uses the default model, Sonnet, which is off."
+	);
+	assert.equal(
+		model.note({ model: "" }, { default_model: "Sonnet", default_model_needed: true, models: [{ name: "Sonnet" }] }),
+		"Uses the default model, Sonnet, but its provider is off."
+	);
+	assert.equal(model.note({ model: "Opus" }, { default_model: "Sonnet" }), "");
+
+	transport.answers["frappe.client.get_list"] = () => [
+		{ name: "a1", title: "Follower", model: null, enabled: 1 },
+		{ name: "a2", title: "Own", model: "Opus", enabled: 1 },
+	];
+	const el = mount(t, DocPanel, { spec: specs.agents }, { boot: { default_model: "Sonnet" } });
+	await until(() => el.textContent.includes("Follower"));
+	assert.match(el.textContent, /FollowerSonnet \(default\).*OwnOpus/);
+
+	// General's row says what the default stops, until another one is picked
+	const note = async (boot, doc = boot) => {
+		transport.answers["frappe.client.get"] = () => ({ name: "Flow Settings", default_model: doc.default_model });
+		const general = mount(t, DocForm, { spec: specs.flow_settings, rows: true }, { boot });
+		await until(() => general.textContent.includes("Runs every agent"));
+		return general.textContent.match(/without a model of its own\. ?(.*?)Helper model/)[1];
+	};
+	const needed = { default_model: "Sonnet", default_model_needed: true };
+	assert.match(await note(needed), /^Off, so agents without their own model can't answer\./);
+	assert.match(await note({ ...needed, models: [{ name: "Sonnet" }] }), /^Its provider is off, so agents/);
+	assert.match(await note({ ...needed, default_model: null }), /^Not set, so agents/);
+	assert.doesNotMatch(await note(needed, { default_model: "Opus" }), /can't answer/);
+	assert.doesNotMatch(await note({ default_model: "Sonnet" }), /can't answer/);
+
+	// turning the default off in its form asks first, as its switch in the list does
+	const ask = (name) => specs.models.confirmSave({ name, enabled: 0 }, { enabled: 1 }, { default_model: "Sonnet" });
+	assert.match(ask("Sonnet").message, /This is the default model/);
+	assert.equal(ask("Opus"), null);
+});
+
 test("a read-only multilink still opens, showing only its picks and nothing to change, by name where its records can't be read", async (t) => {
 	transport.answers["frappe.desk.search.search_link"] = () => [
 		{ value: "tool-1", label: "Tool One" },
@@ -246,23 +355,81 @@ test("a read-only multilink still opens, showing only its picks and nothing to c
 });
 
 test("a provider is picked from the list, and a saved one outside it still shows", (t) => {
-	const field = SPECS.providers.fields.find((f) => f.name === "provider");
+	const field = getSpecs().providers.fields.find((f) => f.name === "provider");
 	const labels = (el) => [...el.querySelectorAll("button")].map((b) => b.textContent);
 	const doc = { doctype: "Flow Provider", provider: "" };
 	const el = mount(t, FieldControl, { field, doc });
-	assert.ok(labels(el).includes("LiteLLM proxy"));
+	assert.ok(labels(el).includes("Cerebras") && !labels(el).includes("LiteLLM proxy"));
 	[...el.querySelectorAll("button")].find((b) => b.textContent === "Anthropic").click();
 	assert.equal(doc.provider, "anthropic");
 
 	const saved = mount(t, FieldControl, {
 		field,
-		doc: { doctype: "Flow Provider", provider: "azure" },
+		doc: { doctype: "Flow Provider", provider: "bedrock" },
 	});
-	assert.equal(labels(saved).at(-1), "azure");
+	assert.equal(labels(saved).at(-1), "bedrock");
+});
+
+test("a server of one's own is connected under the name it is given, with its API", async (t) => {
+	transport.answers["frappe.flow.api.setup.setup_options"] = { ollama: [] };
+	transport.answers["frappe.flow.api.setup.connect"] = { ok: true };
+	const connected = [];
+	const el = mount(t, ConnectSetup, { list: true, onConnected: (event) => connected.push(event) });
+	const tile = () => [...el.querySelectorAll("button")].find((b) => b.textContent.includes("Custom provider"));
+	await until(tile);
+	tile().click();
+	await nextTick();
+	const control = (label) => el.querySelector(`[data-control="${label}"]`);
+	type(control("Name"), "My-Server ");
+	[...control("API").querySelectorAll("button")].find((b) => b.textContent === "Anthropic messages").click();
+	type(control("Server URL"), "https://ai.example.com/v1");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => connected.length);
+
+	const [, args] = transport.calls.findLast(([method]) => method === "frappe.flow.api.setup.connect");
+	assert.deepEqual(args, {
+		provider: "my-server",
+		api_key: "",
+		base_url: "https://ai.example.com/v1",
+		api: "anthropic_messages",
+	});
+	assert.deepEqual(connected[0].service, { id: "my-server", name: "my-server", server: true });
+});
+
+test("Azure is connected with its key and its resource's endpoint", async (t) => {
+	transport.answers["frappe.flow.api.setup.setup_options"] = { ollama: [] };
+	transport.answers["frappe.flow.api.setup.connect"] = { ok: true };
+	const connected = [];
+	const el = mount(t, ConnectSetup, { list: true, onConnected: (event) => connected.push(event) });
+	const tile = () => [...el.querySelectorAll("button")].find((b) => b.textContent.includes("Azure"));
+	await until(tile);
+	tile().click();
+	await nextTick();
+	const control = (label) => el.querySelector(`[data-control="${label}"]`);
+	const asked = () => transport.calls.filter(([method]) => method === "frappe.flow.api.setup.connect").length;
+	const before = asked();
+	// the key alone connects nothing: the resource has an address of its own
+	type(control("API key"), "azure-key");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await nextTick();
+	assert.equal(asked(), before);
+	type(control("Endpoint"), "https://acme.openai.azure.com ");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => connected.length);
+
+	const [, args] = transport.calls.findLast(([method]) => method === "frappe.flow.api.setup.connect");
+	assert.deepEqual(
+		[args.provider, args.api_key, args.base_url, args.api],
+		["azure", "azure-key", "https://acme.openai.azure.com", undefined]
+	);
+	assert.equal(connected[0].service.id, "azure");
 });
 
 test("a provider's models show without its prefix, a late answer for another is dropped, and a typed id stays when none come", async (t) => {
-	const field = SPECS.models.fields.find((f) => f.name === "model_id");
+	const field = getSpecs().models.fields.find((f) => f.name === "model_id");
 	const pending = {};
 	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = ({
 		provider,
@@ -270,9 +437,9 @@ test("a provider's models show without its prefix, a late answer for another is 
 	const doc = reactive({ doctype: "Flow Model", provider: "openrouter", model_id: "" });
 	const el = mount(t, FieldControl, { field, doc });
 	await until(() => pending.openrouter);
-	doc.provider = "custom_openai";
-	await until(() => pending.custom_openai);
-	pending.custom_openai(["custom_openai/openai/gpt-6-sol"]);
+	doc.provider = "custom";
+	await until(() => pending.custom);
+	pending.custom(["custom/openai/gpt-6-sol"]);
 	await until(() => el.textContent.includes("gpt-6-sol"));
 	pending.openrouter(["openrouter/anthropic/claude-sonnet-4.6"]);
 	await new Promise((resolve) => setImmediate(resolve));
@@ -283,13 +450,13 @@ test("a provider's models show without its prefix, a late answer for another is 
 		["openai/gpt-6-sol", "Use the typed id"]
 	);
 	options[0].click();
-	assert.equal(doc.model_id, "custom_openai/openai/gpt-6-sol");
+	assert.equal(doc.model_id, "custom/openai/gpt-6-sol");
 
 	// an id typed while the list loads stays when no list comes back
-	doc.provider = "litellm_proxy";
-	await until(() => pending.litellm_proxy);
+	doc.provider = "my-server";
+	await until(() => pending["my-server"]);
 	type(el, "acme/model-x");
-	pending.litellm_proxy([]);
+	pending["my-server"]([]);
 	await until(() => doc.model_id === "acme/model-x");
 	await nextTick();
 	assert.equal(el.querySelector("input").value, "acme/model-x");
@@ -370,8 +537,8 @@ test("an untouched JSON field is saved as no value and a filled one as written; 
 });
 
 test("a new record leaves read-only fields out, so the server fills their defaults", () => {
-	assert.equal("source" in newDoc(SPECS.memories), false);
-	assert.equal("status" in newDoc(SPECS.knowledge_sources), false);
+	assert.equal("source" in newDoc(getSpecs().memories), false);
+	assert.equal("status" in newDoc(getSpecs().knowledge_sources), false);
 });
 
 const agentSpec = {
@@ -469,6 +636,19 @@ test("a refused rename keeps the typed title and says why; edits saved before it
 	);
 });
 
+test("a warning sent with a save that worked shows, its other messages don't", async () => {
+	const { call } = await loadModule("@framework/ui/components/FlowSettings/host.ts");
+	transport.answers["frappe.client.save"] = { name: "Embed" };
+	transport.messages["frappe.client.save"] = [
+		{ message: "Saved, but <b>Knowledge</b> can't use it yet", indicator: "orange" },
+		{ message: "Renamed", indicator: "green", alert: 1 },
+	].map((message) => JSON.stringify(message));
+	toast.warnings.length = 0;
+	assert.deepEqual(await call("frappe.client.save"), { name: "Embed" });
+	delete transport.messages["frappe.client.save"];
+	assert.deepEqual(toast.warnings, ["Saved, but Knowledge can't use it yet"]);
+});
+
 test("a settings list and an opened record show the spinner until they load", async (t) => {
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
@@ -478,20 +658,20 @@ test("a settings list and an opened record show the spinner until they load", as
 
 	const panel = mount(t, DocPanel, { spec });
 	await until(() => list);
-	assert.ok(panel.querySelector("[data-stub=Spinner]"));
+	assert.ok(panel.querySelector("[data-stub=LoadingText]"));
 	list([]);
-	await until(() => !panel.querySelector("[data-stub=Spinner]"));
+	await until(() => !panel.querySelector("[data-stub=LoadingText]"));
 
 	const form = mount(t, DocForm, { spec: sourceSpec, name: "source-1" });
 	await until(() => record);
-	assert.ok(form.querySelector("[data-stub=Spinner]"));
+	assert.ok(form.querySelector("[data-stub=LoadingText]"));
 	record({ name: "source-1", title: "Old" });
 	await until(() => form.querySelector("input"));
-	assert.equal(form.querySelector("[data-stub=Spinner]"), null);
+	assert.equal(form.querySelector("[data-stub=LoadingText]"), null);
 });
 
 test("the Models tab lists each provider's models, switches one on without asking it, adds one more from the provider's list once it answers, and turns a provider off", async (t) => {
-	const ModelsPanel = await loadComponent("settings/ModelsPanel.vue");
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	const sonnet = { name: "Claude Sonnet 5.5", title: "Claude Sonnet 5.5", model_id: "anthropic/claude-sonnet-5-5", enabled: 1 };
@@ -511,12 +691,17 @@ test("the Models tab lists each provider's models, switches one on without askin
 	assert.ok(el.textContent.includes("Anthropic2 models"));
 	const button = (label) => [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
 
-	// switched on, it's saved on and nothing else is asked
+	// switched on, it's saved on and nothing else is asked; what the server warns of stays under its
+	// provider, where a toast would pass behind the settings
 	let switched = null;
+	const refused = "Saved, but Knowledge can't use this model yet: Invalid API key";
+	transport.messages["frappe.client.set_value"] = [JSON.stringify({ message: refused, indicator: "orange" })];
 	transport.answers["frappe.client.set_value"] = (args) => void (switched = args);
 	el.querySelector("[aria-label='Claude Opus 5.5 on']").click();
 	await until(() => switched);
 	assert.deepEqual(switched, { doctype: "Flow Model", name: "Claude Opus 5.5", fieldname: "enabled", value: 1 });
+	await until(() => el.textContent.includes(refused));
+	delete transport.messages["frappe.client.set_value"];
 
 	// the provider's own list, without the models it has; the picked one is added and checked
 	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = [
@@ -583,13 +768,70 @@ test("the Models tab lists each provider's models, switches one on without askin
 	el.querySelector("[aria-label='Anthropic settings']").click();
 	await nextTick();
 	[...el.querySelectorAll("[role=menuitem]")].find((b) => b.textContent === "Turn off").click();
+	await until(() => dialog.asked.at(-1)?.confirmLabel === "Turn off");
+	assert.equal(turnedOff, null, "nothing saves before the confirm");
+	dialog.asked.at(-1).onConfirm({ close() {} });
 	await until(() => turnedOff);
 	assert.deepEqual(turnedOff, { doctype: "Flow Provider", name: "anthropic", fieldname: "enabled", value: 0 });
 	await until(() => !button("Add model"));
 });
 
+test("an Azure model deployed under another name is added once that name is given", async (t) => {
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	transport.answers["frappe.flow.api.setup.services"] = () => ({
+		services: [
+			{ name: "azure", label: "Azure", enabled: 1, base_url: "https://acme.openai.azure.com", models: [] },
+		],
+		other: [],
+	});
+	transport.answers["frappe.flow.doctype.flow_model.flow_model.get_provider_models"] = ["azure/gpt-x"];
+	const asked = [];
+	transport.answers["frappe.flow.api.setup.add_model"] = (args) => {
+		asked.push(args);
+		if (args.deployment === "slow")
+			return { check: { ok: false, reason: "unreachable", message: "Couldn't reach Azure from this server." } };
+		const message = args.deployment
+			? `Azure has no deployment called ${args.deployment}.`
+			: "Azure doesn't offer this model to your key.";
+		if (args.deployment !== "prod") return { check: { ok: false, reason: "not_offered", message } };
+		return { name: "GPT-x", title: "GPT-x", model_id: "azure/gpt-x", enabled: 1, check: { ok: true } };
+	};
+	const el = mount(t, ModelsPanel);
+	await until(() => el.textContent.includes("No models yet."));
+	const deployment = () => el.querySelector("form [data-control=text]");
+	assert.equal(deployment(), null);
+	[...el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add model").click();
+	await until(() => el.querySelectorAll("[role=option]").length);
+	el.querySelector("[role=option]").click();
+	await until(deployment);
+	assert.ok(el.textContent.includes("If your deployment of gpt-x has another name, enter it."));
+	assert.deepEqual(asked, [{ provider: "azure", model_id: "azure/gpt-x" }]);
+
+	// a name Azure doesn't have stays in the box, to be corrected
+	type(deployment(), "typo");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("Azure has no deployment called typo."));
+	assert.equal(deployment().querySelector("input").value, "typo");
+	// as does one that got no answer
+	type(deployment(), "slow");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("Couldn't reach Azure from this server."));
+	assert.equal(deployment().querySelector("input").value, "slow");
+
+	type(deployment(), " prod ");
+	await nextTick();
+	el.querySelector("form").dispatchEvent(new Event("submit"));
+	await until(() => el.textContent.includes("GPT-x"));
+	assert.deepEqual(asked[3], { provider: "azure", model_id: "azure/gpt-x", deployment: "prod" });
+	assert.equal(deployment(), null);
+});
+
 test("a provider is deleted from its menu with its models", async (t) => {
-	const ModelsPanel = await loadComponent("settings/ModelsPanel.vue");
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
 	let gone = false;
@@ -622,7 +864,7 @@ test("a provider is deleted from its menu with its models", async (t) => {
 });
 
 test("a key names its provider only by a prefix no other provider's keys share", async () => {
-	const { detectService } = await import("../src/chat/setup/services.js");
+	const { detectService } = await loadModule("@framework/ui/components/FlowSettings/services.ts");
 	assert.equal(detectService("sk-ant-api03-abc")?.id, "anthropic");
 	assert.equal(detectService("sk-proj-abc")?.id, "openai");
 	assert.equal(detectService(" AIzaSyabc")?.id, "gemini");

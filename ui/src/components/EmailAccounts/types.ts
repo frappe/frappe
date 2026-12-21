@@ -111,7 +111,8 @@ export interface EmailAccountsController {
   /** Why the last `load()` failed, until one succeeds. */
   error: unknown;
   load(): Promise<void>;
-  create(service: EmailService, form: AccountForm): Promise<void>;
+  /** Resolves to the saved Email Account. */
+  create(service: EmailService, form: AccountForm): Promise<EmailAccountDoc>;
   /** Saves `changes` on `account`, then renames it when `newName` differs. */
   update(
     account: EmailAccount,

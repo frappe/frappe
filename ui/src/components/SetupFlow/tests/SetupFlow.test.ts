@@ -4,11 +4,14 @@ import type { App, Ref } from "vue";
 import type { SetupFlowResult, SetupStepSlotProps } from "../types";
 
 const capture = vi.hoisted(() => vi.fn());
+const askAgainWhileOff = vi.hoisted(() => vi.fn());
 const telemetry = vi.hoisted(() => ({ on: null as unknown as Ref<boolean> }));
 vi.mock("../../../telemetry", async () => {
   const { reactive, ref } = await import("vue");
   telemetry.on = ref(true);
-  return { useTelemetry: () => reactive({ capture, isEnabled: telemetry.on }) };
+  return {
+    useTelemetry: () => reactive({ capture, askAgainWhileOff, isEnabled: telemetry.on }),
+  };
 });
 
 // jsdom has no matchMedia; the header's theme switch reads the OS scheme through it.
@@ -274,6 +277,33 @@ describe("SetupFlow", () => {
     expect(header.textContent).toContain("Skip setup");
   });
 
+  it("tells the footer which step is on screen", async () => {
+    const { default: SetupFlow } = await import("../SetupFlow.vue");
+    const el = document.createElement("div");
+    let slot!: SetupStepSlotProps;
+    app = createApp({
+      render: () =>
+        h(
+          SetupFlow,
+          { steps: [{ name: "goal" }, { name: "invite" }] },
+          {
+            step: (props: SetupStepSlotProps) => {
+              slot = props;
+              return h("p", props.step.name);
+            },
+            footer: ({ index }: { index: number }) =>
+              index === 0 ? h("label", "Share usage data") : null,
+          },
+        ),
+    });
+    app.mount(el);
+    expect(el.textContent).toContain("Share usage data");
+
+    slot.done();
+    await nextTick();
+    expect(el.textContent).not.toContain("Share usage data");
+  });
+
   it("switches between light and dark from the header", async () => {
     const { el } = await mountFlow();
     const toggle = () =>
@@ -338,6 +368,7 @@ describe("SetupFlow", () => {
     telemetry.on.value = false;
     await mountFlow();
     expect(capture).not.toHaveBeenCalledWith("setup_started");
+    expect(askAgainWhileOff).toHaveBeenCalled();
     telemetry.on.value = true;
     await nextTick();
     expect(capture).toHaveBeenCalledWith("setup_started");

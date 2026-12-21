@@ -1,9 +1,6 @@
 /**
  * frappe.views.ReportView
  */
-import DataTable from "frappe-datatable";
-
-window.DataTable = DataTable;
 frappe.provide("frappe.views");
 
 frappe.views.ReportView = class ReportView extends frappe.views.ListView {
@@ -204,8 +201,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	}
 
 	prepare_data(r) {
-		let data = r.message || {};
-		data = frappe.utils.dict(data.keys, data.values);
+		const data = this.get_rows(r);
 		const row_key = this.get_row_key();
 		const checked = this.datatable && new Set(this.get_checked_items().map(row_key));
 
@@ -241,7 +237,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		}
 
 		if (this.datatable && !force) {
-			this.datatable.refresh(this.get_data(this.data), this.columns);
+			this.refresh_datatable(this.columns);
 			return;
 		}
 		this.setup_datatable(this.data);
@@ -319,9 +315,20 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		});
 	}
 
+	refresh_datatable(columns) {
+		frappe.utils.datatable.release_header(this.datatable);
+		this.datatable.refresh(this.get_data(this.data), columns);
+	}
+
+	destroy_datatable() {
+		frappe.utils.datatable.destroy(this.datatable);
+		this.datatable = null;
+	}
+
 	setup_datatable(values) {
+		this.destroy_datatable();
 		this.$datatable_wrapper.empty();
-		this.datatable = new DataTable(this.$datatable_wrapper[0], {
+		this.datatable = new frappe.DataTable(this.$datatable_wrapper[0], {
 			columns: this.columns,
 			data: this.get_data(values),
 			getEditor: this.get_editing_object.bind(this),
@@ -443,8 +450,8 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 	setup_inline_filter_observer() {
 		this.setup_inline_filter_help_icons();
 
-		this.$datatable_wrapper.on(
-			"keyup",
+		this.$datatable_wrapper.off("keyup.inline-filter").on(
+			"keyup.inline-filter",
 			".dt-filter",
 			frappe.utils.debounce(() => {
 				this.update_count_for_inline_filter();
@@ -718,7 +725,10 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 		return {
 			initValue: (value) => {
-				return control.set_value(value);
+				const set = control.set_value(value);
+				// as a press on an empty form field does
+				if (!value && control.combobox) control.combobox.open();
+				return set;
 			},
 			setValue: (value) => {
 				control.set_value(value);
@@ -758,7 +768,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						const cell_at_index =
 							this.datatable.datamanager.rows[rowIndex]?.[colIndex];
 						if (cell_at_index?.name !== docname) {
-							this.datatable.refresh(this.get_data(this.data), this.columns);
+							this.refresh_datatable(this.columns);
 						}
 					})
 					.then(() => this.refresh_charts());
@@ -989,8 +999,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		this.build_fields();
 		this.setup_columns();
 
-		if (this.datatable) this.datatable.destroy();
-		this.datatable = null;
+		this.destroy_datatable();
 		this.refresh();
 	}
 
@@ -1400,9 +1409,6 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 						content: status[0],
 						editable: false,
 					};
-				} else {
-					// no status values found
-					this.remove_column_from_datatable(col);
 				}
 			} else if (col.field in d) {
 				let rendered_value = d[col.field];
@@ -1647,7 +1653,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					this.save_view_user_settings({
 						add_totals_row: this.add_totals_row,
 					});
-					this.datatable.refresh(this.get_data(this.data));
+					this.refresh_datatable();
 				},
 			},
 			{
@@ -1728,8 +1734,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 							this.build_fields();
 							this.setup_columns();
 
-							this.datatable.destroy();
-							this.datatable = null;
+							this.destroy_datatable();
 							this.refresh();
 
 							d.hide();

@@ -165,9 +165,11 @@ def _get_ignored_strings(app: str) -> set[tuple[str, str | None]]:
 	        ignore_translatable_strings_from = ["frappe"]
 
 	    Then this will return a set of tuples (message, context) with all
-	    entries from frappe's POT file.
+	    entries from frappe's POT file, except the ones that [app] translates
+	    in a locale where frappe does not.
 	"""
 	ignored_strings = set()
+	dependencies = []
 	for ignore_app in frappe.get_hooks("ignore_translatable_strings_from", [], app_name=app):
 		if ignore_app == app:
 			raise ValueError(
@@ -199,10 +201,34 @@ def _get_ignored_strings(app: str) -> set[tuple[str, str | None]]:
 			)
 			continue
 
+		dependencies.append(ignore_app)
 		for message in catalog:
 			ignored_strings.add((message.id, message.context))
 
-	return ignored_strings
+	return ignored_strings - _get_strings_untranslated_by_dependencies(app, dependencies)
+
+
+def _get_strings_untranslated_by_dependencies(
+	app: str, dependencies: list[str]
+) -> set[tuple[str, str | None]]:
+	"""Return (message, context) entries that app translates in a locale where no dependency does."""
+	strings = set()
+	if not dependencies:
+		return strings
+
+	for locale in get_locales(app):
+		translated_by_dependencies = set().union(
+			*(_get_translated_strings(dep, locale) for dep in dependencies)
+		)
+		strings |= _get_translated_strings(app, locale) - translated_by_dependencies
+
+	return strings
+
+
+def _get_translated_strings(app: str, locale: str) -> set[tuple[str, str | None]]:
+	return {
+		(message.id, message.context) for message in get_catalog(app, locale) if message.id and message.string
+	}
 
 
 def get_is_gitignored_function_for_app(app: str | None):
@@ -258,7 +284,11 @@ def compile_translations(target_app: str | None = None, locale: str | None = Non
 	for app in apps:
 		locales = [locale] if locale else get_locales(app)
 		for current_locale in locales:
-			tasks.append((app, current_locale, force, verbose))
+			if _needs_compile(app, current_locale, force, verbose):
+				tasks.append((app, current_locale, verbose))
+
+	if not tasks:
+		return
 
 	# Execute all tasks, doing this sequentially is quite slow hence use processpool of 4
 	# processes.
@@ -269,17 +299,22 @@ def compile_translations(target_app: str | None = None, locale: str | None = Non
 	executer.join()
 
 
-def _compile_translation(app, locale, force=False, verbose=True):
+def _needs_compile(app, locale, force=False, verbose=True):
 	po_path = get_po_path(app, locale)
 	mo_path = get_mo_path(app, locale)
 	if not po_path.exists():
-		return
+		return False
 
 	if mo_path.exists() and po_path.stat().st_mtime < mo_path.stat().st_mtime and not force:
 		if verbose:
 			print(f"MO file already up to date at {mo_path}")
-		return
+		return False
 
+	return True
+
+
+def _compile_translation(app, locale, verbose=True):
+	po_path = get_po_path(app, locale)
 	with open(po_path, "rb") as f:
 		catalog = read_po(f)
 

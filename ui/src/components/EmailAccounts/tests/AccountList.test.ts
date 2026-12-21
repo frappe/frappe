@@ -82,23 +82,30 @@ it("offers reconnect for an own OAuth app anywhere, and for a Frappe Cloud sign-
   expect(actions()).toEqual(["reconnect", "reconnect"]);
 });
 
-it("turns a direction on from its card's toggle, holding the whole card until it saves", async () => {
+it("turns a direction on from its row's toggle, holding the whole row until it saves", async () => {
   let saved!: () => void;
   const update = vi.fn(() => new Promise<void>((resolve) => (saved = resolve)));
   remount({ update });
-  const card = () => root.querySelector("li")!;
+  const row = () => root.querySelector("li")!;
   const locked = () =>
-    [...card().querySelectorAll<HTMLButtonElement>('[role="switch"], [data-open]')].map((b) => b.disabled);
-  (card().querySelector('[role="switch"]') as HTMLButtonElement).click();
+    [...row().querySelectorAll<HTMLButtonElement>('[role="switch"], [data-open]')].map((b) => b.disabled);
+  // the hover covers the whole row, switches and menu included, but not while it saves
+  const hovers = () => row().firstElementChild!.classList.contains("hover:bg-surface-gray-1");
+  expect(hovers()).toBe(true);
+  // the text and divider sit on the content edges; only the hover goes past them
+  expect(row().firstElementChild!.classList.contains("-mx-2")).toBe(true);
+  (row().querySelector('[role="switch"]') as HTMLButtonElement).click();
   await new Promise((resolve) => setTimeout(resolve));
   expect(update).toHaveBeenCalledWith(expect.objectContaining({ name: "Sales" }), { enable_incoming: 1 });
-  expect([card().getAttribute("aria-busy"), ...locked()]).toEqual(["true", true, true, true]);
+  expect([row().getAttribute("aria-busy"), ...locked()]).toEqual(["true", true, true, true]);
+  expect(hovers()).toBe(false);
   // the switch shows what was picked while it saves
-  expect(card().querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+  expect(row().querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
 
   saved();
   await new Promise((resolve) => setTimeout(resolve));
-  expect([card().getAttribute("aria-busy"), ...locked()]).toEqual(["false", false, false, false]);
+  expect([row().getAttribute("aria-busy"), ...locked()]).toEqual(["false", false, false, false]);
+  expect(hovers()).toBe(true);
 });
 
 it("asks before turning off sending on the default outgoing account, and saves only if confirmed", async () => {
@@ -193,22 +200,86 @@ it("retries a failed load, refocusing Retry while it still fails and New once it
   expect(document.activeElement).toBe(button("New"));
 });
 
-it("shows ten cards at a time, opening on the page with the card to focus", async () => {
+it("shows ten rows at a time, opening on the page with the row to focus", async () => {
   const accounts = Array.from({ length: 23 }, (_, i) => account(`Box${i}`, 0));
-  const cards = () => root.querySelectorAll("[data-open]").length;
+  const rows = () => root.querySelectorAll("[data-open]").length;
   const more = () => [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("Show more"));
 
   remount({ accounts });
-  expect(cards()).toBe(10);
+  expect(rows()).toBe(10);
   more()!.click();
   await new Promise((r) => setTimeout(r));
-  expect(cards()).toBe(20);
+  expect(rows()).toBe(20);
   expect(document.activeElement?.textContent).toContain("Box10");
   more()!.click();
   await new Promise((r) => setTimeout(r));
-  expect([cards(), more()]).toEqual([23, undefined]);
+  expect([rows(), more()]).toEqual([23, undefined]);
 
   remount({ accounts }, { focus: "Box14" });
-  expect(cards()).toBe(20);
+  expect(rows()).toBe(20);
   expect(document.activeElement?.textContent).toContain("Box14");
+});
+
+it("lists each mailbox as a row: name and email, then Receive and Send switches grouped under its name", () => {
+  remount({ accounts: [account("Sales", 1), { ...account("Old", 0), enable_outgoing: 0 }] });
+  expect([...root.querySelectorAll("[aria-hidden] > span")].map((s) => s.textContent?.trim())).toEqual([
+    "Mailbox",
+    "Receive",
+    "Send",
+    "",
+  ]);
+  const rows = [...root.querySelectorAll("li")].map((li) => {
+    const group = li.querySelector('[role="group"]')!;
+    return {
+      mailbox: [...li.querySelectorAll("[data-open] > span:last-child > span")].map((s) =>
+        s.textContent!.replace(/\s+/g, " ").trim(),
+      ),
+      group: document.getElementById(group.getAttribute("aria-labelledby")!)!.textContent!.trim(),
+      switches: [...group.querySelectorAll('[role="switch"]')].map(
+        (s) => `${s.getAttribute("aria-label")}:${s.getAttribute("aria-checked")}`,
+      ),
+    };
+  });
+  expect(rows).toEqual([
+    { mailbox: ["Sales", "sales@example.com"], group: "Sales", switches: ["Receive:false", "Send:true"] },
+    { mailbox: ["OldDisabled", "old@example.com"], group: "Old", switches: ["Receive:false", "Send:false"] },
+  ]);
+  // Disabled is a badge right after the name, outside the truncated name
+  const nameLine = root.querySelectorAll("li")[1].querySelector("[data-open] > span:last-child > span")!;
+  expect([...nameLine.children].map((c) => c.textContent!.trim())).toEqual(["Old", "Disabled"]);
+  expect(root.textContent).not.toContain("Mailboxes");
+});
+
+it("shows Mail stopped after the name and Reconnect in place of the toggles for a mailbox that needs reconnect", () => {
+  remount({ accounts: [{ ...account("Support", 0), auth_method: "OAuth", authKind: "oauth-custom", status: "needs-reconnect" }] });
+  const group = root.querySelector('li [role="group"]')!;
+  expect(group.querySelectorAll('[role="switch"]').length).toBe(0);
+  expect(group.textContent!.trim()).toBe("Reconnect");
+  expect(group.querySelector(".lucide-refresh-cw")).not.toBeNull();
+  const nameLine = root.querySelector("[data-open] > span:last-child > span")!;
+  expect([...nameLine.children].map((c) => c.textContent!.trim())).toEqual(["Support", "Mail stopped"]);
+});
+
+it("locks Receive on an outgoing-only mailbox, and shows the mail icon for one with no logo", () => {
+  remount({ accounts: [{ ...account("Relay", 0), service: "Sendgrid" }, { ...account("Own", 0), service: "" }] });
+  const [relay, own] = [...root.querySelectorAll("li")];
+  const switchOf = (li: Element, name: string) =>
+    li.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
+  expect(switchOf(relay, "Receive").disabled).toBe(true);
+  expect(switchOf(relay, "Send").disabled).toBe(false);
+  expect(own.querySelector("[data-open] img")).toBeNull();
+  expect(own.querySelector("[data-open] .lucide-mail")).not.toBeNull();
+});
+
+it("opens a mailbox from Edit in its row menu", async () => {
+  const open = vi.fn();
+  remount({}, { onOpen: open });
+  const menu = button("Actions for Support");
+  menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve));
+  const items = [...document.querySelectorAll('[role="menuitem"]')];
+  expect(items.map((i) => i.textContent?.trim())).toEqual(["Edit"]);
+  (items[0] as HTMLElement).click();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(open).toHaveBeenCalledWith("Support");
 });

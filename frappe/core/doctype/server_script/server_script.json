@@ -15,6 +15,7 @@
   "doctype_event",
   "api_method",
   "allow_guest",
+  "allow_website_user",
   "column_break_3",
   "module",
   "disabled",
@@ -61,7 +62,7 @@
    "fieldname": "doctype_event",
    "fieldtype": "Select",
    "label": "DocType Event",
-   "options": "Before Insert\nBefore Validate\nBefore Save\nAfter Insert\nAfter Save\nBefore Rename\nAfter Rename\nBefore Submit\nAfter Submit\nBefore Cancel\nAfter Cancel\nBefore Discard\nAfter Discard\nBefore Delete\nAfter Delete\nBefore Save (Submitted Document)\nAfter Save (Submitted Document)\nBefore Print\nOn Payment Authorization\nOn Payment Paid\nOn Payment Failed\nOn Payment Charge Processed\nOn Payment Mandate Charge Processed\nOn Payment Mandate Acquisition Processed"
+   "options": "Before Insert\nBefore Validate\nBefore Save\nAfter Insert\nAfter Save\nBefore Rename\nAfter Rename\nBefore Submit\nAfter Submit\nBefore Cancel\nAfter Cancel\nBefore Discard\nAfter Discard\nBefore Delete\nAfter Delete\nBefore Save (Submitted Document)\nAfter Save (Submitted Document)\nBefore Print\nAfter Communication Relink\nOn Payment Authorization\nOn Payment Paid\nOn Payment Failed\nOn Payment Charge Processed\nOn Payment Mandate Charge Processed\nOn Payment Mandate Acquisition Processed"
   },
   {
    "depends_on": "eval:doc.script_type==='API'",
@@ -165,6 +166,14 @@
    "fieldname": "variables",
    "fieldtype": "Table",
    "options": "Server Script Variable"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.script_type==='API' && !doc.allow_guest",
+   "description": "Allow Website Users (portal users) to call this API. Implied by Allow Guest.",
+   "fieldname": "allow_website_user",
+   "fieldtype": "Check",
+   "label": "Allow Website User"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -174,7 +183,7 @@
    "link_fieldname": "server_script"
   }
  ],
- "modified": "2026-10-23 17:25:18.812613",
+ "modified": "2026-12-14 15:57:07.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Server Script",

@@ -11,6 +11,7 @@ from frappe.utils.data import escape_html
 # `bool(BeautifulSoup(html, "html.parser").find())`, which treats comments, `<3`
 # and unmatched end tags as text rather than tags — see `test_html_utils.py`.
 HTML_TAG_PATTERN = re.compile(r"<[a-zA-Z][^>]*>")
+UNFINISHED_TAG_START_PATTERN = re.compile(r"<(?=[a-zA-Z])")
 
 EMOJI_PATTERN = re.compile(
 	"(\ud83d[\ude00-\ude4f])|"
@@ -139,6 +140,14 @@ def has_html_tags(html: str) -> bool:
 	return bool(HTML_TAG_PATTERN.search(html))
 
 
+def escape_unfinished_tags(text: str) -> str:
+	"""Escape the `<` of every start tag in `text`, which must have no complete tag.
+
+	A browser closes such a tag at the next `>` of the page it is placed in.
+	"""
+	return UNFINISHED_TAG_START_PATTERN.sub("&lt;", text)
+
+
 def clean_script_and_style(html):
 	"""
 	Remove script and style tags.
@@ -188,8 +197,31 @@ def _build_html_sanitizer(tags: set[str]) -> nh3.Cleaner:
 		# bleach's allowlist has column-gap but not gap/row-gap — add them so
 		# flex/grid layouts (already allowed via display/flex) keep their spacing
 		filter_style_properties=set(bleach_allowlist.all_styles) | {"gap", "row-gap"},
-		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid"}),
+		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid", "data"}),
+		attribute_filter=_keep_safe_data_images,
 	)
+
+
+# a pasted image, kept so it can be saved as a File; SVG can carry script.
+# The editor can name the image, and the File takes that name, so it must be an image name.
+_SAFE_DATA_IMAGE = re.compile(
+	r"data:image/(?:png|jpeg|gif|webp)(?:;filename=[\w.-]+\.(?i:png|jpe?g|gif|webp))?;base64,[A-Za-z0-9+/=]+"
+)
+
+
+# the attributes nh3 checks against url_schemes
+_URL_ATTRIBUTES = frozenset({"href", "src", "action", "ping", "poster"})
+
+
+def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
+	if attr not in _URL_ATTRIBUTES:
+		return value
+
+	if not re.sub(r"[\x00-\x20]", "", value).lower().startswith("data:"):
+		return value
+
+	if tag == "img" and attr == "src" and _SAFE_DATA_IMAGE.fullmatch(value):
+		return value
 
 
 # A request argument is a few levels deep at most: a document holding a child table

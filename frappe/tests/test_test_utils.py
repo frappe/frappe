@@ -1,6 +1,7 @@
 import logging
 import time
 from datetime import timedelta
+from unittest import TestResult
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -18,6 +19,58 @@ class TestTestUtils(IntegrationTestCase):
 		currency.save()
 
 		self.assertDocumentEqual(currency.as_dict(), currency)
+
+	def test_rollback_runs_when_teardown_skips_super(self):
+		description = f"rollback {frappe.generate_hash()}"
+
+		class SkipsSuperTearDown(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=description).insert()
+
+			def tearDown(self):
+				pass
+
+		self.assertTrue(SkipsSuperTearDown().run(TestResult()).wasSuccessful())
+		self.assertFalse(frappe.db.exists("ToDo", {"description": description}))
+
+	def test_rollback_undoes_writes_made_before_a_nested_test(self):
+		description = f"rollback {frappe.generate_hash()}"
+
+		class Inner(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=f"{description} inner").insert()
+
+		class Outer(IntegrationTestCase):
+			def runTest(self):
+				frappe.get_doc(doctype="ToDo", description=description).insert()
+				self.assertTrue(Inner().run(TestResult()).wasSuccessful())
+				self.assertTrue(frappe.db.exists("ToDo", {"description": description}))
+
+		self.assertTrue(Outer().run(TestResult()).wasSuccessful())
+		self.assertFalse(frappe.db.exists("ToDo", {"description": ("like", f"{description}%")}))
+
+	def test_rollback_clears_caches_when_a_clear_was_queued_before_the_test(self):
+		todo = frappe.get_doc(doctype="ToDo", description="before").insert()
+
+		class ChangesCachedDoc(IntegrationTestCase):
+			def runTest(self):
+				todo.db_set("description", "changed")
+				frappe.get_cached_doc("ToDo", todo.name)
+
+		# the insert queued the cache clear, and the change inside the test reuses it
+		self.assertTrue(ChangesCachedDoc().run(TestResult()).wasSuccessful())
+		self.assertEqual(frappe.get_cached_doc("ToDo", todo.name).description, "before")
+
+	def test_rollback_drops_the_webhooks_a_test_queued(self):
+		from frappe.integrations.doctype.webhook import _add_webhook_to_queue
+
+		class QueuesWebhook(IntegrationTestCase):
+			def runTest(self):
+				_add_webhook_to_queue(frappe._dict(name="webhook"), frappe._dict(name="doc"))
+
+		self.assertTrue(QueuesWebhook().run(TestResult()).wasSuccessful())
+		# the flush is queued only when the queue is empty, so a queue left behind is never sent
+		self.assertFalse(getattr(frappe.local, "_webhook_queue", None))
 
 	def test_thread_locals(self):
 		frappe.flags.temp_flag_to_be_discarded = True
@@ -83,42 +136,6 @@ class TestTestUtils(IntegrationTestCase):
 			any("Definitely Not A Real DocType" in line for line in log_ctx.output),
 			f"Expected warning mentioning the missing doctype, got: {log_ctx.output}",
 		)
-
-
-class TestCompatAssertQueryCount(IntegrationTestCase):
-	"""Cover the `assertQueryCount` copy carried by the deprecated FrappeTestCase.
-
-	`frappe.tests.utils.FrappeTestCase` keeps its own implementation, separate from
-	the one on IntegrationTestCase. Nothing else in-tree exercises it, so a fix
-	applied to one can silently miss the other.
-
-	Deliberately not restricted by db_type: the two copies drift apart on driver
-	details. `last_query` is a plain str only on MariaDB — SQLite hands back a
-	LazyMogrify and Postgres a LazyDecode — so a MariaDB-only test cannot catch a
-	regression here.
-	"""
-
-	def compat_case(self):
-		from frappe.tests.utils import FrappeTestCase
-
-		class _Case(FrappeTestCase):
-			def runTest(self):
-				pass
-
-		return _Case()
-
-	def test_query_under_the_budget_passes(self):
-		with self.compat_case().assertQueryCount(5):
-			frappe.db.sql("select 1")
-
-	def test_going_over_the_budget_reports_the_executed_queries(self):
-		# The failure message is built by joining the collected queries, and it is an
-		# eagerly evaluated argument — so this path runs even when the count fits.
-		with self.assertRaises(AssertionError) as raised:
-			with self.compat_case().assertQueryCount(0):
-				frappe.db.sql("select 1")
-
-		self.assertIn("Queries executed:", str(raised.exception))
 
 
 def tearDownModule():

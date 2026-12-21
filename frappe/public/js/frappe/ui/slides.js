@@ -250,6 +250,7 @@ frappe.ui.Slide = class Slide {
 
 	destroy() {
 		this.$body.remove();
+		this.$toggle_theme_btn.remove();
 	}
 
 	primary_action() {}

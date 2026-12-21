@@ -23,6 +23,7 @@ from frappe.integrations.utils import (
 	get_oauth_settings,
 	validate_dynamic_client_metadata,
 )
+from frappe.mcp import access as mcp_access
 from frappe.oauth import (
 	OAuthWebRequestValidator,
 	generate_json_error_response,
@@ -69,7 +70,7 @@ def encode_params(params):
 	return urlencode(params, quote_via=quote)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def approve(*args, **kwargs):
 	r = frappe.request
 
@@ -322,11 +323,15 @@ def introspect_token(token: str, token_type_hint: str | None = None):
 			frappe.local.response = frappe._dict({"active": False})
 			return
 
+		active = bearer_token.status == "Active"
+		if token_type_hint == "access_token":
+			active = active and frappe.utils.now_datetime() < bearer_token.expiration_time
+
 		token_response = frappe._dict(
 			{
 				"client_id": client.client_id,
 				"trusted_client": client.skip_authorization,
-				"active": bearer_token.status == "Active",
+				"active": active,
 				"exp": round(bearer_token.expiration_time.timestamp()),
 				"scope": bearer_token.scopes,
 			}
@@ -466,6 +471,17 @@ def register_client():
 	issue a new client.
 	"""
 
+	requested_scopes = (client.scope or "").split()
+	if mcp_access.MCP_SCOPE in requested_scopes and requested_scopes != [mcp_access.MCP_SCOPE]:
+		response.status_code = 400
+		response.data = frappe.as_json(
+			{
+				"error": "invalid_client_metadata",
+				"error_description": "The MCP scope must be used by itself.",
+			}
+		)
+		return response
+
 	if error := validate_dynamic_client_metadata(client):
 		response.status_code = 400
 		response.data = frappe.as_json({"error": "invalid_client_metadata", "error_description": error})
@@ -510,7 +526,11 @@ def get_protected_resource_metadata():
 
 	response = Response()
 	response.mimetype = "application/json"
-	response.data = frappe.as_json(_get_protected_resource_metadata())
+	metadata = _get_protected_resource_metadata()
+	if frappe.request.path == "/.well-known/oauth-protected-resource" + mcp_access.MCP_ENDPOINT:
+		metadata["resource"] += mcp_access.MCP_ENDPOINT
+		metadata["scopes_supported"] = [mcp_access.MCP_SCOPE]
+	response.data = frappe.as_json(metadata)
 	return response
 
 

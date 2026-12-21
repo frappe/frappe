@@ -161,7 +161,26 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		this.render_edit_in_full_page_link();
 		this.setup_cmd_enter_for_save();
 
-		this.onhide = () => (frappe.quick_entry = null);
+		this.onhide = () => {
+			if (frappe.quick_entry === this) frappe.quick_entry = null;
+		};
+		this.on("hidden", () => {
+			if (this.display || this.modal.is_shown || this.sheet) return;
+			this.$wrapper.detach();
+			// AirDatepicker listens on window even when the input is detached.
+			for (const field of this.fields_list) {
+				if (field.datepicker && field.set_datepicker)
+					frappe.ui.form.release_datepicker(field);
+			}
+		});
+		this.on("show", () => {
+			for (const field of this.fields_list) {
+				if (field.datepicker === null && field.set_datepicker && field.$input) {
+					field.set_datepicker();
+					field.refresh();
+				}
+			}
+		});
 
 		this.show();
 		this.refresh_dependency();
@@ -238,14 +257,17 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		let me = this;
 		return new Promise((resolve) => {
 			me.update_doc(values);
-			frappe.call({
-				method: "frappe.client.save",
-				args: {
-					doc: me.dialog.doc,
-				},
-				callback: function (r) {
+			const draft = me.dialog.doc;
+			const save =
+				draft.__islocal || !draft.name
+					? frappe.db.insert(draft)
+					: frappe.db
+							.set_value(me.doctype, draft.name, draft)
+							.then(({ message }) => message);
+			save.then(
+				(doc) => {
 					if (
-						r?.message?.docstatus === 0 &&
+						doc.docstatus === 0 &&
 						frappe.model.can_submit(me.doctype) &&
 						!frappe.model.has_workflow(me.doctype)
 					) {
@@ -253,36 +275,35 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 							() => (me.dialog.working = true),
 							() => {
 								me.dialog.set_primary_action(__("Submit"), function () {
-									me.submit(r.message);
+									me.submit(doc);
 								});
 							},
 						]);
 					} else {
-						me.process_after_insert(r);
+						me.process_after_insert({ message: doc });
 					}
 					resolve(me.dialog.doc);
 				},
-				error: function () {
+				() => {
 					if (!me.skip_redirect_on_error) {
 						me.open_doc(true);
 					}
-				},
-				always: function () {
-					me.dialog.working = false;
-				},
+				}
+			).finally(() => {
+				me.dialog.working = false;
 			});
 		});
 	}
 
 	submit(doc) {
 		var me = this;
+		const path = [doc.doctype, doc.name].map(encodeURIComponent).join("/");
 		frappe.call({
-			method: "frappe.client.submit",
-			args: {
-				doc: doc,
-			},
+			url: `/api/v2/document/${path}/method/submit/`,
+			type: "POST",
+			api_version: "v2",
 			callback: function (r) {
-				me.process_after_insert(r);
+				me.process_after_insert({ message: r.data });
 				cur_frm && cur_frm.reload_doc();
 			},
 		});

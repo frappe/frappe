@@ -38,6 +38,7 @@ from frappe.utils import (
 	parse_addr,
 	sanitize_html,
 	strip,
+	validate_email_address,
 )
 from frappe.utils.html_utils import clean_email_html
 from frappe.utils.user import is_system_user
@@ -82,40 +83,34 @@ class EmailServer:
 
 	def connect_imap(self):
 		"""Connect to IMAP"""
-		try:
-			if cint(self.settings.use_ssl):
-				self.imap = imaplib.IMAP4_SSL(
-					self.settings.host,
-					self.settings.incoming_port,
-					timeout=self.imap_timeout,
-					ssl_context=ssl.create_default_context(),
-				)
-			else:
-				self.imap = imaplib.IMAP4(
-					self.settings.host, self.settings.incoming_port, timeout=self.imap_timeout
-				)
+		if cint(self.settings.use_ssl):
+			self.imap = imaplib.IMAP4_SSL(
+				self.settings.host,
+				self.settings.incoming_port,
+				timeout=self.imap_timeout,
+				ssl_context=ssl.create_default_context(),
+			)
+		else:
+			self.imap = imaplib.IMAP4(
+				self.settings.host, self.settings.incoming_port, timeout=self.imap_timeout
+			)
 
-				if cint(self.settings.use_starttls):
-					self.imap.starttls()
+			if cint(self.settings.use_starttls):
+				self.imap.starttls()
 
-			if self.settings.use_oauth:
-				Oauth(
-					self.imap,
-					self.settings.email_account,
-					self.settings.username,
-					self.settings.access_token,
-				).connect()
+		if self.settings.use_oauth:
+			Oauth(
+				self.imap,
+				self.settings.email_account,
+				self.settings.username,
+				self.settings.access_token,
+			).connect()
 
-			else:
-				self.imap.login(self.settings.username, self.settings.password)
+		else:
+			self.imap.login(self.settings.username, self.settings.password)
 
-			# connection established!
-			return True
-
-		except _socket.error:
-			# Invalid mail server -- due to refusing connection
-			frappe.msgprint(_("Invalid Mail Server. Please rectify and try again."))
-			raise
+		# connection established!
+		return True
 
 	def connect_pop(self):
 		# this method return pop connection
@@ -149,18 +144,13 @@ class EmailServer:
 
 		except _socket.error:
 			frappe.log_error("POP: Unable to connect")
-
-			# Invalid mail server -- due to refusing connection
-			frappe.msgprint(_("Invalid Mail Server. Please rectify and try again."))
 			raise
 
 		except poplib.error_proto as e:
 			if self.is_temporary_system_problem(e):
 				return False
 
-			else:
-				frappe.msgprint(_("Invalid User Name or Support Password. Please rectify and try again."))
-				raise
+			raise
 
 	def select_imap_folder(self, folder):
 		res = self.imap.select(f'"{folder}"')
@@ -505,14 +495,19 @@ class Email:
 			self.from_email = None
 			return
 
-		if _reply_to and not frappe.db.get_value(
-			"Email Account", {"email_id": extract_email_id(_reply_to), "enable_incoming": 1}, "email_id"
+		reply_to_email = extract_email_id(_reply_to) if _reply_to else None
+		if (
+			reply_to_email
+			and validate_email_address(reply_to_email)
+			and not frappe.db.get_value(
+				"Email Account", {"email_id": reply_to_email, "enable_incoming": 1}, "email_id"
+			)
 		):
-			self.from_email = extract_email_id(_reply_to)
+			self.from_email = reply_to_email
 		else:
 			self.from_email = extract_email_id(_from_email)
 
-		self.from_email = self.from_email.lower()
+		self.from_email = validate_email_address(self.from_email.lower()) or None
 		self.from_real_name = parse_addr(_from_email)[0] if "@" in _from_email else _from_email
 
 	@staticmethod
@@ -772,6 +767,8 @@ class InboundMail(Email):
 
 		communication = frappe.get_doc(data)
 		communication.flags.in_receive = True
+		# the headers are not stored: tell insert hooks that this is an auto-reply or bulk mail
+		communication.flags.is_auto_submitted = self.is_auto_submitted()
 		communication.insert(ignore_permissions=True)
 
 		# Communication might have been modified by some hooks, reload before saving

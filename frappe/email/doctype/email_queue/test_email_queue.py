@@ -4,6 +4,7 @@ import re
 import smtplib
 import textwrap
 from email import message_from_bytes, message_from_string
+from email.utils import parsedate_to_datetime
 from unittest.mock import MagicMock, patch
 
 from bs4 import BeautifulSoup
@@ -13,7 +14,8 @@ from frappe.database import get_db
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, run_only_if
-from frappe.utils import get_user_by_email
+from frappe.tests.utils import delete_docs_if_committed
+from frappe.utils import add_to_date, get_user_by_email, now_datetime
 
 
 class TestEmailQueue(IntegrationTestCase):
@@ -74,6 +76,17 @@ class TestEmailQueue(IntegrationTestCase):
 		email_record.reference_doctype = "User"
 		email_record.reference_name = "Administrator"
 		email_record.insert()
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
+		self.addCleanup(
+			lambda: delete_docs_if_committed(
+				"Notification Log",
+				*frappe.get_all(
+					"Notification Log",
+					{"subject": f"Failed to send email with subject: {subject}"},
+					pluck="name",
+				),
+			)
+		)
 
 		# Simulate an exception so that we get a notification
 		try:
@@ -114,6 +127,7 @@ class TestEmailQueue(IntegrationTestCase):
 			priority=1,
 			recipients=[{"recipient": "test_refused@example.com"}],
 		).insert()
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		mock_session = MagicMock()
 		mock_session.has_extn.return_value = False
@@ -142,8 +156,7 @@ class TestEmailQueue(IntegrationTestCase):
 			priority=1,
 			recipients=[{"recipient": "test_claimed@example.com"}],
 		).insert()
-		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 		frappe.db.set_value("Email Queue", email_record.name, "status", "Sending")
 
 		with self.set_user(get_user_by_email("test@example.com")), patch.dict(frappe.flags, sent_mail=None):
@@ -167,8 +180,9 @@ class TestEmailQueue(IntegrationTestCase):
 		).insert()
 		frappe.db.commit()  # frees the SQLite writer lock for the other connection; nosemgrep
 		self.addCleanup(frappe.db.commit)
-		self.addCleanup(frappe.delete_doc, "Email Queue", email_record.name, force=True)
 		self.addCleanup(frappe.db.delete, "DefaultValue", {"defkey": "email_queue_concurrent_write"})
+		# runs first: it rolls back, and removes the deletion records too
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 		other = get_db(cur_db_name=frappe.conf.db_name)
 		other.connect()
 		self.addCleanup(other.close)
@@ -221,6 +235,7 @@ class TestEmailQueue(IntegrationTestCase):
 			redact_message_after_send=1,
 			recipients=[{"recipient": "test_redact@example.com"}],
 		).insert()
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		mock_session = MagicMock()
 		mock_session.has_extn.return_value = False
@@ -254,6 +269,27 @@ class TestEmailQueue(IntegrationTestCase):
 		)
 
 		self.assertCountEqual([row.recipient for row in queue.recipients], recipients)
+
+	def test_recipients_of_a_queue_are_inserted_with_one_bulk_insert(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		recipients = [f"bulk{index}@example.com" for index in range(5)]
+
+		with patch.object(frappe.db, "bulk_insert", wraps=frappe.db.bulk_insert) as bulk_insert:
+			queue = frappe.sendmail(recipients=recipients, subject="Bulk recipients", message="Body")
+
+		recipient_inserts = [
+			call for call in bulk_insert.call_args_list if call.args[0] == "Email Queue Recipient"
+		]
+		self.assertEqual(len(recipient_inserts), 1)
+		self.assertCountEqual(
+			frappe.get_all(
+				"Email Queue Recipient",
+				filters={"parent": queue.name, "status": "Not Sent"},
+				pluck="recipient",
+			),
+			recipients,
+		)
 
 	def test_reply_to_removed_only_from_copy_sent_to_that_address(self):
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -292,10 +328,26 @@ class TestEmailQueue(IntegrationTestCase):
 		)
 		self.assertEqual(len(message.get_all("Content-Type")), 1)
 		self.assertEqual(len(message.get_all("MIME-Version")), 1)
-		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "Date", "X-Frappe-Site"):
+		for header in ("From", "To", "CC", "Subject", "Reply-To", "Message-Id", "X-Frappe-Site"):
 			self.assertEqual(
 				message[header], queued[header].replace("<!--recipient-->", "customer@example.com")
 			)
+
+	def test_scheduled_message_is_dated_when_sent(self):
+		queue = frappe.sendmail(
+			recipients=["customer@example.com"],
+			sender="test@example.com",
+			subject="Scheduled",
+			message="Test message",
+			send_after=add_to_date(now_datetime(), hours=8),
+		)
+		send_time = add_to_date(now_datetime(), hours=8, minutes=1)
+		with self.freeze_time(send_time, is_utc=True):
+			message = message_from_bytes(SendMailContext(queue).build_message("customer@example.com"))
+
+		self.assertEqual(
+			parsedate_to_datetime(message["Date"]).replace(tzinfo=None), send_time.replace(microsecond=0)
+		)
 
 	def test_message_with_inline_image_has_alternative_root(self):
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -422,7 +474,7 @@ class TestEmailQueue(IntegrationTestCase):
 				copy = message_from_bytes(SendMailContext(queue).build_message(recipient))
 				self.assertEqual(copy["Reply-To"], reply_to if is_kept else None)
 
-	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=0)
+	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=0, commit=True)
 	def test_print_attachment_renders_once_for_every_recipient(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
@@ -435,6 +487,7 @@ class TestEmailQueue(IntegrationTestCase):
 			message="Test message",
 			attachments=[{"print_format_attachment": 1, "doctype": "User", "name": user}],
 		)
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_record.name)
 
 		with patch(
 			"frappe.attach_print", return_value={"fname": "test.pdf", "fcontent": b"%PDF"}
@@ -463,7 +516,7 @@ class TestEmailQueue(IntegrationTestCase):
 
 		self.assertEqual(email_record.attachments_list[0]["lang"], "de")
 
-	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=0)
+	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=0, commit=True)
 	def test_communication_print_attachment_renders_as_sender(self):
 		from frappe.core.doctype.communication.email import make
 
@@ -471,6 +524,17 @@ class TestEmailQueue(IntegrationTestCase):
 		frappe.set_user("test@example.com")
 		user = get_user_by_email("test@example.com")
 		todo = frappe.get_doc({"doctype": "ToDo", "description": "Print attachment"}).insert()
+		self.addCleanup(delete_docs_if_committed, "ToDo", todo.name)
+		self.addCleanup(
+			lambda: delete_docs_if_committed(
+				"Document Share Key",
+				*frappe.get_all(
+					"Document Share Key",
+					{"reference_doctype": "ToDo", "reference_docname": todo.name},
+					pluck="name",
+				),
+			)
+		)
 		communication = make(
 			doctype="ToDo",
 			name=todo.name,
@@ -480,7 +544,9 @@ class TestEmailQueue(IntegrationTestCase):
 			send_email=True,
 			print_format="Standard",
 		)
+		self.addCleanup(delete_docs_if_committed, "Communication", communication["name"])
 		email_queue = frappe.get_doc("Email Queue", {"communication": communication["name"]})
+		self.addCleanup(delete_docs_if_committed, "Email Queue", email_queue.name)
 		rendered_as = []
 
 		def attach_print(**kwargs):

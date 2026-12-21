@@ -72,7 +72,7 @@ button#update {
 	font-size: var(--font-size-sm);
 }
 
-.page-card .btn {
+.page-card .es-button {
 	margin-top: 30px;
 }
 
