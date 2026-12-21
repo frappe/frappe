@@ -336,10 +336,7 @@ frappe.ui.form.Form = class FrappeForm {
 		}
 
 		this.dashboard = new frappe.ui.form.Dashboard(dashboard_parent, this);
-		this.mobile_overview = new frappe.ui.form.MobileOverview(
-			this,
-			this.layout.wrapper.find(".form-page")
-		);
+		this.mobile_overview = new frappe.ui.form.MobileOverview(this);
 
 		this.tour = new frappe.ui.form.FormTour({
 			frm: this,
@@ -820,6 +817,7 @@ frappe.ui.form.Form = class FrappeForm {
 		} else {
 			this.layout.wrapper.find(".form-page").prepend($dashboard);
 		}
+		this.mobile_overview.attach();
 
 		old_wrapper.remove();
 

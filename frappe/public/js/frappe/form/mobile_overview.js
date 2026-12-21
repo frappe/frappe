@@ -17,14 +17,19 @@ const in_words = (text, part) => {
  * Above a saved form's tabs on a phone: the title, unless the page head
  * already shows it as the ID, and two values worth seeing first. The page head
  * shows the ID and the status badge, or the doctype when the ID is a random
- * hash (see frappe.ui.form.get_breadcrumbs). The values are the fields marked In
+ * hash or UUID (see frappe.ui.form.get_breadcrumbs). The values are the fields marked In
  * Preview, or the mandatory ones when none is (as in link previews), skipping
  * empty, hidden and unreadable ones and any already in the title or ID.
  */
 frappe.ui.form.MobileOverview = class MobileOverview {
-	constructor(frm, parent) {
+	constructor(frm) {
 		this.frm = frm;
-		this.$wrapper = $('<div class="form-mobile-overview hidden-lg"></div>').prependTo(parent);
+		this.$wrapper = $('<div class="form-mobile-overview hidden-lg"></div>');
+		this.attach();
+	}
+
+	attach() {
+		this.$wrapper.prependTo(this.frm.layout.wrapper.find(".form-page").first());
 	}
 
 	static title(frm) {
@@ -36,7 +41,7 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 	}
 
 	static page_title(frm) {
-		return frm.meta.autoname === "hash" ? __(frm.doctype) : frm.docname;
+		return ["hash", "UUID"].includes(frm.meta.autoname) ? __(frm.doctype) : frm.docname;
 	}
 
 	refresh() {
@@ -81,14 +86,21 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 
 	fields() {
 		const frm = this.frm;
-		return frappe.meta.get_display_fields(frm.meta, "in_preview", {
-			usable: (df) =>
-				!df.hidden &&
-				df.fieldname !== frm.meta.title_field &&
-				df.fieldname !== "status" &&
-				df.fieldname !== "naming_series" &&
-				!is_null(frm.doc[df.fieldname]) &&
-				frappe.perm.get_field_display_status(df, frm.doc, frm.perm) !== "None",
-		});
+		return frappe.meta
+			.get_display_fields(frm.meta, "in_preview", {
+				usable: ({ fieldname }) => {
+					const df = frm.get_docfield(fieldname);
+					return (
+						!df.hidden &&
+						!df.hidden_due_to_dependency &&
+						fieldname !== frm.meta.title_field &&
+						fieldname !== "status" &&
+						fieldname !== "naming_series" &&
+						!is_null(frm.doc[fieldname]) &&
+						frappe.perm.get_field_display_status(df, frm.doc, frm.perm) !== "None"
+					);
+				},
+			})
+			.map(({ fieldname }) => frm.get_docfield(fieldname));
 	}
 };
