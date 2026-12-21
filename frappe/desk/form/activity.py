@@ -248,6 +248,7 @@ def parse_email_attachments(attachments) -> list[dict]:
 			{
 				"file_url": file_url,
 				"file_name": a.get("file_name") or (file_url.split("/")[-1] if file_url else None),
+				"file_size": a.get("file_size"),
 				"is_private": a.get("is_private"),
 			}
 		)

@@ -306,7 +306,7 @@ def _get_communications(doctype, name, start=0, limit=20):
 			c.attachments = json.dumps(
 				frappe.get_all(
 					"File",
-					fields=["file_url", "is_private"],
+					fields=["file_url", "file_name", "file_size", "is_private"],
 					filters={"attached_to_doctype": "Communication", "attached_to_name": c.name},
 				)
 			)
