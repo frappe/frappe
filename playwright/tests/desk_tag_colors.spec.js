@@ -107,7 +107,10 @@ for (const [label, viewport] of [
 			await input.press("Enter");
 			// add_tag stores the hashed colour, so the tag keeps the look it had before
 			const theme = await page.evaluate((fresh) => frappe.tags.theme(fresh), fresh);
-			await expect(tag_pill(page, fresh)).toHaveAttribute("data-tag-color", theme);
+			await expect(page.locator(`.form-tag[title="${fresh}"]`)).toHaveAttribute(
+				"data-tag-color",
+				theme
+			);
 		});
 
 		test("form sidebar repaints a tag after its Tag colour changes", async ({ page }) => {
