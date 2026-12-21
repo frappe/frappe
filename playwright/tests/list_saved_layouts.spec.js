@@ -220,40 +220,43 @@ test.describe("List View — Saved Layouts", () => {
 		api,
 	}) => {
 		const todo = await api.insert_doc("ToDo", { description: "_test layout without title" });
-		await create_test_layout(api, {
-			layout_name: "_test_layout_no_title",
-			filters: "[]",
-			columns: JSON.stringify([
-				{ fieldname: "priority", label: "Priority" },
-				{ fieldname: "status_field", label: "Status" },
-			]),
-		});
+		try {
+			await create_test_layout(api, {
+				layout_name: "_test_layout_no_title",
+				filters: "[]",
+				columns: JSON.stringify([
+					{ fieldname: "priority", label: "Priority" },
+					{ fieldname: "status_field", label: "Status" },
+				]),
+			});
 
-		await page.goto(LIST_URL);
-		await desk.ready();
-		await desk.clear_filters();
+			await page.goto(LIST_URL);
+			await desk.ready();
+			await desk.clear_filters();
 
-		await select_layout(page, "_test_layout_no_title");
-		await assert_active_layout(page, "_test_layout_no_title");
+			await select_layout(page, "_test_layout_no_title");
+			await assert_active_layout(page, "_test_layout_no_title");
 
-		await expect
-			.poll(() => page.evaluate(() => cur_list.columns[0]))
-			.toMatchObject({ type: "Subject", df: { fieldname: "description" } });
+			await expect
+				.poll(() => page.evaluate(() => cur_list.columns[0]))
+				.toMatchObject({ type: "Subject", df: { fieldname: "description" } });
 
-		await page.evaluate(() =>
-			cur_list.list_filter.open_layout_dialog(cur_list.list_filter.get_active_layout())
-		);
-		await expect(page.locator(".modal-dialog:visible .fields_order").first()).toHaveAttribute(
-			"data-fieldname",
-			"description"
-		);
-		await desk.hide_dialog();
+			await page.evaluate(() =>
+				cur_list.list_filter.open_layout_dialog(cur_list.list_filter.get_active_layout())
+			);
+			await expect(
+				page.locator(".modal-dialog:visible .fields_order").first()
+			).toHaveAttribute("data-fieldname", "description");
+			await desk.hide_dialog();
 
-		const row = page.locator(".list-row-container", {
-			has: page.locator(`.list-row-checkbox[data-name="${todo.name}"]`),
-		});
-		await expect(row).toBeVisible();
-		await row.locator(".list-subject a").first().click();
-		await expect(page).toHaveURL(new RegExp(`/todo/${todo.name}$`));
+			const row = page.locator(".list-row-container", {
+				has: page.locator(`.list-row-checkbox[data-name="${todo.name}"]`),
+			});
+			await expect(row).toBeVisible();
+			await row.locator(".list-subject a").first().click();
+			await expect(page).toHaveURL(new RegExp(`/todo/${todo.name}$`));
+		} finally {
+			await api.remove_doc("ToDo", todo.name, true);
+		}
 	});
 });
