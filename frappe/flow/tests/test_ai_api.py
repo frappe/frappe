@@ -1149,6 +1149,15 @@ class TestSessionEndpoints(ApiCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "Session or agent"):
 				api.skills(**bad)
 
+	def test_a_new_chat_takes_the_approval_mode_the_user_keeps(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(_ensure_user("mode-user@example.com"))
+		self.assertEqual(api.create_session(self.agent.name)["approval_mode"], "Auto")
+		api.set_prefs({"mode": "ask"})
+		self.assertEqual(api.create_session(self.agent.name)["approval_mode"], "Ask")
+		data = api.create_session(self.agent.name, approval_mode="Auto-approve")
+		self.assertEqual(data["approval_mode"], "Auto-approve")
+
 	def test_delete_session_needs_the_flow_servers_consent(self):
 		name, lost = self.create(), self.create()
 		with patch("frappe.flow.knowledge.attachment_store.delete"):
