@@ -126,6 +126,8 @@ class FlowSession(Document):
 			holds_private_file_of_another_document,
 		)
 
+		# a send holds this row until its files are saved: wait for it, then read them
+		frappe.db.get_value("Flow Session", self.name, "name", for_update=True)
 		if holds_private_file_of_another_document(self.name):
 			frappe.throw(
 				_(

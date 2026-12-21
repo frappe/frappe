@@ -214,17 +214,25 @@ def staged_attachment(file: str) -> dict[str, Any] | None:
 
 
 def _is_shared(session: Document) -> bool:
-	return session.general_access == "Everyone" or bool(
-		frappe.db.exists(
-			"DocShare", {"share_doctype": ATTACHMENT_DOCTYPE, "share_name": session.name, "read": 1}
+	# locking reads see a share committed while this send waited on the session's row
+	general_access = frappe.db.get_value(ATTACHMENT_DOCTYPE, session.name, "general_access", for_update=True)
+	return general_access == "Everyone" or bool(
+		frappe.db.get_value(
+			"DocShare",
+			{"share_doctype": ATTACHMENT_DOCTYPE, "share_name": session.name, "read": 1},
+			for_update=True,
 		)
 	)
 
 
 def holds_private_file_of_another_document(session: str) -> bool:
 	"""A viewer of the chat could read such a file's text, though the file's document is closed to them."""
-	files = frappe.get_all(
-		"Flow Session Attachment", filters={"parenttype": ATTACHMENT_DOCTYPE, "parent": session}, pluck="file"
+	files = frappe.db.get_values(
+		"Flow Session Attachment",
+		{"parenttype": ATTACHMENT_DOCTYPE, "parent": session},
+		"file",
+		pluck=True,
+		for_update=True,
 	)
 	if not files:
 		return False
