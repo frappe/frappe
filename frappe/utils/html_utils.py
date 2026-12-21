@@ -174,11 +174,13 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 	}
 
 	def attributes_filter(tag, name, value):
+		if not _keep_safe_data_images(tag, name, value):
+			return False
 		if name.startswith("data-"):
 			return True
-		return name in acceptable_attributes
+		return name in acceptable_attributes or (tag == "svg" and name in svg_attributes)
 
-	attributes = {"*": attributes_filter, "svg": svg_attributes}
+	attributes = attributes_filter
 	css_sanitizer = CSSSanitizer(allowed_css_properties=bleach_allowlist.all_styles)
 
 	# Allow caller to explicitly disallow some tags
@@ -195,10 +197,34 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 		attributes=attributes,
 		css_sanitizer=css_sanitizer,
 		strip_comments=False,
-		protocols={"cid", "http", "https", "mailto"},
+		protocols={"cid", "http", "https", "mailto", "data"},
 	)
 
 	return escaped_html
+
+
+# a pasted image, kept so it can be saved as a File; SVG can carry script.
+# The editor can name the image, and the File takes that name, so it must be an image name.
+_SAFE_DATA_IMAGE = re.compile(
+	r"data:image/(?:png|jpeg|gif|webp)(?:;filename=[\w.-]+\.(?i:png|jpe?g|gif|webp))?;base64,[A-Za-z0-9+/=]+"
+)
+
+
+def _keep_safe_data_images(tag, name, value):
+	from bleach import html5lib_shim
+
+	# bleach passes the bare name (xlink:href arrives as href)
+	if name not in {attr for _, attr in html5lib_shim.attr_val_is_uri}:
+		return True
+
+	# normalize the way bleach does before its own protocol check
+	uri = html5lib_shim.convert_entities(value)
+	uri = re.sub(r"[`\000-\040\177-\240\s]+", "", uri)
+	uri = re.sub(r"[^\x00-\x7f]", "", uri).lower()
+	if not uri.startswith("data:"):
+		return True
+
+	return tag == "img" and name == "src" and bool(_SAFE_DATA_IMAGE.fullmatch(value))
 
 
 # A request argument is a few levels deep at most: a document holding a child table
