@@ -19,6 +19,7 @@ after_install = [
 	"frappe.flow.permissions.ensure_flow_role",
 	"frappe.flow.assistant.sync_builtin_assistant",
 	"frappe.flow.daemon.lifecycle.after_install",
+	"frappe.utils.telemetry.pulse.utils.create_site_secret",
 ]
 after_app_install = [
 	"frappe.utils.install.create_desktop_icons_for_app",
@@ -418,6 +419,7 @@ after_migrate = [
 	"frappe.flow.lib.agent.sync_tools",
 	"frappe.flow.lib.trigger.sync_triggers",
 	"frappe.flow.daemon.lifecycle.after_migrate",
+	"frappe.utils.telemetry.pulse.utils.create_site_secret",
 ]
 
 user_data_fields = [

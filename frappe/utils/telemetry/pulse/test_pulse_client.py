@@ -2,6 +2,7 @@ import time
 from unittest.mock import patch
 
 import frappe
+from frappe.patches.v17_0.drop_queued_pulse_events import execute as drop_queued_pulse_events
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import remove_encrypted_password
 from frappe.utils.telemetry import capture_doc
@@ -14,7 +15,12 @@ from frappe.utils.telemetry.pulse.client import (
 	is_enabled,
 	send_queued_events,
 )
-from frappe.utils.telemetry.pulse.utils import anonymize_user, parse_interval, site_id
+from frappe.utils.telemetry.pulse.utils import (
+	anonymize_user,
+	create_site_secret,
+	parse_interval,
+	site_id,
+)
 
 
 class TestPulseClient(IntegrationTestCase):
@@ -338,14 +344,6 @@ class TestTelemetryGate(TestPulseClient):
 			with patch.dict(frappe.session, {"user": "priya@example.com"}):
 				self.assertEqual(boot_config()["user"], anonymize_user("priya@example.com"))
 
-	def test_read_only_site_hands_out_nothing(self):
-		with (
-			self._conf(),
-			patch("frappe.get_system_settings", return_value=True),
-			patch.dict(frappe.flags, {"read_only": True}),
-		):
-			self.assertEqual(boot_config(), {"enabled": False})
-
 	def test_boot_config_includes_site_age(self):
 		# Exposed so frappe-ui apps can gate onboarding-only tracking the way desk does.
 		with (
@@ -509,6 +507,7 @@ class TestAnonymity(TestPulseClient):
 
 		# another site has its own secret; the rollback after this class restores ours
 		remove_encrypted_password("System Settings", "System Settings", "pulse_secret")
+		create_site_secret()
 		pulse_utils._site_secrets.clear()
 		self.addCleanup(pulse_utils._site_secrets.clear)
 		self.assertNotEqual(site_id(), site)
@@ -522,15 +521,37 @@ class TestAnonymity(TestPulseClient):
 		self.assertEqual(cfg["site"], "guest")
 		self.assertIsNone(cfg["user"])
 
-	def test_new_secret_is_not_cached_before_it_is_committed(self):
+	def test_a_copy_of_the_site_gets_its_own_ids(self):
+		# a restored backup has the same secret under another name
+		site, user = site_id(), anonymize_user(self.user)
+		name = frappe.local.site
+		self.addCleanup(setattr, frappe.local, "site", name)
+		frappe.local.site = "staging.example.com"
+
+		self.assertNotEqual(site_id(), site)
+		self.assertNotEqual(anonymize_user(self.user), user)
+
+	def test_off_until_the_site_has_a_secret(self):
 		remove_encrypted_password("System Settings", "System Settings", "pulse_secret")
 		pulse_utils._site_secrets.clear()
-		self.addCleanup(frappe.local.flags.pop, "new_pulse_secret", None)
+		self.addCleanup(pulse_utils._site_secrets.clear)
 
-		first = site_id()
+		self.assertEqual(boot_config(), {"enabled": False})
+		capture("test_event")
+		self.assertEqual(EventQueue().length, 0)
 
-		self.assertEqual(site_id(), first)
-		self.assertNotIn(frappe.local.site, pulse_utils._site_secrets)
+		create_site_secret()
+		made = site_id()
+		create_site_secret()
+		pulse_utils._site_secrets.clear()
+		self.assertEqual(site_id(), made)
+
+	def test_upgrade_drops_events_queued_with_names(self):
+		EventQueue().add({"event_name": "old_event", "site": frappe.local.site, "team": self.TEAM})
+
+		drop_queued_pulse_events()
+
+		self.assertEqual(EventQueue().length, 0)
 
 
 class TestUtils(TestPulseClient):

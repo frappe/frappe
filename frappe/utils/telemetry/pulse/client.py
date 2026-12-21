@@ -5,7 +5,7 @@ from frappe.deprecation_dumpster import deprecation_warning
 
 from .queue import EventQueue
 from .transport import PulseHTTP
-from .utils import anonymize_user, pulse_host, site_id, utc_iso
+from .utils import anonymize_user, pulse_host, site_id, site_secret, utc_iso
 
 
 def is_enabled() -> bool:
@@ -15,10 +15,11 @@ def is_enabled() -> bool:
 	if not frappe.conf.get("pulse_api_key"):
 		return False
 
-	if frappe.conf.get("pulse_force_enabled"):
-		return True
-
-	return bool(not frappe.conf.get("developer_mode", 0) and frappe.get_system_settings("enable_telemetry"))
+	opted_in = frappe.conf.get("pulse_force_enabled") or (
+		not frappe.conf.get("developer_mode", 0) and frappe.get_system_settings("enable_telemetry")
+	)
+	# without its secret the site has no anonymous ID to send under
+	return bool(opted_in and site_secret())
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method  # fmt: skip
@@ -36,8 +37,7 @@ def boot_config() -> dict:
 	guest, and the browser client then mints its own per-browser `anon_` id. A guest
 	gets no site ID: anyone who knows the site's address could ask for it.
 	"""
-	# a read-only site (maintenance mode) may not be able to make its ID yet
-	if not is_enabled() or frappe.flags.read_only:
+	if not is_enabled():
 		return {"enabled": False}
 
 	# Local import: telemetry/__init__ imports this module, so a top-level import
@@ -96,6 +96,14 @@ def capture(
 		)
 	except Exception as e:
 		frappe.logger("pulse").error(f"pulse-client - capture failed: {e!s}")
+
+
+def identify(properties: str | dict[str, Any] | None = None):
+	deprecation_warning("2026-12-21", "v18", "`identify` does nothing: Pulse events are anonymous.")
+
+
+def alias(previous_id: str):
+	deprecation_warning("2026-12-21", "v18", "`alias` does nothing: Pulse events are anonymous.")
 
 
 def send_queued_events():

@@ -37,27 +37,34 @@ def anonymize_user(user):
 
 
 def _keyed_hash(message: str) -> str:
-	return hmac.new(_site_secret().encode(), message.encode(), hashlib.sha256).hexdigest()[:16]
+	# The site's name is mixed in so that a copy of the site gets IDs of its own.
+	keyed = f"{frappe.local.site}:{message}".encode()
+	return hmac.new(site_secret().encode(), keyed, hashlib.sha256).hexdigest()[:16]
 
 
-def _site_secret() -> str:
-	# Not in site config: Frappe Cloud keeps a copy of that next to the site's team.
+def site_secret() -> str | None:
+	"""The secret behind this site's Pulse IDs, or None before install or migrate made it."""
 	site = frappe.local.site
 	if secret := _site_secrets.get(site):
 		return secret
-
-	key = ("System Settings", "System Settings")
-	secret = get_decrypted_password(*key, fieldname="pulse_secret", raise_exception=False)
-	if not secret:
-		secret = secrets.token_hex(32)
-		set_encrypted_password(*key, secret, fieldname="pulse_secret")
-		# GET requests, such as the desk's first load, roll back otherwise
-		frappe.local.flags.commit = True
-		frappe.local.flags.new_pulse_secret = True
-	elif not frappe.local.flags.new_pulse_secret:
-		# only a committed secret is safe to keep: a rollback drops a new one
+	if secret := _stored_secret():
 		_site_secrets[site] = secret
 	return secret
+
+
+def create_site_secret():
+	"""Make the site's Pulse secret, unless it has one. Runs after install and migrate."""
+	# Not in site config: Frappe Cloud keeps a copy of that next to the site's team.
+	if not _stored_secret():
+		set_encrypted_password(
+			"System Settings", "System Settings", secrets.token_hex(32), fieldname="pulse_secret"
+		)
+
+
+def _stored_secret() -> str | None:
+	return get_decrypted_password(
+		"System Settings", "System Settings", fieldname="pulse_secret", raise_exception=False
+	)
 
 
 def parse_interval(interval):
