@@ -239,25 +239,17 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 	make_action_rows({ custom_buttons, actions, danger }) {
 		const wrap = document.createElement("div");
 		wrap.className = "form-menu-sheet__actions flex flex-col";
-		const make_block = (...children) => {
-			const el = document.createElement("div");
-			el.className = "form-menu-sheet__block flex flex-col";
-			el.append(...children);
-			wrap.append(el);
-		};
 
 		if (custom_buttons.length) {
 			const loose = custom_buttons
 				.filter((row) => !Array.isArray(row.submenu))
 				.map((row) => ({ ...row, icon: row.icon || "square-mouse-pointer" }));
 			const groups = custom_buttons.filter((row) => Array.isArray(row.submenu));
-			make_block(
-				...(loose.length ? [this.sheet.build_options(loose)] : []),
-				...groups.map((row) => this.make_group_row(row))
-			);
+			if (loose.length) wrap.append(this.sheet.build_options(loose));
+			wrap.append(...groups.map((row) => this.make_group_row(row)));
 		}
-		if (actions.length) make_block(this.sheet.build_options(actions));
-		if (danger.length) make_block(this.sheet.build_options(danger));
+		if (actions.length) wrap.append(this.sheet.build_options(actions));
+		if (danger.length) wrap.append(this.sheet.build_options(danger));
 		return wrap;
 	}
 

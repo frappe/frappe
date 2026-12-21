@@ -74,13 +74,6 @@
 	flex: 1;
 }
 
-.form-menu-sheet__block + .form-menu-sheet__block {
-	margin-top: calc(var(--spacing) * 1);
-	margin-inline: calc(var(--spacing) * -2);
-	padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2) 0;
-	border-top: 1px solid var(--outline-gray-1);
-}
-
 .form-menu-sheet__icon {
 	flex-shrink: 0;
 	margin: 0;
