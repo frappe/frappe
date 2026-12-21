@@ -678,6 +678,31 @@ class TestNames(AnonymousPulse):
 		self.assertIsNone(event["properties"]["app_version"])
 		self.assertNotIn(self.PRIVATE_APP, frappe.as_json(event))
 
+	def test_an_onboarding_and_its_steps_are_public_only_with_a_file_in_a_public_app(self):
+		onboarding = frappe.new_doc("Module Onboarding")
+		onboarding.update({"name": "Acme Onboarding", "module": "Core", "title": "Acme"})
+		onboarding.db_insert()
+		step_map = frappe.new_doc("Onboarding Step Map")
+		step_map.update(
+			{
+				"name": "acme-step-map",
+				"parent": onboarding.name,
+				"parenttype": "Module Onboarding",
+				"parentfield": "steps",
+				"step": "Acme Step",
+			}
+		)
+		step_map.db_insert()
+
+		names.shipped.clear_cache()
+		self.assertEqual(public_name("onboardings", "Acme Onboarding"), CUSTOM)
+		self.assertEqual(public_name("steps", "Acme Step"), CUSTOM)
+
+		with patch.object(names.os.path, "exists", return_value=True):
+			names.shipped.clear_cache()
+			self.assertEqual(public_name("onboardings", "Acme Onboarding"), "Acme Onboarding")
+			self.assertEqual(public_name("steps", "Acme Step"), "Acme Step")
+
 	def test_public_names_are_for_signed_in_users_and_hold_no_custom_name(self):
 		listed = public_names()
 

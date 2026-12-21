@@ -7,6 +7,7 @@ goes as `custom`: a doctype named after a company or a project says who the site
 import os
 
 import frappe
+from frappe.modules.utils import get_doc_path
 from frappe.utils.caching import site_cache
 
 CUSTOM = "custom"
@@ -96,7 +97,7 @@ def _shipped_onboardings(modules: list[str]) -> tuple[frozenset[str], frozenset[
 		return frozenset(), frozenset()
 
 	def has_file(module: str, doctype: str, name: str) -> bool:
-		folder = frappe.get_doc_path(module, doctype, name)
+		folder = get_doc_path(module, doctype, name)
 		return os.path.exists(os.path.join(folder, f"{frappe.scrub(name)}.json"))
 
 	onboardings, steps = set(), set()
