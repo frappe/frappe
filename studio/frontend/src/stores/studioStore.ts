@@ -478,9 +478,8 @@ const useStudioStore = defineStore("store", () => {
 			.finally(() => (publishingPage.value = false))
 	}
 
-	async function unpublishPage() {
-		if (!activePage.value) return
-		const page = activePage.value
+	async function unpublishPage(page: StudioPage | null) {
+		if (!page) return
 		const confirmed = await confirm(
 			`Are you sure you want to unpublish the page "${page.page_title}"? It will no longer be publicly accessible.`,
 		)

@@ -90,7 +90,7 @@ const getPageMenu = (page: StudioPage) => {
 					label: "Unpublish",
 					icon: "lucide-circle-dashed",
 					condition: () => Boolean(page.published),
-					onClick: () => store.unpublishPage(),
+					onClick: () => store.unpublishPage(page),
 				},
 				{
 					label: "Allow Guest Access",

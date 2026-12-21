@@ -49,7 +49,7 @@
 						{
 							label: 'Unpublish Page',
 							icon: LucideCircleDashed,
-							onClick: () => store.unpublishPage(),
+							onClick: () => store.unpublishPage(store.activePage),
 							condition: () => Boolean(store.activePage?.published),
 						},
 						{
