@@ -39,7 +39,8 @@ def boot_config() -> dict:
 
 	A guest gets no config, or anyone who knows the site's address could ask it for its
 	ID. A public website sets `pulse_website_analytics` and sends its real name instead
-	(`site_id`), so its guests get the config.
+	(`site_id`), so its guests get the config. On such a site every event carries the name:
+	the browser's, the server's and the app heartbeats.
 	"""
 	if not is_enabled():
 		return {"enabled": False}
