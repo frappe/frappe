@@ -391,7 +391,7 @@ class TestCapture(TestPulseClient):
 		mock_enabled.return_value = False
 		eq = EventQueue()
 
-		capture("test_event")
+		capture("test_event", app="frappe")
 
 		self.assertEqual(eq.length, 0)
 
@@ -413,7 +413,7 @@ class TestCapture(TestPulseClient):
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
-		capture("test_event", user="fc_priya")
+		capture("test_event", app="frappe", user="fc_priya")
 
 		events = eq.collect(batch_size=1)
 		self.assertEqual(events[0]["user"], anonymize_user("fc_priya"))
@@ -424,7 +424,7 @@ class TestCapture(TestPulseClient):
 		mock_enabled.return_value = True
 		eq = EventQueue()
 
-		capture("test_event")
+		capture("test_event", app="frappe")
 
 		events = eq.collect(batch_size=1)
 		self.assertEqual(events[0]["user"], anonymize_user(frappe.session.user))
@@ -436,7 +436,7 @@ class TestCapture(TestPulseClient):
 		eq = EventQueue()
 
 		with patch.dict(frappe.conf, {"fc_team": "team_x"}):
-			capture("test_event", team="team_priya", site="other.localhost")
+			capture("test_event", app="frappe", team="team_priya", site="other.localhost")
 
 		events = eq.collect(batch_size=1)
 		self.assertEqual(events[0]["site"], site_id())
@@ -574,7 +574,7 @@ class TestAnonymity(AnonymousPulse):
 		self.addCleanup(pulse_utils._site_secrets.clear)
 
 		self.assertEqual(boot_config(), {"enabled": False})
-		capture("test_event")
+		capture("test_event", app="frappe")
 		self.assertEqual(EventQueue().length, 0)
 
 		create_site_secret()
@@ -647,7 +647,7 @@ class TestNames(AnonymousPulse):
 
 	def test_pseudo_apps_are_the_callers_own(self):
 		self.assertEqual(app_name("frappe_onboarding"), "frappe_onboarding")
-		self.assertIsNone(app_name(None))
+		self.assertEqual(app_name(None), CUSTOM)
 
 	def test_capture_sends_custom_for_what_only_this_site_has(self):
 		with (
@@ -656,8 +656,8 @@ class TestNames(AnonymousPulse):
 		):
 			names.shipped.clear_cache()
 			event = self._queued(
-				"document_created",
-				app=self.PRIVATE_APP,
+				"test_event",
+				app="frappe",
 				properties={
 					"doctype": self.DOCTYPE,
 					"app": self.PRIVATE_APP,
@@ -665,10 +665,10 @@ class TestNames(AnonymousPulse):
 				},
 			)
 
-		self.assertEqual(event["app"], CUSTOM)
+		self.assertEqual(event["app"], "frappe")
 		self.assertEqual(event["properties"], {"doctype": CUSTOM, "app": CUSTOM, "apps": ["frappe", CUSTOM]})
 
-		event = self._queued("public_event", properties={"doctype": "ToDo"})
+		event = self._queued("public_event", app="frappe", properties={"doctype": "ToDo"})
 		self.assertEqual(event["properties"], {"doctype": "ToDo"})
 
 	def test_capture_doc_of_a_custom_doctype(self):
@@ -732,6 +732,45 @@ class TestNames(AnonymousPulse):
 
 		for app in ("frappe", "frappe_onboarding", "setup", "frappe_ui_tours"):
 			self.assertEqual(self._queued(f"event_of_{app}", app=app)["app"], app)
+
+	def test_an_event_with_no_app_is_not_sent_unless_the_framework_sends_it(self):
+		capture("acme_invoice_sent", properties={"customer": "ACME Ltd"})
+		self.assertFalse([e for e in EventQueue().get_events() if e["event_name"] == "acme_invoice_sent"])
+
+		event = self._queued("pageview", properties={"route": "acme/board", "customer": "ACME Ltd"})
+		self.assertEqual(event["app"], CUSTOM)
+		self.assertEqual(event["properties"], {"route": CUSTOM})
+
+	def test_a_framework_event_of_a_private_app_has_only_its_own_properties(self):
+		with (
+			patch("frappe.get_installed_apps", return_value=["frappe", self.PRIVATE_APP]),
+			patch.object(names, "is_public_app", lambda app: app == "frappe"),
+		):
+			names.shipped.clear_cache()
+			event = self._queued(
+				"document_created",
+				app=self.PRIVATE_APP,
+				properties={"doctype": "ToDo", "action": "Insert", "customer": "ACME Ltd"},
+			)
+
+		self.assertEqual(event["properties"], {"doctype": "ToDo", "action": "Insert"})
+
+	def test_a_form_tour_event_is_named_by_the_tour_and_not_by_what_the_request_says(self):
+		from frappe.desk.doctype.form_tour.form_tour import update_user_status
+
+		with (
+			patch.object(names, "public_name", return_value="Some Tour"),
+			patch("frappe.db.get_value", return_value=3),
+		):
+			update_user_status(
+				frappe.as_json({"is_completed": False}),
+				frappe.as_json({"parent": "Some Tour", "title": "Acme Ltd steps"}),
+			)
+
+		event = EventQueue().get_events()[-1]
+		self.assertEqual(event["event_name"], "form_tour_step")
+		self.assertEqual(event["properties"], {"tour": "Some Tour", "step": 3, "is_completed": False})
+		self.assertNotIn("Acme", frappe.as_json(event))
 
 	def test_a_record_flagged_as_shipped_without_a_folder_in_an_app_is_custom(self):
 		# standard and module are fields: a user with a role can set them on a record of their own

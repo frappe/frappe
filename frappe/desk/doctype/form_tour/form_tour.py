@@ -164,12 +164,14 @@ def update_user_status(value: str, step: str):
 	step = frappe.parse_json(step)
 	tour = frappe.parse_json(value)
 
-	# a tour made on the site is named by its users, and the name can say whose site it is
+	# a tour made on the site is named by its users, and so is a step's title: the event is named
+	# for the tour and the step's place in it, which the site's database says, not the request
 	if public_name("form_tours", step.parent) != CUSTOM:
+		position = frappe.db.get_value("Form Tour Step", {"parent": step.parent, "title": step.title}, "idx")
 		capture(
-			frappe.scrub(f"{step.parent}_{step.title}"),
+			"form_tour_step",
 			app="frappe_ui_tours",
-			properties={"is_completed": tour.is_completed},
+			properties={"tour": step.parent, "step": position, "is_completed": tour.is_completed},
 		)
 	frappe.db.set_value("User", frappe.session.user, "onboarding_status", value, update_modified=False)
 

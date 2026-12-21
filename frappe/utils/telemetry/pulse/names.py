@@ -41,9 +41,14 @@ PUBLIC_APPS = frozenset(
 # Names the framework gives events that are not an app's: they say no site's own names.
 PSEUDO_APPS = frozenset({"frappe_onboarding", "frappe_ui_tours", "setup"})
 
-# Events the framework itself sends for any app. Another event of an app that is not public is
-# not sent: its name says what the app is.
-OWN_EVENTS = frozenset({"pageview", "app_heartbeat", "document_created", "document_modified"})
+# Events the framework itself sends for any app, and the properties each has. Another event of an
+# app that is not public is not sent: its name says what the app is. Of these, only the keys here.
+OWN_EVENTS = {
+	"pageview": frozenset({"route"}),
+	"app_heartbeat": frozenset({"app_version", "frappe_version"}),
+	"document_created": frozenset({"doctype", "action"}),
+	"document_modified": frozenset({"doctype", "action"}),
+}
 
 # What a Desk route or an event can name. The values are what the site's public apps ship.
 KINDS = (
@@ -160,8 +165,11 @@ def public_name(kind: str, name):
 
 
 def app_name(app):
-	"""The app as an event names it: a public app or the framework's own name, else `custom`."""
-	if not app or app in PSEUDO_APPS or app in shipped()["apps"]:
+	"""The app as an event names it: a public app or the framework's own name, else `custom`.
+
+	An event with no app is `custom` too: it does not say whose it is.
+	"""
+	if app and (app in PSEUDO_APPS or app in shipped()["apps"]):
 		return app
 
 	return CUSTOM
@@ -170,6 +178,15 @@ def app_name(app):
 def is_sendable(event_name: str, app) -> bool:
 	"""False for an event of an app that is not public, other than the ones the framework sends."""
 	return app_name(app) != CUSTOM or event_name in OWN_EVENTS
+
+
+def own_properties(event_name: str, properties: dict | None) -> dict | None:
+	"""For an app that is not public: only the properties the framework's own event has, and no route."""
+	properties = {k: v for k, v in (properties or {}).items() if k in OWN_EVENTS[event_name]}
+	if "route" in properties:
+		properties["route"] = CUSTOM
+
+	return properties
 
 
 def scrub_properties(properties: dict | None) -> dict:

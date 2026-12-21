@@ -3,7 +3,7 @@ from typing import Any
 import frappe
 from frappe.deprecation_dumpster import deprecation_warning
 
-from .names import app_name, is_sendable, scrub_properties, shipped
+from .names import CUSTOM, app_name, is_sendable, own_properties, scrub_properties, shipped
 from .queue import EventQueue
 from .transport import PulseHTTP
 from .utils import anonymize_user, pulse_host, site_id, site_secret, utc_iso, website_analytics
@@ -99,8 +99,9 @@ def capture(
 ):
 	"""Queue an event under this site's and user's Pulse IDs.
 
-	An event of an app that is not public is not queued, unless the framework sends it
-	(`names.OWN_EVENTS`): its name says what the app is.
+	`app` is the caller's own app. An event of an app that is not public, or with no app, is
+	not queued unless the framework sends it (`names.OWN_EVENTS`), and then with only its own
+	properties: the event's name says what the app is.
 	"""
 	if not is_enabled():
 		return
@@ -112,12 +113,16 @@ def capture(
 		if not is_sendable(event_name, app):
 			return
 
+		app = app_name(app)
+		if app == CUSTOM:
+			properties = own_properties(event_name, properties)
+
 		eq = EventQueue()
 		eq.add(
 			{
 				"event_name": event_name,
 				"captured_at": captured_at or utc_iso(),
-				"app": app_name(app),
+				"app": app,
 				"site": site_id(),
 				"user": anonymize_user(user or frappe.session.user),
 				"properties": scrub_properties(properties),

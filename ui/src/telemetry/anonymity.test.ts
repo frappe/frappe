@@ -125,19 +125,19 @@ describe("what an app sends in an event", () => {
     await telemetryPlugin.install(undefined, { app_name: "acme_integrations" });
     const { capture: send } = useTelemetry();
     send("acme_invoice_sent", { doctype: "Customer" });
-    send("pageview", { step: "connect_acme_erp" });
+    send("pageview", { route: "acme/board", customer: "ACME Ltd" });
     await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
 
-    expect(capture.mock.calls).toEqual([["pageview", "custom", { step: "custom" }]]);
+    expect(capture.mock.calls).toEqual([["pageview", "custom", { route: "custom" }]]);
   });
 
   it("sends custom for everything when the backend cannot say what is public", async () => {
     pulse.fetchPublicNames.mockResolvedValue({});
     await telemetryPlugin.install(undefined, { app_name: "suite" });
-    useTelemetry().capture("pageview", { doctype: "Customer", step: "a" });
+    useTelemetry().capture("pageview", { doctype: "Customer", route: "a" });
     await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
 
-    expect(capture.mock.calls[0]).toEqual(["pageview", "custom", { doctype: "custom", step: "custom" }]);
+    expect(capture.mock.calls[0]).toEqual(["pageview", "custom", { route: "custom" }]);
   });
 
   it("leaves what an app sends with its own key as the app wrote it", async () => {

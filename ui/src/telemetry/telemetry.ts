@@ -32,6 +32,7 @@ const APP_NAMED = ["route", "step", "from_step", "to_step"];
 // The events the plugin sends for any app. Another event of an app that is not public is not
 // sent: its name says what the app is.
 const OWN_EVENTS = ["pageview"];
+const OWN_PROPERTIES = ["route"];
 
 const appName = ref<string>();
 const isEnabled = ref(false);
@@ -101,7 +102,10 @@ function withPublicNames(data: Record<string, any>, names: PublicNames, isPublic
   const pick = (kind: string, name: unknown) =>
     typeof name === "string" && names[kind]?.includes(name) ? name : CUSTOM;
 
-  const scrubbed = { ...data };
+  // an app that is not public sends only the properties the plugin's own event has
+  const scrubbed = isPublic
+    ? { ...data }
+    : Object.fromEntries(Object.entries(data).filter(([key]) => OWN_PROPERTIES.includes(key)));
   if ("doctype" in scrubbed) scrubbed.doctype = pick("doctypes", scrubbed.doctype);
   if ("app" in scrubbed) scrubbed.app = pick("apps", scrubbed.app);
   if (Array.isArray(scrubbed.apps)) scrubbed.apps = scrubbed.apps.map((a) => pick("apps", a));

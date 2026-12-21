@@ -5,9 +5,10 @@
 // what a name becomes unless a public app ships it
 const CUSTOM = "custom";
 // names the framework gives events that are not an app's, and the events it sends for any app
-// (the same as in pulse/names.py)
+// and the properties they have (the same as in pulse/names.py; the server's heartbeat and
+// document events are not sent from the browser)
 const PSEUDO_APPS = ["frappe_onboarding", "frappe_ui_tours", "setup"];
-const OWN_EVENTS = ["pageview", "app_heartbeat", "document_created", "document_modified"];
+const OWN_EVENTS = { pageview: ["route"] };
 // the views whose second route segment names a record, and the kind of record
 const SECOND_SEGMENT = {
 	Form: "doctypes",
@@ -115,7 +116,15 @@ class PulseProvider {
 	}
 
 	pick_app(names, app) {
-		return !app || PSEUDO_APPS.includes(app) ? app : this.pick(names, "apps", app);
+		return app && PSEUDO_APPS.includes(app) ? app : this.pick(names, "apps", app);
+	}
+
+	// for an app that is not public: only the properties the framework's own event has
+	own_props(event, props) {
+		const own = {};
+		for (const key of OWN_EVENTS[event]) if (props && key in props) own[key] = props[key];
+		if ("route" in own) own.route = CUSTOM;
+		return own;
 	}
 
 	pick(names, kind, name) {
@@ -172,7 +181,10 @@ class PulseProvider {
 		this.public_names().then((names) => {
 			app = this.pick_app(names, app);
 			// an app that is not public sends only the events the framework does
-			if (app === CUSTOM && !OWN_EVENTS.includes(event)) return;
+			if (app === CUSTOM) {
+				if (!(event in OWN_EVENTS)) return;
+				props = this.own_props(event, props);
+			}
 
 			props = this.scrub_props(props, names);
 			if (this.client) {
