@@ -359,8 +359,14 @@ def _user_prefs() -> dict[str, Any]:
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_session(session: str) -> dict[str, str]:
-	_load_session(session, "delete").delete()
+def delete_session(session: str, only_if_empty: bool = False) -> dict[str, str]:
+	"""Delete a chat; with `only_if_empty`, only one the flow server never ran a turn of."""
+	doc = _load_session(session, "delete")
+	if only_if_empty:
+		sync_with_retry(doc)  # records a turn the server took though its answer was lost
+		if frappe.db.exists("Flow Run", {"session": doc.name}):
+			return {"status": "kept"}
+	doc.delete()
 	return {"status": "deleted"}
 
 

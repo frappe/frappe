@@ -64,9 +64,15 @@ async function start_chat(message) {
 			opts
 		);
 	} catch (error) {
-		// else each failed click leaves an empty chat in the user's list
+		// else each failed click leaves an empty chat in the user's list. One whose turn started
+		// anyway, its answer lost on the way back, stays.
 		frappe
-			.xcall("frappe.flow.api.api.delete_session", { session: session.name }, "POST", opts)
+			.xcall(
+				"frappe.flow.api.api.delete_session",
+				{ session: session.name, only_if_empty: 1 },
+				"POST",
+				opts
+			)
 			.catch(() => {});
 		throw error;
 	}
