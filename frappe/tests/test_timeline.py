@@ -158,6 +158,13 @@ class TestEmailAttachments(UnitTestCase):
 
 class TestEmailActivityAttachments(IntegrationTestCase):
 	def test_email_rows_carry_file_name_and_size(self):
+		user = "timeline.attachments@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(doctype="User", email=user, first_name="Timeline", send_welcome_email=0).insert(
+				ignore_permissions=True
+			)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
 		todo = frappe.get_doc(doctype="ToDo", description="email attachment test").insert()
 		communication = frappe.get_doc(
 			doctype="Communication",
