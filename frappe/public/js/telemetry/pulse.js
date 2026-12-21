@@ -124,7 +124,7 @@ class PulseProvider {
 		return route
 			.map((part, i) => {
 				if (i === 0) {
-					if (view in SECOND_SEGMENT) return part;
+					if (!part || view in SECOND_SEGMENT) return part;
 					// a page or a workspace
 					return names.pages?.has(part) || names.workspaces?.has(part) ? part : CUSTOM;
 				}
