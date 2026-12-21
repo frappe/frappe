@@ -232,7 +232,7 @@ class LogRecorder:
 
 	def rewind(self, target_seq: int) -> None:
 		"""Drop the transcript rows logged after the entry the conversation went back to."""
-		self.session.set("messages", [row for row in self.session.messages if row.seq <= target_seq])
+		self.session.drop_rows("messages", lambda row: row.seq <= target_seq)
 
 	def end_run(self, reason: str) -> None:
 		run = self.run
