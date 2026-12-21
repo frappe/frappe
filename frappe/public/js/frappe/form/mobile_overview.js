@@ -14,10 +14,10 @@ const in_words = (text, part) => {
 };
 
 /**
- * Above a saved form's tabs on a phone: the title and two values worth seeing
- * first. The page head shows the ID and the status badge instead of the title,
- * or the doctype when the title is all there is (see
- * frappe.ui.form.get_breadcrumbs). The values are the fields marked In
+ * Above a saved form's tabs on a phone: the title, unless the page head
+ * already shows it as the ID, and two values worth seeing first. The page head
+ * shows the ID and the status badge, or the doctype when the ID is a random
+ * hash (see frappe.ui.form.get_breadcrumbs). The values are the fields marked In
  * Preview, or the mandatory ones when none is (as in link previews), skipping
  * empty, hidden and unreadable ones and any already in the title or ID.
  */
@@ -36,11 +36,7 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 	}
 
 	static page_title(frm) {
-		const has_own_id =
-			frm.meta.title_field &&
-			frm.meta.autoname !== "hash" &&
-			MobileOverview.title(frm) !== frm.docname;
-		return has_own_id ? frm.docname : __(frm.doctype);
+		return frm.meta.autoname === "hash" ? __(frm.doctype) : frm.docname;
 	}
 
 	refresh() {
@@ -49,7 +45,9 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 		if (!MobileOverview.shows_title(frm)) return;
 
 		const title = MobileOverview.title(frm);
-		$('<h2 class="form-mobile-overview__title"></h2>').text(title).appendTo(this.$wrapper);
+		if (strip_html(frappe.model.get_doc_title(frm.doc)) !== MobileOverview.page_title(frm)) {
+			$('<h2 class="form-mobile-overview__title"></h2>').text(title).appendTo(this.$wrapper);
+		}
 
 		const facts = this.fields()
 			.map((df) => ({
