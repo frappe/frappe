@@ -170,7 +170,7 @@ jobs:
                 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
               git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
           - name: Set up Python
-            uses: actions/setup-python@v6
+            uses: actions/setup-python@v7
             with:
               python-version: '3.14'
           # Node 24 from the tool cache, downloaded only if missing.
