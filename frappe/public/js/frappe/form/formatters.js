@@ -306,20 +306,19 @@ frappe.form.formatters = {
 		return html;
 	},
 	Tag: function (value) {
-		var html = "";
-		$.each((value || "").split(","), function (i, v) {
-			if (v) {
-				let ev = frappe.utils.escape_html(v);
-				html += `
-				<span
-					class="data-pill btn-xs align-center ellipsis"
-					style="background-color: var(--control-bg); box-shadow: none; margin-right: 4px;"
-					data-field="_user_tags" data-label="${ev}">
-					${ev}
-				</span>`;
-			}
-		});
-		return html;
+		return (value || "")
+			.split(",")
+			.filter(Boolean)
+			.map((tag) =>
+				frappe.ui.tag.html({
+					label: tag,
+					title: tag,
+					size: "sm",
+					css_class: "me-1",
+					attrs: { "data-field": "_user_tags", "data-label": tag },
+				})
+			)
+			.join(" ");
 	},
 	Comment: function (value) {
 		return value;

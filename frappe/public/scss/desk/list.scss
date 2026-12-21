@@ -276,6 +276,13 @@
 		margin-left: 10px;
 		min-width: 125px;
 		justify-content: start;
+		display: flex;
+		gap: var(--margin-xs);
+
+		.es-tag {
+			flex-shrink: 1;
+			min-width: 0;
+		}
 	}
 
 	.tags-empty {

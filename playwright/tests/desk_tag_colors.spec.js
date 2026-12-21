@@ -79,9 +79,10 @@ for (const [label, viewport] of [
 			await expect
 				.poll(() => background(red_pill))
 				.toBe(await token_color(page, "--surface-red-2"));
-			// no stored colour: the hashed badge theme stays
+			await expect(plain_pill).toBeVisible();
+			// no stored colour: the hashed theme stays
 			await expect(plain_pill).toHaveAttribute("data-theme", /.+/);
-			await expect(plain_pill).not.toHaveAttribute("style", /surface/);
+			await expect(plain_pill).not.toHaveAttribute("data-tag-color", /.+/);
 		});
 
 		test("form sidebar draws a tag in its stored colour before all colours load", async ({
@@ -93,7 +94,7 @@ for (const [label, viewport] of [
 			await open_form(page, todo.name, label);
 			const red_pill = page.locator(`.form-tag[title="${red}"]`);
 			await expect(red_pill).toBeVisible();
-			await expect(red_pill).toHaveAttribute("style", /--surface-red-2/);
+			await expect(red_pill).toHaveAttribute("data-tag-color", "red");
 			await expect(red_pill).not.toHaveAttribute("data-theme", /.+/);
 		});
 
@@ -101,16 +102,14 @@ for (const [label, viewport] of [
 			const fresh = `Fresh ${label}-${Date.now()}`;
 			await open_form(page, todo.name, label);
 			await page.locator(".add-tags-btn").click();
-			await page.locator("input.tags-input").fill(fresh);
-			await page.locator("input.tags-input").press("Enter");
-			// add_tag stores the hashed badge colour, so the pill keeps the look it had before
-			const theme = await page.evaluate(
-				(fresh) => frappe.ui.Tags.prototype.get_tag_theme(fresh),
-				fresh
-			);
+			const input = page.locator("input.tags-input:visible, .tags-combobox input");
+			await input.fill(fresh);
+			await input.press("Enter");
+			// add_tag stores the hashed colour, so the tag keeps the look it had before
+			const theme = await page.evaluate((fresh) => frappe.tags.theme(fresh), fresh);
 			await expect(page.locator(`.form-tag[title="${fresh}"]`)).toHaveAttribute(
-				"style",
-				new RegExp(`--surface-${theme}-2`)
+				"data-tag-color",
+				theme
 			);
 		});
 
@@ -136,14 +135,15 @@ for (const [label, viewport] of [
 		test("list view shows a tag in its stored colour", async ({ page }) => {
 			test.skip(label === "phone", "the list hides the tag column on phones");
 			await page.goto(`/desk/todo?name=${encodeURIComponent(todo.name)}`);
-			const red_pill = page.locator(`.list-row .tag-pill[title="${red}"]`);
+			const red_pill = page.locator(`.list-row .es-tag[title="${red}"]`);
 			await expect(red_pill).toBeVisible();
 			await expect
 				.poll(() => background(red_pill))
 				.toBe(await token_color(page, "--surface-red-2"));
-			await expect(page.locator(`.list-row .tag-pill[title="${plain}"]`)).toHaveAttribute(
-				"style",
-				/avatar-bg/
+			// no stored colour: the same hashed theme as the form sidebar
+			await expect(page.locator(`.list-row .es-tag[title="${plain}"]`)).toHaveAttribute(
+				"data-theme",
+				/.+/
 			);
 		});
 
@@ -176,10 +176,10 @@ for (const [label, viewport] of [
 				columns: [{ column_name: "Open" }, { column_name: "Closed" }],
 			});
 			await page.goto(`/desk/todo/view/kanban/${encodeURIComponent(board)}`);
-			const red_pill = page.locator(`.es-badge[title="${red}"]`).first();
+			const red_pill = page.locator(`.es-tag[title="${red}"]`).first();
 			await expect(red_pill).toBeVisible();
 			// the stored colour, not a hashed one that happens to be red
-			await expect(red_pill).toHaveAttribute("style", /--surface-red-2/);
+			await expect(red_pill).toHaveAttribute("data-tag-color", "red");
 		});
 	});
 }

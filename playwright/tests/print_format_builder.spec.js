@@ -407,7 +407,7 @@ test.describe("Print Format Builder — create flow", () => {
 		await template.press("Enter");
 		await expect(page.locator(".pfb-tpl-menu")).toHaveCount(0);
 		await expect(
-			page.locator(".pfb-inspector .pfb-col-row .es-badge", { hasText: "Email" }).first()
+			page.locator(".pfb-inspector .pfb-col-row .es-tag", { hasText: "Email" }).first()
 		).toBeVisible();
 		await expect(template).toHaveValue("Mail: ");
 	});
