@@ -11,6 +11,7 @@ from frappe.flow.utils.system_generated import (
 	block_insert,
 	block_rename,
 	block_slash_in_name,
+	validate_app,
 	validate_immutable,
 )
 from frappe.model.document import Document
@@ -28,7 +29,7 @@ class FlowTrigger(Document):
 		from frappe.types import DF
 
 		agent: DF.Link
-		app: DF.Data | None
+		app: DF.Autocomplete | None
 		condition: DF.Code | None
 		cron_expression: DF.Data | None
 		doc_event: DF.Literal[None, "after_insert", "on_update", "on_submit", "on_cancel", "on_trash"]
@@ -51,9 +52,11 @@ class FlowTrigger(Document):
 
 	def validate(self):
 		block_slash_in_name(self)
+		validate_app(self)
 		validate_immutable(
 			self,
 			(
+				"app",
 				"agent",
 				"event",
 				"target_doctype",

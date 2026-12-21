@@ -42,7 +42,7 @@
 	<EmailComposerHost
 		:subject="(doctype: string, doc: Record<string, any>) => `${doc.lead_name} × Acme`"
 		:senders="senders"
-		:signature="() => '<p></p><p class=&quot;signature&quot;>-- Ann, Acme sales</p>'"
+		:signature="() => '<p></p><p>-- Ann, Acme sales</p>'"
 		:user="() => ({ name: 'ann@example.com', full_name: 'Ann Lee' })"
 		:openRecord="(doctype: string, name: string) => openPage(name)"
 		:viewSent="(doctype: string, name: string) => (lastSent = `View ${doctype} ${name}`)"

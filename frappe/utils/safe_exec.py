@@ -27,6 +27,7 @@ from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
 from frappe.locale import get_date_format, get_number_format, get_time_format
+from frappe.model import OPTIONAL_FIELDS
 from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
@@ -427,6 +428,14 @@ def validate_request_address(ip: str):
 	except ValueError:
 		raise BlockedRequest(f"Could not parse address: {ip}")
 
+	if addr.version == 6:
+		if addr.is_site_local:
+			raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+		# Python reports NAT64 and IPv4-compatible addresses as global; check the embedded IPv4
+		if addr in ipaddress.ip_network("64:ff9b::/96") or addr in ipaddress.ip_network("::/96"):
+			addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+
 	if not addr.is_global:
 		raise BlockedRequest("Requests to internal network addresses are not permitted")
 
@@ -560,6 +569,7 @@ def render_safe_globals():
 		number_format = NumberFormat.from_string("#,###.##")
 
 	datautils.update(SAFE_DATA_UTILS)
+	datautils.update(SAFE_USER_UTILS)
 
 	form_dict = getattr(frappe.local, "form_dict", frappe._dict())
 
@@ -1005,7 +1015,7 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 def _get_document_field(doc, fieldname, *args, **kwargs):
 	value = doc.get(fieldname, *args, **kwargs)
-	if isinstance(fieldname, str):
+	if isinstance(fieldname, str) and fieldname not in OPTIONAL_FIELDS:
 		_validate_attribute_read(doc, fieldname)
 		_validate_document_attribute(fieldname, value)
 	return _copy_if_container(value)
@@ -1192,6 +1202,19 @@ SAFE_DATA_UTILS = {key: frappe.utils.data.__dict__[key] for key in VALID_UTILS}
 assert SAFE_DATA_UTILS.keys() == set(VALID_UTILS), (
 	"every whitelisted util name must resolve to a frappe.utils.data attribute"
 )
+
+SAFE_USER_UTILS = {
+	key: getattr(frappe.utils, key)
+	for key in (
+		"get_fullname",
+		"get_email_address",
+		"get_email_addresses",
+		"get_formatted_email",
+		"get_user_display_id",
+		"get_user_by_email",
+		"get_mail_sender",
+	)
+}
 
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {

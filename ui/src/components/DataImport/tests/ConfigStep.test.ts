@@ -49,6 +49,9 @@ vi.mock("../../Link", async () => {
 import ConfigStep from "../steps/ConfigStep.vue";
 import TemplateModal from "../steps/TemplateModal.vue";
 
+const phone = ref(false);
+vi.mock("../../../composables/usePhone", () => ({ usePhone: () => phone }));
+
 let app: App | undefined;
 let host: HTMLElement | undefined;
 
@@ -62,6 +65,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  phone.value = false;
   app?.unmount();
   host?.remove();
   document.body.innerHTML = "";
@@ -216,6 +220,19 @@ describe("ConfigStep settings", () => {
       },
     });
     expect(host!.textContent).toContain(
+      "You have 2 pending ToDo imports with files attached."
+    );
+    expect(buttonLabels()).toContain("Review pending imports");
+  });
+
+  it("stacks the pending imports banner on a phone", async () => {
+    phone.value = true;
+    mocks.call.mockResolvedValue(2);
+    render(savedDoc({ name: undefined, import_file: null }));
+    await settle();
+    const alert = host!.querySelector("[data-layout]")!;
+    expect(alert.getAttribute("data-layout")).toBe("banner");
+    expect(alert.textContent).toContain(
       "You have 2 pending ToDo imports with files attached."
     );
     expect(buttonLabels()).toContain("Review pending imports");

@@ -87,6 +87,10 @@ export async function open_builder(page, route = ROUTE) {
 	await expect(page.locator(CANVAS)).toBeAttached();
 }
 
+export function open_details(page) {
+	return page.getByRole("tab", { name: "Details", exact: true }).click();
+}
+
 // Get Fields flushes the builder before it reads the rows, so let the canvas mount first
 export async function open_get_fields(desk, route = ROUTE) {
 	await desk.page.goto(`/desk/web-form/${route}`);
@@ -101,6 +105,7 @@ export async function fill_new_web_form(desk, title) {
 	const { page } = desk;
 	await remove_web_form(desk.api, title.toLowerCase().replace(/ /g, "-"));
 	await page.goto("/desk/web-form/new");
+	await open_details(page);
 
 	await desk.fill_field("title", title);
 	await desk.fill_field("doc_type", "Note", "Link");

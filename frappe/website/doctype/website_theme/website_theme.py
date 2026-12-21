@@ -153,7 +153,7 @@ class WebsiteTheme(Document):
 		for old_file in theme_files[2:]:
 			old_file.unlink()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def set_as_default(self):
 		self.save()
 		website_settings = frappe.get_doc("Website Settings")
@@ -161,7 +161,7 @@ class WebsiteTheme(Document):
 		website_settings.ignore_validate = True
 		website_settings.save()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["GET", "POST"])
 	def get_apps(self):
 		from frappe.utils.change_log import get_app_versions
 

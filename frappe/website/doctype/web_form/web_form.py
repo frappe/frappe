@@ -3,6 +3,8 @@
 
 import json
 import os
+import re
+from html import unescape
 from typing import TYPE_CHECKING
 
 import frappe
@@ -17,6 +19,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, cstr, dict_with_keys, now_datetime, strip_html
 from frappe.utils.caching import redis_cache
 from frappe.utils.data import escape_html
+from frappe.website.doctype.web_form.created_doctype import LAYOUT_FIELDTYPES, CreatedDocTypeMixin
 from frappe.website.doctype.web_form_request.web_form_request import (
 	get_web_form_request,
 	get_web_form_request_query,
@@ -34,7 +37,7 @@ if TYPE_CHECKING:
 	from frappe.website.doctype.web_form_request.web_form_request import WebFormRequest
 
 
-class WebForm(WebsiteGenerator):
+class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 	_DOCTYPE_NAME = "Web Form"
 
 	# begin: auto-generated types
@@ -61,8 +64,9 @@ class WebForm(WebsiteGenerator):
 		button_label: DF.Data | None
 		client_script: DF.Code | None
 		condition_json: DF.JSON | None
+		created_new_doctype: DF.Check
 		custom_css: DF.Code | None
-		doc_type: DF.Link
+		doc_type: DF.Link | None
 		dynamic_filters_json: DF.JSON | None
 		hide_footer: DF.Check
 		hide_navbar: DF.Check
@@ -94,10 +98,45 @@ class WebForm(WebsiteGenerator):
 	website = frappe._dict(no_cache=1)
 
 	def validate(self):
+		self.clear_empty_introduction_text()
+
+		if not self.doc_type and not frappe.has_permission("DocType", "create"):
+			frappe.throw(
+				_("Select an existing DocType, or ask a System Manager to create this Web Form."),
+				frappe.PermissionError,
+				title=_("Not Permitted to Create DocType"),
+			)
+
+		before = self.get_doc_before_save()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
+		self.is_created_doctype_deleted(refresh=True)
+		if self.created_new_doctype and before and self.has_value_changed("doc_type"):
+			frappe.throw(
+				_("This Web Form created DocType {0}, so its DocType cannot be changed.").format(
+					frappe.bold(before.doc_type)
+				),
+				title=_("DocType Cannot Be Changed"),
+			)
+
+		if not self.doc_type and before and before.doc_type:
+			frappe.throw(_("Select a DocType"), frappe.MandatoryError, title=_("DocType Required"))
+
+		if not self.doc_type or self.created_new_doctype:
+			self.set_fieldnames()
+			self.validate_defaults()
+
+		if self.published and not self.doc_type and not self.needs_new_doctype():
+			frappe.throw(_("Add a field before you publish this Web Form."), title=_("No Fields"))
+
 		super().validate()
 
+		if self.is_standard:
+			self.validate_standard_module()
+
 		if not self.module:
-			self.module = frappe.db.get_value("DocType", self.doc_type, "module")
+			self.module = (
+				frappe.db.get_value("DocType", self.doc_type, "module") if self.doc_type else "Custom"
+			)
 
 		in_user_env = not (
 			frappe.flags.in_install or frappe.flags.in_patch or frappe.in_test or frappe.flags.in_fixtures
@@ -124,6 +163,37 @@ class WebForm(WebsiteGenerator):
 		self.validate_hidden_and_mandatory()
 		self.validate_guest_key_link_fields()
 
+	def after_insert(self):
+		# DocType DDL commits, so it waits until the Web Form itself is valid
+		if self.needs_new_doctype():
+			self.create_new_doctype()
+
+	def onload(self):
+		super().onload()
+		self.set_onload("created_doctype_deleted", self.is_created_doctype_deleted(refresh=True))
+
+	def get_invalid_links(self, is_submittable=False, link_value_cache=None):
+		# links are checked before validate()
+		self.created_new_doctype = self.get_saved_created_new_doctype()
+		deleted_doctype = self.is_created_doctype_deleted(refresh=True) and self.doc_type
+		invalid_links, cancelled_links = super().get_invalid_links(is_submittable, link_value_cache)
+		if deleted_doctype:
+			# doc_type is locked and Recreate needs it, so it must not block the other settings
+			self.doc_type = deleted_doctype
+			invalid_links = [link for link in invalid_links if link[0] != "doc_type"]
+		return invalid_links, cancelled_links
+
+	@frappe.whitelist(methods=["POST"])
+	def recreate_doctype(self):
+		"""Deleting a DocType keeps its table, so the old records come back."""
+		# the client sends its unsaved copy, and the DocType is built from the saved form
+		self.reload()
+		self.check_permission("write")
+		frappe.has_permission("DocType", "create", throw=True)
+		if self.is_created_doctype_deleted(refresh=True):
+			self.validate_recreated_columns()
+			self.create_new_doctype(keep_web_form=True, doctype_name=self.doc_type)
+
 	def set_access_flags(self):
 		if not (self.login_required or self.key_required):
 			self.allow_multiple = self.allow_edit = self.allow_delete = self.show_list = 0
@@ -131,6 +201,10 @@ class WebForm(WebsiteGenerator):
 			self.show_list = 1
 		else:
 			self.allow_delete = 0
+
+	def clear_empty_introduction_text(self):
+		if is_empty_html(self.introduction_text):
+			self.introduction_text = ""
 
 	def validate_guest_key_link_fields(self):
 		if not is_guest_key_web_form(self):
@@ -148,18 +222,17 @@ class WebForm(WebsiteGenerator):
 				)
 
 	def validate_fields(self):
-		"""Validate all fields are present"""
-		from frappe.model import no_value_fields
+		if self.created_new_doctype:
+			# a restored form has no saved fields to compare
+			if self.get_doc_before_save() and not self.is_created_doctype_deleted():
+				self.validate_fieldtype_changes()
+			return
 
-		meta = frappe.get_meta(self.doc_type)
-		missing = [
-			df.fieldname
-			for df in self.web_form_fields
-			if df.fieldname and (df.fieldtype not in no_value_fields and not meta.has_field(df.fieldname))
-		]
+		# a new DocType is made from these fields after save
+		if not self.doc_type:
+			return
 
-		if missing:
-			frappe.throw(_("Following fields are missing:") + "<br>" + "<br>".join(missing))
+		self.validate_fields_on_doctype(frappe.get_meta(self.doc_type))
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
@@ -218,6 +291,13 @@ class WebForm(WebsiteGenerator):
 	# export
 	def on_update(self):
 		"""In developer mode, export a standard Web Form's JSON and create its .js and .py stubs."""
+		if not (frappe.flags.in_import or self.flags.in_insert):
+			if self.needs_new_doctype():
+				self.create_new_doctype(keep_web_form=True)
+			else:
+				self.make_created_doctype_standard()
+				self.sync_fields_to_doctype()
+
 		path = export_module_json(self, self.is_standard, self.module)
 
 		if path:
@@ -737,11 +817,32 @@ def get_context(context):
 		browser is the only thing enforcing them, which anyone can walk past by posting
 		straight to `accept` -- guests included, since the endpoint allows them.
 		"""
+		if self.created_new_doctype:
+			self.validate_fields_on_doctype(doc.meta)
+
 		if not self.allow_incomplete:
 			self.validate_mandatory(doc, uploaded_fields)
 
 		self.validate_data_field_options(doc)
 		self.validate_user_permitted_links(doc)
+
+	def validate_fields_on_doctype(self, meta):
+		"""Runs on save and on submission: a field deleted from Desk comes back on the next save
+		of a form that created its DocType, and until then its answers would be dropped."""
+		from frappe.model import display_fieldtypes
+
+		missing = [
+			escape_html(d.fieldname)
+			for d in self.web_form_fields
+			if d.fieldname
+			and d.fieldtype not in (*display_fieldtypes, *LAYOUT_FIELDTYPES)
+			and not meta.has_field(d.fieldname)
+		]
+		if missing:
+			frappe.throw(
+				_("Following fields are missing: {0}").format("<br>" + "<br>".join(missing)),
+				title=_("Missing Fields"),
+			)
 
 	def validate_user_permitted_links(self, doc):
 		meta = frappe.get_meta(self.doc_type)
@@ -1140,7 +1241,7 @@ def delete(web_form_name: str, docname: str | int, web_form_request_key: str | N
 		frappe.throw(_("Not Allowed"), frappe.PermissionError)
 
 
-@frappe.whitelist(methods=["POST", "DELETE"])
+@frappe.whitelist(methods=["POST", "DELETE"], allow_website_user=True)
 @rate_limit(key="web_form_name", limit=999, seconds=60)
 def delete_multiple(web_form_name: str, docnames: str | list):
 	web_form = frappe.get_lazy_doc("Web Form", web_form_name)
@@ -1244,6 +1345,208 @@ def get_web_form_list(
 		order_by="creation desc",
 		distinct=True,
 	)
+
+
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
+def get_list_data(
+	doctype: str,
+	txt: str | None = None,
+	limit_start: int = 0,
+	fields: list | None = None,
+	cmd: str | None = None,
+	limit: int = 20,
+	web_form_name: str | None = None,
+	**kwargs,
+):
+	"""Return the rows of a Web Form's list view."""
+	from frappe.model.document import get_controller
+
+	limit_start = cint(limit_start)
+
+	if frappe.is_table(doctype):
+		frappe.throw(_("Child DocTypes are not allowed"), title=_("Invalid DocType"))
+
+	if not txt and frappe.form_dict.search:
+		txt = frappe.form_dict.search
+		del frappe.form_dict["search"]
+
+	controller = get_controller(doctype)
+	meta = frappe.get_meta(doctype)
+
+	filters = prepare_filters(doctype, controller, kwargs)
+	list_context = get_list_context(frappe._dict(), doctype, web_form_name)
+
+	if list_context.filters:
+		filters.update(list_context.filters)
+
+	if web_form_name:
+		dynamic_filters = get_dynamic_filters(web_form_name)
+		if dynamic_filters:
+			filters.update(dynamic_filters)
+
+	_get_list = list_context.get_list or get_list
+
+	kwargs = dict(
+		doctype=doctype,
+		txt=txt,
+		filters=filters,
+		limit_start=limit_start,
+		limit_page_length=limit,
+		order_by=list_context.order_by or "creation desc",
+	)
+
+	# allow guest if flag is set
+	if not list_context.get_list and (list_context.allow_guest or meta.allow_guest_to_view):
+		kwargs["ignore_permissions"] = True
+
+	return _get_list(**kwargs)
+
+
+def prepare_filters(doctype, controller, kwargs):
+	for key in kwargs.keys():
+		try:
+			kwargs[key] = json.loads(kwargs[key])
+		except ValueError:
+			pass
+	filters = frappe._dict(kwargs)
+	meta = frappe.get_meta(doctype)
+
+	if hasattr(controller, "website") and controller.website.get("condition_field"):
+		filters[controller.website["condition_field"]] = 1
+	elif meta.is_published_field:
+		filters[meta.is_published_field] = 1
+
+	# filter the filters to include valid fields only
+	from frappe.model.meta import DEFAULT_FIELD_LABELS
+
+	for fieldname in list(filters.keys()):
+		# add a check for default fields, as they are not present in meta.fields
+		if not meta.has_field(fieldname) and fieldname not in DEFAULT_FIELD_LABELS.keys():
+			del filters[fieldname]
+
+	return filters
+
+
+def get_list_context(context, doctype, web_form_name=None):
+	from frappe.modules import load_doctype_module
+
+	list_context = context or frappe._dict()
+	meta = frappe.get_meta(doctype)
+
+	def update_context_from_module(module, list_context):
+		# call the user defined method `get_list_context`
+		# from the python module
+		if hasattr(module, "get_list_context"):
+			out = frappe._dict(module.get_list_context(list_context) or {})
+			if out:
+				list_context = out
+		return list_context
+
+	# get context from the doctype module
+	if not meta.custom:
+		# custom doctypes don't have modules
+		module = load_doctype_module(doctype)
+		list_context = update_context_from_module(module, list_context)
+
+	# get context for custom webform
+	if meta.custom and web_form_name:
+		webform_list_contexts = frappe.get_hooks("webform_list_context")
+		if webform_list_contexts and not frappe.get_doc("Module Def", meta.module).custom:
+			out = frappe._dict(frappe.get_attr(webform_list_contexts[0])(meta.module) or {})
+			if out:
+				list_context = out
+
+	# get context from web form module
+	if web_form_name:
+		web_form = frappe.get_lazy_doc("Web Form", web_form_name)
+		list_context = update_context_from_module(get_web_form_module(web_form), list_context)
+
+	return list_context
+
+
+def get_list(
+	doctype,
+	txt,
+	filters,
+	limit_start,
+	limit_page_length=20,
+	ignore_permissions=False,
+	fields=None,
+	order_by=None,
+	or_filters=None,
+):
+	meta = frappe.get_meta(doctype)
+	if not filters:
+		filters = []
+
+	distinct = False
+	if not fields:
+		fields = "*"
+		distinct = True
+
+	if or_filters is None:
+		or_filters = []
+
+	if txt:
+		if meta.search_fields:
+			or_filters.extend(
+				[doctype, f, "like", "%" + txt + "%"]
+				for f in meta.get_search_fields()
+				if f == "name"
+				or meta.get_field(f).fieldtype
+				in ("Autocomplete", "Data", "Text", "Small Text", "Text Editor")
+			)
+		else:
+			if isinstance(filters, dict):
+				filters["name"] = ("like", "%" + txt + "%")
+			else:
+				filters.append([doctype, "name", "like", "%" + txt + "%"])
+
+	return frappe.get_list(
+		doctype,
+		fields=fields,
+		filters=filters,
+		or_filters=or_filters,
+		limit_start=limit_start,
+		limit_page_length=limit_page_length,
+		ignore_permissions=ignore_permissions,
+		order_by=order_by,
+		distinct=distinct,
+	)
+
+
+def get_dynamic_filters(web_form_name):
+	"""Evaluate dynamic filter expressions from Web Form.
+	Uses same safe_eval + get_workflow_safe_globals pattern as Workflow."""
+	from frappe.model.workflow import get_workflow_safe_globals
+
+	web_form = frappe.get_cached_doc("Web Form", web_form_name)
+
+	if not web_form.dynamic_filters_json:
+		return None
+
+	dynamic_filters = json.loads(web_form.dynamic_filters_json)
+	if not dynamic_filters:
+		return None
+
+	safe_globals = get_workflow_safe_globals()
+	safe_globals["frappe"]["defaults"] = frappe._dict(
+		get_user_default=frappe.defaults.get_user_default,
+		get_global_default=frappe.defaults.get_global_default,
+	)
+
+	evaluated = {}
+	for f in dynamic_filters:
+		try:
+			value = frappe.safe_eval(f[3], safe_globals)
+			evaluated[f[1]] = [f[2], value]
+		except Exception as e:
+			frappe.throw(
+				_("Invalid expression in Web Form Dynamic Filter for {0}: {1}").format(f[1], str(e)),
+				title=_("Dynamic Filter Error"),
+			)
+
+	return evaluated
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
@@ -1529,6 +1832,18 @@ def get_permitted_link_values(web_form, link_doctype):
 	return get_allowed_docs_for_doctype(
 		get_user_permissions(frappe.session.user).get(link_doctype, []), web_form.doc_type
 	)
+
+
+BLANK_EDITOR_TAGS = set(
+	"p br div span a blockquote pre code sub sup h1 h2 h3 h4 h5 h6 ul ol li strong b em i u s".split()
+)
+
+
+def is_empty_html(text: str | None) -> bool:
+	"""True when the HTML has no text and only text-formatting tags."""
+	text = text or ""
+	tags = {tag.lower() for tag in re.findall(r"<\s*/?\s*([a-zA-Z][a-zA-Z0-9]*)", text)}
+	return not unescape(strip_html(text)).strip() and tags <= BLANK_EDITOR_TAGS
 
 
 @redis_cache(ttl=60 * 60)

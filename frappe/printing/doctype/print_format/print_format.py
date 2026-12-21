@@ -435,7 +435,7 @@ COPIED_PRINT_OPTIONS = (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_custom_format(doctype: str, name: str | int, based_on: str = "Standard"):
 	doc = frappe.new_doc("Print Format")
 	doc.doc_type = doctype
@@ -501,7 +501,7 @@ def _writable_format(name: str, modified: str | datetime):
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_draft(name: str, data: str | dict, modified: str | datetime):
 	"""Store the builder's in-progress changes without touching what prints."""
 	doc = _writable_format(name, modified)
@@ -519,7 +519,7 @@ def _check_draft(doc, payload):
 	doc.validate_conditions()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def apply_draft(name: str, modified: str | datetime, data: str | dict | None = None):
 	"""Copy the draft onto the fields that print, then clear it."""
 	doc = _writable_format(name, modified)
@@ -555,7 +555,7 @@ def _record_version(doc, snapshot_type: str, fields: dict, label: str | None = N
 	).insert(ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_version(name: str, label: str, data: str | dict, modified: str | datetime):
 	"""Keep a named copy of the builder draft that can be restored later."""
 	_require_str(name=name, label=label)
@@ -572,7 +572,7 @@ def _require_str(**values):
 			frappe.throw(_("{0} must be text").format(key), frappe.ValidationError)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_version(name: str, version: str):
 	"""Remove a recorded version; the format itself is untouched."""
 	_require_str(name=name, version=version)
@@ -581,7 +581,7 @@ def delete_version(name: str, version: str):
 	frappe.delete_doc("Version", version, ignore_permissions=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_versions(name: str):
 	"""Versions recorded by the builder, newest first."""
 	_require_str(name=name)
@@ -612,7 +612,7 @@ def get_versions(name: str):
 	return out
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_version_fields(name: str, version: str):
 	"""The builder fields a recorded version holds, for previewing it."""
 	_require_str(name=name, version=version)
@@ -628,7 +628,7 @@ def _version_snapshot(name: str, version: str) -> dict:
 	return snapshot
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def restore_version(name: str, version: str, modified: str | datetime):
 	"""Load a recorded version into the draft; what prints waits for Save & Apply."""
 	_require_str(name=name, version=version)
@@ -638,7 +638,7 @@ def restore_version(name: str, version: str, modified: str | datetime):
 	return doc.modified
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def discard_draft(name: str, modified: str | datetime):
 	"""Throw away the draft; what prints is untouched either way."""
 	doc = _writable_format(name, modified)
@@ -646,7 +646,7 @@ def discard_draft(name: str, modified: str | datetime):
 	return doc.modified
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def make_default(name: str):
 	"""Set print format as default"""
 	print_format = frappe.get_doc("Print Format", name)

@@ -72,6 +72,7 @@ frappe.ui.OnboardingTour = class OnboardingTour {
 
 	async init({ tour_name, start_step }) {
 		this.tour = await frappe.db.get_doc("Form Tour", tour_name);
+		await frappe.require("driver.bundle.js");
 		this.init_driver();
 		this.build_steps();
 		this.update_driver_steps();

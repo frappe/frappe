@@ -20,13 +20,13 @@ from frappe.studio.doctype.studio_app.studio_app import StudioApp, get_desktop_a
 from frappe.studio.files import read_db_file, write_db_file
 from frappe.studio.islands import get_island_assets
 from frappe.studio.utils import get_exported_app_name
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import get_files_path, set_request
 from frappe.utils.island import get_ui_islands
 from frappe.website.serve import get_response
 
 
-class TestStudioApp(FrappeTestCase):
+class TestStudioApp(IntegrationTestCase):
 	def test_studio_app_creation(self):
 		app = make_studio_app(app_title="My Build App", app_name="my-build-app")
 		self.assertEqual(app.app_title, "My Build App")
@@ -344,7 +344,7 @@ class TestStudioApp(FrappeTestCase):
 		self.assertTrue(app.is_website_published())
 
 
-class TestStudioAppBuilder(FrappeTestCase):
+class TestStudioAppBuilder(IntegrationTestCase):
 	"""Tests build orchestration."""
 
 	def test_the_builder_reads_the_folder_the_export_writes(self):

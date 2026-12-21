@@ -18,6 +18,9 @@
               "reqd": {
                 "type": "boolean"
               },
+              "fieldtype": {
+                "type": "string"
+              },
               "align": {
                 "type": "string",
                 "enum": [
@@ -27,6 +30,9 @@
                 ]
               },
               "width": {
+                "type": "number"
+              },
+              "minWidth": {
                 "type": "number"
               }
             },
@@ -39,6 +45,15 @@
         "disabled": {
           "type": "boolean"
         },
+        "cannotAddRows": {
+          "type": "boolean"
+        },
+        "cannotDeleteRows": {
+          "type": "boolean"
+        },
+        "rowClickEdits": {
+          "type": "boolean"
+        },
         "label": {
           "type": "string"
         },
@@ -49,6 +64,12 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             {
               "type": "object",
@@ -80,7 +101,13 @@
         "required": {
           "type": "boolean"
         },
+        "cellError": {
+          "type": "object"
+        },
         "newRow": {
+          "type": "object"
+        },
+        "parsePaste": {
           "type": "object"
         }
       },

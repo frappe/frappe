@@ -33,7 +33,7 @@ class DesktopLayout(Document):
 	pass
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_layout(user: str, layout: str, new_icons: str | None = None):
 	if not user:
 		user = frappe.session.user
@@ -82,6 +82,6 @@ def save_layout(user: str, layout: str, new_icons: str | None = None):
 	return {"layout": layout, "workspace_modules": workspace_modules}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_layout():
 	return frappe.delete_doc_if_exists("Desktop Layout", frappe.session.user)

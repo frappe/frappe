@@ -32,7 +32,8 @@
 					label="DocType"
 					variant="outline"
 					doctype="DocType"
-					:filters="docTypeFilters"
+					:filters="docTypePicker.filters"
+					:query="docTypePicker.query"
 					@update:model-value="patch({ document_type: $event })"
 				/>
 				<div>
@@ -74,22 +75,24 @@
 					:placeholder="__('doc.status == \'Open\'')"
 					@update:model-value="patch({ condition: $event })"
 				/>
-				<FormControl
-					:model-value="doc.run_as"
-					type="select"
-					variant="outline"
-					:label="__('Run As')"
-					:options="runAsOptions"
-					@update:model-value="patch({ run_as: $event })"
-				/>
-				<Link
-					v-if="doc.run_as === 'Automation User'"
-					:model-value="doc.automation_user"
-					:label="__('Automation User')"
-					variant="outline"
-					doctype="User"
-					@update:model-value="patch({ automation_user: $event })"
-				/>
+				<template v-if="!runAsUser">
+					<FormControl
+						:model-value="doc.run_as"
+						type="select"
+						variant="outline"
+						:label="__('Run As')"
+						:options="runAsOptions"
+						@update:model-value="patch({ run_as: $event })"
+					/>
+					<Link
+						v-if="doc.run_as === 'Automation User'"
+						:model-value="doc.automation_user"
+						:label="__('Automation User')"
+						variant="outline"
+						doctype="User"
+						@update:model-value="patch({ automation_user: $event })"
+					/>
+				</template>
 			</template>
 		</div>
 	</div>
@@ -103,23 +106,25 @@ import StepEditor from "./AutomationStepEditor.vue";
 import TriggerDetails from "./AutomationTriggerDetails.vue";
 import TriggerList from "./AutomationTriggerList.vue";
 import WorkflowFilters from "./AutomationFilters.vue";
-import { capabilitiesFor } from "./capabilities";
+import { capabilitiesFor, doctypeSearch } from "./capabilities";
 import { triggerDefinition, triggerFromValue, triggerGroups, triggerValue } from "./triggers";
 import BackIcon from "~icons/lucide/chevron-left";
 import NextIcon from "~icons/lucide/chevron-right";
 import { Button, FormControl, ItemListRow, LoadingIndicator } from "frappe-ui";
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 
 const props = defineProps({
 	doc: { type: Object, required: true },
 	selectedStep: { type: Object, default: null },
 	targets: { type: Array, default: () => [] },
 	loading: { type: Boolean, default: false },
+	runAsUser: { type: String, default: "" },
 });
 
 const emit = defineEmits(["update"]);
 
-const docTypeFilters = { istable: 0 };
+const doctypeQuery = inject("automationDoctypeQuery", ref(""));
+const docTypePicker = computed(() => doctypeSearch(doctypeQuery.value, "read", { istable: 0 }));
 const triggerSections = computed(() => triggerGroups(props.doc.document_type));
 const selectedTrigger = computed(() => triggerValue(props.doc));
 const currentTrigger = computed(() => triggerDefinition(props.doc));

@@ -1,18 +1,27 @@
 <template>
-	<iframe
-		ref="iframeRef"
-		:srcdoc="htmlContent"
-		title="Email content"
-		sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-		referrerpolicy="no-referrer"
-		class="prose-f email-fade block h-10 w-full"
-		:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px` }"
-	/>
+	<!-- an iframe is costly to build, so it waits until its row nears the visible feed;
+	     the placeholder is the iframe's own size before it loads -->
+	<div ref="rootRef" class="w-full">
+		<iframe
+			v-if="isNear"
+			ref="iframeRef"
+			:srcdoc="htmlContent"
+			title="Email content"
+			sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+			referrerpolicy="no-referrer"
+			class="prose-f email-fade block h-10 w-full"
+			:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px`, colorScheme }"
+		/>
+		<div v-else class="h-10" aria-hidden="true" />
+	</div>
 </template>
 <!-- sandboxed + CSP: scripts and external resources can't load -->
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { applyCssToIframe, bottomFade, stripEmailColors, useDataTheme } from "./utils";
+import { useNearScrollArea } from "./nearScrollArea";
+import { applyCssToIframe } from "./emailCss";
+import { useKeepReadingPosition } from "./readingPosition";
+import { bottomFade, stripEmailColors, useDataTheme } from "./utils";
 
 const props = defineProps<{
 	content: string;
@@ -21,10 +30,17 @@ const props = defineProps<{
 const MAX_CONTENT_HEIGHT = 500; // in px; taller emails scroll inside the iframe, with the bottom edge faded while more remains.
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
+const rootRef = ref<HTMLElement | null>(null);
+const isNear = useNearScrollArea(rootRef);
+useKeepReadingPosition(rootRef);
 const dataTheme = useDataTheme(); // needed for the iframe to inherit the host's theme (dark/light) so the email content matches the rest of the app.
 // Read once: a reactive theme in the srcdoc below would reload the iframe on every toggle.
 // Later changes go through the watch at the bottom, which sets the attribute in place.
 const initialTheme = dataTheme.value;
+// The iframe's document is color-scheme: dark in dark mode. A browser paints an iframe
+// opaque, with its own canvas colour, when that scheme differs from the iframe element's,
+// so the element carries the same scheme and the card shows through.
+const colorScheme = computed(() => (dataTheme.value === "dark" ? "dark" : "light"));
 
 // reactive to content: strip inline colors + fold reply quotes into a CSS-only collapse
 const processedContent = computed(() => collapseReplyQuotes(stripEmailColors(props.content)));
@@ -217,12 +233,14 @@ watch(iframeRef, (iframe) => {
 
 			iframe.contentWindow?.addEventListener("scroll", syncMask, { passive: true });
 
-			// inherit host styles into the iframe; external sheets load async, so re-measure after
+			// the host CSS an email can use; fonts and other-origin sheets load async, so re-measure after
 			applyCssToIframe(iframe, syncHeight);
 
 			// note: helpdesk's per-content font class (Arabic → system-ui) dropped; re-add if needed
 
 			syncHeight();
+			// read after the first layout, which starts the font loads
+			iframe.contentDocument?.fonts?.ready.then(syncHeight);
 
 			// re-dispatch pointerdown so outside-click popovers fire (iframe clicks don't bubble)
 			iframe.contentDocument?.addEventListener("pointerdown", () => {

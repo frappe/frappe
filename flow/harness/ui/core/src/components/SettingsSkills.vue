@@ -101,11 +101,7 @@
 
 <script setup>
 import { computed, inject, ref, watch } from "vue"
-import { Badge } from "frappe-ui/src/components/Badge"
-import { Button } from "frappe-ui/src/components/Button"
-import { Select } from "frappe-ui/src/components/Select"
-import { TextInput } from "frappe-ui/src/components/TextInput"
-import { dialog } from "frappe-ui/src/utils/dialog"
+import { Badge, Button, dialog, Select, TextInput } from "frappe-ui"
 import LoadingState from "./LoadingState.vue"
 
 import { layout } from "../layout.js"

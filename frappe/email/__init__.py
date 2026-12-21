@@ -16,7 +16,7 @@ def sendmail_to_system_managers(subject, content):
 	frappe.sendmail(recipients=get_system_managers(), subject=subject, content=content)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list | None = None) -> list[dict]:
 	"""Return email ids for a multiselect field."""
 	if extra_filters:
@@ -51,7 +51,7 @@ def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list 
 	]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_recipient_avatars(emails: str | list) -> dict:
 	"""User info for recipients who are users (the same info the comment stream shows),
 	and contact images for the rest. Unknown addresses are absent."""
@@ -93,7 +93,7 @@ def get_system_managers() -> list[str]:
 	return _get_system_managers(only_email=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def relink(name: str, reference_doctype: str | None = None, reference_name: str | None = None):
 	from frappe.core.doctype.comment.comment import relink_comment_cache
 
@@ -126,7 +126,7 @@ def relink(name: str, reference_doctype: str | None = None, reference_name: str 
 	comm.run_method("on_communication_relinked")
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 @frappe.validate_and_sanitize_search_inputs
 def get_communication_doctype(
 	doctype: str, txt: str, searchfield: str, start: int, page_len: int, filters: str | list | dict

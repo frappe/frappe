@@ -348,7 +348,8 @@ frappe.ui.keyCode = {
 
 function handle_escape_key(e) {
 	if (!e.isDefaultPrevented()) close_grid_and_dialog();
-	document.activeElement?.blur();
+	// A modal may have already returned focus to the field that opened it.
+	if (document.activeElement === e.target) document.activeElement?.blur();
 	$(document).trigger("escape");
 }
 

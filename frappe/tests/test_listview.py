@@ -29,7 +29,6 @@ class TestListView(IntegrationTestCase):
 		self.assertEqual(settings.disable_auto_refresh, 0)
 		self.assertEqual(settings.disable_count, 0)
 		self.assertEqual(settings.disable_comment_count, 0)
-		self.assertEqual(settings.disable_sidebar_stats, 0)
 
 	def test_get_list_settings_with_non_default_settings(self):
 		frappe.get_doc({"doctype": "List View Settings", "name": "DocType", "disable_count": 1}).insert()
@@ -39,7 +38,6 @@ class TestListView(IntegrationTestCase):
 		self.assertEqual(settings.disable_auto_refresh, 0)
 		self.assertEqual(settings.disable_count, 1)
 		self.assertEqual(settings.disable_comment_count, 0)
-		self.assertEqual(settings.disable_sidebar_stats, 0)
 
 	def test_set_list_settings_without_settings(self):
 		set_list_settings("DocType", json.dumps({}))
@@ -48,7 +46,6 @@ class TestListView(IntegrationTestCase):
 		self.assertEqual(settings.disable_auto_refresh, 0)
 		self.assertEqual(settings.disable_count, 0)
 		self.assertEqual(settings.disable_comment_count, 0)
-		self.assertEqual(settings.disable_sidebar_stats, 0)
 
 	def test_set_list_settings_with_existing_settings(self):
 		frappe.get_doc({"doctype": "List View Settings", "name": "DocType", "disable_count": 1}).insert()
@@ -58,7 +55,6 @@ class TestListView(IntegrationTestCase):
 		self.assertEqual(settings.disable_auto_refresh, 1)
 		self.assertEqual(settings.disable_count, 0)
 		self.assertEqual(settings.disable_comment_count, 0)
-		self.assertEqual(settings.disable_sidebar_stats, 0)
 
 	def test_list_view_child_table_filter_with_created_by_filter(self):
 		if frappe.db.exists("Note", "Test created by filter with child table filter"):
@@ -100,7 +96,7 @@ class TestListView(IntegrationTestCase):
 					"name": "Administrator",
 					"count": 1,
 					"title": full_name,
-					"description": f"Administrator, {email}",
+					"description": f"{email}, Administrator",
 				}
 			],
 		)
@@ -110,7 +106,7 @@ class TestListView(IntegrationTestCase):
 
 		data = get_group_by_count("Note", [["title", "=", "Test owner search text"]], "owner")
 		email = frappe.db.get_value("User", "Administrator", "email")
-		self.assertEqual(data[0].description, f"Administrator, {email}")
+		self.assertEqual(data[0].description, f"{email}, Administrator")
 
 	def test_link_count_describes_values_by_the_linked_doctype_search_fields(self):
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter

@@ -572,6 +572,9 @@ export default class ChartWidget extends Widget {
 	}
 
 	setup_filter_dialog(fields) {
+		if (this.chart_doc.chart_type == "Report" && !frappe.views.QueryReport) {
+			return frappe.views.load_reports().then(() => this.setup_filter_dialog(fields));
+		}
 		let me = this;
 		let dialog = new frappe.ui.Dialog({
 			title: __("Set Filters for {0}", [__(this.chart_doc.chart_name)]),

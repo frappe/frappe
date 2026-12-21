@@ -101,6 +101,7 @@ Every slot receives the row it renders, so overrides stay type-safe.
 | `#default`     | `{ item }`              | Replace the body for **every** row (full custom renderer)   |
 | `#empty`       | —                       | Replace the built-in "No activity yet" state                |
 | `#load_more`   | `{ loading, loadMore }` | Replace the default "Load more" control                     |
+| `#before-row`  | `{ activity, previous }` | A full-width line above a row; `previous` is the row above it (Load More left out) |
 
 ```vue
 <ActivityTimeline :activities="activities">
@@ -193,6 +194,31 @@ time, actions); below that the time moves to its own line under the name, with
 To/Cc/Bcc following, then the subject. Pass `hideSubject` where
 every email in the thread has the same subject.
 
+### Record rows with actions
+
+`RecordEmailItem` and `RecordCommentItem` wrap the two built-in items with the actions a record's timeline needs. Render them in `#item-email` / `#item-comment`.
+
+| Component           | Props                                                        | Emits       | Slots                                           |
+| ------------------- | ------------------------------------------------------------ | ----------- | ----------------------------------------------- |
+| `RecordEmailItem`   | `{ email, doctype, name, user, hideSubject?, menu?, busy? }` | `changed()` | `#actions` (`{ email }`), after Reply/Reply all |
+| `RecordCommentItem` | `{ comment, user, editorClass?, uploadFunction? }`           | `changed()` | —                                               |
+
+- `RecordEmailItem` adds Reply and Reply all. They open the record's email writer (`openEmail`) with `replyDraft(email, user, all)`. They are hidden on a pending email and on a `Scheduled` one. `user` is the session user's email address. `menu` (`ActionMenuGroup[]`) is the app's own actions, such as follow-ups: a ⋯ after the replies; `busy` spins it.
+- A `Scheduled` email has Send now, Edit and Delete in that ⋯ (`frappe.core.doctype.communication.scheduled_email`; only the user who scheduled it). Send now and Delete ask first. Edit deletes it and opens the writer with it as the draft, unless the record already has a draft. Each emits `changed`: reload the feed then.
+- `RecordCommentItem` gives the comment's author (`user` matches `author.email` or `author.name`) a ⋯ menu (`ActionMenu`, a BottomSheet on a phone) with Edit and Delete. Edit saves with `frappe.desk.form.utils.update_comment`. Delete asks first, then deletes the Comment. Both emit `changed`: reload the feed then.
+- A right-click on either row opens the same actions at the cursor (`ActionContextMenu`, frappe-ui's `ContextMenu`), Reply and Reply all included. A phone has no right-click menu. A link, an editable field, selected text, or a row with no actions keeps the browser's menu.
+
+```vue
+<ActivityTimeline :activities="activities">
+  <template #item-email="{ activity }">
+    <RecordEmailItem :email="activity" doctype="CRM Lead" :name="lead" :user="session.email" />
+  </template>
+  <template #item-comment="{ activity }">
+    <RecordCommentItem :comment="activity" :user="session.email" @changed="reload" />
+  </template>
+</ActivityTimeline>
+```
+
 `TagLogItem` draws "Jane added tag Urgent" from a `tag_log` row: plain tag names, no colour
 (the `Tag` component shows colours).
 
@@ -206,6 +232,21 @@ To render an app-specific event, add a row whose `type` is your own string (type
 v-for and scroll-to stay stable, and a `timestamp` so it sorts into place. The composable only
 returns the document's own activities, so you merge yours in yourself — see
 [Example 4: Own activities](#4-own-activities).
+
+### Rows from another record
+
+A feed can show rows of a related record, such as a converted lead's rows on its deal. Set `from_record: { doctype, name }` on each such row. Paging skips these rows: they never count toward the email offset and never place the inline Load More row, because the next page holds only the record's own history. To mark where such rows start, draw a band in `#before-row`:
+
+```vue
+<ActivityTimeline :activities="activities" :paginate="paginate">
+  <template #before-row="{ activity, previous }">
+    <FromRecordBand
+      v-if="activity.from_record && activity.from_record.name !== previous?.from_record?.name"
+      :record="activity.from_record"
+    />
+  </template>
+</ActivityTimeline>
+```
 
 ## Pagination
 

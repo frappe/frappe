@@ -304,7 +304,7 @@ import { computed, h, nextTick, onMounted, reactive, ref, useId } from "vue";
 import { translate as __ } from "../../utils/translate";
 import Banner from "./Banner.vue";
 import SignInResult from "./SignInResult.vue";
-import { confirmDefaultsOff } from "./confirmDiscard";
+import { confirmDefaultsOff } from "./confirmDefaultsOff";
 import { deskUrl, errorText, reconnectable, saveErrorText, serviceOf } from "./services";
 import type { EmailAccount, EmailAccountsController } from "./types";
 import { useOneClick } from "./useEmailAccounts";

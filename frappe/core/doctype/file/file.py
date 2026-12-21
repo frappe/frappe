@@ -972,7 +972,7 @@ class File(Document):
 		if actual_file_url != self.file_url:
 			frappe.throw(_("The File URL does not belong to this File record"), frappe.PermissionError)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def optimize_file(self):
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		if self.is_folder:

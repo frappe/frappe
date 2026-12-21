@@ -771,7 +771,7 @@ def get_report_type(report):
 	return report_type in ["Query Report", "Script Report", "Custom Report"]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def new_page(new_page: dict):
 	# frappe auto-parses JSON-looking string args back into objects before this runs, so
 	# `new_page` may already be a dict; only `loads` it when it's still a string.
@@ -995,7 +995,7 @@ def add_private_to_sidebar(workspace):
 		add_user_sidebar_item(module, workspace.for_user, row)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def save_page(name: str, public: str | int, new_widgets: dict, blocks: str):
 	public = frappe.parse_json(public)
 
@@ -1028,7 +1028,7 @@ def save_page(name: str, public: str | int, new_widgets: dict, blocks: str):
 	return {"name": name, "public": public, "label": doc.label}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_page(name: str, title: str, icon: str, indicator_color: str, parent: str, public: str | int):
 	public = frappe.parse_json(public)
 	doc = frappe.get_doc("Workspace", name)
@@ -1092,7 +1092,7 @@ def update_page(name: str, title: str, icon: str, indicator_color: str, parent: 
 	return {"name": title, "public": public, "label": new_name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_manageable_workspaces():
 	"""Workspaces the current user may manage in the Manage Workspaces dialog.
 
@@ -1129,7 +1129,7 @@ def get_manageable_workspaces():
 	return workspaces
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_workspace_settings(name: str):
 	"""Effective, editable metadata for the Manage Workspaces dialog.
 
@@ -1183,7 +1183,7 @@ def get_workspace_settings(name: str):
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_workspace_settings(
 	name: str,
 	title: str | None = None,
@@ -1279,7 +1279,7 @@ def update_workspace_settings(
 	return workspace_payload(name=new_name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def delete_page(name: str):
 	"""Delete a custom workspace from the Manage Workspaces dialog."""
 	doc = frappe.get_doc("Workspace", name)
@@ -1298,7 +1298,7 @@ def delete_page(name: str):
 	return workspace_payload()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_assignable_modules():
 	"""Modules a workspace can be assigned to, as `{module, label, app_name, app_title}`.
 
@@ -1355,7 +1355,7 @@ def validate_assignable_module(module: str) -> None:
 		frappe.throw(_("{0} is not a module you can assign a workspace to.").format(frappe.bold(module)))
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def set_workspace_module(name: str, module: str):
 	"""Move a workspace to another module, which is also what moves it between docks."""
 	doc = frappe.get_doc("Workspace", name)

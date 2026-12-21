@@ -1483,7 +1483,8 @@ def start_ngrok(context: CliCtxObj, bind_tls, use_default_authtoken):
 	if not port and frappe.conf.developer_mode:
 		port = frappe.conf.webserver_port
 
-	tunnel = ngrok.connect(addr=str(port), host_header=site, bind_tls=bind_tls)
+	ngrok_domain = frappe.conf.ngrok_domain
+	tunnel = ngrok.connect(addr=str(port), host_header=site, bind_tls=bind_tls, domain=ngrok_domain)
 	print(f"Public URL: {tunnel.public_url}")
 	print("Inspect logs at http://127.0.0.1:4040")
 
@@ -1738,7 +1739,6 @@ def add_new_user(
 	user = frappe.new_doc("User")
 	user.update(
 		{
-			"name": email,
 			"email": email,
 			"enabled": 1,
 			"first_name": first_name or email,

@@ -1,7 +1,14 @@
-import { reactive, readonly, shallowReactive } from "vue";
+import {
+  reactive,
+  readonly,
+  ref,
+  shallowReactive,
+  type FunctionalComponent,
+} from "vue";
 import {
   addressList,
   asEmailDraft,
+  draftPreview,
   emailFields,
   hasOwnBody,
   type EmailDraft,
@@ -15,7 +22,8 @@ import {
 
 /**
  * The record the writer is on, whether it shows, and how many opens it has had. `floating`
- * keeps it out of the record page's dock.
+ * keeps it out of the record page's dock. `templatesAsked` waits for the writer to show its
+ * template picker.
  */
 const state = reactive({
   doctype: "",
@@ -23,6 +31,7 @@ const state = reactive({
   open: false,
   opens: 0,
   floating: true,
+  templatesAsked: false,
 });
 /**
  * Each record's unsent email for the signed-in user, kept in the browser, so switching records or
@@ -43,8 +52,16 @@ onStoredEmailDraft(({ user, doctype, name, draft }) => {
   bump(key);
 });
 
-/** The elements each mounted record page docks its writer in; the newest one takes it. */
-const docks = shallowReactive(new Map<string, HTMLElement[]>());
+/** A mounted record page's place for the writer, and what the page adds to the docked pill. */
+export interface EmailDock {
+  element: HTMLElement;
+  pillActions: FunctionalComponent;
+}
+
+/** The docks of each record's mounted pages; the newest one takes the writer. */
+const docks = shallowReactive(new Map<string, EmailDock[]>());
+/** The host's signature, which the store leaves out of a draft's body. */
+const signature = ref("");
 
 export const emailWriterState = readonly(state);
 
@@ -60,13 +77,30 @@ export function openEmail(
   const fields = emailFields(draft);
   const stored = storedEmailDraft(doctype, name);
   if (stored && Object.keys(fields).length)
-    replaceEmailDraft(doctype, name, { ...stored, ...fields });
+    setEmailDraft(doctype, name, { ...stored, ...fields });
   else if (!stored && Object.keys(fields).length)
     saveEmailDraft(doctype, name, fields);
   const floating = isEmailOpenOn(doctype, name)
     ? state.floating
     : !hasEmailDock(doctype, name);
   show(doctype, name, floating);
+}
+
+/** Opens the writer on a record, as `openEmail` does, with its template picker showing. */
+export function openEmailTemplates(
+  doctype: string,
+  name: string,
+  draft: Record<string, unknown> = {}
+) {
+  openEmail(doctype, name, draft);
+  state.templatesAsked = true;
+}
+
+/** The writer on the record takes the template picker `openEmailTemplates` asked for. */
+export function takeTemplatesAsk(doctype: string, name: string): boolean {
+  if (!state.templatesAsked || !isEmailOpenOn(doctype, name)) return false;
+  state.templatesAsked = false;
+  return true;
 }
 
 /** Opens the writer on a record whose page is not on screen, as a list row's email button does. */
@@ -81,6 +115,34 @@ export function openEmailAway(
   show(doctype, name, true);
 }
 
+/** The record's unsent email, or undefined when it holds none. */
+export function getEmailDraft(
+  doctype: string,
+  name: string
+): EmailDraft | undefined {
+  const stored = storedEmailDraft(doctype, name);
+  return stored && asEmailDraft(stored);
+}
+
+/**
+ * Sets the record's unsent email without opening the writer, as an import of an app's older
+ * drafts does; the given fields are the whole draft. An open writer redraws with it.
+ */
+export function setEmailDraft(
+  doctype: string,
+  name: string,
+  draft: Partial<EmailDraft>
+) {
+  saveEmailDraft(doctype, name, emailFields(draft));
+  bump(recordKey(doctype, name));
+}
+
+/** The first line of the record's draft, the signature left out, as a pill shows it; "" for none. */
+export function emailDraftPreview(doctype: string, name: string): string {
+  const stored = storedEmailDraft(doctype, name);
+  return stored ? draftPreview(stored.content ?? "", emailSignature()) : "";
+}
+
 /** Adds the addresses to the To of an unsent draft the record holds; the rest of it stays. */
 export function addRecipients(doctype: string, name: string, to: string[]) {
   const stored = storedEmailDraft(doctype, name);
@@ -88,12 +150,13 @@ export function addRecipients(doctype: string, name: string, to: string[]) {
   const before = stored.to ?? [];
   const next = addressList([...before, ...to]);
   if (next.length > before.length)
-    replaceEmailDraft(doctype, name, { ...stored, to: next });
+    setEmailDraft(doctype, name, { ...stored, to: next });
 }
 
 /** Hides the writer; the record's draft stays. */
 export function closeEmail() {
   state.open = false;
+  state.templatesAsked = false;
 }
 
 export function isEmailOpenOn(doctype: string, name: string) {
@@ -110,14 +173,10 @@ export function dockEmail() {
   state.floating = false;
 }
 
-/** The record's page is on screen and docks its writer in `element`. */
-export function addEmailDock(
-  doctype: string,
-  name: string,
-  element: HTMLElement
-) {
+/** The record's page is on screen and docks its writer in `dock.element`. */
+export function addEmailDock(doctype: string, name: string, dock: EmailDock) {
   const key = recordKey(doctype, name);
-  docks.set(key, [...(docks.get(key) ?? []), element]);
+  docks.set(key, [...(docks.get(key) ?? []), dock]);
 }
 
 /** The record's page closed; the writer decides whether it closes too. */
@@ -127,7 +186,7 @@ export function removeEmailDock(
   element: HTMLElement
 ) {
   const key = recordKey(doctype, name);
-  const rest = (docks.get(key) ?? []).filter((one) => one !== element);
+  const rest = (docks.get(key) ?? []).filter((one) => one.element !== element);
   if (rest.length) docks.set(key, rest);
   else docks.delete(key);
 }
@@ -135,7 +194,7 @@ export function removeEmailDock(
 export function emailDock(
   doctype: string,
   name: string
-): HTMLElement | undefined {
+): EmailDock | undefined {
   return docks.get(recordKey(doctype, name))?.at(-1);
 }
 
@@ -145,11 +204,27 @@ export function hasEmailDock(doctype: string, name: string) {
 
 /**
  * The record holds an unsent email with a body of its own, as a page's own Email button may show.
- * A signature counts unless it sits in a `.signature` element; To and the subject do not count.
+ * To, the subject and the host's signature do not count.
  */
 export function hasEmailDraft(doctype: string, name: string) {
   const stored = storedEmailDraft(doctype, name);
-  return Boolean(stored) && hasOwnBody(asEmailDraft(stored!));
+  return Boolean(stored) && hasOwnBody(asEmailDraft(stored!), emailSignature());
+}
+
+/** The host's signature as last loaded; "" before it loads or without one. */
+export function emailSignature() {
+  return signature.value;
+}
+
+/** Reads the host's signature again; a failed read keeps the last one. */
+export async function loadEmailSignature(
+  hook?: () => Promise<string> | string
+) {
+  try {
+    signature.value = (hook ? await hook() : "") ?? "";
+  } catch {
+    // The writer opens with the signature it had.
+  }
 }
 
 /** The fields the record's draft holds, or undefined when it holds none. */
@@ -174,16 +249,6 @@ export function saveEmailDraft(
   remember(doctype, name, draft);
 }
 
-/** Sets a draft from outside its writer; an open writer redraws with it. */
-export function replaceEmailDraft(
-  doctype: string,
-  name: string,
-  draft: Partial<EmailDraft>
-) {
-  saveEmailDraft(doctype, name, draft);
-  bump(recordKey(doctype, name));
-}
-
 export function clearEmailDraft(doctype: string, name: string) {
   userDrafts().delete(recordKey(doctype, name));
   remember(doctype, name, undefined);
@@ -200,6 +265,7 @@ function show(doctype: string, name: string, floating: boolean) {
     open: true,
     opens: state.opens + 1,
     floating,
+    templatesAsked: false,
   });
 }
 

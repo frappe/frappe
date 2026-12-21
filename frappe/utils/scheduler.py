@@ -267,7 +267,7 @@ def _get_last_creation_timestamp(doctype):
 		return get_datetime(timestamp)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def activate_scheduler():
 	from frappe.installer import update_site_config
 
@@ -282,7 +282,7 @@ def activate_scheduler():
 		update_site_config("pause_scheduler", 0)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_scheduler_status():
 	if is_scheduler_inactive():
 		return {"status": "inactive"}

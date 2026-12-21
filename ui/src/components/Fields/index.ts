@@ -40,8 +40,10 @@ export {
   FieldErrorsKey,
   LinkTitlesKey,
   ParentDocKey,
+  TableSettingsKey,
   UpdateKey,
   fieldErrorKey,
+  markedFieldnames,
 } from "./types";
 
 // The box a side panel or form row draws its control in: hover and focus looks.
