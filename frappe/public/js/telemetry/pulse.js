@@ -47,7 +47,6 @@ class PulseProvider {
 			enabled: t.enabled,
 			// default context the client stamps onto every event
 			user: t.user,
-			team: t.team,
 		});
 	}
 
@@ -68,18 +67,25 @@ class PulseProvider {
 		});
 	}
 
+	// Only the view and the doctype go out. Any other segment can be a document, report,
+	// dashboard or private page name.
 	scrub_route(route) {
 		if (!route?.length) return "";
 
-		// Document names can be PII. Replace them with a placeholder.
-		// In a Form route (e.g. ["Form", "Sales Order", "SO-0001"]) the
-		// document name is at index 2.
-		if (route[0] === "Form" && route.length >= 3 && route[2] !== route[1]) {
-			route = [...route];
-			route[2] = "*";
-		}
+		const [view, doctype] = route;
+		const has_doctype = ["Form", "List", "Tree", "print"].includes(view);
 
-		return route.join("/");
+		return route
+			.map((part, i) => {
+				if (i === 0 || (i === 1 && has_doctype)) return part;
+				if (i === 2 && view === "List") {
+					if (frappe.router.list_views.includes(String(part).toLowerCase())) return part;
+				}
+				// a Single's form is named after its doctype
+				if (i === 2 && view === "Form" && part === doctype) return part;
+				return "*";
+			})
+			.join("/");
 	}
 
 	capture(event, app, props) {

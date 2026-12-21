@@ -163,11 +163,13 @@ def update_user_status(value: str, step: str):
 	step = frappe.parse_json(step)
 	tour = frappe.parse_json(value)
 
-	capture(
-		frappe.scrub(f"{step.parent}_{step.title}"),
-		app="frappe_ui_tours",
-		properties={"is_completed": tour.is_completed},
-	)
+	# a tour made on the site is named by its users, and the name can say whose site it is
+	if frappe.db.get_value("Form Tour", step.parent, "is_standard"):
+		capture(
+			frappe.scrub(f"{step.parent}_{step.title}"),
+			app="frappe_ui_tours",
+			properties={"is_completed": tour.is_completed},
+		)
 	frappe.db.set_value("User", frappe.session.user, "onboarding_status", value, update_modified=False)
 
 	frappe.cache.hdel("bootinfo", frappe.session.user)

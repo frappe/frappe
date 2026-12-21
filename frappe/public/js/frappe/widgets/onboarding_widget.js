@@ -536,6 +536,12 @@ export default class OnboardingWidget extends Widget {
 
 	// What people open from a step, so the funnel shows whether its videos and docs get used
 	capture_step_event(event, step, properties = {}) {
+		// a link into this site carries its address and document names
+		const { url } = properties;
+		if (url && new URL(url, window.location.href).origin === window.location.origin) {
+			delete properties.url;
+		}
+
 		frappe.telemetry.capture(event, "frappe_onboarding", {
 			step: step.name,
 			onboarding: this.label,
