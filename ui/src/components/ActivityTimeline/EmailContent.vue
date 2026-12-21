@@ -165,10 +165,13 @@ function toggleQuote() {
 
 // a long email caps the iframe, so a quote opened below the visible part scrolls into it
 function scrollToQuote(doc?: Document | null) {
-	const quote = doc?.querySelector<HTMLElement>(`.${QUOTE_CLASS}`);
+	const quote = doc?.querySelector(`.${QUOTE_CLASS}`);
 	const view = doc?.defaultView;
-	if (!quote || !view || quote.offsetTop < view.scrollY + view.innerHeight) return;
-	view.scrollTo({ top: quote.offsetTop - 24, behavior: "smooth" });
+	if (!quote || !view) return;
+	// from the viewport, so a quote inside a table or positioned block measures right
+	const top = quote.getBoundingClientRect().top;
+	if (top < view.innerHeight) return;
+	view.scrollBy({ top: top - 24, behavior: "smooth" });
 }
 
 watch(iframeRef, (iframe) => {
