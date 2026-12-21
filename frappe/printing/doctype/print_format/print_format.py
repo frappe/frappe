@@ -212,6 +212,8 @@ class PrintFormat(Document):
 		if not before or app_values(self) != app_values(before):
 			frappe.throw(_("Standard Print Format cannot be updated"))
 
+		self.modified = before.modified
+
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
 >>>>>>> 5de4b2b (fix: allow disabling a standard print format outside developer mode)
