@@ -7,6 +7,8 @@ import {
 } from "../ui/components/filter_pickers.js";
 
 const LAYOUT_TABS = 6;
+// px the row fades at a cut edge (list.scss): the open tab stays clear of it
+const TAB_FADE = 32;
 
 Object.assign(frappe.views.ListView, {
 	/** Select and Link fields (less hidden, masked and virtual ones), Assigned To and Created By. */
@@ -168,24 +170,23 @@ Object.assign(frappe.views.ListView.prototype, {
 		this.draw_layout_tabs(layouts, active);
 	},
 
-	/** Default and five layouts as tabs that scroll sideways; the rest sit in "N more". */
+	/** The first layouts as tabs that scroll sideways; the rest sit in the menu after them. */
 	draw_layout_tabs(layouts, active) {
 		const list_filter = this.list_filter;
-		const visible = layouts.slice(0, LAYOUT_TABS);
 		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
+		// a layout opened from the menu shows as the last tab
+		const visible = layouts.slice(0, LAYOUT_TABS).concat(open_hidden || []);
 		const as_tab = (l) => ({ label: l.label, icon: l.personal ? "lock" : null });
 		const select = (l) =>
 			list_filter.select_layout(
 				l.name,
 				l.name === "default_layout" ? list_filter.default_layout_label : l.label
 			);
-		const active_index = open_hidden
-			? null
-			: Math.max(
-					visible.findIndex((l) => l.name === active),
-					0
-			  );
+		const active_index = Math.max(
+			visible.findIndex((l) => l.name === active),
+			0
+		);
 
 		// a redraw replaces every button: move focus and dialog return targets to the new ones
 		const in_row = (el) => this.$layout_tabs[0].contains(el);
@@ -196,11 +197,9 @@ Object.assign(frappe.views.ListView.prototype, {
 				: null;
 		const dialogs = frappe.ui.open_dialogs.filter((d) => in_row(d.modal?.return_to));
 		const returns = dialogs.map((d) => d.modal.return_to);
-		const old_new = this.layout_new_button;
 		const old_trigger = this.more_menu?.trigger_el;
 		this.more_menu?.destroy();
 		this.layout_tabs?.destroy();
-		this.open_hidden_tab?.destroy();
 		this.layout_tabs = new frappe.ui.Tabs({
 			tabs: visible.map(as_tab),
 			active: active_index,
@@ -208,75 +207,32 @@ Object.assign(frappe.views.ListView.prototype, {
 			css_class: "list-layout-tabs-bar",
 			on_change: (i) => select(visible[i]),
 		});
-		// a layout opened from "N more" shows as the active tab in its place
-		this.open_hidden_tab =
-			open_hidden &&
-			new frappe.ui.Tabs({
-				tabs: [as_tab(open_hidden)],
-				panels: false,
-				css_class: "list-layout-tabs-bar list-layout-tabs-open",
-			});
 		const buttons = this.layout_tabs.tabs.map((entry) => entry.button);
-		const open_button = this.open_hidden_tab?.tabs[0].button;
 		// the active tab applies its layout again, as the menus do, after the filters changed
-		buttons[active_index]?.addEventListener("click", () => select(visible[active_index]));
-		if (open_button) {
-			// it opens a menu: the current layout, not a tab
-			this.open_hidden_tab.list.removeAttribute("role");
-			open_button.removeAttribute("role");
-			open_button.removeAttribute("aria-selected");
-			open_button.setAttribute("aria-current", "true");
-			const text = [...open_button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
-			text.replaceWith($('<span class="ellipsis"></span>').text(text.textContent)[0]);
-		}
-		[...visible, open_hidden].forEach((l, i) => {
-			if (l?.personal)
-				(buttons[i] || open_button).setAttribute("aria-description", __("Personal"));
+		buttons[active_index].addEventListener("click", () => select(visible[active_index]));
+		visible.forEach((l, i) => {
+			if (l.personal) buttons[i].setAttribute("aria-description", __("Personal"));
 		});
 		this.more_menu = new frappe.ui.Dropdown({
-			...(open_button
-				? { trigger: $(open_button).append(frappe.utils.icon("chevron-down", "sm")) }
-				: {
-						button: {
-							label: hidden.length ? __("{0} more", [hidden.length]) : __("Manage"),
-							icon_right: "chevron-down",
-							variant: "ghost",
-						},
-				  }),
+			button: { icon: "ellipsis", tooltip: __("Layout options"), variant: "ghost" },
 			align: "start",
 			options: () => this.get_more_layouts_menu(hidden, open_hidden),
 		});
-		const $new = frappe.ui.button({
-			icon: "plus",
-			tooltip: __("New layout"),
-			variant: "ghost",
-			onclick: () => list_filter.open_layout_dialog(),
-		});
-		this.$layout_tabs
-			.empty()
-			.append(
-				this.layout_tabs.$el,
-				this.open_hidden_tab?.$el || this.more_menu.$trigger,
-				$new
-			);
-		this.layout_new_button = $new[0];
+		this.$layout_tabs.empty().append(this.layout_tabs.$el, this.more_menu.$trigger);
 		const same = (el) =>
-			(el === old_new && this.layout_new_button) ||
-			(el === old_trigger && this.more_menu.trigger_el) ||
-			buttons[active_index] ||
-			open_button;
+			el === old_trigger ? this.more_menu.trigger_el : buttons[active_index];
 		dialogs.forEach((d, i) => (d.modal.return_to = same(returns[i])));
 		if (focused) same(focused).focus();
 		const list = this.layout_tabs.list;
 		const cue = scroll_cue(list);
 		// sideways only: scrollIntoView would also scroll the page to the row
 		const show_active = () => {
-			const button = buttons[active_index];
-			if (!button) return;
-			const tab = button.getBoundingClientRect();
+			const tab = buttons[active_index].getBoundingClientRect();
 			const room = list.getBoundingClientRect();
-			if (tab.left < room.left) list.scrollLeft -= room.left - tab.left;
-			else if (tab.right > room.right) list.scrollLeft += tab.right - room.right;
+			const start = room.left + TAB_FADE;
+			const end = room.right - TAB_FADE;
+			if (tab.left < start) list.scrollLeft -= start - tab.left;
+			else if (tab.right > end) list.scrollLeft += tab.right - end;
 		};
 		this.layout_tabs_resize?.disconnect();
 		this.layout_tabs_resize = new ResizeObserver(() => {
@@ -404,7 +360,7 @@ Object.assign(frappe.views.ListView.prototype, {
 				if (i === shown && more > 0) {
 					$list.append(
 						$('<li class="list-tab-order-cut" aria-hidden="true"></li>').append(
-							$("<span></span>").text(__("Under {0} more", [more]))
+							$("<span></span>").text(__("{0} more in the menu", [more]))
 						)
 					);
 				}
@@ -522,6 +478,11 @@ Object.assign(frappe.views.ListView.prototype, {
 			group: __("Manage"),
 			hide_label: true,
 			options: [
+				{
+					label: __("New layout"),
+					icon: "plus",
+					onclick: from_menu(() => list_filter.open_layout_dialog()),
+				},
 				{
 					label: __("Reorder tabs"),
 					icon: "arrow-up-down",

@@ -886,16 +886,6 @@ input.list-group-checkbox {
 		}
 	}
 
-	// a layout opened from "N more" keeps its room and its chevron; a long name ends in "…"
-	.list-layout-tabs-open {
-		flex-shrink: 0;
-		max-inline-size: min(calc(var(--spacing) * 50), 40%);
-
-		.es-tabs__tab {
-			min-width: 0;
-		}
-	}
-
 	// no filter chips in this row, so filter_chips.css's Sort gap is set here
 	.sort-selector-group {
 		margin-inline-start: calc(var(--spacing) * 2 - var(--margin-xs));
@@ -945,7 +935,7 @@ input.list-group-checkbox {
 	touch-action: none;
 }
 
-// the rows past this line go under "N more"
+// the rows past this line go in the menu after the tabs
 .list-tab-order-cut {
 	display: flex;
 	align-items: center;
