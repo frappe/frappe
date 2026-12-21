@@ -18,8 +18,8 @@ const in_words = (text, part) => {
  * already shows it as the ID, and two values worth seeing first. The page head
  * shows the ID and the status badge, or the doctype when the ID is a random
  * hash or UUID (see frappe.ui.form.get_breadcrumbs). The values are the fields marked In
- * Preview, or the mandatory ones when none is (as in link previews), skipping
- * empty, hidden and unreadable ones and any already in the title or ID.
+ * Preview, topped up with the mandatory ones, skipping empty, hidden and
+ * unreadable ones and any already in the title or ID.
  */
 frappe.ui.form.MobileOverview = class MobileOverview {
 	constructor(frm) {
@@ -86,21 +86,21 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 
 	fields() {
 		const frm = this.frm;
-		return frappe.meta
-			.get_display_fields(frm.meta, "in_preview", {
-				usable: ({ fieldname }) => {
-					const df = frm.get_docfield(fieldname);
-					return (
-						!df.hidden &&
-						!df.hidden_due_to_dependency &&
-						fieldname !== frm.meta.title_field &&
-						fieldname !== "status" &&
-						fieldname !== "naming_series" &&
-						!is_null(frm.doc[fieldname]) &&
-						frappe.perm.get_field_display_status(df, frm.doc, frm.perm) !== "None"
-					);
-				},
-			})
-			.map(({ fieldname }) => frm.get_docfield(fieldname));
+		const usable = ({ fieldname }) => {
+			const df = frm.get_docfield(fieldname);
+			return (
+				!df.hidden &&
+				!df.hidden_due_to_dependency &&
+				fieldname !== frm.meta.title_field &&
+				fieldname !== "status" &&
+				fieldname !== "naming_series" &&
+				!is_null(frm.doc[fieldname]) &&
+				frappe.perm.get_field_display_status(df, frm.doc, frm.perm) !== "None"
+			);
+		};
+		const pick = (flag) => frappe.meta.get_display_fields(frm.meta, flag, { usable });
+		return [...new Set([...pick("in_preview"), ...pick("reqd")])].map(({ fieldname }) =>
+			frm.get_docfield(fieldname)
+		);
 	}
 };
