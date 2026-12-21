@@ -3,7 +3,7 @@
 
 import gzip
 import json
-import os
+from pathlib import Path
 
 import frappe
 from frappe.integrations.doctype.oauth_signing_key.oauth_signing_key import (
@@ -52,11 +52,14 @@ class TestOAuthSigningKey(IntegrationTestCase):
 		self.addCleanup(delete_committed_docs, "OAuth Signing Key", key.name)
 		encrypted = frappe.db.get_value(PRIVATE_KEY_TABLE, {"name": key.name}, "private_key", order_by=None)
 
-		for for_mariadb in {False, frappe.db.db_type == "sqlite"}:
+		dump_formats = [False]
+		if frappe.db.db_type == "sqlite":
+			dump_formats.append(True)
+		for for_mariadb in dump_formats:
 			with self.subTest(for_mariadb=for_mariadb):
 				backup = new_backup(ignore_files=True, force=True, for_mariadb=for_mariadb)
-				self.addCleanup(os.remove, backup.backup_path_db)
-				self.addCleanup(os.remove, backup.backup_path_conf)
+				self.addCleanup(Path(backup.backup_path_db).unlink, missing_ok=True)
+				self.addCleanup(Path(backup.backup_path_conf).unlink, missing_ok=True)
 
 				self.assertNotIn("-partial-", backup.backup_path_db)
 				with gzip.open(backup.backup_path_db) as dump:

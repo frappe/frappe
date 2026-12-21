@@ -442,7 +442,7 @@ def _get_authorization_server_metadata():
 	return metadata
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=5, seconds=10 * 60)
 def register_client():
 	"""

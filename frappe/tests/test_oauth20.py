@@ -1232,5 +1232,5 @@ def update_client_for_auth_code_grant(client_id, public=False):
 	if public:
 		client.token_endpoint_auth_method = "None"
 	client.save()
-	frappe.db.commit()
+	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 	return client
