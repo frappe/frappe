@@ -97,7 +97,7 @@ def reset_notes():
 	return frappe.cache.get_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}")
 
 
-def _get_unseen_notes():
+def _get_unseen_notes(login_manager):
 	from frappe.query_builder.terms import ParameterizedValueWrapper, SubQuery
 
 	note = frappe.qb.DocType("Note")
@@ -110,10 +110,10 @@ def _get_unseen_notes():
 			(note.notify_on_login == 1)
 			& (note.expire_notification_on > frappe.utils.now())
 			& (
-				ParameterizedValueWrapper(frappe.session.user).notin(
+				ParameterizedValueWrapper(login_manager.user).notin(
 					SubQuery(frappe.qb.from_(nsb).select(nsb.user).where(nsb.parent == note.name))
 				)
 			)
 		)
 	).run(as_dict=1)
-	frappe.cache.set_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}", results)
+	frappe.cache.set_value(f"{UNSEEN_NOTES_KEY}{login_manager.user}", results)
