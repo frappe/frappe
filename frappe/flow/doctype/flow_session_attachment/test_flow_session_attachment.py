@@ -225,6 +225,19 @@ class TestBuildTurn(IntegrationTestCase):
 		)
 		return self.enterContext(patch("frappe.flow.knowledge.attachment_store.add"))
 
+	def test_only_a_file_the_chat_keeps_saves_its_text_on_its_row(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "files"}).insert()
+		loose = _file(content="loose body")
+		theirs = _file(
+			file_name="theirs.txt", content="their body", attached_to_doctype="ToDo", attached_to_name=todo.name
+		)
+		turn = build_turn(self.session, "read", [loose.name, theirs.name])
+		self.assertIn("their body", turn.message)
+		self.assertEqual(
+			{row["file"]: row["extracted_text"] for row in turn.attachment_rows},
+			{loose.name: "loose body", theirs.name: None},
+		)
+
 	def test_text_is_inlined_once_with_the_servers_file_marker(self):
 		file_doc = _file(file_name="q&a.txt", content="the body")
 		turn = build_turn(self.session, "summarize", [file_doc.name, file_doc.name])
