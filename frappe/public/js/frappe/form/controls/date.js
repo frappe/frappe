@@ -3,6 +3,11 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 	make_input() {
 		super.make_input();
 		this.make_picker();
+		this.$input[0].addEventListener(
+			"change",
+			(e) => this._suppress_change && e.stopImmediatePropagation(),
+			true
+		);
 	}
 	make_picker() {
 		this.set_date_options();
@@ -104,11 +109,6 @@ frappe.ui.form.ControlDate = class ControlDate extends frappe.ui.form.ControlDat
 
 	set_datepicker() {
 		this.datepicker = new AirDatepicker(this.$input[0], this.datepicker_options);
-		this.$input[0].addEventListener(
-			"change",
-			(e) => this._suppress_change && e.stopImmediatePropagation(),
-			true
-		);
 	}
 	get_now_date() {
 		return frappe.datetime
@@ -300,6 +300,8 @@ frappe.ui.form.add_seconds_slider = (datepicker) => {
 	datepicker.show = () => {
 		show();
 		add_slider();
+		// the slider makes it taller
+		datepicker.setPosition();
 	};
 	add_slider();
 };
@@ -309,9 +311,10 @@ document.addEventListener(
 	"scroll",
 	() => {
 		if (!positioned_datepicker?.$datepicker.classList.contains("-active-")) return;
-		const { $target } = positioned_datepicker;
+		const { $target, $datepicker } = positioned_datepicker;
 		const input = $target.getBoundingClientRect();
-		if (document.elementFromPoint(input.left + 1, input.top + input.height / 2) !== $target) {
+		const shown = document.elementFromPoint(input.left + 1, input.top + input.height / 2);
+		if (shown !== $target && !$datepicker.contains(shown)) {
 			$target.blur();
 			return;
 		}
@@ -320,17 +323,27 @@ document.addEventListener(
 	{ capture: true, passive: true }
 );
 
+frappe.ui.form.release_datepicker = (field) => {
+	if (positioned_datepicker?.$target === field.$input[0]) positioned_datepicker = null;
+	field.datepicker.destroy();
+	field.datepicker = null;
+};
+
 frappe.ui.form.position_datepicker = ({ $datepicker, $target }) => {
 	positioned_datepicker = { $datepicker, $target };
 	const offset = 4;
 	const input = $target.getBoundingClientRect();
 	const picker = $datepicker.getBoundingClientRect();
-	const visible_top = document.querySelector(".page-head")?.getBoundingClientRect().bottom || 0;
 	const space_below = window.innerHeight - input.bottom;
+	const visible_top = document.querySelector(".page-head")?.getBoundingClientRect().bottom || 0;
 	const space_above = input.top - Math.max(visible_top, 0);
 	const above = space_below < picker.height + offset && space_above > picker.height + offset;
 	const top = above ? input.top - picker.height - offset : input.bottom + offset;
-	const left = frappe.utils.is_rtl() ? input.right - picker.width : input.left;
+	const max_left = document.documentElement.clientWidth - picker.width - offset;
+	const left = Math.min(
+		frappe.utils.is_rtl() ? input.right - picker.width : input.left,
+		max_left
+	);
 	$datepicker.style.top = `${top + window.scrollY}px`;
 	$datepicker.style.left = `${Math.max(left, 0) + window.scrollX}px`;
 };

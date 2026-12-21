@@ -42,3 +42,12 @@
 ) {
 	// Deprecated: Does not work as expected anymore. Also, this never worked in Safari.
 }
+
+// hover only with a real pointer: touch keeps :hover on the last button tapped
+@mixin hover-only-with-pointer {
+	@media (hover: hover) {
+		&:hover {
+			@content;
+		}
+	}
+}

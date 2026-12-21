@@ -114,6 +114,7 @@ const props = withDefaults(defineProps<LinkProps>(), {
 	redirectable: false,
 	editable: false,
 	disabled: false,
+	extraOptions: () => [],
 });
 
 const model = defineModel<string | null>({ default: null });
@@ -150,7 +151,8 @@ const forwardedSlots = computed(() =>
 const sections = computed(() => linkSections(props.filters, props.groups));
 const options = useLinkSearches(
 	() => props.doctype,
-	() => sections.value ?? [{ filters: props.filters }]
+	() => sections.value ?? [{ filters: props.filters }],
+	() => props.query
 );
 
 // The search labels by title; relabelling its options by ID matches `toIdOption` on the raw rows.
@@ -164,13 +166,23 @@ const searchOptions = computed<LinkOption[]>(
 	() => grouped.value?.flatMap((section) => section.options) ?? answers.value?.[0] ?? []
 );
 
+const typed = ref("");
+const extraOptions = computed(() =>
+	props.extraOptions.filter((option) =>
+		option.label.toLowerCase().includes(typed.value.toLowerCase())
+	)
+);
+const extraValue = computed(() =>
+	props.extraOptions.find((option) => option.value === model.value)
+);
+
 // With no `title` from the caller, the value's own title is read, so it shows before the search runs.
 const readTitle = useLinkTitle(
 	() => props.doctype,
 	model,
-	() => !props.title && !props.idLabels
+	() => !props.title && !props.idLabels && !extraValue.value
 );
-const title = computed(() => props.title || readTitle.value);
+const title = computed(() => props.title || extraValue.value?.label || readTitle.value);
 
 const createNewOption: ComboboxCustomOption = {
 	type: "custom",
@@ -184,7 +196,9 @@ const createNewOption: ComboboxCustomOption = {
 
 // Until the search finds the value, its title leads the list, above any section.
 const titleOption = computed<LinkOption | null>(() => {
-	const known = searchOptions.value.some((option) => option.value === model.value);
+	const known = [...extraOptions.value, ...searchOptions.value].some(
+		(option) => option.value === model.value
+	);
 	return title.value && model.value && !known
 		? { label: title.value, value: model.value }
 		: null;
@@ -192,6 +206,7 @@ const titleOption = computed<LinkOption | null>(() => {
 
 const linkOptions = computed<ComboboxOption[]>(() => [
 	...(titleOption.value ? [titleOption.value] : []),
+	...extraOptions.value,
 	...(grouped.value ?? searchOptions.value),
 	...(props.creatable ? [createNewOption] : []),
 ]);
@@ -234,6 +249,7 @@ const handleInputChange = debounce((value: string) => {
 
 function onInput(value: string) {
 	typing.value = !!props.panel;
+	typed.value = value;
 	handleInputChange(value);
 }
 
@@ -248,16 +264,24 @@ watch(
 	(isOpen) => {
 		if (isOpen) showAllOptions();
 		else typing.value = false;
+		typed.value = "";
 	},
 	{ immediate: true }
 );
 watch(model, () => (typing.value = false));
 
 // By value: a form resolves a field's filters afresh on each render.
-watch([() => props.doctype, () => JSON.stringify([props.filters ?? {}, props.groups])], () => {
-	searched = null;
-	if (open.value) loadOptions("");
-});
+watch(
+	[
+		() => props.doctype,
+		() => props.query,
+		() => JSON.stringify([props.filters ?? {}, props.groups]),
+	],
+	() => {
+		searched = null;
+		if (open.value) loadOptions("");
+	}
+);
 
 onBeforeUnmount(() => handleInputChange.cancel());
 

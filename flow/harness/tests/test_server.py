@@ -941,12 +941,14 @@ def test_compact_verb_summarizes_and_conflicts(tmp_path, monkeypatch):
 
 
 def test_models_endpoint_discovers_configured_providers_only(tmp_path, monkeypatch):
-	from flow_harness.model import discovery
+	from flow_harness.model import catalog, discovery
 	from flow_harness.model.catalog import PROVIDERS
 
 	for provider in PROVIDERS:
 		for name in provider.api_key_envs:
 			monkeypatch.delenv(name, raising=False)
+	gpt_4o = {"context": 128_000, "output": 16_384, "images": True, "tools": True}
+	monkeypatch.setattr(catalog, "_bundled_models", lambda: {"openai": {"gpt-4o": gpt_4o}})
 
 	async def fake_http_models(url, auth, client, *, provider_id=None):
 		assert provider_id == "openai"

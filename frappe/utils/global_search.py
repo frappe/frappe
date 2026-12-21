@@ -512,7 +512,7 @@ def delete_for_document(doc):
 	frappe.db.delete("__global_search", {"doctype": doc.doctype, "name": doc.name})
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def search(text: str, start: int = 0, limit: int = 20, doctype: str = ""):
 	"""
 	Search for given text in __global_search

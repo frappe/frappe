@@ -62,6 +62,8 @@ class TestHideCustomizations(IntegrationTestCase):
 	def new_custom_field(self) -> str:
 		"""`in_create_custom_fields` skips the schema sync, whose DDL would commit the row."""
 		fieldname = f"custom_{frappe.generate_hash(length=8)}"
+		# the flag also skips clearing the cache, so a meta built with this field would outlive the rollback
+		self.addCleanup(frappe.clear_cache, doctype=self.target)
 		frappe.flags.in_create_custom_fields = True
 		try:
 			frappe.get_doc(

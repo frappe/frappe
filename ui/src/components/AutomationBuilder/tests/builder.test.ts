@@ -133,11 +133,11 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-function mountBuilder() {
+function mountBuilder(props = {}) {
   const element = document.createElement("div");
   document.body.append(element);
   const dirty = vi.fn();
-  const app = createApp(Builder, { doctype: "ToDo", "onUpdate:dirty": dirty });
+  const app = createApp(Builder, { doctype: "ToDo", "onUpdate:dirty": dirty, ...props });
   app.mount(element);
   cleanup.push(() => {
     app.unmount();
@@ -263,4 +263,31 @@ it("preserves step keys edited during a pending save", async () => {
   expect(api.call.mock.calls[1][1].doc.actions[0].step_key).toBe(
     "renamed_wait"
   );
+});
+
+it("saves an existing flow as the host's run-as user without marking it dirty", async () => {
+  api.call.mockImplementation(async (method, args) =>
+    method === "frappe.client.get"
+      ? saved({
+          doctype: "Automation Flow",
+          title: "Loaded",
+          document_type: "ToDo",
+          run_as: "Document Owner",
+          automation_user: "admin@example.com",
+          actions: [],
+        })
+      : saved(args.doc)
+  );
+  const { element, dirty } = mountBuilder({
+    automationName: "AUTO-1",
+    runAsUser: "me@example.com",
+  });
+  await settle();
+  expect(dirty).toHaveBeenLastCalledWith(false);
+  await title(element, "Edited");
+  click(element, "Save");
+  await settle();
+  const doc = api.call.mock.calls.find(([method]) => method === "frappe.client.save")[1].doc;
+  expect(doc.run_as).toBe("Automation User");
+  expect(doc.automation_user).toBe("me@example.com");
 });

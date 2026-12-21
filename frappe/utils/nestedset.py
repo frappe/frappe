@@ -183,7 +183,7 @@ def update_move_node(doc: Document, parent_field: str):
 	).run()
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def rebuild_tree_for_doctype(doctype: str) -> None:
 	"""Rebuild the nested set of a tree doctype on request."""
 	frappe.only_for("System Manager")

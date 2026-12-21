@@ -80,25 +80,12 @@ ASSISTANT_INSTRUCTIONS = (
 )
 
 
-def ensure_builtin_assistant(model: str) -> None:
-	"""Give the Assistant its first model, or a new one when its own is gone. Otherwise a
-	new model changes nothing: keeping the Assistant current is migrate's job."""
-	from frappe.flow.lib.trigger import sync_triggers
-
-	current = frappe.db.get_value("Flow Agent", ASSISTANT_AGENT_NAME, "model")
-	if current and frappe.db.exists("Flow Model", current):
-		return
-	sync_builtin_assistant(model=model)
-	# apps' triggers for the Assistant were left out while it did not exist
-	sync_triggers()
-
-
 def sync_assistant_skills(_app: str) -> None:
 	"""after_app_install and after_app_uninstall: the Assistant gets or loses that app's skills."""
 	sync_builtin_assistant()
 
 
-def sync_builtin_assistant(model: str | None = None) -> None:
+def sync_builtin_assistant() -> None:
 	"""Ensure the system Assistant agent exists and is up-to-date, with every app's skills plus
 	the skills and knowledge the site added. Called from after_migrate."""
 	from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
@@ -108,10 +95,6 @@ def sync_builtin_assistant(model: str | None = None) -> None:
 
 	sync_builtin_tools()
 	skills = sync_skills()
-
-	model_name = model or frappe.db.get_value("Flow Model", {"enabled": 1}, "name")
-	if not model_name:
-		return
 
 	knowledge = []
 	if frappe.db.exists("Flow Agent", ASSISTANT_AGENT_NAME):
@@ -123,7 +106,6 @@ def sync_builtin_assistant(model: str | None = None) -> None:
 
 	Agent(
 		name=ASSISTANT_AGENT_TITLE,
-		model=model_name,
 		instructions=ASSISTANT_INSTRUCTIONS,
 		tools=BUILTIN_TOOLS,
 		knowledge=knowledge,

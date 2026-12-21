@@ -24,6 +24,18 @@ def test_roundtrip_with_typed_getters_and_listing(tmp_path):
 	assert store.get("codex") is None
 
 
+def test_a_custom_endpoint_keeps_its_api_and_one_saved_before_speaks_chat_completions(tmp_path):
+	path = tmp_path / "creds.json"
+	store = CredentialStore(str(path))
+	store.set_custom("custom-box", display_name="Box", base_url="http://box", models=("box/m",), api="gemini")
+	assert CredentialStore(str(path)).get_custom("custom-box").api == "gemini"
+
+	path.write_text(
+		'{"custom-old": {"type": "custom", "name": "Old", "base_url": "http://old", "models": ["old/m"]}}'
+	)
+	assert CredentialStore(str(path)).get_custom("custom-old").api == "chat_completions"
+
+
 def test_file_is_0600_in_a_0700_directory_and_repaired_on_access(tmp_path):
 	path = tmp_path / "sub" / "creds.json"
 	store = CredentialStore(str(path))

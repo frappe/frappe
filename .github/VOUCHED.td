@@ -11,6 +11,7 @@
 #   - Denounce with minus prefix: -username or -platform:username.
 #   - Optional details after a space following the handle.
 0xD0M1M0
+aakvatech
 Abdeali099
 akurungadam
 Anish59312

@@ -74,3 +74,29 @@ test.describe("Dialog primary action", () => {
 			.toBe("Quick Entry Title");
 	});
 });
+
+test("quick entry releases its date picker and restores the date when reopened", async ({
+	page,
+}) => {
+	await page.goto("/desk/todo");
+	await page
+		.getByRole("button", { name: /^Add( To ?Do)?$/i })
+		.first()
+		.click();
+	await page.waitForFunction(() => window.cur_dialog?.display);
+	const dialog = await page.evaluateHandle(() => window.cur_dialog);
+	await dialog.evaluate((d) => d.set_value("date", "2026-04-15"));
+	await dialog.evaluate((d) => d.hide());
+	await expect.poll(() => dialog.evaluate((d) => d.$wrapper[0].isConnected)).toBe(false);
+	expect(await dialog.evaluate((d) => d.fields_dict.date.datepicker)).toBeNull();
+
+	await dialog.evaluate((d) => {
+		d.show();
+	});
+	await shown_dialog(dialog);
+	expect(await dialog.evaluate((d) => d.get_value("date"))).toBe("2026-04-15");
+	expect(
+		await dialog.evaluate((d) => d.fields_dict.date.datepicker.selectedDates[0]?.getDate())
+	).toBe(15);
+	await dialog.evaluate((d) => d.hide());
+});

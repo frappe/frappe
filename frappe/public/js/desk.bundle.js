@@ -10,6 +10,7 @@ import "./frappe/ui/messages.js";
 
 import "./frappe/ui/components/button.js";
 import "./frappe/ui/components/badge.js";
+import "./frappe/ui/components/tag.js";
 import "./frappe/ui/components/skeleton.js";
 import "./frappe/ui/components/divider.js";
 import "./frappe/ui/components/avatar.js";
@@ -44,6 +45,7 @@ import "./frappe/ui/sidebar/sidebar_item.html";
 import "./frappe/ui/sidebar/sidebar.js";
 import "./frappe/ui/sidebar/card.html";
 import "./frappe/ui/sidebar/card.js";
+import "./frappe/ui/cloud_settings.js";
 import "./frappe/ui/link_preview.js";
 
 import "./frappe/request.js";
@@ -75,6 +77,7 @@ import "./frappe/form/link_selector.js";
 import "./frappe/form/multi_select_dialog.js";
 import "./frappe/ui/dialog.js";
 import "./frappe/ui/settings_dialog.js";
+import "./frappe/ui/ai_agent_help.js";
 import "./frappe/ui/capture.js";
 import "./frappe/ui/permission_dialog.js";
 import "./frappe/ui/app_icon.js";
@@ -113,6 +116,11 @@ import "./frappe/views/container.js";
 import "./frappe/views/breadcrumbs.js";
 import "./frappe/views/factory.js";
 import "./frappe/views/pageview.js";
+import "./frappe/views/reports/report_loader.js";
+import "./frappe/views/reports/report_factory.js";
+import "./frappe/views/reports/report_utils.js";
+import "./frappe/views/reports/print_grid.html";
+import "./frappe/views/reports/print_tree.html";
 
 import "./frappe/ui/toolbar/awesome_bar.js";
 import "./frappe/ui/notifications/notifications.js";
@@ -138,12 +146,13 @@ import "./frappe/ui/workspace_sidebar_loading_skeleton.html";
 import "./frappe/legacy_gravatar_cleanup.js";
 import "./frappe/new_navigation_nudge.js";
 import "./frappe/desk.js";
+import "./frappe/multi_account.js";
 import "./frappe/query_string.js";
 
 import "./frappe/utils/dashboard_utils.js";
 import "./frappe/ui/chart.js";
 import "./frappe/ui/datatable.js";
-import "./frappe/ui/driver.js";
+import "./frappe/ui/like.js";
 import "./frappe/scanner";
 
 import "./frappe/ui/address_autocomplete/autocomplete_dialog.js";

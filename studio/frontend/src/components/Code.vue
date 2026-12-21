@@ -23,9 +23,9 @@
 			:autofocus="autofocus"
 			:indent-with-tab="true"
 			:style="{ height: height, maxHeight: maxHeight }"
+			:class="variant === 'subtle' && SUBTLE_CLASSES"
 			:disabled="readonly"
 			@ready="onEditorReady"
-			@blur="syncToParent"
 		/>
 
 		<span
@@ -93,6 +93,7 @@ const props = withDefaults(
 		required?: boolean
 		readonly?: boolean
 		borderless?: boolean
+		variant?: "outline" | "subtle"
 		emitOnChange?: boolean
 		actionButton?: {
 			icon: string
@@ -110,10 +111,15 @@ const props = withDefaults(
 		showLineNumbers: true,
 		completions: null,
 		borderless: false,
+		variant: "outline",
 		emitOnChange: false,
 	},
 )
 const emit = defineEmits(["update:modelValue", "save"])
+
+// frappe-ui's subtle input: gray at rest, white with a border when focused
+const SUBTLE_CLASSES =
+	"[&_.cm-editor]:!border-[--surface-gray-2] [&_.cm-editor]:!bg-surface-gray-2 [&_.cm-editor]:transition-colors [&_.cm-editor:not(.cm-focused):hover]:!border-outline-elevation-2 [&_.cm-editor:not(.cm-focused):hover]:!bg-surface-gray-3 [&_.cm-editor.cm-focused]:!border-outline-gray-4 [&_.cm-editor.cm-focused]:!bg-surface-base [&_.cm-editor.cm-focused]:shadow-sm"
 const store = useStudioStore()
 
 const code = ref<string>("")
@@ -272,6 +278,9 @@ const extensions = computed(() => {
 				event.stopPropagation()
 			},
 		}),
+		// CodeMirror's own blur event comes 10 ms late. A fast click on the canvas selects
+		// another block in that time, and the value then goes to the wrong block or is lost.
+		EditorView.domEventObservers({ blur: syncToParent }),
 		keymap.of([{ key: "Tab", run: indentMore, shift: indentLess }]),
 		props.placeholder ? placeholderExtension(props.placeholder) : [],
 	]
@@ -297,7 +306,6 @@ const getAutocompletionOptions = () => {
 	return autocompletion({
 		activateOnTyping: true,
 		maxRenderedOptions: 10,
-		closeOnBlur: false,
 		icons: false,
 		optionClass: () => "flex h-7 !px-2 items-center rounded-4 !text-ink-gray-5",
 		...(props.overrideCompletions && { override: completionSources.value }),

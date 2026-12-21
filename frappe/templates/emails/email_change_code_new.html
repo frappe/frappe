@@ -1,0 +1,6 @@
+<h1 class="email-title">{{ _("Confirm your new email") }}</h1>
+<div class="email-body">
+	<p>{{ _("Enter this code to use this address for your {0} account. It expires in {1} minutes.").format(app_name, minutes) }}</p>
+	<div class="email-code">{{ code }}</div>
+	<p class="email-ignore">{{ _("If you didn't ask for this, you can safely ignore this email. Nothing will change.") }}</p>
+</div>

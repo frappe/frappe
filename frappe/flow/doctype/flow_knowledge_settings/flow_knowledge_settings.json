@@ -15,10 +15,11 @@
  ],
  "fields": [
   {
-   "description": "Flow Model used to embed chunks and queries. Its Model ID must be an embedding model, e.g. <code>openai/text-embedding-3-small</code>.",
+   "description": "Flow Model used to embed chunks and queries. Lists the models with Embedding model checked; the first one added is set here, e.g. <code>openai/text-embedding-3-small</code>.",
    "fieldname": "embedding_model",
    "fieldtype": "Link",
    "label": "Embedding Model",
+   "link_filters": "[[\"Flow Model\", \"enabled\", \"=\", 1], [\"Flow Model\", \"embedding\", \"=\", 1]]",
    "options": "Flow Model"
   },
   {

@@ -87,4 +87,9 @@ describe("Grid rowClickEdits", () => {
     );
     expect(items).toEqual(["Edit", "Insert Above", "Insert Below", "Duplicate"]);
   });
+
+  it("shows no row keys, which work only while cells take typing", () => {
+    const { grid } = render({ rowClickEdits: true });
+    expect(grid.querySelectorAll("[data-menu-suffix]")).toHaveLength(0);
+  });
 });
