@@ -330,3 +330,4 @@ frappe.patches.v16_0.unsubscribe_placeholder_emails
 frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v16_0.seed_naming_rule_series
+frappe.patches.v17_0.add_reference_index_to_integration_request
