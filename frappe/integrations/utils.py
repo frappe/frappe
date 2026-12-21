@@ -27,6 +27,7 @@ class OAuth2DynamicClientMetadata(BaseModel):
 	token_endpoint_auth_method: str | None = "client_secret_basic"
 	grant_types: list[str] | None = ["authorization_code"]
 	response_types: list[str] | None = ["code"]
+	id_token_signed_response_alg: str | None = None
 
 	#  Client identifiers shown to user
 	client_name: str
@@ -293,6 +294,9 @@ def create_new_oauth_client(client: OAuth2DynamicClientMetadata):
 		doc.token_endpoint_auth_method = "None"
 	if client.token_endpoint_auth_method == "client_secret_post":
 		doc.token_endpoint_auth_method = "Client Secret Post"
+
+	if client.id_token_signed_response_alg == "HS256":
+		doc.id_token_signing_algorithm = "HS256"
 
 	doc.save(ignore_permissions=True)
 	return doc

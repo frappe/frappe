@@ -348,6 +348,7 @@ frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
 frappe.patches.v17_0.set_flow_default_model
 frappe.patches.v17_0.add_reference_index_to_integration_request
+frappe.patches.v17_0.add_oauth_signing_keys
 
 [post_fixture_sync]
 frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides

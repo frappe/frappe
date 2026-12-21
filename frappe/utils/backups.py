@@ -33,6 +33,8 @@ verbose = False
 compress = False
 _verbose = verbose
 base_tables = ["__Auth", "__global_search", "__UserSettings"]
+# A site makes a new signing key when it has none, so a lost key is easy to replace.
+NEVER_BACKED_UP_TABLES = ("__OAuthSigningKey",)
 
 BACKUP_ENCRYPTION_CONFIG_KEY = "backup_encryption_key"
 REMOTE_BLOB_BATCH_SIZE = 1000
@@ -48,6 +50,7 @@ def backup_sqlite_database(database_path: str | os.PathLike, backup_path: str | 
 			contextlib.closing(sqlite3.connect(snapshot_path)) as snapshot,
 		):
 			source.backup(snapshot)
+			delete_never_backed_up_rows(snapshot)
 
 		# This path is created inside our private temporary directory; it contains no user input.
 		with (
@@ -55,6 +58,20 @@ def backup_sqlite_database(database_path: str | os.PathLike, backup_path: str | 
 			gzip.open(backup_path, "wb") as compressed_backup,
 		):
 			copyfileobj(snapshot, compressed_backup)
+
+
+def delete_never_backed_up_rows(snapshot: sqlite3.Connection) -> None:
+	existing_tables = {
+		name for (name,) in snapshot.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+	}
+	deleted_rows = 0
+	for table in NEVER_BACKED_UP_TABLES:
+		if table in existing_tables:
+			deleted_rows += snapshot.execute(f'DELETE FROM "{table}"').rowcount
+	snapshot.commit()
+	if deleted_rows:
+		# SQLite leaves deleted rows readable in free pages until the file is rebuilt
+		snapshot.execute("VACUUM")
 
 
 def get_remote_blob_filters(is_private: bool) -> dict:
@@ -540,7 +557,9 @@ class BackupGenerator:
 	def take_mariadb_dump(self, db_path: Path) -> None:
 		from frappe.database.sqlite.mariadb_dump import MariaDBDumpWriter
 
-		writer = MariaDBDumpWriter(db_path, self.backup_includes, self.backup_excludes, self.verbose)
+		writer = MariaDBDumpWriter(
+			db_path, self.backup_includes, [*self.backup_excludes, *NEVER_BACKED_UP_TABLES], self.verbose
+		)
 		writer.write(self.backup_path_db, self.get_dump_header())
 
 	def take_dump(self):
@@ -571,14 +590,20 @@ class BackupGenerator:
 		if self.db_type == "mariadb":
 			if self.backup_includes:
 				extra.extend(self.backup_includes)
-			elif self.backup_excludes:
-				extra.extend([f"--ignore-table={self.db_name}.{table}" for table in self.backup_excludes])
+			else:
+				extra.extend(
+					f"--ignore-table={self.db_name}.{table}"
+					for table in (*self.backup_excludes, *NEVER_BACKED_UP_TABLES)
+				)
 
 		elif self.db_type == "postgres":
 			if self.backup_includes:
 				extra.extend([f'--table=public."{table}"' for table in self.backup_includes])
-			elif self.backup_excludes:
-				extra.extend([f'--exclude-table-data=public."{table}"' for table in self.backup_excludes])
+			else:
+				extra.extend(
+					f'--exclude-table-data=public."{table}"'
+					for table in (*self.backup_excludes, *NEVER_BACKED_UP_TABLES)
+				)
 
 		from frappe.database import get_command
 
