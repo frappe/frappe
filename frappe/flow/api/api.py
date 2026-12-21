@@ -114,13 +114,14 @@ def create_session(
 	title: str | None = None,
 	approval_mode: str | None = None,
 ) -> dict[str, Any]:
-	"""Start a session with `agent` (the Assistant by default); `approval_mode` defaults to Auto."""
+	"""Start a session with `agent` (the Assistant by default); `approval_mode` defaults to the
+	mode the user keeps for new chats, else Auto."""
 	frappe.has_permission("Flow Session", "create", throw=True)
 	doc = new_session(
 		agent or None,
 		model=model or None,
 		title=(title or "").strip() or None,
-		approval_mode=approval_mode or None,
+		approval_mode=approval_mode or _saved_approval_mode(),
 	)
 	return _session_payload(doc)
 
@@ -343,6 +344,13 @@ def set_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
 	saved = {**_user_prefs(), **prefs}
 	frappe.defaults.set_user_default(USER_PREFS_KEY, json.dumps(saved))
 	return saved
+
+
+def _saved_approval_mode() -> str | None:
+	from frappe.flow.doctype.flow_session.flow_session import APPROVAL_MODES
+
+	mode = _user_prefs().get("mode")
+	return next((label for label, key in APPROVAL_MODES.items() if key == mode), None)
 
 
 def _user_prefs() -> dict[str, Any]:
