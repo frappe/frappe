@@ -254,6 +254,12 @@ class CustomField(Document):
 				).format(frappe.bold(self.label))
 			)
 
+		from frappe.core.doctype.doctype.doctype import validate_fetch_sources_kept
+
+		if not self.flags.ignore_fetch_sources and frappe.db.exists("DocType", self.dt):
+			standard_fields = [df for df in frappe.get_meta(self.dt).fields if not df.get("is_custom_field")]
+			validate_fetch_sources_kept(self.dt, {self.fieldname}, standard_fields)
+
 		# delete property setter entries
 		delete_property_setter(self.dt, field_name=self.fieldname)
 
@@ -442,6 +448,10 @@ def rename_fieldname(custom_field: str, fieldname: str):
 	if old_fieldname == new_fieldname:
 		frappe.msgprint(_("Old and new fieldnames are same."), alert=True)
 		return
+
+	from frappe.core.doctype.doctype.doctype import validate_fetch_sources_kept
+
+	validate_fetch_sources_kept(parent_doctype, {old_fieldname})
 
 	if frappe.db.has_column(field.dt, old_fieldname):
 		frappe.db.rename_column(parent_doctype, old_fieldname, new_fieldname)
