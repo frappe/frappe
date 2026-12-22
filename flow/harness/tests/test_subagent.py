@@ -420,6 +420,39 @@ async def test_subagent_arguments_are_resolved_or_refused(tmp_path):
 	assert {e["subagent_id"] for e in events if e.get("subagent_id")} == {"c1", "c6", "c7"}
 
 
+async def test_without_the_general_agent_a_call_must_name_one(tmp_path):
+	agents = [SubagentConfig(name="Lookup", description="finds things")]
+	session, events = _session(tmp_path, subagents=agents, general_subagent=False)
+	model = ScriptedModel(
+		{
+			"go": [
+				AssistantMessage(
+					content=[
+						_spawn("c1", "x"),
+						_spawn("c2", "x", agent="general"),
+						_spawn("c3", "find it", agent="Lookup"),
+					]
+				),
+				AssistantMessage(content="done"),
+			],
+			"find it": [AssistantMessage(content="found")],
+		}
+	)
+
+	await _run(session, "go", model)
+
+	description = next(
+		t["function"]["description"] for t in model.requests[0].tools if t["function"]["name"] == "subagent"
+	)
+	assert description.endswith("Available agents:\n- Lookup: finds things")
+	results = {r["tool_call_id"]: (r["content"], r["is_error"]) for r in _of(events, "tool_result")}
+	assert results == {
+		"c1": ("[unknown agent 'general'; available: Lookup]", True),
+		"c2": ("[unknown agent 'general'; available: Lookup]", True),
+		"c3": ("found\n\n[subagent_id: c3]", False),
+	}
+
+
 async def test_nothing_inside_a_child_can_delegate(tmp_path):
 	@tool
 	async def delegate(*, ctx: ToolContext) -> ToolResult:
