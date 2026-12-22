@@ -16,6 +16,8 @@ concurrency:
 permissions:
   # Do not change this as GITHUB_TOKEN is being used by roulette
   contents: read
+  # To download the site snapshot of a nightly run
+  actions: read
 
 env:
   # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
@@ -101,6 +103,27 @@ jobs:
           sudo mkdir -p "$PILOT_HOME"
           sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
 
+      # The nightly run installs a fresh site and uploads its database. Other
+      # runs restore the newest one that their base branch contains and migrate.
+      - &snapshot
+        id: snapshot
+        name: Download site snapshot
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          [ "$GITHUB_EVENT_NAME" != "schedule" ] || exit 0
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow sqlite-individual-tests.yml \
+            --event schedule --branch "$BASE" --limit 3 \
+            --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' |
+          while read -r run_id sha; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
+            [[ "$status" =~ ^(ahead|identical)$ ]] || continue
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
+          done || true
+
       # The MariaDB job of server-tests.yml saves this bench. The other jobs only
       # restore it, so PILOT_SHA and the key must match that workflow.
       - &bench-cache
@@ -177,6 +200,10 @@ jobs:
           PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
         run: bash .github/helper/server_tests.sh bench
 
+      - &wait-snapshot
+        name: Wait for the site snapshot
+        wait: snapshot
+
       # Created in the background while the assets are prepared.
       - &site
         id: site
@@ -184,6 +211,7 @@ jobs:
         background: true
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          SAVE_SNAPSHOT: ${{ github.event_name == 'schedule' && matrix.shard == 1 }}
         run: bash .github/helper/server_tests.sh site
 
       # A current bench has Chromium, unless frappe now needs another version.
@@ -221,6 +249,16 @@ jobs:
         name: Wait for the site and Chromium
         wait: [site, chrome]
 
+      # Before the tests, so that a failing test does not lose it.
+      - name: Upload site snapshot
+        if: ${{ github.event_name == 'schedule' && matrix.shard == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-snapshot
+          path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Run Tests
         run: bash .github/helper/server_tests.sh tests
 
@@ -236,6 +274,7 @@ jobs:
     steps:
       # The same setup steps as the job above.
       - *mount
+      - *snapshot
       - *bench-cache
       - *apt-update
       - *tools
@@ -243,6 +282,7 @@ jobs:
       - *system
       - *wait-bench
       - *bench
+      - *wait-snapshot
       - *site
       - *chrome
       - *built-assets

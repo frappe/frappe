@@ -171,6 +171,21 @@ setup_bench() {
 	echo "$packages" > "$BENCH/.ci-packages"
 }
 
+# What `new-site --source-sql` restores. For SQLite that is the database file.
+dump_site() {
+	case "$DB" in
+		mariadb) docker exec mariadb mariadb-dump --user=root --password="$DB_ROOT_PASSWORD" test_frappe ;;
+		# Restored by the site's own user, so without the owners.
+		postgres) docker exec postgres pg_dump --username=postgres --no-owner --no-privileges test_frappe ;;
+		sqlite)
+			# Not a plain copy, which would miss what is still in the WAL.
+			"$SITE_PYTHON" -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute("VACUUM INTO ?", sys.argv[2:])' \
+				sites/test_site/db/test_frappe.db "$RUNNER_TEMP/test_frappe.db"
+			cat "$RUNNER_TEMP/test_frappe.db"
+			;;
+	esac
+}
+
 create_site() {
 	cd "$BENCH"
 
@@ -199,8 +214,7 @@ create_site() {
 		pilot -b ci frappe new-site "${site_args[@]}" --force
 		if [ "$SAVE_SNAPSHOT" == "true" ]; then
 			mkdir -p "$RUNNER_TEMP/new-site-snapshot"
-			docker exec mariadb mariadb-dump --user=root --password="$DB_ROOT_PASSWORD" test_frappe |
-				gzip > "$RUNNER_TEMP/new-site-snapshot/test_frappe.sql.gz"
+			dump_site | gzip > "$RUNNER_TEMP/new-site-snapshot/test_frappe.sql.gz"
 		fi
 	fi
 
