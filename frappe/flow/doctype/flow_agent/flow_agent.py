@@ -219,7 +219,9 @@ class FlowAgent(Document):
 		if self.general_sub_agent or self.sub_agents:
 			return
 		if any(row.tool == builtin_name(SUBAGENT_TOOL_SLUG) for row in self.tools):
-			frappe.throw(_("Turn on General Sub-agent or add a sub-agent: the Sub-agent tool has none to run."))
+			frappe.throw(
+				_("Turn on General Sub-agent or add a sub-agent: the Sub-agent tool has none to run.")
+			)
 
 	def client_tool_config(self, session: str | None = None) -> dict[str, list[Any]]:
 		"""The tools' schemas and which pause for approval. `session` binds attachment search."""

@@ -75,12 +75,14 @@ class TestFlowAgentValidation(IntegrationTestCase):
 			with self.subTest(field=field), self.assertRaisesRegex(frappe.ValidationError, error):
 				agent.save()
 
-
 	def test_a_sub_agent_tool_needs_an_agent_to_run(self):
 		sync_builtin_tools()
-		agent = _agent(self.model_doc.name, general_sub_agent=0, tools=[{"tool": builtin_name(SUBAGENT_TOOL_SLUG)}])
+		agent = _agent(
+			self.model_doc.name, general_sub_agent=0, tools=[{"tool": builtin_name(SUBAGENT_TOOL_SLUG)}]
+		)
 		with self.assertRaisesRegex(frappe.ValidationError, "General Sub-agent"):
 			frappe.get_doc(agent).insert()
+
 
 class TestFlowAgentKnowledgeSearch(IntegrationTestCase):
 	def setUp(self):

@@ -19,7 +19,9 @@ _FAILED = frozenset({"error", "aborted", "max_turns", "budget", "cancelled", "de
 async def subagent(
 	description: Annotated[str, "A three to five word label for the task, shown to the user"],
 	task: Annotated[str, "The complete brief: the goal, what you already know, and exactly what to return"],
-	agent: Annotated[str | None, "The agent to run, from the list below; omitted means general when it is listed"] = None,
+	agent: Annotated[
+		str | None, "The agent to run, from the list below; omitted means general when it is listed"
+	] = None,
 	subagent_id: Annotated[
 		str | None, "Continue an earlier sub-agent, keeping its context, by the id from its result"
 	] = None,
