@@ -15,6 +15,7 @@ from frappe import STANDARD_USERS, _, msgprint, throw
 from frappe.apps import get_default_path
 from frappe.auth import MAX_PASSWORD_SIZE
 from frappe.core.doctype.user_type.user_type import user_linked_with_permission_on_doctype
+from frappe.database import savepoint
 from frappe.desk.doctype.notification_settings.notification_settings import (
 	create_notification_settings,
 	toggle_notifications,
@@ -22,7 +23,8 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 from frappe.desk.notifications import clear_notifications
 from frappe.model.document import Document, get_controller
 from frappe.model.rename_doc import rename_doc
-from frappe.query_builder import Criterion, DocType, Table
+from frappe.query_builder import Criterion, DocType, Order, Table
+from frappe.query_builder.functions import IfNull
 from frappe.rate_limiter import rate_limit
 from frappe.sessions import clear_sessions, hash_sid
 from frappe.twofactor import should_run_2fa
@@ -31,7 +33,10 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
+	get_fullname,
 	get_mail_sender,
+	get_user_by_email,
+	get_user_display_id,
 	now_datetime,
 	today,
 )
@@ -57,6 +62,9 @@ desk_properties = (
 	"show_my_space",
 	"dock_mode",
 )
+
+
+CONTACT_FIELDS = ("first_name", "last_name", "gender", "phone", "mobile_no", "email")
 
 
 class User(Document):
@@ -266,7 +274,7 @@ class User(Document):
 		self.validate_allowed_modules()
 		self.validate_user_image()
 		self.set_time_zone()
-		if self.restrict_ip:
+		if self.restrict_ip and self.has_value_changed("restrict_ip"):
 			self.validate_ip_addr()
 
 		if self.language == "Loading...":
@@ -338,21 +346,30 @@ class User(Document):
 		if self.user_image and len(self.user_image) > 2000:
 			frappe.throw(_("Not a valid User Image."))
 
-	def on_update(self):
+	def _previous_email(self) -> str | None:
+		previous = self.get_doc_before_save()
+		if previous and previous.email != self.email:
+			return previous.email
+
+	def on_update(self):  # nosemgrep: frappe-modifying-but-not-comitting
+		sync_contact = any(self.has_value_changed(field) for field in CONTACT_FIELDS)
+		old_email = self._previous_email()
+
 		# clear new password
 		self.share_with_self()
 		clear_notifications(user=self.name)
 		frappe.clear_cache(user=self.name)
-		now = frappe.in_test or frappe.flags.in_install
 		self.send_password_notification(self.__new_password)
 		self.__new_password = None
-		frappe.enqueue(
-			"frappe.core.doctype.user.user.create_contact",
-			user=self,
-			ignore_mandatory=True,
-			now=now,
-			enqueue_after_commit=True,
-		)
+		if sync_contact:
+			frappe.enqueue(
+				"frappe.core.doctype.user.user.create_contact",
+				user=self,
+				ignore_mandatory=True,
+				old_email=old_email,
+				now=frappe.in_test or frappe.flags.in_install or bool(old_email),
+				enqueue_after_commit=True,
+			)
 
 		# Set user selected timezone
 		if self.time_zone:
@@ -396,13 +413,19 @@ class User(Document):
 		if not cint(self.enabled) and self.name in STANDARD_USERS:
 			frappe.throw(_("User {0} cannot be disabled").format(self.name))
 
-		# clear sessions if disabled
-		if not cint(self.enabled) and getattr(frappe.local, "login_manager", None):
-			frappe.local.login_manager.logout(user=self.name)
+		if not cint(self.enabled):
+			self.end_sessions()
 
 		# toggle notifications based on the user's status
 		toggle_notifications(self.name, enable=cint(self.enabled), ignore_permissions=True)
 		self.disable_email_fields_if_user_disabled()
+
+	def end_sessions(self):
+		"""Log the user out everywhere, also when disabled from the CLI or a background job."""
+		if login_manager := getattr(frappe.local, "login_manager", None):
+			login_manager.logout(user=self.name)
+		else:
+			log_out_after_commit(self.name)
 
 	def set_new_password(self, new_password=None):
 		"""Set New Password for user"""
@@ -607,6 +630,7 @@ class User(Document):
 		args = {
 			"first_name": self.first_name or self.last_name or "user",
 			"user": self.name,
+			"email": self.email,
 			"title": subject,
 			"login_url": get_url(),
 			"created_by": created_by,
@@ -646,8 +670,7 @@ class User(Document):
 
 		# disable the user and log him/her out
 		self.enabled = 0
-		if getattr(frappe.local, "login_manager", None):
-			frappe.local.login_manager.logout(user=self.name)
+		self.end_sessions()
 
 		# delete todos
 		frappe.db.delete("ToDo", {"allocated_to": self.name})
@@ -714,7 +737,7 @@ class User(Document):
 			note.save(ignore_permissions=True)
 
 		# Unlink user from all of its invitation docs
-		invites = frappe.db.get_all("User Invitation", filters={"email": self.name}, pluck="name")
+		invites = frappe.db.get_all("User Invitation", filters={"user": self.name}, pluck="name")
 		for invite in invites:
 			invite_doc = frappe.get_doc("User Invitation", invite)
 			invite_doc.user = None
@@ -803,7 +826,11 @@ class User(Document):
 					show_alert=False,
 				)
 
+		old_email = self.email
 		frappe.db.set_value("User", new_name, "email", new_name)
+		if old_email != new_name and not frappe.flags.in_personal_data_deletion:
+			self.email = new_name
+			create_contact(self, ignore_mandatory=True, old_email=old_email)
 
 		if not merge:
 			frappe.db.set_value("DefaultValue", {"parent": old_name}, "parent", new_name)
@@ -1000,6 +1027,11 @@ class User(Document):
 	def get_restricted_ip_list(self):
 		return get_restricted_ip_list(self)
 
+	def is_ip_in_restricted_networks(self, ip: str | None) -> bool:
+		from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
+
+		return is_ip_in_networks(ip, get_ip_networks(self.restrict_ip or ""))
+
 	@classmethod
 	def find_by_credentials(cls, user_name: str, password: str, validate_password: bool = True):
 		"""Find the user by credentials.
@@ -1058,7 +1090,7 @@ class User(Document):
 			return
 
 		frappe.msgprint(
-			_("Newly created user {0} has no roles enabled.").format(frappe.bold(self.name)),
+			_("Newly created user {0} has no roles enabled.").format(frappe.bold(self.email)),
 			title=_("No Roles Specified"),
 			indicator="orange",
 			primary_action={
@@ -1069,7 +1101,10 @@ class User(Document):
 		)
 
 	def validate_ip_addr(self):
-		self.restrict_ip = ",".join(self.get_restricted_ip_list())
+		from frappe.utils.ip_network import validate_ip_networks
+
+		networks = validate_ip_networks(self.get_restricted_ip_list())
+		self.restrict_ip = ", ".join(str(network) for network in networks)
 
 
 @frappe.whitelist()
@@ -1415,15 +1450,18 @@ def set_first_password(new_password: str) -> None:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=get_password_reset_limit, seconds=60 * 60)
 def reset_password(user: str) -> None:
+	"""Send a password reset link to the user whose email is given."""
 	# Always return the same generic response regardless of whether the user
 	# exists, is disabled, or is restricted. This prevents username enumeration
 	# via different messages or HTTP status codes (CWE-204).
 
 	try:
-		user_doc: User = frappe.get_doc("User", user)
-		if user_doc.name != "Administrator" and user_doc.enabled:
-			user_doc.validate_reset_password()
-			user_doc._reset_password(send_email=True)
+		if user_id := get_user_by_email(user):
+			user_doc: User = frappe.get_doc("User", user_id)
+
+			if user_doc.enabled:
+				user_doc.validate_reset_password()
+				user_doc._reset_password(send_email=True)
 		# For Administrator or disabled users: silently skip — same response below
 	except frappe.DoesNotExistError:
 		frappe.clear_messages()
@@ -1462,9 +1500,11 @@ def user_query(doctype: str, txt: str, searchfield: str, start: int, page_len: i
 	}
 
 	# Check if we have a search term, and decide the filters depending on the search term
-	or_filters = [[searchfield, "like", f"%{txt}%"]]
-	if "name" in searchfield:
-		or_filters += [[field, "like", f"%{txt}%"] for field in ("first_name", "middle_name", "last_name")]
+	search_fields = ["full_name", "email"]
+	if searchfield not in (*search_fields, "name"):
+		search_fields.append(searchfield)
+	or_filters = [[field, "like", f"%{txt}%"] for field in search_fields]
+	or_filters.append(["name", "like", f"{txt}%"])
 
 	if filters:
 		if not (filters.get("ignore_user_type") and frappe.session.data.user_type == "System User"):
@@ -1608,6 +1648,25 @@ def handle_password_test_fail(feedback: dict):
 	)
 
 
+def log_out_after_commit(user: str) -> None:
+	"""Clear the user's sessions once the current transaction commits.
+
+	Not in the open transaction: each session delete commits, and `Sessions` has no index on
+	`user`, so a delete by user would lock out every login until the commit. One callback
+	serves the whole transaction, as each commit in it runs the rest of the after-commit queue.
+	"""
+	pending = frappe.flags.setdefault("users_to_log_out", set())
+	if not pending:
+		frappe.db.after_commit.add(_log_out_pending_users)
+		frappe.db.after_rollback.add(pending.clear)
+	pending.add(user)
+
+
+def _log_out_pending_users() -> None:
+	for user in frappe.flags.pop("users_to_log_out", ()):
+		clear_sessions(user=user, force=True)
+
+
 def throttle_user_creation():
 	if frappe.flags.in_import:
 		return
@@ -1623,78 +1682,125 @@ def get_module_profile(module_profile: str):
 	return module_profile.get("block_modules")
 
 
-def create_contact(user, ignore_links=False, ignore_mandatory=False):
-	from frappe.contacts.doctype.contact.contact import get_contact_name
-
+def create_contact(user, ignore_links=False, ignore_mandatory=False, old_email=None):
 	if user.name in ["Administrator", "Guest"]:
 		return
 
-	contact_name = get_contact_name(user.email)
+	contact_name = get_user_contact(user, old_email)
 	if not contact_name:
-		try:
-			contact = frappe.get_doc(
-				{
-					"doctype": "Contact",
-					"first_name": user.first_name,
-					"last_name": user.last_name,
-					"user": user.name,
-					"gender": user.gender,
-				}
-			)
+		contact = frappe.new_doc(
+			"Contact",
+			first_name=user.first_name,
+			last_name=user.last_name,
+			user=user.name,
+			gender=user.gender,
+		)
 
-			if user.email:
-				contact.add_email(user.email, is_primary=True)
+		if user.email:
+			contact.add_email(user.email, is_primary=True)
 
-			if user.phone:
-				contact.add_phone(user.phone, is_primary_phone=True)
+		if user.phone:
+			contact.add_phone(user.phone, is_primary_phone=True)
 
-			if user.mobile_no:
-				contact.add_phone(user.mobile_no, is_primary_mobile_no=True)
-
-			contact.insert(
-				ignore_permissions=True, ignore_links=ignore_links, ignore_mandatory=ignore_mandatory
-			)
-		except frappe.DuplicateEntryError:
-			pass
+		if user.mobile_no:
+			contact.add_phone(user.mobile_no, is_primary_mobile_no=True)
 	else:
-		try:
-			contact = frappe.get_doc("Contact", contact_name)
-			contact.first_name = user.first_name
-			contact.last_name = user.last_name
-			contact.gender = user.gender
+		contact = frappe.get_doc("Contact", contact_name)
+		contact.first_name = user.first_name
+		contact.last_name = user.last_name
+		contact.gender = user.gender
+		contact.user = user.name
 
-			# Add mobile number if phone does not exists in contact
-			if user.phone and not any(new_contact.phone == user.phone for new_contact in contact.phone_nos):
-				# Set primary phone if there is no primary phone number
-				contact.add_phone(
-					user.phone,
-					is_primary_phone=not any(
-						new_contact.is_primary_phone == 1 for new_contact in contact.phone_nos
-					),
-				)
+		emails = {(row.email_id or "").lower() for row in contact.email_ids}
+		if user.email and old_email and (contact.email_id or "").lower() == old_email:
+			for row in contact.email_ids:
+				row.is_primary = (row.email_id or "").lower() == user.email
+			if user.email not in emails:
+				contact.add_email(user.email, is_primary=True)
+		elif user.email and user.email not in emails:
+			contact.add_email(user.email)
 
-			# Add mobile number if mobile does not exists in contact
-			if user.mobile_no and not any(
-				new_contact.phone == user.mobile_no for new_contact in contact.phone_nos
-			):
-				# Set primary mobile if there is no primary mobile number
-				contact.add_phone(
-					user.mobile_no,
-					is_primary_mobile_no=not any(
-						new_contact.is_primary_mobile_no == 1 for new_contact in contact.phone_nos
-					),
-				)
+		# Add mobile number if phone does not exists in contact
+		if user.phone and not any(new_contact.phone == user.phone for new_contact in contact.phone_nos):
+			# Set primary phone if there is no primary phone number
+			contact.add_phone(
+				user.phone,
+				is_primary_phone=not any(
+					new_contact.is_primary_phone == 1 for new_contact in contact.phone_nos
+				),
+			)
 
-			contact.save(ignore_permissions=True)
-		except frappe.TimestampMismatchError:
-			raise frappe.RetryBackgroundJobError
+		# Add mobile number if mobile does not exists in contact
+		if user.mobile_no and not any(
+			new_contact.phone == user.mobile_no for new_contact in contact.phone_nos
+		):
+			# Set primary mobile if there is no primary mobile number
+			contact.add_phone(
+				user.mobile_no,
+				is_primary_mobile_no=not any(
+					new_contact.is_primary_mobile_no == 1 for new_contact in contact.phone_nos
+				),
+			)
+
+	contact.flags.ignore_permissions = True
+	contact.flags.ignore_links = ignore_links
+	contact.flags.ignore_mandatory = ignore_mandatory
+	is_new = contact.is_new()
+	try:
+		with savepoint(catch=frappe.DuplicateEntryError if is_new else ()):
+			contact.save()
+			if is_new:
+				contact.db_set("owner", "Administrator", update_modified=False)
+	except frappe.TimestampMismatchError:
+		raise frappe.RetryBackgroundJobError
 
 
-def get_restricted_ip_list(user):
+def get_user_contact(user: User, old_email: str | None = None) -> str | None:
+	"""Return the user's own Contact: one linked to them that has their current or previous email,
+	else an unlinked one that has their email, preferably as primary.
+
+	Contacts that another user owns and can read only as their owner are skipped; the previous email
+	counts as the user's own, as a renamed user's contacts keep their old name as owner for a while."""
+	from frappe.contacts.doctype.contact.contact import reads_contacts_only_as_owner
+
+	contact = DocType("Contact")
+	query = frappe.qb.from_(contact).select(
+		contact.name, contact.owner, contact.user, contact.email_id, contact.creation
+	)
+	if user.email:
+		contact_email = DocType("Contact Email")
+		query = (
+			query.join(contact_email)
+			.on((contact_email.parent == contact.name) & (contact_email.parenttype == "Contact"))
+			.where(contact_email.email_id.isin([user.email, old_email or user.email]))
+			.where(
+				(contact.user == user.name)
+				| ((IfNull(contact.user, "") == "") & (contact_email.email_id == user.email))
+			)
+		)
+	else:
+		query = query.where(contact.user == user.name)
+
+	candidates = query.distinct().orderby(contact.creation, order=Order.desc).run(as_dict=True)
+
+	users_emails = {user.email, old_email} - {None}
+
+	def rank(candidate):
+		is_linked = candidate.user == user.name
+		has_users_email_as_primary = candidate.email_id in users_emails
+		return is_linked, has_users_email_as_primary
+
+	candidates.sort(key=rank, reverse=True)
+	for candidate in candidates:
+		if candidate.owner in (user.name, old_email) or not reads_contacts_only_as_owner(candidate.owner):
+			return candidate.name
+
+
+def get_restricted_ip_list(user) -> list[str] | None:
 	if not user.restrict_ip:
 		return
 
-	return [i.strip() for i in user.restrict_ip.strip().split(",")]
+	return [entry.strip() for entry in user.restrict_ip.split(",") if entry.strip()]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1735,13 +1841,15 @@ def get_enabled_users():
 def impersonate(user: str, reason: str):
 	frappe.has_permission("User", "impersonate", doc=user, throw=True)
 
-	impersonator = frappe.session.user
+	impersonator = get_fullname(frappe.session.user)
 	frappe.get_doc(
 		{
 			"doctype": "Activity Log",
 			"user": user,
 			"status": "Success",
-			"subject": _("User {0} impersonated as {1}").format(impersonator, user),
+			"subject": _("User {0} impersonated as {1}").format(
+				get_user_display_id(frappe.session.user), get_user_display_id(user)
+			),
 			"operation": "Impersonate",
 		}
 	).insert(ignore_permissions=True, ignore_links=True)

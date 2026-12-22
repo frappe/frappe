@@ -12,6 +12,7 @@ import frappe.desk.form.meta
 import frappe.utils
 from frappe import _, _dict
 from frappe.core.doctype.comment.comment import get_document_comments
+from frappe.desk.doctype.tag.tag import get_tag_colors
 from frappe.desk.form.document_follow import is_document_followed
 from frappe.desk.link_title import send_link_titles
 from frappe.model.document import Document
@@ -112,6 +113,7 @@ def get_docinfo(
 	docinfo = frappe._dict(user_info={})
 
 	add_comments(doc, docinfo)
+	tags = get_tags(doc.doctype, doc.name)
 
 	docinfo.update(
 		{
@@ -128,7 +130,9 @@ def get_docinfo(
 			"additional_timeline_content": get_additional_timeline_content(doc.doctype, doc.name),
 			"milestones": get_milestones(doc.doctype, doc.name, limit=0),
 			"is_document_followed": is_document_followed(doc.doctype, doc.name, frappe.session.user),
-			"tags": get_tags(doc.doctype, doc.name),
+			"tags": tags,
+			# the sidebar draws the pills in their stored colour before Desk loads every tag colour
+			"tag_colors": get_tag_colors(tags.split(",")) if tags else {},
 			"document_email": get_document_email(doc.doctype, doc.name),
 		}
 	)
@@ -145,6 +149,7 @@ def add_comments(doc, docinfo):
 	docinfo.assignment_logs = []
 	docinfo.attachment_logs = []
 	docinfo.info_logs = []
+	docinfo.tag_logs = []
 	docinfo.like_logs = []
 	docinfo.workflow_logs = []
 
@@ -167,6 +172,8 @@ def add_comments(doc, docinfo):
 				docinfo.attachment_logs.append(c)
 			case "Info" | "Edit" | "Label":
 				docinfo.info_logs.append(c)
+			case "Tag" | "Tag Removed":
+				docinfo.tag_logs.append(c)
 			case "Like":
 				docinfo.like_logs.append(c)
 			case "Workflow":
@@ -299,7 +306,7 @@ def _get_communications(doctype, name, start=0, limit=20):
 			c.attachments = json.dumps(
 				frappe.get_all(
 					"File",
-					fields=["file_url", "is_private"],
+					fields=["file_url", "file_name", "file_size", "is_private"],
 					filters={"attached_to_doctype": "Communication", "attached_to_name": c.name},
 				)
 			)
@@ -533,6 +540,7 @@ def update_user_info(docinfo, doc=None):
 	users.update(d.owner for d in docinfo.workflow_logs)
 	users.update(d.owner for d in docinfo.like_logs)
 	users.update(d.owner for d in docinfo.info_logs)
+	users.update(d.owner for d in docinfo.tag_logs)
 	users.update(d.owner for d in docinfo.attachment_logs)
 	users.update(d.owner for d in docinfo.assignment_logs)
 	users.update(d.owner for d in docinfo.comments)

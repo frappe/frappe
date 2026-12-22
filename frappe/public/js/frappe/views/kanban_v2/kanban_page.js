@@ -739,8 +739,9 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			)
 			.slice(0, 4); // keep the header a single row
 
+		const fieldnames = dfs.map((df) => df.fieldname);
 		dfs.forEach((df) => {
-			page.add_field(this.quick_filter_config(df), this.$quick_filters);
+			page.add_field(this.quick_filter_config(df, fieldnames), this.$quick_filters);
 			this._quick_filter_fields.push(df.fieldname);
 		});
 
@@ -748,10 +749,15 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	}
 
 	/** Mirrors the list view's standard filters. */
-	quick_filter_config(df) {
+	quick_filter_config(df, fieldnames = []) {
 		let fieldtype = df.fieldtype;
 		let condition = "=";
 		let options = df.options;
+		// without its DocType filter a Dynamic Link has nothing to search in
+		if (fieldtype === "Dynamic Link" && !fieldnames.includes(df.options)) {
+			fieldtype = "Data";
+			condition = "like";
+		}
 		if (
 			[
 				"Text",
@@ -1306,7 +1312,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const wrap = document.createElement("div");
 		wrap.className = "inline-flex items-center gap-1";
 
-		wrap.appendChild(this.tag_badge(tags[0], "lg"));
+		wrap.appendChild(this.tag_badge(tags[0], "md"));
 
 		if (tags.length > 1) {
 			const more = document.createElement("span");
@@ -1320,26 +1326,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		return wrap;
 	}
 
-	hash_theme(str) {
-		const themes = ["blue", "green", "amber", "red", "violet"];
-		let hash = 0;
-		const s = String(str || "");
-		for (let i = 0; i < s.length; i++) {
-			hash = (hash * 31 + s.charCodeAt(i)) % 997;
-		}
-		return themes[hash % themes.length];
-	}
-
-	tag_badge(tag, size = "md") {
+	tag_badge(tag, size = "sm") {
 		const MAX_TAG_CHARS = 15;
 		const label = tag.length > MAX_TAG_CHARS ? tag.slice(0, MAX_TAG_CHARS) + "…" : tag;
-		const $badge = frappe.ui.badge({
-			label,
-			theme: this.hash_theme(tag),
-			size,
-			title: tag,
-		});
-		return $badge[0];
+		return frappe.tags.make(tag, { label, size })[0];
 	}
 
 	age_badge(card) {
@@ -2103,7 +2093,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			icon.className = "text-ink-gray-5 shrink-0";
 			icon.innerHTML = frappe.utils.icon("tag", "sm");
 			right.appendChild(icon);
-			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "md")));
+			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "sm")));
 		}
 
 		if (comments || likes) {
@@ -2173,10 +2163,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const head = document.createElement("div");
 		head.className = "flex items-center gap-2";
 		const email_line =
-			fullname === user
+			!info.email || fullname === info.email
 				? ""
 				: `<div class="text-xs text-ink-gray-5" style="word-break:break-all">${frappe.utils.escape_html(
-						user
+						info.email
 				  )}</div>`;
 		head.innerHTML = `${frappe.ui.avatar.html({
 			image: info.image || undefined,

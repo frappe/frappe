@@ -728,9 +728,10 @@ class TestImporter(IntegrationTestCase):
 
 	def test_user_without_create_permission_gets_the_link_error(self):
 		gender = "Data Import Test Gender Denied"
-		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test")
+		user = self._user_without_gender_create()
+		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test", owner=user)
 
-		with self.set_user(self._user_without_gender_create()):
+		with self.set_user(user):
 			data_import.start_import()
 		self.assertEqual(data_import.reload().status, "Error")
 		self.assertFalse(frappe.db.exists("Gender", gender))
@@ -745,7 +746,7 @@ class TestImporter(IntegrationTestCase):
 		messages = [frappe.parse_json(m)["message"] for m in frappe.parse_json(log[0].messages)]
 		self.assertIn(f"Could not find Gender: {gender}", messages)
 
-	def _contact_import_creating_gender(self, gender, first_name):
+	def _contact_import_creating_gender(self, gender, first_name, owner="Administrator"):
 		"""A saved Contact import whose missing Gender is marked to be created when the import runs."""
 		self.addCleanup(_delete_doctype_records, "Gender", [gender])
 		import_file = frappe.get_doc(
@@ -754,7 +755,8 @@ class TestImporter(IntegrationTestCase):
 			file_name="data_import_create_gender.csv",
 			is_private=1,
 		)
-		import_file.save(ignore_permissions=True)
+		with self.set_user(owner):
+			import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
 
 		data_import = self.get_importer("Contact", import_file)
@@ -952,7 +954,8 @@ class TestImporter(IntegrationTestCase):
 			file_name="data_import_user_language.csv",
 			is_private=1,
 		)
-		import_file.save(ignore_permissions=True)
+		with self.set_user("test@example.com"):
+			import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
 		self.addCleanup(_delete_doctype_records, "Currency", ["_Test User Language"])
 

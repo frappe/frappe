@@ -181,7 +181,12 @@ export default class Grid {
 			if ($(e.currentTarget).scrollLeft() > 0) {
 				this.grid_rows.forEach((grid_row) => {
 					grid_row.on_grid_fields.forEach((field) => {
-						if (field.df.fieldtype === "Link" && field.awesomplete) {
+						// a combobox's list follows its cell
+						if (
+							field.df.fieldtype === "Link" &&
+							field.awesomplete &&
+							!field.combobox
+						) {
 							field.awesomplete.close();
 						}
 					});
@@ -290,10 +295,12 @@ export default class Grid {
 			}
 
 			const num_selected_rows = this.get_selected_children().length;
-			const should_hide_add_buttons =
+			// toggleClass flips the class unless it gets a real boolean
+			const should_hide_add_buttons = Boolean(
 				num_selected_rows > 0 ||
-				this.cannot_add_rows ||
-				(this.df && this.df.cannot_add_rows);
+					this.cannot_add_rows ||
+					(this.df && this.df.cannot_add_rows)
+			);
 
 			// toggle "Add row" button
 			this.wrapper.find(".grid-add-row").toggleClass("hidden", should_hide_add_buttons);
@@ -441,7 +448,7 @@ export default class Grid {
 		this.remove_rows_button.toggleClass("hidden", !has_checked);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
-			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
+			Boolean(!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows))
 		);
 
 		const all_checked = !!this.wrapper.find(".grid-heading-row .grid-row-check:checked:first")
@@ -479,7 +486,7 @@ export default class Grid {
 	);
 
 	refresh_duplicate_rows_button() {
-		if (this.df.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
+		if (this.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
 			return;
 		}
 

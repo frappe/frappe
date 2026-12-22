@@ -1059,6 +1059,7 @@ class TestSessionEndpoints(ApiCase):
 					"api_key": "sk-other",
 					"api_base": "https://other.example.com",
 					"model_params": {"provider": {"zdr": True}},
+					"api": None,
 				},
 			),
 		)

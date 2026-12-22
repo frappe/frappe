@@ -190,6 +190,7 @@ export function islandConfig(context) {
 			// `pre`, so this plugin claims `~icons/lucide/<name>` first.
 			{ ...tools.lucideIcons.lucideIconsPlugin(), enforce: "pre" },
 			tailwindEntry(entryPaths),
+			ownFrappeUIState(`${context.app}/${context.subdir ?? ""}`),
 			...(context.forbiddenImports?.length
 				? [forbiddenImports(context.forbiddenImports)]
 				: []),
@@ -443,3 +444,22 @@ const sum = (sizes) =>
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
 const report = ({ raw, gzip }) => `${kb(raw)} raw / ${kb(gzip)} gzip`;
+
+const SINGLETON_KEY = "Symbol.for(`frappe-ui.${key}`)";
+
+// an island's own Vue can't draw a dialog stack shared with the host page; drop this
+// patch once frappe-ui scopes its state: https://github.com/frappe/frappe-ui/issues/1438
+function ownFrappeUIState(scope) {
+	return {
+		name: "island-own-frappe-ui-state",
+		// `pre`: the key is matched in the TypeScript source, before esbuild rewrites it
+		enforce: "pre",
+		transform(code, id) {
+			if (!id.split("?")[0].endsWith("/frappe-ui/src/utils/moduleSingleton.ts")) return null;
+			if (!code.includes(SINGLETON_KEY))
+				this.error("frappe-ui's moduleSingleton key changed; update ownFrappeUIState");
+			const own = SINGLETON_KEY.replace("frappe-ui.", `frappe-ui.island:${scope}.`);
+			return { code: code.replace(SINGLETON_KEY, own), map: null };
+		},
+	};
+}

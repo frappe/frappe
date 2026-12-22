@@ -223,6 +223,23 @@ class BaseTestCommands(IntegrationTestCase):
 
 
 class TestCommands(BaseTestCommands):
+	def test_get_user_id_finds_a_user_by_id_or_email(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		get_user_id = frappe.commands.site.get_user_id
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertEqual(get_user_id(user.name), user.name)
+			self.assertEqual(get_user_id(f" {user.email.upper()} "), user.name)
+
+		self.assertEqual(get_user_id("Administrator"), "Administrator")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email") or "admin@example.com"
+
+		for value in (admin_email, "not_a_user"):
+			with self.subTest(value=value), self.assertRaises(SystemExit):
+				get_user_id(value)
+
 	def test_execute(self):
 		# test 1: execute a command expecting a numeric output
 		self.execute("bench --site {site} execute frappe.db.get_database_size")
@@ -874,13 +891,22 @@ class TestBackups(BaseTestCommands):
 @contextmanager
 def fake_app_without_hooks(app):
 	real_get_hooks = frappe.get_hooks
+	real_get_all_apps = frappe.get_all_apps
 
 	def get_hooks(hook=None, default="_KEEP_DEFAULT_LIST", app_name=None):
 		if app_name == app:
 			return [] if hook else frappe._dict()
 		return real_get_hooks(hook, default, app_name)
 
-	with patch.object(frappe, "get_hooks", get_hooks):
+	def get_all_apps(*args, **kwargs):
+		apps = real_get_all_apps(*args, **kwargs)
+		# Only `remove_app` must see the app on the bench. `get_installed_apps` also calls
+		# `get_all_apps` in v16, and it must keep skipping the app, or `get_hooks` imports its missing module.
+		if sys._getframe(1).f_globals["__name__"] == "frappe.installer":
+			return [*apps, app]
+		return apps
+
+	with patch.object(frappe, "get_hooks", get_hooks), patch.object(frappe, "get_all_apps", get_all_apps):
 		yield
 
 
@@ -1125,6 +1151,58 @@ class TestRemoveApp(IntegrationTestCase):
 			remove_app(app, yes=True, no_backup=True, force=True)
 
 		self.assertFalse(frappe.db.exists("Module Def", module))
+
+	def test_app_missing_from_bench_is_uninstalled_only_with_force(self):
+		from frappe.installer import remove_from_installed_apps
+		from frappe.utils.password import set_encrypted_password
+
+		app = "abc_test_missing_app"
+		module = "Abc Test Uninstall Module"
+		settings = "Abc Test Uninstall Settings"
+		icon = "Abc Test Missing App"
+		self.addCleanup(frappe.delete_doc, "Desktop Icon", icon, force=True, ignore_missing=True)
+		self.addCleanup(self.delete_uninstall_leftovers, module, [settings])
+		self.addCleanup(frappe.db.delete, "Singles", {"doctype": settings})
+		self.addCleanup(remove_from_installed_apps, app)
+		self.make_app_module(app, module, [])
+		frappe.get_doc(
+			{
+				"doctype": "DocType",
+				"name": settings,
+				"module": module,
+				"custom": 1,
+				"issingle": 1,
+				"fields": [{"fieldname": "api_secret", "fieldtype": "Password", "label": "API Secret"}],
+				"permissions": [{"role": "System Manager", "read": 1, "write": 1}],
+			}
+		).insert()
+		# a standard doctype, so deleting its single has to import the missing app's controller
+		frappe.db.set_value("DocType", settings, "custom", 0)
+		frappe.db.set_single_value(settings, "api_secret", "*" * 6)
+		set_encrypted_password(settings, settings, "secret", "api_secret")
+		frappe.get_doc(
+			{
+				"doctype": "Desktop Icon",
+				"label": icon,
+				"icon_type": "App",
+				"app": app,
+				"link_type": "External",
+			}
+		).insert()
+		add_to_installed_apps(app)
+
+		remove_app(app, yes=True, no_backup=True)
+		self.assertIn(app, frappe.get_installed_apps())
+
+		remove_app(app, yes=True, no_backup=True, force=True)
+
+		self.assertNotIn(app, frappe.get_installed_apps())
+		self.assertFalse(frappe.db.exists("DocType", settings))
+		self.assertEqual(frappe.db.count("Singles", {"doctype": settings}), 0)
+		auth = frappe.qb.Table("__Auth")
+		self.assertFalse(frappe.qb.from_(auth).select(auth.name).where(auth.doctype == settings).run())
+		self.assertFalse(frappe.db.exists("Module Def", module))
+		self.assertFalse(frappe.db.exists("Desktop Icon", icon))
 
 
 class TestSiteMigration(BaseTestCommands):

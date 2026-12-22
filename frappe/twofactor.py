@@ -11,7 +11,7 @@ import frappe.defaults
 from frappe import _
 from frappe.permissions import ALL_USER_ROLE
 from frappe.sessions import clear_sessions
-from frappe.utils import cint, get_datetime, get_url, time_diff_in_seconds
+from frappe.utils import cint, get_datetime, get_url, get_user_display_id, time_diff_in_seconds
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
 
@@ -49,14 +49,10 @@ def two_factor_is_enabled(user=None):
 		bypass_two_factor_auth = cint(frappe.get_system_settings("bypass_2fa_for_retricted_ip_users"))
 		if bypass_two_factor_auth and user:
 			user_doc = frappe.get_doc("User", user)
-			restrict_ip_list = (
-				user_doc.get_restricted_ip_list()
-			)  # can be None or one or more than one ip address
-			if restrict_ip_list and frappe.local.request_ip:
-				for ip in restrict_ip_list:
-					if frappe.local.request_ip.startswith(ip):
-						enabled = False
-						break
+			if user_doc.get_restricted_ip_list() and user_doc.is_ip_in_restricted_networks(
+				frappe.local.request_ip
+			):
+				enabled = False
 
 	if not user or not enabled:
 		return enabled
@@ -94,6 +90,7 @@ def authenticate_for_2factor(user):
 
 def cache_2fa_data(user, token, otp_secret, tmp_id):
 	"""Cache and set expiry for data."""
+	usr = frappe.form_dict.get("usr")
 	pwd = frappe.form_dict.get("pwd")
 	verification_method = get_verification_method()
 
@@ -103,7 +100,7 @@ def cache_2fa_data(user, token, otp_secret, tmp_id):
 		frappe.cache.set_value(tmp_id + "_token", token, expires_in_sec=expiry_time)
 	else:
 		expiry_time = frappe.flags.otp_expiry or 180
-	for k, v in {"_usr": user, "_pwd": pwd, "_otp_secret": otp_secret}.items():
+	for k, v in {"_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}.items():
 		frappe.cache.set_value(f"{tmp_id}{k}", v, expires_in_sec=expiry_time)
 
 
@@ -231,7 +228,7 @@ def process_2fa_for_email(user, token, otp_secret, otp_issuer, method="Email"):
 	prompt = ""
 	if method == "OTP App" and not get_default(user + "_otplogin"):
 		"""Sending one-time email for OTP App"""
-		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(user, issuer_name=otp_issuer)
+		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(get_user_display_id(user), issuer_name=otp_issuer)
 		qrcode_link = get_link_for_qrcode(user, totp_uri)
 		message = get_email_body_for_qr_code({"qrcode_link": qrcode_link})
 		subject = get_email_subject_for_qr_code({"qrcode_link": qrcode_link})

@@ -33,6 +33,14 @@
       "import": "./src/components/IconPicker/index.ts",
       "types": "./src/components/IconPicker/index.ts"
     },
+    "./FlowSettings": {
+      "import": "./src/components/FlowSettings/index.ts",
+      "types": "./src/components/FlowSettings/index.ts"
+    },
+    "./Tag": {
+      "import": "./src/components/Tag/index.ts",
+      "types": "./src/components/Tag/index.ts"
+    },
     "./InviteUser": {
       "import": "./src/components/InviteUser/index.ts",
       "types": "./src/components/InviteUser/index.ts"
@@ -119,6 +127,7 @@
     "@vue-flow/core": "^1.48.2",
     "cropperjs": "^2.1.1",
     "dompurify": "^3.4.0",
+    "jsbarcode": "^3.11.0",
     "leaflet": "^1.9.4",
     "leaflet-draw": "^1.0.4",
     "leaflet.locatecontrol": "^0.89.0",

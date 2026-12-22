@@ -1,5 +1,5 @@
-import { place } from "./position.js";
-import { is_thenable, is_group, icon_html } from "./utils.js";
+import { place, fixed_origin, visible_area } from "./position.js";
+import { is_thenable, is_group, icon_html, touch_screen } from "./utils.js";
 import { normalize_options as normalize_menu_options } from "./menu.js";
 
 frappe.provide("frappe.ui");
@@ -29,6 +29,7 @@ frappe.provide("frappe.ui");
  * @property {string} [icon] Lucide icon name.
  * @property {function} onclick Called with { query, combobox }; closes the panel, unless `keep_open`.
  * @property {boolean} [keep_open] Keep the panel open after the click (MultiCombobox).
+ * @property {boolean} [value_row] The row picks a value (e.g. "Use …"), so it is highlighted when no row matches.
  * @property {function} [condition] Called with { query }; false hides the row.
  */
 
@@ -38,23 +39,30 @@ frappe.provide("frappe.ui");
  * @property {number} [page_size] Rows per page for a function `options`.
  * @property {string} [value] Initial value.
  * @property {string} [placeholder="Select"] Trigger text when empty.
- * @property {string} [search_placeholder="Search..."] Search row placeholder.
+ * @property {string} [search_placeholder="Search..."] Placeholder while searching: the field's with `value_input`, else the search row's.
+ * @property {string} [label] Names the field and its list for screen readers. Change it with set_label().
  * @property {boolean} [filterable=true] Filter rows on the client.
- * @property {boolean} [hide_search=false] No search row.
- * @property {boolean} [clear_button=true] Show the × button (Backspace / Delete always clear).
+ * @property {boolean} [hide_search=false] No search; typing jumps to a row. Change it with set_hide_search().
+ * @property {boolean|function} [clear_button=true] Show the × button; a function is asked each time.
  * @property {boolean|function} [tab_selects=true] Tab after typing (or moving to a row) picks it; off, Tab only closes. A function is asked at Tab time with {navigated, query}.
  * @property {boolean} [disabled=false]
  * @property {string[]|string|function} [filters] Filter chips under the list.
  * @property {ComboboxCustomOption[]} [footer] Custom rows under the list.
  * @property {boolean} [chevron=true] Show the trigger chevron.
- * @property {boolean} [value_input=false] Render the value as an <input> (`input_el`).
- * @property {boolean} [open_on_focus=false] With `value_input`: focus opens the panel.
+ * @property {boolean} [value_input=false] Render the value as an <input> (`input_el`) that is also the search box.
+ * @property {boolean} [panel_search=false] With `value_input`: search in a box at the top of the list; the field only shows the value.
+ * @property {boolean} [open_on_focus=false] With `value_input`: focus from the keyboard or a press opens the panel; focus from code doesn't.
+ * @property {function} [press_area] Returns the element where a press counts as a press on the field (its control or grid row), for `open_on_focus`.
  * @property {boolean} [arrow_keys_open=true] Arrow keys open the closed trigger.
  * @property {Array<{icon: string, title: string, href?: string, css_class?: string, onclick?: function, shortcut?: "ctrl+enter"}>} [actions] Extra trigger buttons (`action_els`).
  * @property {function} [before_open] Called with the instance before the panel is built; return false to keep it closed.
- * @property {function} [on_change] Called with (value, option).
+ * @property {function} [notice] Called with the instance after before_open; a message to show in the list instead of rows (nothing to search yet), or nothing. Asked again before each load while it shows.
+ * @property {function} [on_change] Called with (value, option); may return a promise for the field's write, which Ctrl+S waits for.
+ * @property {function} [on_reselect] Called with the option when the current value is picked again.
  * @property {function} [on_open]
- * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden".
+ * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden". An Enter still waiting for rows sends "select" at once, and the real reason again if its pick finds no row. May return a promise that Ctrl+S waits for.
+ * @property {function} [target] Returns what the field edits (its document); a pick that waits for rows after the close is dropped when this changes.
+ * @property {function} [loading_shape] Returns { avatar, description }: the shape of the rows a load will bring, for the placeholder rows.
  */
 
 const EXIT_MS = 140; // keep in sync with es-menu-out in menu.css
@@ -74,6 +82,10 @@ const POINTER_FOCUS_MS = 200;
 // a click within this time after a press is a mouse click, not a keyboard one
 const CLICK_AFTER_PRESS_MS = 300;
 let last_pointerdown_at = 0;
+let last_pointerdown_target = null;
+let last_keydown_at = 0;
+let last_keydown_key = "";
+let last_keydown_target = null;
 // a finger opened it: focusing a text box would raise the phone's keyboard
 let last_press_touch = false;
 // one listener per page for every combobox; record both press and click so a long press still counts
@@ -85,6 +97,7 @@ for (const type of ["pointerdown", "click"]) {
 			// ignore presses inside the panel
 			if (e.target.closest && e.target.closest(".es-combobox__panel")) return;
 			last_pointerdown_at = Date.now();
+			last_pointerdown_target = e.target;
 		},
 		{ capture: true, passive: true }
 	);
@@ -92,12 +105,22 @@ for (const type of ["pointerdown", "click"]) {
 // after a key press, the next focus is from the keyboard
 document.addEventListener(
 	"keydown",
-	() => {
+	(e) => {
 		last_pointerdown_at = 0;
+		last_keydown_at = Date.now();
+		last_keydown_key = e.key;
+		last_keydown_target = e.target;
 		last_press_touch = false;
 	},
 	{ capture: true, passive: true }
 );
+
+// the sticky page header covers the page below it; a dialog or the sidebar drawer sits above it
+function visible_top(el, area) {
+	if (el.closest(".modal, .overlay-sidebar.opened")) return area.top;
+	const head = el.closest(".page-container")?.querySelector(".page-head");
+	return head ? Math.max(area.top, head.getBoundingClientRect().bottom) : area.top;
+}
 const COMPONENT = "Combobox";
 
 let id_counter = 0;
@@ -173,14 +196,38 @@ function matches(option, query) {
 
 function prefix_html(option, size) {
 	if (option.image || option.avatar) {
-		return frappe.ui.avatar.html({ image: option.image, label: option.label, size });
+		return frappe.ui.avatar.html({
+			image: option.image,
+			label: option.label,
+			size,
+			theme: "shade",
+		});
 	}
 	if (option.icon) return icon_html(option.icon, "", COMPONENT);
 	return "";
 }
 
+// the first row from `start` (wrapping round) whose label starts with `text`
+function typeahead_match(rows, label_of, text, start = 0) {
+	const wanted = text.toLowerCase();
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[(start + i) % rows.length];
+		if (label_of(row).toLowerCase().startsWith(wanted)) return row;
+	}
+	return null;
+}
+
 function needs_icon_space(options) {
 	return options.some((o) => o.icon || o.image || o.avatar);
+}
+
+function has_description(groups) {
+	return groups.some((group) => group.options.some((o) => o.description));
+}
+
+// a row with a subtitle is taller, so its avatar is too
+function avatar_size(described) {
+	return described ? "lg" : "md";
 }
 
 /**
@@ -221,49 +268,70 @@ frappe.ui.Combobox = class Combobox {
 	make_trigger() {
 		this.trigger_el = document.createElement("div");
 		this.trigger_el.className =
-			"es-combobox w-full flex items-center gap-2 ps-2 pe-1.5 cursor-pointer text-ink-gray-8";
+			"es-combobox w-full flex items-center gap-2 ps-2 pe-2 cursor-pointer text-ink-gray-8";
 		this.$trigger = $(this.trigger_el);
 		const t = this.trigger_el;
-		t.setAttribute("role", "combobox");
-		t.setAttribute("aria-haspopup", "listbox");
-		t.setAttribute("aria-expanded", "false");
 
 		this.prefix_el = document.createElement("span");
 		this.prefix_el.className = "inline-flex shrink-0 text-ink-gray-6";
 		this.prefix_el.hidden = true;
 
 		if (this.opts.value_input) {
-			// not readonly: paste, IME and phone keyboards never reach a readonly input; edits are blocked in beforeinput
+			// not readonly: paste, IME and phone keyboards never reach a readonly input; in Select mode edits are blocked in beforeinput
 			this.value_el = document.createElement("input");
 			this.value_el.type = "text";
 			this.value_el.setAttribute("autocomplete", "off");
-			// typing goes to the search, so a tap needn't raise the phone's keyboard
-			this.value_el.setAttribute("inputmode", "none");
-			this.value_el.setAttribute("aria-readonly", "true");
+			this.value_el.setAttribute("spellcheck", "false");
 			this.value_el.addEventListener("beforeinput", (e) => this.on_value_input(e));
 			this.value_el.addEventListener("input", (e) => {
+				// IME text can't be blocked: a hidden list puts the search text back
+				if (this.hidden_off_screen) {
+					if (!e.isComposing) this.restore_field_text();
+					return;
+				}
+				// Android keyboards compose whole words: filter on each letter
+				if (this.types_in_field) {
+					this.on_typed(this.value_el.value);
+					return;
+				}
 				// Firefox adds the IME text after compositionend
 				if (e.inputType === "insertCompositionText" && !e.isComposing) this.set_display();
 			});
 			this.value_el.addEventListener("compositionend", (e) => {
-				// use the IME text as the search and show the value again
+				if (this.hidden_off_screen) {
+					this.restore_field_text();
+					return;
+				}
+				if (this.types_in_field) {
+					this.on_typed(this.value_el.value);
+					return;
+				}
 				this.set_display();
 				const query = (e.data || "").split("\n")[0].trim();
 				if (query && !this.disabled && !this.is_open)
 					this.open({ motion: "instant", query });
 			});
+			// the field sets its value from picks; a change from typed text must not reach it
+			this.value_el.addEventListener("change", (e) => e.stopImmediatePropagation());
 			if (this.opts.open_on_focus) {
 				this.value_el.addEventListener("focus", () => {
 					// skip mouse focus and focus given back on close
 					if (this.pointer_active || this.returning_focus || this.disabled) return;
-					// when open, focus goes to the panel
-					if (this.is_open) {
-						(this.input || this.panel).focus({ preventScroll: true });
-						return;
-					}
-					// keyboard focus on a filled field doesn't open; a mouse press does
-					const by_pointer = Date.now() - last_pointerdown_at < POINTER_FOCUS_MS;
-					if (!by_pointer && this.value != null) return;
+					if (this.is_open) return;
+					// a press in press_area, or Tab into an empty field; not focus from code
+					const host = this.opts.press_area ? this.opts.press_area() : this.trigger_el;
+					const by_pointer =
+						Date.now() - last_pointerdown_at < POINTER_FOCUS_MS &&
+						!!host &&
+						host.contains(last_pointerdown_target);
+					// not the Esc or Enter that closed a dialog and gave focus back
+					const closed_dialog =
+						["Escape", "Enter"].includes(last_keydown_key) &&
+						(!last_keydown_target?.isConnected ||
+							!!last_keydown_target.closest(".modal:not(.show)"));
+					const by_key =
+						Date.now() - last_keydown_at < POINTER_FOCUS_MS && !closed_dialog;
+					if (!by_pointer && (!by_key || this.value != null)) return;
 					this.open({ motion: "instant" });
 				});
 			}
@@ -273,6 +341,11 @@ frappe.ui.Combobox = class Combobox {
 		}
 		this.value_el.className =
 			"es-combobox__value flex-1 min-w-0 truncate border-0 cursor-pointer";
+		this.aria_el = this.input_el || t;
+		this.aria_el.setAttribute("role", "combobox");
+		this.aria_el.setAttribute("aria-haspopup", "listbox");
+		this.aria_el.setAttribute("aria-expanded", "false");
+		this.set_label(this.opts.label);
 
 		this.actions_el = document.createElement("span");
 		this.actions_el.className = "es-combobox__actions flex items-center gap-0.5 shrink-0";
@@ -301,7 +374,15 @@ frappe.ui.Combobox = class Combobox {
 			this.actions_el.appendChild(el);
 		}
 
-		t.append(this.prefix_el, this.value_el, this.actions_el);
+		t.append(this.prefix_el, this.value_el);
+		if (this.input_el) {
+			this.spinner = document.createElement("span");
+			this.spinner.className = "es-spinner shrink-0";
+			this.spinner.setAttribute("aria-hidden", "true");
+			this.spinner.hidden = true;
+			t.append(this.spinner);
+		}
+		t.append(this.actions_el);
 		t.insertAdjacentHTML(
 			"beforeend",
 			icon_html("chevron-down", "es-combobox__chevron shrink-0 text-ink-gray-4", COMPONENT)
@@ -310,6 +391,7 @@ frappe.ui.Combobox = class Combobox {
 		this.set_chevron(this.opts.chevron !== false);
 
 		this.set_disabled(!!this.opts.disabled);
+		this.set_hide_search(this.opts.hide_search);
 
 		this.last_pointerdown = 0;
 		this.onpointerdown = () => {
@@ -319,24 +401,43 @@ frappe.ui.Combobox = class Combobox {
 			clearTimeout(this.pointer_timer);
 			this.pointer_timer = setTimeout(() => (this.pointer_active = false), POINTER_FOCUS_MS);
 		};
+		// a press beside the text must not take focus from it
+		this.onmousedown = (e) => {
+			if (this.input_el && e.target !== this.input_el) e.preventDefault();
+		};
 		this.onclick = (e) => {
 			// an action link routes through the desk's link handler on body
 			if (this.actions_el.contains(e.target)) return;
 			e.preventDefault();
+			if (this.disabled) {
+				this.pointer_active = false;
+				return;
+			}
+			// on a slow tap the focus below opens it first
+			const was_open = this.is_open;
+			if (this.input_el && document.activeElement !== this.input_el) {
+				this.input_el.focus({ preventScroll: true });
+			}
 			this.pointer_active = false;
-			if (this.disabled) return;
-			if (this.is_open) this.close("owner");
-			else
+			if (!was_open) {
 				this.open({
 					motion:
 						Date.now() - this.last_pointerdown < CLICK_AFTER_PRESS_MS
 							? "animated"
 							: "instant",
 				});
+			} else if (!this.types_in_field || e.target.closest(".es-combobox__chevron")) {
+				this.close("owner");
+			}
 		};
 		this.onkeydown = (e) => {
 			if (this.disabled || e.isComposing || e.keyCode === 229) return;
 			if (this.run_shortcut(e)) return;
+			if (this.is_open && this.block_unseen_key(e)) return;
+			if (this.is_open && this.input_el) {
+				this.handle_keydown(e);
+				return;
+			}
 			if (this.is_open) {
 				// field has focus while open: send arrow keys to the panel
 				if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
@@ -354,6 +455,7 @@ frappe.ui.Combobox = class Combobox {
 			}
 			const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
 			if (arrow && this.opts.arrow_keys_open === false) return; // left to the host
+			if (this.types_in_field && !arrow && e.key !== "Enter") return;
 			if (e.key === "Backspace" || e.key === "Delete") {
 				// value is selected after Tab; Backspace/Delete clears it
 				if (this.value == null) return;
@@ -381,9 +483,11 @@ frappe.ui.Combobox = class Combobox {
 			this.open({ motion: "instant" });
 		};
 		t.addEventListener("pointerdown", this.onpointerdown);
+		t.addEventListener("mousedown", this.onmousedown);
 		t.addEventListener("click", this.onclick);
 		t.addEventListener("keydown", this.onaltarrow, true);
-		t.addEventListener("keydown", this.onkeydown);
+		// on the input, so it runs before handlers the host adds there (a grid row's arrow keys)
+		(this.input_el || t).addEventListener("keydown", this.onkeydown);
 	}
 
 	run_shortcut(e) {
@@ -399,8 +503,100 @@ frappe.ui.Combobox = class Combobox {
 		return true;
 	}
 
+	/** Name the field and its list for screen readers; the placeholder must not name it. */
+	set_label(label) {
+		this.opts.label = label || undefined;
+		if (!this.input_el) return;
+		if (label) this.input_el.setAttribute("aria-label", label);
+		else this.input_el.removeAttribute("aria-label");
+	}
+
+	get types_in_field() {
+		return !!this.input_el && !this.opts.hide_search && !this.opts.panel_search;
+	}
+
+	// the field shows its value until the user types
+	get caret_keys() {
+		if (!this.input || !this.input.value) return false;
+		return this.input !== this.input_el || !!this.typed;
+	}
+
+	set_hide_search(hide) {
+		this.opts.hide_search = !!hide;
+		if (!this.input_el) return;
+		this.trigger_el.toggleAttribute("data-select", !!hide);
+		// a phone keyboard comes with the first tap only where the field takes typing
+		const inputmode = hide || this.opts.panel_search ? "none" : "search";
+		const changed = this.input_el.getAttribute("inputmode") !== inputmode;
+		this.input_el.setAttribute("inputmode", inputmode);
+		// a phone reads inputmode only on focus: a tapped field that now takes typing (Select
+		// mode with too many rows) focuses again, so its keyboard still comes with the tap
+		if (
+			changed &&
+			inputmode === "search" &&
+			last_press_touch &&
+			document.activeElement === this.input_el
+		) {
+			this.returning_focus = true;
+			this.input_el.blur();
+			this.input_el.focus({ preventScroll: true });
+			this.returning_focus = false;
+		}
+		this.input_el.setAttribute("aria-autocomplete", hide ? "none" : "list");
+		if (hide) this.input_el.setAttribute("aria-readonly", "true");
+		else this.input_el.removeAttribute("aria-readonly");
+		this.update_clear_button();
+	}
+
+	on_typed(text) {
+		if (this.disabled) return;
+		this.set_typed(true);
+		this.typed_text = text;
+		this.unlit_after_pick = false;
+		this.step_from = null;
+		const query = text.trim();
+		if (!this.is_open) {
+			try {
+				this.open({ motion: "instant", query });
+			} finally {
+				if (!this.is_open) this.set_typed(false);
+			}
+			return;
+		}
+		if (query !== this.query) {
+			this.on_query(query);
+		} else if (!this.rows_pending) {
+			this.navigated = false;
+			this.highlight_default();
+		}
+	}
+
+	set_typed(typed) {
+		// a value set from code while typing must survive an emptied field
+		if (typed && !this.typed) this.value_before_typing = this.value;
+		if (!typed) this.typed_text = null;
+		this.typed = typed;
+		this.trigger_el.toggleAttribute("data-typed", typed);
+		this.set_display();
+	}
+
+	get emptied() {
+		return !!this.typed && !this.input_el.value;
+	}
+
 	// input without keydown: mobile keyboards, IME, paste, tests
 	on_value_input(e) {
+		// a hidden list takes no edit, from a key with Ctrl or Cmd either (cut, paste, delete a word)
+		if (this.hidden_off_screen) {
+			e.preventDefault();
+			return;
+		}
+		if (this.types_in_field) return;
+		// the field's text follows its value: undoing typing that is gone would only reopen the list
+		if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+			e.preventDefault();
+			return;
+		}
 		// IME still typing; compositionend handles it
 		if (e.isComposing || e.inputType === "insertCompositionText") return;
 		e.preventDefault();
@@ -441,6 +637,8 @@ frappe.ui.Combobox = class Combobox {
 	set_disabled(disabled) {
 		this.is_disabled = !!disabled;
 		const t = this.trigger_el;
+		// readonly, not disabled: hosts disable the input themselves (prepared reports)
+		if (this.input_el) this.input_el.readOnly = this.is_disabled;
 		if (this.is_disabled) {
 			t.setAttribute("aria-disabled", "true");
 			t.setAttribute("data-disabled", "");
@@ -465,23 +663,35 @@ frappe.ui.Combobox = class Combobox {
 
 	update_clear_button() {
 		if (!this.clear_btn) return;
-		this.clear_btn.hidden = this.value == null || this.disabled;
+		const { clear_button } = this.opts;
+		const allowed = typeof clear_button === "function" ? clear_button() : true;
+		this.clear_btn.hidden = !allowed || this.value == null || this.disabled;
+	}
+
+	// the search text while typing, else the value's label
+	restore_field_text() {
+		if (this.typed) this.input_el.value = this.typed_text ?? this.query;
+		else this.set_display();
 	}
 
 	set_display() {
 		const option = this.selected;
 		const text = option ? option.label : this.value == null ? null : String(this.value);
 		if (this.input_el) {
-			this.input_el.value = text == null ? "" : text;
+			if (!this.typed) this.input_el.value = text == null ? "" : text;
 			// keep the existing placeholder if none is given
-			if (this.opts.placeholder != null) this.input_el.placeholder = this.opts.placeholder;
+			if (this.opts.placeholder != null && !this.is_open) {
+				this.input_el.placeholder = this.opts.placeholder;
+			}
 		} else {
 			this.value_el.textContent =
 				text == null ? this.opts.placeholder ?? __("Select") : text;
 		}
-		this.value_el.toggleAttribute("data-placeholder", text == null);
+		this.value_el.toggleAttribute("data-placeholder", text == null && !this.typed);
 
-		const html = option ? prefix_html(option, "xs") : "";
+		let html = option ? prefix_html(option, "sm") : "";
+		// the value's picture doesn't belong beside a new search
+		if (this.typed) html = "";
 		this.prefix_el.innerHTML = html;
 		this.prefix_el.hidden = !html;
 		this.update_clear_button();
@@ -514,17 +724,24 @@ frappe.ui.Combobox = class Combobox {
 	// clear opens the panel; on_change fires once, with the pick or null on close
 	clear() {
 		if (this.value == null || this.disabled) return;
-		this.cleared_value = this.value;
-		this.cleared_option = this.selected;
-		this.set_value(null, { silent: true });
-		this.pending_clear = true;
-		this.clear_held = false;
+		this.start_clear();
+		this.set_display();
 		try {
 			if (!this.is_open && !this.disabled) this.open({ motion: "instant" });
 		} finally {
 			// panel didn't open, so finish the clear now
 			if (!this.is_open) this.flush_clear();
 		}
+	}
+
+	// on_change(null) waits for the close: a pick in the list cancels the clear
+	start_clear() {
+		this.cleared_value = this.value;
+		this.cleared_option = this.selected;
+		this.value = null;
+		this.selected = null;
+		this.pending_clear = true;
+		this.clear_held = false;
 	}
 
 	// wait to finish the clear while the typed text is being looked up
@@ -604,14 +821,25 @@ frappe.ui.Combobox = class Combobox {
 	open({ motion = "animated", query = "" } = {}) {
 		if (this.panel || this.disabled) return;
 		if (this.opts.before_open && this.opts.before_open(this) === false) return;
+		this.notice = (this.opts.notice && this.opts.notice(this)) || null;
+		// a pick waiting for rows after the last close is outdated, and so are its rows
+		this.late_pick = null;
+		this.last_request = null;
 
 		const panel = document.createElement("div");
 		panel.className = "es-menu es-combobox__panel flex flex-col overflow-hidden";
 		panel.id = this.id;
 		panel.setAttribute("role", "listbox");
-		panel.setAttribute("tabindex", "-1");
 		panel.setAttribute("data-motion", motion);
-		if (this.trigger_el.id) panel.setAttribute("aria-labelledby", this.trigger_el.id);
+		if (this.opts.label) panel.setAttribute("aria-label", this.opts.label);
+		else if (this.trigger_el.id) panel.setAttribute("aria-labelledby", this.trigger_el.id);
+		if (this.input_el) {
+			panel.addEventListener("pointerdown", (e) => {
+				if (!this.input || e.target !== this.input) e.preventDefault();
+			});
+		} else {
+			panel.setAttribute("tabindex", "-1");
+		}
 		// set early so late async results can tell they are stale
 		this.panel = panel;
 		// without a search box, typing jumps to a row
@@ -621,17 +849,31 @@ frappe.ui.Combobox = class Combobox {
 		this.normalized = null;
 		this.has_filters = false;
 		this.filters_items = null;
+		this.filters_row = null;
 		this.typeahead_buffer = "";
 		this.pending_activate = false;
+		this.unlit_after_pick = false;
+		this.step_when_loaded = false;
+		this.enter_when_loaded = false;
+		this.step_from = null;
 
-		if (!this.opts.hide_search) {
+		this.live_el = document.createElement("div");
+		this.live_el.className = "sr-only";
+		this.live_el.setAttribute("aria-live", "polite");
+		panel.appendChild(this.live_el);
+
+		if (this.input_el && !this.opts.panel_search) {
+			// opened by code with a search (or Select mode became Search): show it
+			if (this.use_field_as_search() && query && !this.typed) {
+				this.input_el.value = query;
+				this.set_typed(true);
+			}
+		} else if (!this.opts.hide_search) {
 			const search = document.createElement("div");
 			search.className =
-				"es-combobox__search flex items-center gap-2 shrink-0 px-3 border-b border-outline-gray-1 text-ink-gray-5";
-			search.insertAdjacentHTML("beforeend", icon_html("search", "shrink-0", COMPONENT));
+				"es-combobox__search flex items-center gap-2 shrink-0 text-ink-gray-5";
 			this.input = document.createElement("input");
-			this.input.className =
-				"es-combobox__input flex-1 min-w-0 py-2 border-0 text-ink-gray-8";
+			this.input.className = "es-combobox__input flex-1 min-w-0 border-0 text-ink-gray-8";
 			this.input.type = "text";
 			this.input.setAttribute("role", "searchbox");
 			this.input.setAttribute("aria-autocomplete", "list");
@@ -678,16 +920,14 @@ frappe.ui.Combobox = class Combobox {
 		this.filters_el.className =
 			"es-combobox__filters flex items-start gap-1 shrink-0 min-w-0 px-3 py-1 border-t border-outline-gray-1 bg-surface-gray-1 text-ink-gray-5 cursor-pointer";
 		this.filters_el.hidden = true;
-		this.filters_el.setAttribute("role", "button");
+		this.filters_el.id = `${this.id}-filters`;
+		this.filters_el.setAttribute("role", "option");
 		this.filters_el.title = __("Show all filters");
 		// expand filters without taking focus from search
 		this.filters_expanded = false;
 		this.filters_el.addEventListener("pointerdown", (e) => e.preventDefault());
-		this.filters_el.addEventListener("click", () => {
-			this.filters_expanded = !this.filters_expanded;
-			this.render_filters_value(this.filters_items);
-			this.reposition();
-		});
+		this.light_on_pointer(this.filters_el, () => this.filters_row);
+		this.filters_el.addEventListener("click", () => this.toggle_filters());
 		panel.appendChild(this.filters_el);
 		this.render_filters();
 
@@ -699,11 +939,14 @@ frappe.ui.Combobox = class Combobox {
 
 		// add to <body> so parents with overflow: hidden don't cut it
 		document.body.appendChild(panel);
-		this.trigger_el.setAttribute("aria-expanded", "true");
-		this.trigger_el.setAttribute("aria-controls", panel.id);
+		this.aria_el.setAttribute("aria-expanded", "true");
+		this.aria_el.setAttribute("aria-controls", panel.id);
 		this.trigger_el.setAttribute("data-state", "open");
 
-		this.onpanelkeydown = (e) => this.handle_keydown(e);
+		this.onpanelkeydown = (e) => {
+			if (this.block_unseen_key(e)) return;
+			this.handle_keydown(e);
+		};
 		this.onoutside = (e) => {
 			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
 			// a scrollbar press targets <html>, so check the position
@@ -725,22 +968,70 @@ frappe.ui.Combobox = class Combobox {
 				this.reposition();
 			});
 		};
+		// a grid that scrolls sideways can hide the field while the window still shows it
+		this.clip_parents = [];
+		for (
+			let el = this.trigger_el.parentElement;
+			el && el !== document.body;
+			el = el.parentElement
+		) {
+			const style = getComputedStyle(el);
+			if (style.overflowX !== "visible" || style.overflowY !== "visible")
+				this.clip_parents.push(el);
+			// a fixed box (a sidebar drawer) is not clipped by its parents
+			if (style.position === "fixed") break;
+		}
+		// a shortcut that opens a dialog moves focus away; the panel would stay above it
+		this.onfocusin = (e) => {
+			if (panel.contains(e.target) || this.trigger_el.contains(e.target)) return;
+			this.close("outside");
+		};
 		panel.addEventListener("keydown", this.onpanelkeydown);
+		// a host that focuses the field while open (a grid row) sends focus on to the search box
+		this.onfieldfocus = () => {
+			if (this.returning_focus || last_press_touch || !this.input || this.hidden_off_screen)
+				return;
+			this.input.focus({ preventScroll: true });
+		};
+		if (this.opts.panel_search) this.input_el.addEventListener("focus", this.onfieldfocus);
 		document.addEventListener("pointerdown", this.onoutside, { capture: true });
-		window.addEventListener("resize", this.onreposition);
+		document.addEventListener("focusin", this.onfocusin);
+		// a phone keyboard or a rotation changes the room on each side: pick the side again
+		this.onresize = () => {
+			this.panel?.removeAttribute("data-side");
+			this.onreposition();
+		};
+		window.addEventListener("resize", this.onresize);
 		document.addEventListener("scroll", this.onreposition, { capture: true, passive: true });
+		window.visualViewport?.addEventListener("resize", this.onresize);
+		window.visualViewport?.addEventListener("scroll", this.onresize);
 
 		this.load();
+		// a field hidden under the sticky page header (Shift+Tab onto it) moves below it, so its list shows
+		const rect = this.trigger_el.getBoundingClientRect();
+		const area = visible_area();
+		if (
+			rect.bottom <= visible_top(this.trigger_el, area) + VIEWPORT_PAD &&
+			rect.bottom > area.top
+		) {
+			this.trigger_el.scrollIntoView({ block: "center" });
+		}
 		this.reposition();
 		// it may have closed already (field hidden)
 		if (this.panel !== panel) return;
 		panel.setAttribute("data-state", "open");
 
-		if (this.input && !last_press_touch) {
+		if (this.input_el && !this.opts.panel_search) {
+			if (document.activeElement !== this.input_el) {
+				this.returning_focus = true;
+				this.input_el.focus({ preventScroll: true });
+				this.returning_focus = false;
+			}
+		} else if (this.input && !last_press_touch) {
 			this.input.focus({ preventScroll: true });
 			// cursor at the end so the typed character stays
 			this.input.setSelectionRange(this.input.value.length, this.input.value.length);
-		} else {
+		} else if (!this.input_el) {
 			panel.focus({ preventScroll: true });
 		}
 		this.opts.on_open && this.opts.on_open(this);
@@ -755,13 +1046,28 @@ frappe.ui.Combobox = class Combobox {
 			this.close("hidden");
 			return;
 		}
+		const area = visible_area();
+		const top = visible_top(t, area) + VIEWPORT_PAD;
+		const bottom = area.bottom;
+		// typing in the list's search box: the phone keyboard may cover the field
+		const under_keyboard = touch_screen() && this.panel.contains(document.activeElement);
 		// hide the panel while the field is scrolled out of view
 		const off_screen =
-			rect.bottom <= VIEWPORT_PAD ||
-			rect.top >= window.innerHeight - VIEWPORT_PAD ||
+			rect.bottom <= top ||
+			(rect.top >= bottom - VIEWPORT_PAD && !under_keyboard) ||
 			rect.right <= VIEWPORT_PAD ||
-			rect.left >= window.innerWidth - VIEWPORT_PAD;
+			rect.left >= window.innerWidth - VIEWPORT_PAD ||
+			this.clip_parents.some((el) => {
+				const clip = el.getBoundingClientRect();
+				return (
+					rect.right <= clip.left ||
+					rect.left >= clip.right ||
+					rect.bottom <= clip.top ||
+					rect.top >= clip.bottom
+				);
+			});
 		this.panel.style.visibility = off_screen ? "hidden" : "";
+		this.keep_focus_while_hidden(off_screen);
 		if (off_screen) return;
 		// fixed width so long labels don't widen the panel
 		const max_width = window.innerWidth - 2 * VIEWPORT_PAD;
@@ -776,13 +1082,14 @@ frappe.ui.Combobox = class Combobox {
 		this.panel.style.maxHeight = "";
 		const natural = this.panel.offsetHeight;
 		const room = {
-			bottom: window.innerHeight - rect.bottom - VIEWPORT_PAD - PANEL_OFFSET,
-			top: rect.top - VIEWPORT_PAD - PANEL_OFFSET,
+			bottom: bottom - rect.bottom - VIEWPORT_PAD - PANEL_OFFSET,
+			top: rect.top - top - PANEL_OFFSET,
 		};
 		// it stays on the side it opened on, or the search box jumps as the rows change
 		if (!placed || room[this.side] < MIN_PANEL_HEIGHT) {
-			// rows still loading: pick the side for a full list
-			const wanted = this.rows_pending
+			// a server search picks the side for a full list, loading or cached, so it doesn't change sides
+			const full = this.rows_pending || !this.filterable;
+			const wanted = full
 				? parseFloat(getComputedStyle(this.panel).maxHeight) || natural
 				: natural;
 			this.side = wanted > room.bottom && room.top > room.bottom ? "top" : "bottom";
@@ -798,21 +1105,43 @@ frappe.ui.Combobox = class Combobox {
 	ease_resize(from) {
 		if (!from || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 		const to = this.panel.getBoundingClientRect();
+		const origin = fixed_origin();
 		// a scroll only moves it, and the panel must keep up with the field
 		if (Math.abs(from.height - to.height) < 1) return;
 		this.resize_animation = this.panel.animate(
 			[
-				{ top: `${from.top}px`, height: `${from.height}px` },
-				{ top: `${to.top}px`, height: `${to.height}px` },
+				{ top: `${from.top - origin.top}px`, height: `${from.height}px` },
+				{ top: `${to.top - origin.top}px`, height: `${to.height}px` },
 			],
 			// the curve menus open with (es-menu-in in menu.css)
 			{ duration: RESIZE_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
 		);
 	}
 
+	/**
+	 * Close the panel. Returns the field's `on_close` result, or, when an Enter still waits for rows,
+	 * a promise for its pick (false when dropped) that Ctrl+S waits for.
+	 */
 	close(reason = "owner") {
 		if (!this.panel) return;
 		const panel = this.panel;
+		const typeahead = this.opts.hide_search ? this.pending_typeahead : "";
+		const enter_waiting =
+			this.pending_activate &&
+			this.rows_pending &&
+			!!(this.query || typeahead) &&
+			!["escape", "select", "disabled", "hidden"].includes(reason);
+		// an Enter pressed while a Down waited for the next page picks that page's first new row
+		const next_page =
+			this.enter_when_loaded &&
+			this.loading_more?.request_id === this.request_id &&
+			!["escape", "select", "disabled", "hidden"].includes(reason)
+				? {
+						promise: this.loading_more.promise,
+						loaded: new Set(this.rows.map((r) => r.option.value)),
+				  }
+				: null;
+		const query = this.query;
 		this.panel = null;
 		this.rows = [];
 		this.footer_rows = [];
@@ -822,6 +1151,7 @@ frappe.ui.Combobox = class Combobox {
 		this.has_more = false;
 		this.loading_more = null;
 		this.source_rows = null;
+		if (this.input_el) this.end_typing(reason);
 		this.set_display();
 		clearTimeout(this.debounce_timer);
 		cancelAnimationFrame(this.reposition_frame);
@@ -833,12 +1163,18 @@ frappe.ui.Combobox = class Combobox {
 		this.typeahead_buffer = "";
 
 		panel.removeEventListener("keydown", this.onpanelkeydown);
+		this.input_el?.removeEventListener("focus", this.onfieldfocus);
+		this.hidden_off_screen = this.focus_parked = false;
 		document.removeEventListener("pointerdown", this.onoutside, { capture: true });
-		window.removeEventListener("resize", this.onreposition);
+		document.removeEventListener("focusin", this.onfocusin);
+		window.removeEventListener("resize", this.onresize);
 		document.removeEventListener("scroll", this.onreposition, { capture: true });
+		window.visualViewport?.removeEventListener("resize", this.onresize);
+		window.visualViewport?.removeEventListener("scroll", this.onresize);
 
-		this.trigger_el.setAttribute("aria-expanded", "false");
-		this.trigger_el.removeAttribute("aria-controls");
+		this.aria_el.setAttribute("aria-expanded", "false");
+		this.aria_el.removeAttribute("aria-controls");
+		this.aria_el.removeAttribute("aria-activedescendant");
 		this.trigger_el.removeAttribute("data-state");
 
 		// give focus back to the field, unless the user clicked somewhere else
@@ -851,9 +1187,14 @@ frappe.ui.Combobox = class Combobox {
 
 		panel.setAttribute("data-state", "closed");
 		setTimeout(() => panel.remove(), EXIT_MS + 50);
-		// the field may save typed text here; it may return a promise
-		const committed = this.opts.on_close && this.opts.on_close(reason);
-		if (reason === "disabled" || reason === "hidden") {
+		const late_pick =
+			enter_waiting || next_page
+				? this.pick_when_loaded(query, typeahead, reason, next_page)
+				: null;
+		const committed = this.opts.on_close && this.opts.on_close(late_pick ? "select" : reason);
+		if (late_pick) {
+			this.hold_clear();
+		} else if (reason === "disabled" || reason === "hidden") {
 			// field hidden or disabled during a clear: undo the clear
 			if (this.pending_clear) {
 				this.pending_clear = false;
@@ -866,7 +1207,105 @@ frappe.ui.Combobox = class Combobox {
 		} else if (reason !== "select") {
 			this.flush_clear();
 		}
-		return committed;
+		return late_pick || committed;
+	}
+
+	// The Enter pressed before the close picks, once the rows arrive, the row the list would have lit.
+	// Resolves with the field's write, so Ctrl+S waits; false when dropped, so a waiting Ctrl+S is not sent.
+	pick_when_loaded(query, typeahead, reason, next_page = null) {
+		const token = (this.late_pick = {});
+		const value_at_close = JSON.stringify(this.get_value());
+		const target_at_close = this.opts.target && this.opts.target();
+		const end = (result) => {
+			this.release_clear();
+			if (!this.is_open) this.flush_clear();
+			return result;
+		};
+		// no pick: the field's own leave rule (free text, an exact name); it may hold the clear again
+		const leave_rule = () => {
+			this.release_clear();
+			const committed = this.opts.on_close && this.opts.on_close(reason);
+			if (!this.is_open) this.flush_clear();
+			return committed;
+		};
+		// reopened, removed, changed by code or showing another document
+		const outdated = () =>
+			this.late_pick !== token ||
+			!this.trigger_el.isConnected ||
+			JSON.stringify(this.get_value()) !== value_at_close ||
+			(this.opts.target && this.opts.target()) !== target_at_close;
+		return new Promise((resolve) =>
+			resolve(
+				next_page
+					? next_page.promise
+					: this.last_request && this.last_request.query === query
+					? this.last_request.promise
+					: typeof this.options === "function"
+					? this.options(query, { start: 0 })
+					: this.options
+			)
+		)
+			.then((rows) => {
+				if (outdated()) return end(false);
+				this.late_pick = null;
+				const normalized = normalize_options(unpack(rows).rows);
+				const option = next_page
+					? normalized.groups
+							.flatMap((group) => group.options)
+							.find((o) => !o.disabled && !next_page.loaded.has(o.value))
+					: this.late_pick_option(normalized.groups, query, typeahead);
+				if (option) {
+					this.release_clear();
+					return this.select(option);
+				}
+				if (next_page) return leave_rule();
+				// the field reads these rows instead of searching again
+				this.normalized = normalized;
+				this.settled_request_id = this.request_id;
+				return leave_rule();
+			})
+			.catch((error) => {
+				console.error(error);
+				if (outdated()) return end(false);
+				this.late_pick = null;
+				return leave_rule();
+			});
+	}
+
+	late_pick_option(groups, query, typeahead) {
+		const { options, start } = this.late_pick_rows(groups);
+		return typeahead
+			? typeahead_match(options, (o) => o.label, typeahead, start)
+			: options.find((o) => !this.filterable || matches(o, query));
+	}
+
+	// the rows a waiting Enter picks from, in list order, and where typeahead starts
+	late_pick_rows(groups) {
+		const options = groups.flatMap((group) => group.options).filter((o) => !o.disabled);
+		const current = options.findIndex((o) => o.value === this.value);
+		// the list lights the value, or the first row of a field that was empty
+		const lit = current >= 0 ? current : this.value == null && !this.pending_clear ? 0 : -1;
+		return { options, start: lit + 1 };
+	}
+
+	// an emptied field is cleared on leave and on Escape; other typed text goes back to the value
+	end_typing(reason) {
+		const el = this.input_el;
+		if (
+			this.emptied &&
+			this.value != null &&
+			this.value === this.value_before_typing &&
+			!["select", "disabled", "hidden"].includes(reason)
+		) {
+			this.start_clear();
+		}
+		this.typed = false;
+		this.trigger_el.removeAttribute("data-typed");
+		if (this.closed_placeholder != null) {
+			el.placeholder = this.closed_placeholder;
+			this.closed_placeholder = null;
+		}
+		this.spinner.hidden = true;
 	}
 
 	// ---- rows ----
@@ -876,9 +1315,10 @@ frappe.ui.Combobox = class Combobox {
 		// a queued Enter was for the old rows
 		this.pending_activate = false;
 		if (typeof this.options === "function" && !this.filterable) {
-			// shown rows are for the old search until the load ends
 			this.request_id++;
 			this.highlight(null);
+			this.list_el.classList.add("pointer-events-none");
+			if (!this.notice) this.set_loading(true);
 			clearTimeout(this.debounce_timer);
 			this.debounce_timer = setTimeout(() => this.load(), DEBOUNCE_MS);
 		} else if (typeof this.options === "function") {
@@ -892,6 +1332,12 @@ frappe.ui.Combobox = class Combobox {
 	load() {
 		if (!this.panel) return;
 		const request_id = ++this.request_id;
+		if (this.notice) this.recheck_notice();
+		if (this.notice) {
+			this.settled_request_id = request_id;
+			this.set_rows([]);
+			return;
+		}
 		let value = this.options;
 		if (typeof value === "function") {
 			try {
@@ -902,6 +1348,8 @@ frappe.ui.Combobox = class Combobox {
 			}
 		}
 		if (is_thenable(value)) {
+			// a waiting Enter reuses it after the close
+			this.last_request = { query: this.query, promise: value };
 			this.set_loading(true);
 			value.then(
 				(result) => {
@@ -911,6 +1359,10 @@ frappe.ui.Combobox = class Combobox {
 					this.set_rows(result);
 				},
 				(error) => {
+					// a waiting Enter must not reuse a failed search
+					if (this.last_request && this.last_request.promise === value) {
+						this.last_request = null;
+					}
 					if (request_id !== this.request_id || !this.panel) return;
 					// keep rows pending: typed text is looked up on close
 					console.error(error);
@@ -927,6 +1379,31 @@ frappe.ui.Combobox = class Combobox {
 		this.set_rows(value);
 	}
 
+	// the list opened before the field could search (a Dynamic Link's type still saving): ask again
+	recheck_notice() {
+		this.opts.before_open && this.opts.before_open(this);
+		if (this.opts.notice && this.opts.notice(this)) return;
+		this.notice = null;
+		if (this.input_el && !this.opts.panel_search && !this.use_field_as_search()) {
+			this.query = "";
+		}
+		this.render_filters();
+	}
+
+	use_field_as_search() {
+		this.input = this.opts.hide_search ? null : this.input_el;
+		if (!this.input) {
+			if (this.closed_placeholder != null) {
+				this.input_el.placeholder = this.closed_placeholder;
+				this.closed_placeholder = null;
+			}
+			return false;
+		}
+		this.closed_placeholder ??= this.input_el.placeholder;
+		this.input_el.placeholder = this.opts.search_placeholder || __("Search...");
+		return true;
+	}
+
 	set_rows(result) {
 		const { rows, has_more } = unpack(result);
 		// same array: only the filter changed
@@ -936,6 +1413,9 @@ frappe.ui.Combobox = class Combobox {
 		}
 		this.next_start = this.opts.page_size || 0;
 		this.empty_pages = 0;
+		// a Down waiting for the next page was for the old rows
+		this.step_when_loaded = false;
+		this.enter_when_loaded = false;
 		this.has_more = this.page_allows_more(rows, has_more);
 		// ignore a page still loading for the old rows
 		this.loading_more = null;
@@ -973,6 +1453,7 @@ frappe.ui.Combobox = class Combobox {
 			console.error(error);
 			value = [];
 		}
+		token.promise = Promise.resolve(value);
 		const current = () =>
 			this.panel && this.loading_more === token && token.request_id === this.request_id;
 		Promise.resolve(value).then(
@@ -993,6 +1474,8 @@ frappe.ui.Combobox = class Combobox {
 				this.loading_more = null;
 				console.error(error);
 				this.has_more = false;
+				this.step_when_loaded = false;
+				this.enter_when_loaded = false;
 				this.update_more_row();
 				this.reposition();
 			}
@@ -1004,6 +1487,13 @@ frappe.ui.Combobox = class Combobox {
 		const from = this.panel.getBoundingClientRect();
 		// remove the empty message when later rows arrive
 		if (groups.length) this.list_el.querySelector(".es-menu__empty")?.remove();
+		const size = avatar_size(has_description(groups));
+		if (size !== this.avatar_size && size === avatar_size(true)) {
+			this.avatar_size = size;
+			for (const avatar of this.list_el.querySelectorAll(".es-menu__item > .es-avatar")) {
+				avatar.dataset.size = size;
+			}
+		}
 		for (const group of groups) {
 			const last = this.group_els[this.group_els.length - 1];
 			let group_el = group.group
@@ -1021,6 +1511,14 @@ frappe.ui.Combobox = class Combobox {
 		this.update_more_row();
 		// a list above the field grows upward
 		this.reposition(from);
+		if (this.step_when_loaded) {
+			const enter = this.enter_when_loaded;
+			this.step_when_loaded = false;
+			this.step(1);
+			// an Enter pressed while the Down waited picks the row it reached, or waits for the next page
+			if (enter && this.step_when_loaded) this.enter_when_loaded = true;
+			else if (enter) this.activate(this.highlighted);
+		}
 	}
 
 	make_group_el(group) {
@@ -1064,28 +1562,50 @@ frappe.ui.Combobox = class Combobox {
 	set_loading(loading) {
 		if (!this.panel) return;
 		this.panel.setAttribute("aria-busy", loading ? "true" : "false");
-		if (this.spinner) this.spinner.hidden = !loading;
+		if (this.spinner) this.spinner.hidden = !loading || !this.rows.length;
 		if (loading && !this.rows.length) {
-			const rows = ["55%", "70%", "45%"]
-				.map(
-					(width) =>
-						`<div class="flex items-center gap-2 px-2 py-1.5">${frappe.ui.skeleton.html(
-							{
-								css_class: "size-6 rounded-full",
-							}
-						)}${frappe.ui.skeleton.html({ width, height: "12px" })}</div>`
-				)
+			const shape = (this.opts.loading_shape && this.opts.loading_shape()) || {};
+			const rows = [
+				["55%", "30%"],
+				["70%", "24%"],
+				["45%", "36%"],
+			]
+				.map(([title, line]) => this.skeleton_row(shape, title, line))
 				.join("");
 			const from =
 				this.panel.hasAttribute("data-side") && this.panel.getBoundingClientRect();
-			this.list_el.innerHTML = `<div class="es-menu__group">${rows}</div>`;
+			this.list_el.innerHTML = `<div class="es-menu__group pointer-events-none">${this.skeleton_label()}${rows}</div>`;
 			this.reposition(from);
 		}
 	}
 
+	// shaped like the rows the load is expected to bring
+	skeleton_row(shape, title_width, line_width) {
+		const bar = (width, css_class) => frappe.ui.skeleton.html({ width, css_class });
+		const size = avatar_size(shape.description);
+		const prefix = shape.avatar
+			? `<span class="es-avatar" data-size="${size}">${bar()}</span>`
+			: "";
+		const line = shape.description
+			? `<span class="es-menu__description">${bar(line_width, "es-combobox__bar")}</span>`
+			: "";
+		return `<div class="es-menu__item" aria-hidden="true">${this.skeleton_check()}${prefix}<span class="es-menu__label">${bar(
+			title_width,
+			"es-combobox__bar"
+		)}${line}</span></div>`;
+	}
+
+	skeleton_check() {
+		return "";
+	}
+
+	skeleton_label() {
+		return "";
+	}
+
 	render_filters() {
 		if (!this.filters_el) return;
-		let filters = this.opts.filters;
+		let filters = this.notice ? null : this.opts.filters;
 		if (typeof filters === "function") filters = filters(this);
 		if (is_thenable(filters)) {
 			const panel = this.panel;
@@ -1109,10 +1629,13 @@ frappe.ui.Combobox = class Combobox {
 		this.has_filters = items.length > 0;
 		this.filters_el.replaceChildren();
 		this.filters_el.hidden = !this.has_filters;
+		const reachable = Array.isArray(filters) && items.length > 1;
+		this.filters_el.toggleAttribute("data-skipped", !reachable);
+		this.filters_row = reachable ? this.filters_row || { el: this.filters_el } : null;
+		if (!this.filters_row && this.highlighted?.el === this.filters_el) this.highlight(null);
 		if (!this.has_filters) return;
 		const expanded = this.filters_expanded;
 		this.filters_el.toggleAttribute("data-expanded", expanded);
-		this.filters_el.setAttribute("aria-expanded", String(expanded));
 		this.filters_el.title = expanded ? __("Show less") : __("Show all filters");
 		const body = document.createElement("div");
 		body.className = "es-combobox__filters-body flex items-center gap-1 flex-1 min-w-0";
@@ -1132,21 +1655,21 @@ frappe.ui.Combobox = class Combobox {
 			const shown = expanded ? items : items.slice(0, 1);
 			for (const item of shown) {
 				// chip text can be cut; the title shows it in full
-				const chip = frappe.ui.badge({
+				const chip = frappe.ui.tag({
 					label: String(item),
 					size: "sm",
+					variant: "outline",
 					title: expanded ? undefined : String(item),
 				});
 				body.appendChild(chip[0]);
 			}
 			if (!expanded && items.length > 1) {
-				const more = frappe.ui.badge({
-					label: `+${items.length - 1}`,
-					size: "sm",
-					variant: "outline",
-					css_class: "es-combobox__filters-more",
-				});
-				body.appendChild(more[0]);
+				const more = document.createElement("span");
+				more.className = "es-combobox__filters-more";
+				// "+2" has no letters to set its direction, so an RTL page would show "2+"
+				more.dir = "ltr";
+				more.textContent = `+${items.length - 1}`;
+				body.appendChild(more);
 			}
 		}
 	}
@@ -1157,16 +1680,22 @@ frappe.ui.Combobox = class Combobox {
 		const query = this.query;
 		const filter = this.filterable ? (option) => matches(option, query) : () => true;
 
+		// also drops aria-activedescendant: the next rows reuse the ids
+		this.highlight(null);
 		this.rows = [];
 		this.footer_rows = [];
 		this.row_seq = 0;
-		this.highlighted = null;
 		this.group_els = [];
 		this.more_el = null;
 		// its size before the new rows, so the change can ease from there
 		const from = this.panel.hasAttribute("data-side") && this.panel.getBoundingClientRect();
 		this.list_el.replaceChildren();
-		for (const group of this.view_groups(groups)) {
+		this.list_el.classList.remove("pointer-events-none");
+		this.live_el.textContent = this.notice || "";
+		const view = this.view_groups(groups);
+		// one avatar size for the whole list, so the names line up
+		this.avatar_size = avatar_size(has_description(view));
+		for (const group of view) {
 			// a group's name finds its rows too
 			const group_hit = this.filterable && matches({ label: group.group }, query);
 			const options = group_hit ? group.options : group.options.filter(filter);
@@ -1183,6 +1712,7 @@ frappe.ui.Combobox = class Combobox {
 			empty.className = "es-menu__empty";
 			empty.textContent =
 				empty_text ||
+				this.notice ||
 				(query && this.has_filters
 					? __("No results for {0} within the current filters", [query])
 					: query
@@ -1192,21 +1722,19 @@ frappe.ui.Combobox = class Combobox {
 		}
 
 		this.footer_el.replaceChildren();
-		const shown = [...custom, ...(this.opts.footer || [])].filter((row) =>
-			row.condition ? row.condition({ query }) : true
-		);
+		const shown = this.notice
+			? []
+			: [...custom, ...(this.opts.footer || [])].filter((row) =>
+					row.condition ? row.condition({ query }) : true
+			  );
 		for (const row of shown) {
 			this.footer_el.appendChild(this.add_row({ custom: row }, { query }));
 		}
 		this.footer_el.hidden = !shown.length;
 
-		// highlight the current value, or the first row when searching
-		const current = query ? null : this.rows.find((r) => r.option.value === this.value);
-		this.highlight(
-			current || this.nav_rows.find((r) => !(r.option && r.option.disabled)) || null
-		);
 		this.navigated = false;
 		this.pointer_highlight = false;
+		this.highlight_default();
 		if (this.pending_typeahead) {
 			const text = this.pending_typeahead;
 			this.pending_typeahead = "";
@@ -1220,11 +1748,42 @@ frappe.ui.Combobox = class Combobox {
 		if (this.pending_activate) {
 			this.pending_activate = false;
 			if (this.highlighted && this.highlighted.option) this.activate(this.highlighted);
+			else if (!this.highlighted && !this.query && this.input_el) this.close("owner");
 		}
 	}
 
+	// after a clear nothing, and a custom row only if it picks a value: Enter must never pick or create at random
+	highlight_default() {
+		const emptied_value = this.input_el && this.emptied && this.value != null;
+		if (!this.query && (this.pending_clear || emptied_value)) {
+			this.highlight(null);
+			return;
+		}
+		const enabled = this.rows.filter((r) => !r.option.disabled);
+		const has_value = this.value != null && !Array.isArray(this.value);
+		const current =
+			!this.query && has_value ? enabled.find((r) => r.option.value === this.value) : null;
+		// the value isn't in the loaded rows: Enter must keep it, not pick the first row
+		if (!this.query && has_value && !current) {
+			this.highlight(null);
+			return;
+		}
+		const value_row = this.footer_rows.find((r) => r.custom.value_row);
+		this.highlight(current || enabled[0] || value_row || null);
+	}
+
 	get nav_rows() {
-		return [...this.rows, ...this.footer_rows];
+		return [
+			...this.rows,
+			...(this.filters_row ? [this.filters_row] : []),
+			...this.footer_rows,
+		];
+	}
+
+	toggle_filters() {
+		this.filters_expanded = !this.filters_expanded;
+		this.render_filters_value(this.filters_items);
+		this.reposition();
 	}
 
 	// keep list and footer rows apart so new pages go above the footer
@@ -1250,9 +1809,11 @@ frappe.ui.Combobox = class Combobox {
 		const selected = !!row.option && this.is_picked(option);
 		el.setAttribute("aria-selected", selected ? "true" : "false");
 
-		const prefix = prefix_html(option, "sm");
+		const prefix = prefix_html(option, this.avatar_size);
 		if (prefix) {
 			el.insertAdjacentHTML("beforeend", prefix);
+			// the avatar's letter repeats the label
+			el.lastElementChild.setAttribute("aria-hidden", "true");
 		} else if (reserve) {
 			const space = document.createElement("span");
 			space.className = "es-menu__icon-space";
@@ -1287,10 +1848,7 @@ frappe.ui.Combobox = class Combobox {
 
 		// keep focus in the search box on mousedown
 		el.addEventListener("pointerdown", (e) => e.preventDefault());
-		el.addEventListener("pointermove", () => {
-			this.pointer_highlight = true;
-			this.highlight(row, { scroll: false });
-		});
+		this.light_on_pointer(el, () => row);
 		el.addEventListener("click", () => this.activate(row));
 
 		row.el = el;
@@ -1298,13 +1856,25 @@ frappe.ui.Combobox = class Combobox {
 		return el;
 	}
 
+	// the pointer lights what it moves over, so only one row is ever lit
+	light_on_pointer(el, row_of) {
+		el.addEventListener("pointermove", (e) => {
+			const row = row_of();
+			// a finger scrolling the list doesn't light rows; a band the keys skip isn't a row
+			if (e.pointerType === "touch" || !row) return;
+			this.pointer_highlight = true;
+			this.highlight(row, { scroll: false });
+		});
+	}
+
 	is_picked(option) {
 		return option.value === this.value;
 	}
 
-	// a tick after the label of the picked row
+	// a gray row with a tick after its label, as in frappe-ui
 	mark_row(el, picked) {
 		if (!picked) return;
+		el.setAttribute("data-state", "checked");
 		el.insertAdjacentHTML(
 			"beforeend",
 			icon_html("check", "ms-auto shrink-0 text-ink-gray-6", COMPONENT)
@@ -1316,12 +1886,44 @@ frappe.ui.Combobox = class Combobox {
 		return groups;
 	}
 
+	// while the list is out of sight only leaving it works: no pick, edit or dialog Enter nobody sees
+	block_unseen_key(e) {
+		if (!this.hidden_off_screen) return false;
+		// page shortcuts such as Ctrl+S, and keys like F5 or Page Down, still work
+		if (e.ctrlKey || e.metaKey || e.altKey) return false;
+		const edits =
+			e.key.length === 1 ||
+			["Backspace", "Delete", "Enter", "Home", "End"].includes(e.key) ||
+			e.key.startsWith("Arrow");
+		if (!edits) return false;
+		e.preventDefault();
+		e.stopPropagation();
+		return true;
+	}
+
+	// a hidden panel drops focus: the field holds it meanwhile, so keys and Esc still work
+	keep_focus_while_hidden(hidden) {
+		if (hidden === !!this.hidden_off_screen) return;
+		this.hidden_off_screen = hidden;
+		const field = this.input_el || this.trigger_el;
+		if (hidden && this.panel.contains(document.activeElement)) {
+			this.focus_parked = true;
+			field.focus({ preventScroll: true });
+		} else if (!hidden && this.focus_parked) {
+			this.focus_parked = false;
+			// on a phone the keyboard would cover the field again; a tap on the search brings it back
+			if (!touch_screen() && document.activeElement === field) {
+				(this.input || this.panel).focus({ preventScroll: true });
+			}
+		}
+	}
+
 	highlight(row, { scroll = true } = {}) {
 		row = row || null;
 		if (row === this.highlighted) return;
 		if (this.highlighted) this.highlighted.el.removeAttribute("data-highlighted");
 		this.highlighted = row;
-		const owner = this.input || this.panel;
+		const owner = this.input || this.input_el || this.panel;
 		if (!row) {
 			owner && owner.removeAttribute("aria-activedescendant");
 			return;
@@ -1333,15 +1935,31 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	step(direction, edge) {
+		// the shown rows are about to be replaced
+		if (this.rows_pending) return;
 		const rows = this.nav_rows.filter((r) => !(r.option && r.option.disabled));
 		if (!rows.length) return;
 		this.navigated = true;
 		this.pointer_highlight = false;
+		this.unlit_after_pick = false;
+		this.step_when_loaded = false;
+		// a move cancels an Enter that waited for the next page
+		this.enter_when_loaded = false;
+		let current = rows.indexOf(this.highlighted);
+		// nothing lit after a pick: move on from the picked row
+		if (current < 0 && this.step_from != null) {
+			current = rows.findIndex((r) => r.option && r.option.value === this.step_from);
+		}
+		const last_row = rows.filter((r) => r.option).pop();
+		if (!edge && direction > 0 && this.has_more && last_row && rows[current] === last_row) {
+			this.step_when_loaded = true;
+			this.load_more();
+			return;
+		}
 		let index;
 		if (edge) {
 			index = direction > 0 ? 0 : rows.length - 1;
 		} else {
-			const current = rows.indexOf(this.highlighted);
 			index =
 				current >= 0
 					? (current + direction + rows.length) % rows.length
@@ -1349,11 +1967,19 @@ frappe.ui.Combobox = class Combobox {
 					? 0
 					: rows.length - 1;
 		}
+		this.step_from = null;
 		this.highlight(rows[index]);
 	}
 
 	activate(row) {
 		if (!row) return;
+		// a click picks this row, not the one a waiting Down would reach
+		this.step_when_loaded = false;
+		this.enter_when_loaded = false;
+		if (row === this.filters_row) {
+			this.toggle_filters();
+			return;
+		}
 		if (row.custom) {
 			row.custom.onclick && row.custom.onclick({ query: this.query, combobox: this });
 			// the row set a value, so that is the pick
@@ -1367,6 +1993,7 @@ frappe.ui.Combobox = class Combobox {
 		this.select(row.option);
 	}
 
+	/** Pick an option; returns what on_change returns. */
 	select(option) {
 		// after a clear any pick is a change
 		const changed = option.value !== this.value || this.pending_clear;
@@ -1375,7 +2002,8 @@ frappe.ui.Combobox = class Combobox {
 		this.selected = option;
 		this.set_display();
 		this.close("select");
-		if (changed) this.opts.on_change && this.opts.on_change(this.value, option);
+		if (changed) return this.opts.on_change && this.opts.on_change(this.value, option);
+		this.opts.on_reselect && this.opts.on_reselect(option);
 	}
 
 	handle_keydown(e) {
@@ -1383,7 +2011,8 @@ frappe.ui.Combobox = class Combobox {
 		if (e.isComposing || e.keyCode === 229) return;
 		const handled = () => {
 			e.preventDefault();
-			e.stopPropagation();
+			// the field's other handlers on the same input must not act on it too
+			e.stopImmediatePropagation();
 		};
 		if (this.run_shortcut(e)) {
 			handled();
@@ -1396,23 +2025,32 @@ frappe.ui.Combobox = class Combobox {
 				break;
 			case "ArrowUp":
 				handled();
-				this.step(-1);
+				if (e.altKey) this.close("owner");
+				else this.step(-1);
 				break;
+			// typed text keeps Home and End for the caret; otherwise first and last row
 			case "Home":
-				if (this.input && this.input.value) break; // let the caret move
+			case "End": {
+				const home = e.key === "Home";
+				if (this.caret_keys) {
+					if (e.shiftKey) break;
+					// macOS would scroll the page instead
+					handled();
+					const pos = home ? 0 : this.input.value.length;
+					this.input.setSelectionRange(pos, pos);
+					break;
+				}
 				handled();
-				this.step(1, true);
+				this.step(home ? 1 : -1, true);
 				break;
-			case "End":
-				if (this.input && this.input.value) break;
-				handled();
-				this.step(-1, true);
-				break;
+			}
 			case "Enter":
 				handled();
 				// rows still loading: pick when they arrive (see render)
 				if (this.rows_pending) this.pending_activate = true;
-				else this.activate(this.highlighted);
+				else if (this.step_when_loaded) this.enter_when_loaded = true;
+				else if (this.highlighted) this.activate(this.highlighted);
+				else if (!this.query) this.close("owner");
 				break;
 			case "Escape":
 				handled();
@@ -1435,10 +2073,24 @@ frappe.ui.Combobox = class Combobox {
 				} else {
 					this.close("tab");
 				}
-				this.replay_key(e);
+				// from the field, the key reaches its own handlers anyway
+				if (e.target !== this.input_el) this.replay_key(e);
 				break;
 			}
 			default:
+				// a tap leaves focus in the field: typed keys go on to the search box in the list
+				if (
+					this.input &&
+					this.input !== this.input_el &&
+					e.target === this.input_el &&
+					(e.key.length === 1 || e.key === "Backspace") &&
+					!e.ctrlKey &&
+					!e.metaKey &&
+					!e.altKey
+				) {
+					this.input.focus({ preventScroll: true });
+					break;
+				}
 				if (!this.input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
 					// no search box: typing jumps to a row
 					handled();
@@ -1494,17 +2146,17 @@ frappe.ui.Combobox = class Combobox {
 		const fresh = !this.typeahead_buffer;
 		this.typeahead_buffer = (this.typeahead_buffer || "") + text.toLowerCase();
 		const rows = this.rows.filter((r) => !r.option.disabled);
-		const current = rows.indexOf(this.highlighted);
-		const start = current === -1 ? 0 : current + (fresh ? 1 : 0);
-		for (let i = 0; i < rows.length; i++) {
-			const row = rows[(start + i) % rows.length];
-			if (row.option.label.toLowerCase().startsWith(this.typeahead_buffer)) {
-				this.highlight(row);
-				this.navigated = true;
-				this.pointer_highlight = false;
-				return;
-			}
+		let current = rows.indexOf(this.highlighted);
+		if (current < 0 && this.step_from != null) {
+			current = rows.findIndex((r) => r.option.value === this.step_from);
 		}
+		this.step_from = null;
+		const start = current === -1 ? 0 : current + (fresh ? 1 : 0);
+		const row = typeahead_match(rows, (r) => r.option.label, this.typeahead_buffer, start);
+		if (!row) return;
+		this.highlight(row);
+		this.navigated = true;
+		this.pointer_highlight = false;
 	}
 };
 

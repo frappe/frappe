@@ -55,6 +55,7 @@ class FlowAgent(Document):
 		from frappe.flow.doctype.flow_agent_tool.flow_agent_tool import FlowAgentTool
 		from frappe.types import DF
 
+		additional_instructions: DF.LongText | None
 		app: DF.Data | None
 		description: DF.SmallText | None
 		enabled: DF.Check
@@ -264,7 +265,7 @@ class FlowAgent(Document):
 	def subagent_configs(self, session: str | None, user_context: dict[str, Any]) -> list[dict[str, Any]]:
 		"""The enabled sub-agents as flow server `subagents` entries: each on its own model, prompt
 		and tools, calling back as itself. Their models come with this agent, like their tools."""
-		from frappe.flow.lib.model import model_config
+		from frappe.flow.lib.model import is_model_supported, model_config
 
 		configs = []
 		for row in self.sub_agents:
@@ -277,6 +278,13 @@ class FlowAgent(Document):
 						child.name, child.model
 					),
 					title=_("Disabled Model"),
+				)
+			if not is_model_supported(child.model):
+				frappe.throw(
+					_(
+						"Sub-agent {0} runs on Flow Model {1}, whose provider Flow can't call any more."
+					).format(child.name, child.model),
+					title=_("Model Not Supported"),
 				)
 			configs.append(
 				{
@@ -302,6 +310,7 @@ class FlowAgent(Document):
 		client_config["confirm_tools"] += [name for name in server_tools if name in asking]
 		return {
 			"system_prompt": self.render_instructions()
+			+ self.additional_instructions_text()
 			+ self.skill_index()
 			+ lifecycle.app_source_prompt([name for name in server_tools if name in SOURCE_TOOL_SLUGS]),
 			"tools": server_tools,
@@ -324,6 +333,12 @@ class FlowAgent(Document):
 				).format(str(e).rstrip("."), "{% raw %}…{% endraw %}"),
 				title=_("Invalid Instructions"),
 			)
+
+	def additional_instructions_text(self) -> str:
+		"""The site's additional instructions, as written, "" when there are none. No Jinja: they
+		are the site's plain words, kept out of the template the code's instructions use."""
+		text = (self.additional_instructions or "").strip()
+		return f"\n\n{text}" if text else ""
 
 	def extension_tools(self) -> list[str]:
 		"""Enabled flow server extension tools selected for this agent."""

@@ -894,9 +894,11 @@ def run_parallel(
 			signal.signal(signal.SIGTERM, lambda _s, _f: (_ for _ in ()).throw(KeyboardInterrupt))
 
 		try:
+			target_apps = sorted({t.app for t in targets})
 			preseed_apps = (
-				sorted({t.app for t in targets})
-				if not lightmode
+				target_apps
+				if target_apps == ["frappe"]
+				and not lightmode
 				and not skip_before_tests
 				and (not selected_categories or "integration" in {c.lower() for c in selected_categories})
 				else None

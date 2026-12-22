@@ -403,6 +403,16 @@
 			}
 		}
 
+		// flat like the other cells: no hover fill
+		.es-combobox--multi:hover {
+			background: var(--control-bg);
+		}
+
+		// 24px pills: this padding keeps the cell as tall as the others
+		.es-combobox--multi:not([data-as-text]) {
+			padding-block: calc(var(--spacing) * 2.25) calc(var(--spacing) * 2.5);
+		}
+
 		// the outline is drawn outside the cell, where neighbouring cells hide it
 		.es-combobox:focus-visible,
 		.es-combobox:focus-within,
@@ -1222,4 +1232,9 @@ body.grid-col-resizing {
 .grid-import-preview-table tbody tr[data-row] td {
 	padding: 0 calc(var(--spacing) * 2);
 	vertical-align: middle;
+}
+
+// 24px pills centre on the text line of the cells beside them; the area clips, so it moves, not the pills
+.static-area:has(> .grid-static-pills) {
+	margin-block: calc(var(--spacing) * -0.75);
 }

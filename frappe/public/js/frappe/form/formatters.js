@@ -306,20 +306,19 @@ frappe.form.formatters = {
 		return html;
 	},
 	Tag: function (value) {
-		var html = "";
-		$.each((value || "").split(","), function (i, v) {
-			if (v) {
-				let ev = frappe.utils.escape_html(v);
-				html += `
-				<span
-					class="data-pill btn-xs align-center ellipsis"
-					style="background-color: var(--control-bg); box-shadow: none; margin-right: 4px;"
-					data-field="_user_tags" data-label="${ev}">
-					${ev}
-				</span>`;
-			}
-		});
-		return html;
+		return (value || "")
+			.split(",")
+			.filter(Boolean)
+			.map((tag) =>
+				frappe.ui.tag.html({
+					label: tag,
+					title: tag,
+					size: "sm",
+					css_class: "me-1",
+					attrs: { "data-field": "_user_tags", "data-label": tag },
+				})
+			)
+			.join(" ");
 	},
 	Comment: function (value) {
 		return value;
@@ -390,18 +389,22 @@ frappe.form.formatters = {
 	},
 	TableMultiSelect: function (rows, df, options) {
 		rows = rows || [];
-		// web forms have no doctype meta, so fall back to the child fields sent by the server
-		const meta = frappe.get_meta(df.options);
-		const fields = meta?.fields?.length ? meta.fields : df.fields || [];
-		const link_field = fields.find((f) => f.fieldtype === "Link");
+		const link_field = frappe.form.get_table_multiselect_link_field(df);
 		if (!link_field) return "";
 		const formatted_values = rows.map((row) => {
 			const value = row[link_field.fieldname];
-			return `<span class="text-nowrap">
-				${frappe.format(value, link_field, options, row)}
-			</span>`;
+			return `<span class="text-nowrap">${frappe.format(
+				value,
+				link_field,
+				options,
+				row
+			)}</span>`;
 		});
 		return formatted_values.join(", ");
+	},
+	MultiSelectPills: function (value, df) {
+		if (!Array.isArray(value)) return frappe.form.formatters.Data(value, df);
+		return value.map((v) => frappe.utils.escape_html(cstr(v))).join(", ");
 	},
 	Color: (value) => {
 		if (!value) return "";
@@ -439,6 +442,14 @@ function format_attachment_url(url) {
 	let escaped = frappe.utils.escape_html(url);
 	return url ? `<a href="${escaped}" target="_blank">${escaped}</a>` : "";
 }
+
+/** The Link field of a Table MultiSelect's child table: the one that holds each value. */
+frappe.form.get_table_multiselect_link_field = function (df) {
+	// web forms have no doctype meta, so fall back to the child fields sent by the server
+	const meta = frappe.get_meta(df.options);
+	const fields = meta?.fields?.length ? meta.fields : df.fields || [];
+	return fields.find((f) => f.fieldtype === "Link");
+};
 
 frappe.form.get_formatter = function (fieldtype) {
 	if (!fieldtype) fieldtype = "Data";

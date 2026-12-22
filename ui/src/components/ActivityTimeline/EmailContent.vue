@@ -1,18 +1,41 @@
 <template>
-	<iframe
-		ref="iframeRef"
-		:srcdoc="htmlContent"
-		title="Email content"
-		sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-		referrerpolicy="no-referrer"
-		class="prose-f email-fade block h-10 w-full"
-		:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px`, colorScheme }"
-	/>
+	<!-- an iframe is costly to build, so it waits until its row nears the visible feed;
+	     the placeholder is the iframe's own size before it loads -->
+	<div ref="rootRef" class="w-full">
+		<iframe
+			v-if="isNear"
+			ref="iframeRef"
+			:srcdoc="htmlContent"
+			title="Email content"
+			sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+			referrerpolicy="no-referrer"
+			class="prose-f email-fade block h-10 w-full"
+			:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px`, colorScheme }"
+		/>
+		<div v-else class="h-10" aria-hidden="true" />
+		<Button
+			v-if="isNear && body.hasQuote"
+			class="mt-2"
+			variant="ghost"
+			icon="lucide-ellipsis"
+			:label="showQuote ? __('Hide quoted text') : __('Show quoted text')"
+			:tooltip="showQuote ? __('Hide quoted text') : __('Show quoted text')"
+			:aria-expanded="showQuote"
+			data-email-quote-toggle
+			@click="toggleQuote"
+		/>
+	</div>
 </template>
 <!-- sandboxed + CSP: scripts and external resources can't load -->
 <script setup lang="ts">
+import { Button } from "frappe-ui";
 import { computed, ref, watch } from "vue";
-import { applyCssToIframe, bottomFade, stripEmailColors, useDataTheme } from "./utils";
+import { translate as __ } from "../../utils/translate";
+import { useNearScrollArea } from "./nearScrollArea";
+import { applyCssToIframe } from "./emailCss";
+import { prepareEmailBody, QUOTE_CLASS } from "./emailBody";
+import { useKeepReadingPosition } from "./readingPosition";
+import { bottomFade, stripEmailColors, useDataTheme } from "./utils";
 
 const props = defineProps<{
 	content: string;
@@ -21,6 +44,9 @@ const props = defineProps<{
 const MAX_CONTENT_HEIGHT = 500; // in px; taller emails scroll inside the iframe, with the bottom edge faded while more remains.
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
+const rootRef = ref<HTMLElement | null>(null);
+const isNear = useNearScrollArea(rootRef);
+useKeepReadingPosition(rootRef);
 const dataTheme = useDataTheme(); // needed for the iframe to inherit the host's theme (dark/light) so the email content matches the rest of the app.
 // Read once: a reactive theme in the srcdoc below would reload the iframe on every toggle.
 // Later changes go through the watch at the bottom, which sets the attribute in place.
@@ -30,80 +56,10 @@ const initialTheme = dataTheme.value;
 // so the element carries the same scheme and the card shows through.
 const colorScheme = computed(() => (dataTheme.value === "dark" ? "dark" : "light"));
 
-// reactive to content: strip inline colors + fold reply quotes into a CSS-only collapse
-const processedContent = computed(() => collapseReplyQuotes(stripEmailColors(props.content)));
-
-// gmail → outlook → generic; only the first kind present is collapsed.
-const REPLY_QUOTE_SELECTORS = [
-	{ selector: "div.gmail_quote", forGmail: true },
-	{ selector: "div#appendonsend", forGmail: false },
-	{ selector: "p.reply-to-content", forGmail: false },
-];
-
-function collapseReplyQuotes(html: string): string {
-	const doc = new DOMParser().parseFromString(html, "text/html");
-	stripActiveContent(doc);
-	for (const { selector, forGmail } of REPLY_QUOTE_SELECTORS) {
-		if (!doc.querySelector(selector)) continue;
-		doc.querySelectorAll(selector).forEach((el) => collapseQuote(doc, el, forGmail));
-		break;
-	}
-	return doc.body.innerHTML;
-}
-
-// drop scripts + on* handlers at parse time; the sandbox/CSP stay as the runtime backstop
-function stripActiveContent(doc: Document) {
-	doc.querySelectorAll("script").forEach((el) => el.remove());
-	doc.querySelectorAll("*").forEach((el) => {
-		for (const attr of [...el.attributes]) {
-			if (attr.name.toLowerCase().startsWith("on")) el.removeAttribute(attr.name);
-		}
-	});
-}
-
-// wrap the quote in .replied-content: a label + checkbox reveal it via pure CSS, no JS
-function collapseQuote(doc: Document, quote: Element, forGmail: boolean) {
-	const parent = quote.parentElement;
-	if (!parent) return;
-
-	const randomId = Math.random().toString(36).substring(2, 7);
-
-	const wrapper = doc.createElement("div");
-	wrapper.classList.add("replied-content");
-
-	const collapseLabel = doc.createElement("label");
-	collapseLabel.classList.add("collapse");
-	collapseLabel.setAttribute("for", randomId);
-	collapseLabel.innerHTML = "...";
-	wrapper.appendChild(collapseLabel);
-
-	const collapseInput = doc.createElement("input");
-	collapseInput.setAttribute("id", randomId);
-	collapseInput.setAttribute("class", "replyCollapser");
-	collapseInput.setAttribute("type", "checkbox");
-	wrapper.appendChild(collapseInput);
-
-	if (forGmail) {
-		// drop Gmail's leading <br>; keep the quote minus gmail_quote so it isn't re-detected
-		const prevSibling = quote.previousElementSibling;
-		if (prevSibling && prevSibling.tagName === "BR") prevSibling.remove();
-		const cloned = quote.cloneNode(true) as Element;
-		cloned.classList.remove("gmail_quote");
-		wrapper.appendChild(cloned);
-	} else {
-		// move everything after the marker into the hidden block; nothing after ⇒ leave as-is
-		const siblings = Array.from(parent.children);
-		const following = siblings.slice(siblings.indexOf(quote) + 1);
-		if (following.length === 0) return;
-
-		const hidden = doc.createElement("div");
-		hidden.append(...following.map((node) => node.cloneNode(true)));
-		wrapper.append(hidden);
-		following.forEach((node) => node.remove());
-	}
-
-	parent.replaceChild(wrapper, quote);
-}
+// reactive to content: strip inline colors + wrap reply quotes in a block hidden until asked
+const body = computed(() => prepareEmailBody(stripEmailColors(props.content)));
+const showQuote = ref(false);
+const quoteState = computed(() => (showQuote.value ? "shown" : "hidden"));
 
 // CSP meta: block scripts + external resource loads
 const htmlContent = computed(
@@ -131,31 +87,13 @@ const htmlContent = computed(
       body {
         background: transparent;
       }
-      .replied-content .collapse {
-        margin: 10px 0 10px 0;
-        visibility: visible;
-        cursor: pointer;
-        display: flex;
-        font-size: larger;
-        font-weight: 700;
-        height: 12px;
-        line-height: 0.1;
-        background: #e8eaed;
-        width: 23px;
-        justify-content: center;
-        border-radius: 5px;
-      }
-      .replied-content .collapse:hover {
-        background: #dadce0;
-      }
-      .replied-content .collapse + input {
+      /* the quote stays out until the ⋯ under the email shows it */
+      html:not([data-quote="shown"]) .${QUOTE_CLASS} {
         display: none;
       }
-      .replied-content .collapse + input + div {
-        display: none;
-      }
-      .replied-content .collapse + input:checked + div {
-        display: block;
+      /* stands in for the blank line Gmail puts above its quote, dropped while it was hidden */
+      .${QUOTE_CLASS} {
+        margin-top: 1em;
       }
       body {
         margin: 0;
@@ -194,11 +132,47 @@ const htmlContent = computed(
     </style>
   </head>
   <body>
-    <div class="email-content prose-f">${processedContent.value}</div>
+    <div class="email-content prose-f">${body.value.html}</div>
   </body>
   </html>
   `
 );
+
+// fade the bottom edge only while there's more email below it
+function syncMask() {
+	const iframe = iframeRef.value;
+	const html = iframe?.contentDocument?.documentElement;
+	if (iframe && html) iframe.style.setProperty("--fade", bottomFade(html));
+}
+
+// measure content → set iframe height; max-height caps it, so the rest scrolls
+function syncHeight() {
+	const iframe = iframeRef.value;
+	const html = iframe?.contentDocument?.documentElement;
+	if (!iframe || !html) return;
+	iframe.style.height = `${html.offsetHeight + 1}px`;
+	syncMask();
+}
+
+// set in place, as the theme is: a reactive srcdoc would reload the iframe
+function toggleQuote() {
+	showQuote.value = !showQuote.value;
+	const doc = iframeRef.value?.contentDocument;
+	doc?.documentElement.setAttribute("data-quote", quoteState.value);
+	syncHeight();
+	if (showQuote.value) scrollToQuote(doc);
+}
+
+// a long email caps the iframe, so a quote opened below the visible part scrolls into it
+function scrollToQuote(doc?: Document | null) {
+	const quote = doc?.querySelector(`.${QUOTE_CLASS}`);
+	const view = doc?.defaultView;
+	if (!quote || !view) return;
+	// from the viewport, so a quote inside a table or positioned block measures right
+	const top = quote.getBoundingClientRect().top;
+	if (top < view.innerHeight) return;
+	view.scrollBy({ top: top - 24, behavior: "smooth" });
+}
 
 watch(iframeRef, (iframe) => {
 	if (iframe) {
@@ -209,24 +183,18 @@ watch(iframeRef, (iframe) => {
 			const parent = emailContent.closest("html");
 			if (!parent) return;
 			parent.setAttribute("data-theme", dataTheme.value);
-
-			// fade the bottom edge only while there's more email below it
-			const syncMask = () => iframe.style.setProperty("--fade", bottomFade(parent));
-
-			// measure content → set iframe height; max-height caps it, so the rest scrolls
-			const syncHeight = () => {
-				iframe.style.height = `${parent.offsetHeight + 1}px`;
-				syncMask();
-			};
+			parent.setAttribute("data-quote", quoteState.value);
 
 			iframe.contentWindow?.addEventListener("scroll", syncMask, { passive: true });
 
-			// inherit host styles into the iframe; external sheets load async, so re-measure after
+			// the host CSS an email can use; fonts and other-origin sheets load async, so re-measure after
 			applyCssToIframe(iframe, syncHeight);
 
 			// note: helpdesk's per-content font class (Arabic → system-ui) dropped; re-add if needed
 
 			syncHeight();
+			// read after the first layout, which starts the font loads
+			iframe.contentDocument?.fonts?.ready.then(syncHeight);
 
 			// re-dispatch pointerdown so outside-click popovers fire (iframe clicks don't bubble)
 			iframe.contentDocument?.addEventListener("pointerdown", () => {
@@ -247,13 +215,6 @@ watch(iframeRef, (iframe) => {
 					})
 				);
 			});
-
-			const replyCollapsers = emailContent.querySelectorAll(".replyCollapser");
-			if (replyCollapsers.length) {
-				replyCollapsers.forEach((replyCollapser) => {
-					replyCollapser.addEventListener("change", syncHeight);
-				});
-			}
 		};
 	}
 });

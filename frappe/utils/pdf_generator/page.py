@@ -2,6 +2,7 @@ import base64
 import contextlib
 import http.client
 import json
+import mimetypes
 import re
 import socket
 import time
@@ -29,9 +30,25 @@ EXTERNAL_RESPONSE_HEADERS_SKIPPED = (
 )
 
 
+def read_file_for_url(clean_path: str, fid: str | None = None) -> tuple[str, str] | None:
+	"""Return the base64 body and Content-Type of a File the session user can
+	read whose ``file_url`` is this path, else None."""
+	if not clean_path or not (file := find_file_by_url("/" + clean_path, name=fid)):
+		return None
+	try:
+		content = file.get_content()
+	except FileNotFoundError:
+		return None
+	except Exception:
+		frappe.log_error(title="PDF Generator could not read a stored file")
+		return None
+	content_type = mimetypes.guess_type(file.file_name or clean_path)[0] or "application/octet-stream"
+	return base64.b64encode(frappe.safe_encode(content)).decode(), content_type
+
+
 def read_local_resource(url: str) -> tuple[str, str | None] | None:
 	"""Return the base64 body and Content-Type of a site URL the session user may
-	read from disk, else None."""
+	read from disk or its File record, else None."""
 	import os
 
 	if "\0" in urllib.parse.unquote(url):
@@ -71,6 +88,8 @@ def read_local_resource(url: str) -> tuple[str, str | None] | None:
 	if is_safe and os.path.isfile(final_system_path):
 		if content := frappe.read_file(final_system_path, as_base64=True):
 			return content, "image/svg+xml" if clean_path.endswith(".svg") else None
+	elif stored := read_file_for_url(clean_path, query_params.get("fid", [None])[0]):
+		return stored
 	elif clean_path:
 		frappe.log_error(
 			title="Attempted Unauthorized File Access in PDF Generator",
@@ -518,14 +537,14 @@ class Page:
 			# retry if error in 500ms for 3 times (just safe guard as i had few edge cases where it failed).
 			# waiting for network is still slower than this.
 			for _i in range(3):
-				print(f"Error evaluating expression: {error}. Retrying in 500ms")
 				time.sleep(0.5)
 				result, error = self.send(
 					"Runtime.evaluate", {"expression": expression, "awaitPromise": await_promise}
 				)
 				if not error:
 					break
-			raise RuntimeError(f"Error evaluating expression: {error}")
+			if error:
+				raise RuntimeError(f"Error evaluating expression: {error}")
 
 		self.send("Runtime.disable")
 		return result

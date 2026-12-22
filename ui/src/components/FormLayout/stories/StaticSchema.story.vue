@@ -649,6 +649,19 @@ const layout: FormLayoutSchema = [
 								label: "Photo preview",
 								options: "photo",
 							},
+							{
+								// A PNG data URL, as desk's jSignature pad stores it.
+								fieldname: "signature",
+								fieldtype: "Signature",
+								label: "Signature",
+							},
+							{
+								// Stores desk's SVG markup; the Options JSON goes to JsBarcode.
+								fieldname: "barcode",
+								fieldtype: "Barcode",
+								label: "Barcode",
+								options: '{"format": "EAN"}',
+							},
 						],
 					},
 				],

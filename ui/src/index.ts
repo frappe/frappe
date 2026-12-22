@@ -24,6 +24,7 @@ export * from "./components/Phone";
 export * from "./components/TableMultiSelect";
 export * from "./components/ActionMenu";
 export * from "./components/IconPicker";
+export * from "./components/Tag";
 export * from "./components/Notifications";
 export * from "./components/ActivityTimeline";
 export * from "./components/SidePanel";

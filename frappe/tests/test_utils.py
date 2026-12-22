@@ -244,6 +244,11 @@ class TestFilters(IntegrationTestCase):
 		}
 		self.assertFalse(evaluate_filters(doc, [("last_password_reset_date", "Timespan", "today")]))
 
+	def test_time_comparison(self):
+		self.assertFalse(compare(time(8), "=", time(9), "Time"))
+		self.assertTrue(compare(time(8), "<", "09:00:00", "Time"))
+		self.assertTrue(compare(time(8, microsecond=1), "=", timedelta(hours=8, microseconds=1), "Time"))
+
 	def test_between_operator(self):
 		"""Test 'between' operator for inclusive range checks."""
 		# Numbers
@@ -590,6 +595,102 @@ class TestHTMLUtils(IntegrationTestCase):
 		clean = sanitize_html("<ol data-list='ordered' unknown_attr='xyz'></ol>")
 		self.assertIn("ordered", clean)
 		self.assertNotIn("xyz", clean)
+
+		# content that happens to parse as JSON is still sanitized when it carries tags
+		self.assertNotIn("<script>", sanitize_html('"<script>alert(1)</script>"'))
+		self.assertNotIn("<script>", sanitize_html('["<script>alert(1)</script>"]'))
+		self.assertNotIn("<script>", sanitize_html('{"x": "<script>alert(1)</script>"}'))
+
+		# tag-free content (including JSON) is returned unchanged
+		self.assertEqual(sanitize_html('[["name", "=", "x"]]'), '[["name", "=", "x"]]')
+		self.assertEqual(sanitize_html("plain text"), "plain text")
+
+	def test_sanitize_html_payload(self):
+		import json
+
+		from frappe.utils.html_utils import sanitize_html, sanitize_html_payload
+
+		# a web form submission: the Text Editor value carries a quoted attribute, and
+		# sanitizing the serialized payload would rewrite that quote as `&quot;` and
+		# leave the JSON unparseable
+		payload = json.dumps({"requirement": '<div class="ql-editor read-mode"><p>Hi</p></div>'})
+		self.assertEqual(sanitize_html_payload(payload), payload)
+		self.assertEqual(json.loads(sanitize_html_payload(payload)), json.loads(payload))
+
+		# markup inside a payload is still sanitized, at every depth
+		for unsafe in (
+			'"<script>alert(1)</script>"',
+			'["<script>alert(1)</script>"]',
+			'{"x": "<script>alert(1)</script>"}',
+			'{"a": {"b": ["<img src=x onerror=alert(1)>"]}}',
+		):
+			clean = sanitize_html_payload(unsafe)
+			self.assertNotIn("<script>", clean)
+			self.assertNotIn("onerror", clean)
+
+		# a payload nested inside another payload is handled too
+		nested = json.dumps({"args": json.dumps({"desc": "<script>alert(1)</script>"})})
+		self.assertNotIn("<script>", sanitize_html_payload(nested))
+		self.assertEqual(json.loads(json.loads(sanitize_html_payload(nested))["args"])["desc"], "")
+
+		# tag-free content is returned unchanged
+		for untouched in ('[["name", "=", "x"]]', "plain text", "1-10", "", "null"):
+			self.assertEqual(sanitize_html_payload(untouched), untouched)
+
+		# content that is not JSON is sanitized exactly as before
+		html = "<script>alert(1)</script><p>hi</p>"
+		self.assertEqual(sanitize_html_payload(html), sanitize_html(html))
+
+		# non-strings are left alone
+		self.assertEqual(sanitize_html_payload(None), None)
+
+		# a guest can post arbitrarily nested JSON cheaply (two bytes a level), so the
+		# walk is bounded; past the bound it sanitizes the text as one blob instead of
+		# running the interpreter out of stack
+		self.assertEqual(sanitize_html_payload("[" * 5000 + "]" * 5000), "[" * 5000 + "]" * 5000)
+		buried = json.dumps(json.loads("[" * 800 + '"<script>alert(1)</script>"' + "]" * 800))
+		self.assertNotIn("<script>", sanitize_html_payload(buried))
+
+		# a payload at a realistic depth is still walked, not treated as one blob
+		nested_doc = json.dumps({"doc": {"items": [{"description": '<div class="x"><p>hi</p></div>'}]}})
+		self.assertEqual(sanitize_html_payload(nested_doc), nested_doc)
+
+	def test_sanitize_html_data_uri(self):
+		from frappe.utils.html_utils import sanitize_html, sanitize_html_payload
+
+		png = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+		self.assertEqual(sanitize_html(png), png)
+		named = '<img src="data:image/png;filename=a.png;base64,iVBORw0KGgo=">'
+		self.assertEqual(sanitize_html(named), named)
+		payload = json.dumps({"description": f"<p>{png}</p>"})
+		self.assertEqual(sanitize_html_payload(payload), payload)
+
+		for unsafe in (
+			'<img src="data:image/svg+xml;base64,PHN2Zz4=">',
+			'<img src="data:text/html;base64,PHNjcmlwdD4=">',
+			'<img src="data:image/png;filename=a.exe;base64,iVBORw0KGgo=">',
+			'<img src="data:image/png;charset=x;base64,iVBORw0KGgo=">',
+			'<img src="data:image/png,<svg onload=alert(1)>">',
+			'<img src="&#100;ata:text/html,x">',
+			'<img srcset="data:image/png;base64,iVBORw0KGgo= 1x">',
+			'<a href="data:image/png;base64,iVBORw0KGgo=">x</a>',
+			'<a href="data:text/html,<script>alert(1)</script>">x</a>',
+			'<iframe src="data:text/html,<script>alert(1)</script>"></iframe>',
+		):
+			self.assertNotIn("data:", sanitize_html(unsafe).lower(), unsafe)
+
+		for unsafe in (
+			'<a href="da\tta:text/html,<script>alert(1)</script>">x</a>',
+			'<a href="da&#9;ta:text/html,x">x</a>',
+			'<a href="d\nata:text/html,x">x</a>',
+			'<a href="\x01data:text/html,x">x</a>',
+			'<img src="data\t:image/svg+xml;base64,PHN2Zz4=">',
+		):
+			self.assertNotIn("href", sanitize_html(unsafe), unsafe)
+			self.assertNotIn("src", sanitize_html(unsafe), unsafe)
+
+		for text in ('<img src="/a.png" alt="Data: sales chart">', '<span title="data: x">s</span>'):
+			self.assertEqual(sanitize_html(text), text)
 
 	def test_sanitize_svg(self):
 		from frappe.utils.html_utils import sanitize_svg
@@ -1569,11 +1670,14 @@ class TestMiscUtils(IntegrationTestCase):
 		self.assertIn(frappe.local.site, get_sites())
 
 	def test_get_site_info(self):
-		info = get_site_info()
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=["System Manager"], generated_id=True) as user:
+			info = get_site_info()
 
 		installed_apps = [app["app_name"] for app in info["installed_apps"]]
 		self.assertIn("frappe", installed_apps)
-		self.assertGreaterEqual(len(info["users"]), 1)
+		self.assertIn(user.email, [u["email"] for u in info["users"]])
 
 	def test_get_url_to_form(self):
 		self.assertTrue(get_url_to_form("System Settings").endswith("/desk/system-settings"))
@@ -2235,3 +2339,30 @@ class TestMsgPrint(UnitTestCase):
 		self.assertEqual(str(raised.exception), "first<br>second")
 		printed.assert_called_once()
 		self.assertNotIn("<br>", printed.call_args.args[0])
+
+
+class TestAddUserInfo(IntegrationTestCase):
+	def test_add_user_info_by_id_or_email(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], generated_id=True) as user:
+			user_info = {}
+			frappe.utils.add_user_info([user.name, user.email.upper(), None], user_info)
+
+			self.assertEqual(user_info[user.name].name, user.name)
+			self.assertEqual(user_info[user.email.upper()].name, user.name)
+
+	def test_add_user_info_prefers_the_id(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], generated_id=True) as other:
+			legacy = frappe.new_doc(
+				"User", email=f"legacy_{other.email}", first_name="Legacy", send_welcome_email=0
+			)
+			legacy.flags.skip_email_from_name = True
+			legacy.insert(set_name=other.email)
+			self.addCleanup(legacy.delete, force=True, ignore_permissions=True)
+
+			user_info = {}
+			frappe.utils.add_user_info(other.email, user_info)
+			self.assertEqual(user_info[other.email].name, legacy.name)

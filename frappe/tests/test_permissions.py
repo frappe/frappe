@@ -9,6 +9,10 @@ import frappe.permissions
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.doctype.user_permission.user_permission import clear_user_permissions
 from frappe.core.page.permission_manager.permission_manager import add, remove, reset, update
+from frappe.custom.doctype.property_setter.property_setter import (
+	delete_property_setter,
+	make_property_setter,
+)
 from frappe.desk.form.load import getdoc
 from frappe.installer import _delete_doctypes
 from frappe.permissions import (
@@ -362,6 +366,17 @@ class TestPermissions(IntegrationTestCase):
 		self.assertRaises(frappe.CannotChangeConstantError, doc.save)
 		blog_post.get_field("title").set_only_once = 0
 
+	def test_set_only_once_keeps_stored_html(self):
+		"""A value stored by an older sanitizer must not block every later save."""
+		blog_post = frappe.get_meta("Test Blog Post")
+		doc = frappe.get_doc("Test Blog Post", "_Test Blog Post 1")
+		stored = '<a href="https://example.com">link</a>'
+		doc.db_set("blog_intro", stored)
+		blog_post.get_field("blog_intro").set_only_once = 1
+		doc.save()
+		self.assertEqual(doc.blog_intro, stored)
+		blog_post.get_field("blog_intro").set_only_once = 0
+
 	def test_set_only_once_child_table_rows(self):
 		doctype_meta = frappe.get_meta("DocType")
 		doctype_meta.get_field("fields").set_only_once = 1
@@ -523,6 +538,39 @@ class TestPermissions(IntegrationTestCase):
 
 		clear_user_permissions_for_doctype("Salutation")
 		clear_user_permissions_for_doctype("Contact")
+
+	def test_strict_user_permissions_message_for_empty_link(self):
+		frappe.set_user("Administrator")
+		reset("Salutation")
+		reset("Contact")
+		add_user_permission("Salutation", "Mr", "test3@example.com")
+		self.set_strict_user_permissions(1)
+		self.addCleanup(self.set_strict_user_permissions, 0)
+		self.addCleanup(clear_user_permissions_for_doctype, "Salutation")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		def get_denial_message():
+			contact = frappe.get_doc({"doctype": "Contact", "first_name": "No Salutation"}).insert()
+			frappe.set_user("test3@example.com")
+			frappe.clear_messages()
+			self.assertFalse(contact.has_permission("read"))
+			frappe.set_user("Administrator")
+			return frappe.get_message_log()[-1]["message"]
+
+		self.assertEqual(
+			get_denial_message(),
+			"Your User Permissions require field Salutation in this Contact record."
+			" Set it to a Salutation that you are allowed to access.",
+		)
+
+		make_property_setter("Contact", "salutation", "fetch_from", "address.salutation", "Small Text")
+		self.addCleanup(delete_property_setter, "Contact", "fetch_from", "salutation")
+		self.assertEqual(
+			get_denial_message(),
+			"Your User Permissions require field Salutation in this Contact record."
+			" It is fetched from field Address. Check that Address is set and has a Salutation"
+			" that you are allowed to access.",
+		)
 
 	def test_user_permission_is_not_applied_if_user_roles_does_not_have_permission(self):
 		add_user_permission("Test Blog Post", "_Test Blog Post 1", "test3@example.com")

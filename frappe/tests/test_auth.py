@@ -88,6 +88,16 @@ class TestAuth(IntegrationTestCase):
 			cookies.set_cookie("sid", "test")
 			self.assertFalse(cookies.cookies["sid"]["secure"])
 
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
+		self.addCleanup(frappe.form_dict.clear)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
@@ -287,6 +297,22 @@ class TestAuth(IntegrationTestCase):
 			frappe.db.set_value("Role", "System Manager", "home_page", "todo")
 			self.assertEqual(home_page_after_login(), "todo")
 
+	def test_login_link_is_for_the_user_with_that_email(self):
+		from urllib.parse import parse_qs, urlparse
+
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], generated_id=True) as user:
+			link = _generate_temporary_login_link(user.email.upper(), 10)
+			key = parse_qs(urlparse(link).query)["key"][0]
+			self.assertEqual(frappe.cache.get_value(f"one_time_login_key:{key}"), user.name)
+
+			frappe.db.set_value("User", user.name, "enabled", 0)
+			self.assertRaises(frappe.DoesNotExistError, _generate_temporary_login_link, user.email, 10)
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertRaises(frappe.DoesNotExistError, _generate_temporary_login_link, admin_email, 10)
+
 	@requires_test_service(TestService.WEB_SERVER)
 	def test_login_with_email_link(self):
 		user = self.test_user_email
@@ -427,6 +453,29 @@ class TestAllowedReferrer(UnitTestCase):
 		# Clean up
 		frappe.cache.delete_value("allowed_referrers")
 		frappe.local.request = None
+
+
+class TestRequestIP(UnitTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
 
 
 class TestIPRestrictionForAPIAuth(IntegrationTestCase):

@@ -63,9 +63,9 @@
 </template>
 
 <script setup lang="ts">
-import { useClipboard } from "@vueuse/core";
-import { Button, toast } from "frappe-ui";
+import { Button } from "frappe-ui";
 import { computed } from "vue";
+import { useCopyText } from "../../composables/useCopyText";
 import { translate as __ } from "../../utils/translate";
 import { adminRequest, adminSteps } from "./google";
 
@@ -76,14 +76,5 @@ const props = defineProps<{
 
 const stepItems = computed(() => adminSteps(props.clientId));
 
-/** `legacy` copies on http sites too, where the browser has no Clipboard API. */
-const { copy } = useClipboard({ legacy: true });
-async function copyText(text: string, done: string) {
-	try {
-		await copy(text);
-		toast.success(done);
-	} catch {
-		toast.error(__("Couldn't copy. Select the text and copy it yourself."));
-	}
-}
+const copyText = useCopyText();
 </script>

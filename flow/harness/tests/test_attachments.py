@@ -20,6 +20,7 @@ from flow_harness.events import (
 	Usage,
 	UserMessage,
 )
+from flow_harness.model import get_model
 from flow_harness.model.base import Model
 from flow_harness.model.catalog import model_supports_images
 from flow_harness.model.content import (
@@ -32,7 +33,6 @@ from flow_harness.model.content import (
 	tool_result_text,
 )
 from flow_harness.model.credentials import CredentialStore
-from flow_harness.model.litellm import _TOOL_IMAGE_PREFACE, LiteLLMModel, _openai_messages
 from flow_harness.model.mock import MockModel
 from flow_harness.model.providers.codex import CodexModel, _responses_input
 from flow_harness.model.providers.opencode import opencode_go_model
@@ -177,10 +177,12 @@ def test_user_content_resolves_by_kind_and_image_capability():
 def test_image_capability_comes_from_the_catalog(monkeypatch):
 	assert opencode_go_model("opencode-go/kimi-k3", api_key="token").supports_images
 	assert not opencode_go_model("opencode-go/deepseek-v4-pro", api_key="token").supports_images
-	assert model_supports_images("opencode-go/kimi-k2.6") is True
+	assert model_supports_images("opencode-go/kimi-k3") is True
+	assert model_supports_images("opencode-go/unlisted") is None
 	assert model_supports_images("codex/gpt-5.6-terra") is True
 	assert model_supports_images("custom/gpt-4o") is None
-	assert LiteLLMModel("custom/gpt-4o").supports_images is None  # a gateway model stays ungated
+	gateway = get_model("custom/gpt-4o", api="chat_completions", api_base="http://gw.test")
+	assert gateway.supports_images is None  # a gateway model stays ungated
 	row = {"context": 32_000, "output": None, "tools": True}
 	bundled = {"acme": {"m": {**row, "images": True}}}
 	monkeypatch.setattr("flow_harness.model.catalog._bundled_models", lambda: bundled)
@@ -480,51 +482,6 @@ async def test_tool_image_bytes_never_reach_the_session_log(tmp_path):
 	log = next((tmp_path / "data" / "sessions").rglob(f"{session.id}.jsonl")).read_text()
 	assert base64.b64encode(image).decode() not in log
 	assert stored.id in log  # the reference is there, the bytes are not
-
-
-def test_litellm_wire_inlines_attachments_and_sends_tool_images_after_each_batch(tmp_path):
-	"""A tool message must directly follow its call, so a batch's images go out as one user turn
-	after the batch, before the next assistant turn."""
-	store = AttachmentStore(str(tmp_path / "attachments"))
-	notes = store.add_file("notes.txt", b"hello", tools=(), path=str(tmp_path / "notes.txt"))
-	screen, first, second, third = (
-		_stored(store, name) for name in ("screen.png", "a.png", "b.png", "c.png")
-	)
-	messages = [
-		UserMessage(content=[TextContent(text="review"), notes, screen]),
-		AssistantMessage(
-			content=[
-				ToolCall(id="c1", name="read", arguments={}),
-				ToolCall(id="c2", name="read", arguments={}),
-			],
-			stop_reason="tool_use",
-		),
-		_tool_result("c1", "a.png", [first]),
-		_tool_result("c2", "b.png", [second]),
-		AssistantMessage(
-			content=[TextContent(text="One more."), ToolCall(id="c3", name="read", arguments={})],
-			stop_reason="tool_use",
-		),
-		_tool_result("c3", "c.png", [third]),
-	]
-	model = LiteLLMModel("openai/gpt-4o")
-
-	wire = _openai_messages(messages, model, "system", resolve_attachment=store.read)
-
-	roles = ["system", "user", "assistant", "tool", "tool", "user", "assistant", "tool", "user"]
-	assert [m["role"] for m in wire] == roles
-	assert wire[1]["content"][0]["text"] == 'review\n<file name="notes.txt">\nhello\n</file>'
-	assert wire[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
-	for turn, count in ((wire[5], 2), (wire[8], 1)):
-		assert turn["content"][0] == {"type": "text", "text": _TOOL_IMAGE_PREFACE}
-		urls = [part["image_url"]["url"] for part in turn["content"][1:]]
-		assert len(urls) == count and all(url.startswith("data:image/png;base64,") for url in urls)
-
-	# bytes that went away are skipped, not fatal: the tool's own text already names the image
-	for stored in (first, second, third):
-		store.remove(stored.id)
-	wire = _openai_messages(messages, model, "system", resolve_attachment=store.read)
-	assert [m["role"] for m in wire] == ["system", "user", "assistant", "tool", "tool", "assistant", "tool"]
 
 
 def test_codex_wire_sends_images_as_input_image_blocks(tmp_path):

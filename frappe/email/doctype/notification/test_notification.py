@@ -7,10 +7,11 @@ from contextlib import contextmanager
 import frappe
 import frappe.utils
 import frappe.utils.scheduler
+from frappe.core.doctype.user.test_user import test_user
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
 
-from .notification import get_comments_for_context, trigger_notifications
+from .notification import get_comments_for_context, get_context, trigger_notifications
 
 EXTRA_TEST_RECORD_DEPENDENCIES = ["User", "Notification"]
 
@@ -537,6 +538,46 @@ class TestNotification(IntegrationTestCase):
 		self.assertTrue("test2@example.com" in recipients)
 		self.assertTrue("test1@example.com" in recipients)
 
+	def test_notification_to_user_fields(self):
+		notification = frappe.new_doc("Notification", document_type="User Group")
+		notification.append("recipients", {"receiver_by_document_field": "owner"})
+		notification.append("recipients", {"receiver_by_document_field": "user,user_group_members"})
+
+		with (
+			test_user(roles=[], generated_id=True) as owner,
+			test_user(roles=[], generated_id=True) as member,
+		):
+			group = frappe.get_doc(
+				doctype="User Group",
+				owner=owner.name,
+				user_group_members=[{"user": member.name}, {"user": "Administrator"}],
+			)
+			recipients, _, _ = notification.get_list_of_recipients(group, get_context(group))
+
+			self.assertCountEqual(
+				recipients,
+				[owner.email, member.email, frappe.db.get_value("User", "Administrator", "email")],
+			)
+
+	def test_notification_to_all_assignees(self):
+		notification = frappe.new_doc("Notification", document_type="ToDo", send_to_all_assignees=1)
+		todo = frappe.get_doc(doctype="ToDo", description="Assigned to two users").insert()
+
+		with test_user(roles=[], generated_id=True) as user:
+			for allocated_to in (user.name, "Administrator"):
+				frappe.get_doc(
+					doctype="ToDo",
+					description="Assignment",
+					allocated_to=allocated_to,
+					reference_type="ToDo",
+					reference_name=todo.name,
+				).insert()
+			recipients, _, _ = notification.get_list_of_recipients(todo, get_context(todo))
+
+			self.assertCountEqual(
+				recipients, [user.email, frappe.db.get_value("User", "Administrator", "email")]
+			)
+
 	def test_notification_value_change_casted_types(self):
 		"""Make sure value change event dont fire because of incorrect type comparisons."""
 		frappe.set_user("Administrator")
@@ -746,6 +787,8 @@ class TestNotification(IntegrationTestCase):
 		frappe.db.rollback()
 		frappe.delete_doc_if_exists("Notification", "ToDo Status Update")
 		frappe.delete_doc_if_exists("Notification", "Contact Status Update")
+		frappe.delete_doc_if_exists("Notification", "Notification with Jinja Template")
+		frappe.delete_doc_if_exists("Notification", "Test Filters Condition")
 		frappe.db.commit()  # nosemgrep
 		super().tearDownClass()
 
@@ -778,6 +821,7 @@ class TestNotification(IntegrationTestCase):
 		recipients = [d.recipient for d in email_queue.recipients]
 		self.assertTrue("test1@example.com" in recipients)
 		self.assertEqual(notification.enabled, 1)
+		notification.delete()
 
 	def test_filters_condition(self):
 		"""Test Notification with Condition Type 'Filters'."""
@@ -808,6 +852,7 @@ class TestNotification(IntegrationTestCase):
 		recipients = [d.recipient for d in email_queue.recipients]
 		self.assertTrue("test1@example.com" in recipients)
 		self.assertEqual(notification.enabled, 1)
+		notification.delete()
 
 	def test_email_template_content_for_email_and_system_notification(self):
 		"""email_template should drive content for both the Email channel and the bell (Send System Notification)."""

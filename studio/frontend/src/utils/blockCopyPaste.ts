@@ -40,7 +40,7 @@ interface ClipboardSource {
 	origin: string
 	app: string
 	page: string
-	hasPageScript: boolean
+	usesPageScript: boolean
 }
 
 interface ClipboardPayload extends Partial<Dependencies> {
@@ -95,9 +95,8 @@ export function copyBlocks(e: ClipboardEvent) {
 			{
 				label: "No, just blocks",
 				onClick: () => {
-					return writeClipboardPayload(
-						Promise.resolve({ blocks: getSelectedBlockCopies(), source: getClipboardSource() }),
-					)
+					const blocks = getSelectedBlockCopies()
+					return writeClipboardPayload(Promise.resolve({ blocks, source: getClipboardSource(blocks) }))
 				},
 			},
 			{
@@ -115,7 +114,7 @@ export function copySelectedBlocks(e: ClipboardEvent) {
 	const blocks = getSelectedBlockCopies()
 	if (!blocks.length) return
 	e.preventDefault()
-	const source = getClipboardSource()
+	const source = getClipboardSource(blocks)
 
 	if (!usesComponents(blocks) && !usesPageData(blocks)) {
 		setClipboardData({ blocks, source }, e, CLIPBOARD_FORMAT)
@@ -181,19 +180,28 @@ async function createDataSource(resource: DataSourceClipboardPayload) {
 	}
 }
 
-function getClipboardSource(): ClipboardSource {
+function getClipboardSource(blocks: BlockOptions[]): ClipboardSource {
 	const store = useStudioStore()
 	const page = store.activePage!
 	return {
 		origin: window.location.origin,
 		app: store.activeApp!.name,
 		page: page.name,
-		hasPageScript: Boolean(page.script?.trim()) || hasBuiltPageScript(page.name),
+		usesPageScript: usesPageScript(blocks, page),
 	}
 }
 
+function usesPageScript(blocks: BlockOptions[], page: { name: string; script?: string }): boolean {
+	if (!page.script?.trim() && !hasBuiltPageScript(page.name)) return false
+	const pageScope = usePageScope()
+	// Without the names the script returned, assume the blocks use them.
+	if (!pageScope.pageScriptReady || pageScope.pageScriptError) return true
+	const text = JSON.stringify(blocks)
+	return Object.keys(pageScope.pageScriptBindings).some((name) => text.includes(name))
+}
+
 function isPageScriptExcluded(source?: ClipboardSource): boolean {
-	if (source?.hasPageScript !== true) return false
+	if (source?.usesPageScript !== true) return false
 	const store = useStudioStore()
 	const isSamePage =
 		source.origin === window.location.origin &&
