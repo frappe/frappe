@@ -449,6 +449,12 @@ class TestAgent(IntegrationTestCase):
 		child = frappe.get_doc("Flow Agent", "frappe/Todo Lookup")
 		self.assertEqual((child.description, child.is_system_generated), ("finds todos", 1))
 
+	def test_sync_sets_whether_the_general_sub_agent_is_offered(self):
+		self.synced(general_sub_agent=False)
+		self.assertEqual(frappe.db.get_value("Flow Agent", "frappe/Todo Helper", "general_sub_agent"), 0)
+		self.synced()
+		self.assertEqual(frappe.db.get_value("Flow Agent", "frappe/Todo Helper", "general_sub_agent"), 1)
+
 	def test_runs_on_the_flow_server_which_calls_its_code_tools_back(self):
 		agent = self.synced(auto_approve=True)
 
