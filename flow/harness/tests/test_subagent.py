@@ -582,7 +582,6 @@ async def test_a_child_at_its_turn_cap_answers_once_more_without_running_tools(t
 	assert _of(events, "run_ended")[-1]["reason"] == "max_turns"
 
 
-
 async def test_a_failed_last_turn_ends_the_child_as_an_error(tmp_path):
 	quick = SubagentConfig(name="Quick", max_turns=1)
 	session, events = _session(tmp_path, approval_mode="auto_approve", subagents=[quick])
@@ -600,6 +599,7 @@ async def test_a_failed_last_turn_ends_the_child_as_an_error(tmp_path):
 	await _run(session, "go", model)
 
 	assert [e["reason"] for e in _of(events, "run_ended", subagent="c1")] == ["error"]
+
 
 async def test_a_child_approval_pauses_only_the_child_and_takes_one_answer(tmp_path):
 	session, events = _session(tmp_path)
