@@ -199,8 +199,10 @@ def execute_patch(patchmodule: str, method=None, methodargs=None):
 		docstring = ""
 	else:
 		has_patch_file = True
-		patch = f"{patchmodule.split(maxsplit=1)[0]}.execute"
-		_patch = frappe.get_attr(patch)
+		module = frappe.get_module(patchmodule.split(maxsplit=1)[0])
+		# `expand()` already ran before the switch; copying again would undo what users changed since.
+		is_expanded = frappe.flags.online_migrate and hasattr(module, "contract")
+		_patch = module.contract if is_expanded else module.execute
 		docstring = _patch.__doc__ or ""
 
 		if docstring:

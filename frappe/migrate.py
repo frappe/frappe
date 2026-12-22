@@ -75,9 +75,10 @@ class SiteMigration:
 	- run after migrate hooks
 	"""
 
-	def __init__(self, skip_failing: bool = False, skip_fixtures: bool = False) -> None:
+	def __init__(self, skip_failing: bool = False, skip_fixtures: bool = False, online: bool = False) -> None:
 		self.skip_failing = skip_failing
 		self.skip_fixtures = skip_fixtures
+		self.online = online  # users keep working; `frappe.online_migrate` expanded the schema first
 
 	def setUp(self):
 		"""Complete setup required for site migration"""
@@ -90,9 +91,11 @@ class SiteMigration:
 			os.remove(self.touched_tables_file)
 
 		self.lower_lock_timeout()
-		with contextlib.suppress(Exception):
-			self.kill_idle_connections()
+		if not self.online:
+			with contextlib.suppress(Exception):
+				self.kill_idle_connections()
 		frappe.flags.in_migrate = True
+		frappe.flags.online_migrate = self.online
 
 	def tearDown(self):
 		"""Run operations that should be run post schema updation processes
@@ -108,7 +111,7 @@ class SiteMigration:
 
 		frappe.publish_realtime("version-update")
 		frappe.flags.touched_tables.clear()
-		frappe.flags.in_migrate = False
+		frappe.flags.in_migrate = frappe.flags.online_migrate = False
 		clear_cache_after_maintenance()
 
 	@atomic
@@ -234,7 +237,8 @@ class SiteMigration:
 		"""
 		if frappe.db.db_type != "mariadb":
 			return
-		frappe.db.sql("set session lock_wait_timeout = %s", 5 * 60)
+		# A statement that waits for a table lock makes every later query on that table wait too.
+		frappe.db.sql("set session lock_wait_timeout = %s", 2 if self.online else 5 * 60)
 
 	def kill_idle_connections(self, idle_limit=30):
 		"""Assuming migrate has highest priority, kill everything else.

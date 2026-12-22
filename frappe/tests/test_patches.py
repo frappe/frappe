@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import mock_open, patch
 
 import frappe
@@ -89,6 +90,21 @@ class TestPatches(IntegrationTestCase):
 		finished_patches = frappe.db.count("Patch Log")
 
 		self.assertGreaterEqual(finished_patches, len(all_patches))
+
+	def test_finish_contracts_a_patch_that_already_expanded(self):
+		ran = []
+		module = SimpleNamespace(
+			execute=lambda: ran.append("execute"), contract=lambda: ran.append("contract")
+		)
+		with (
+			patch.object(frappe, "get_module", return_value=module),
+			patch.object(patch_handler, "update_patch_log"),
+		):
+			patch_handler.execute_patch("app.patches.moved")
+			with patch.dict(frappe.flags, online_migrate=True):
+				patch_handler.execute_patch("app.patches.moved")
+
+		self.assertEqual(ran, ["execute", "contract"])
 
 
 class TestNeverSkipPatches(IntegrationTestCase):
