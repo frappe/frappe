@@ -13,9 +13,21 @@ export default class LayoutFieldSelector {
 		this.set_subject_field(this.meta);
 		this.preserved_widths = preserved_widths || [];
 		this.fields = with_tag_field(
-			this.normalize_fields(fields || this.get_default_fields()).uniqBy((f) => f.fieldname)
+			this.with_subject_first(
+				this.normalize_fields(fields || this.get_default_fields()).uniqBy(
+					(f) => f.fieldname
+				)
+			)
 		);
 		this.render();
+	}
+
+	with_subject_first(fields) {
+		const { fieldname } = this.subject_field;
+		const subject = { ...this.subject_field };
+		const width = fields.find((f) => f.fieldname === fieldname)?.width;
+		if (width) subject.width = width;
+		return [subject, ...fields.filter((f) => f.fieldname !== fieldname)];
 	}
 
 	normalize_fields(fields = []) {
