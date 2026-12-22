@@ -232,6 +232,7 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 			("tools", [{"tool": "frappe/read"}], "Cannot change Tools"),
 			("skills", [{"skill": skill}], "Cannot change Skills"),
 			("sub_agents", [{"agent": other.name}], "Cannot change Sub-agents"),
+			("general_sub_agent", 0, "Cannot change General Sub-agent"),
 		):
 			self.agent.reload()
 			self.agent.set(field, value)

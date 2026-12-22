@@ -708,6 +708,13 @@ class TestFlowSessionServerConfig(IntegrationTestCase):
 		SessionConfig.model_validate(config)
 		self.assertEqual(config["web_search"], {"provider": "brave", "api_key": "brave-key"})
 
+	def test_the_general_sub_agent_is_offered_unless_the_agent_turns_it_off(self):
+		self.assertNotIn("general_subagent", self.config())
+		self.agent.db_set("general_sub_agent", 0)
+		config = self.config()
+		SessionConfig.model_validate(config)
+		self.assertFalse(config["general_subagent"])
+
 	def test_sub_agents_travel_with_their_own_model_and_callback_identity(self):
 		child_model = frappe.get_doc(
 			{
