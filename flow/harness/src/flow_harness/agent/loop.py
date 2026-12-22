@@ -304,6 +304,16 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 		usage_tokens=inputs.context_tokens,
 		usage_message_count=inputs.context_message_count,
 	)
+	request = ModelRequest(
+		messages=inputs.messages,
+		tools=schemas,
+		tool_display_templates=tool_display_templates,
+		system_prompt=config.system_prompt or "",
+		stream=config.stream,
+		cancellation=abort,
+		resolve_attachment=inputs.resolve_attachment,
+		params=params,
+	)
 	for _ in range(config.max_turns):
 		_raise_if_aborted(abort)
 		for message in _drain(inputs.next_steering):
@@ -318,24 +328,9 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 			return
 
 		assistant: AssistantMessage | None = None
-		request = ModelRequest(
-			messages=inputs.messages,
-			tools=schemas,
-			tool_display_templates=tool_display_templates,
-			system_prompt=config.system_prompt or "",
-			stream=config.stream,
-			cancellation=abort,
-			resolve_attachment=inputs.resolve_attachment,
-			params=params,
-		)
-		async for event in _model_turn(model, request, inputs, context):
+		async for event in _counted_turn(model, request, inputs, context, budget):
 			if isinstance(event, AssistantMessage):
 				assistant = event
-			elif isinstance(event, Usage):
-				budget.add(event)
-				if not event.standalone:
-					context.observe_usage(event, len(inputs.messages))
-					event = event.model_copy(update={"context_window": model.context_window})
 			yield event
 		if assistant is None:
 			raise RuntimeError("model stream ended without an assistant message")
@@ -378,6 +373,19 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 			return
 
 	yield RunEnded(reason="max_turns")
+
+
+async def _counted_turn(
+	model: Model, request: ModelRequest, inputs: LoopInputs, context: _ContextTracker, budget: TokenBudget
+) -> AsyncIterator[AnyEvent]:
+	"""`_model_turn`, its usage counted against the budget and the context."""
+	async for event in _model_turn(model, request, inputs, context):
+		if isinstance(event, Usage):
+			budget.add(event)
+			if not event.standalone:
+				context.observe_usage(event, len(inputs.messages))
+				event = event.model_copy(update={"context_window": model.context_window})
+		yield event
 
 
 async def _auto_compact(
