@@ -1,6 +1,6 @@
 #!/bin/bash
 # Steps of the test jobs that use a Pilot bench. $DB is their database.
-# Usage: server_tests.sh <bench|site|assets|tests|web-tests>
+# Usage: server_tests.sh <bench|site|assets|tests|web-tests|web|services|playwright>
 set -eo pipefail
 
 DB="${DB:-mariadb}"
@@ -254,6 +254,23 @@ start_worker() {
 	fi
 }
 
+# What the UI tests need: the web server, socketio and a worker.
+start_services() {
+	start_web_server
+	node apps/frappe/socketio.js &> "$GITHUB_WORKSPACE/bench_socketio.log" &
+	start_worker
+}
+
+# run-ui-tests skips its own install when Playwright is there. That one runs
+# `yarn add`, which downloads every package of frappe, as there is no yarn cache.
+install_playwright() {
+	local version
+	version=$(sed -n 's/^PLAYWRIGHT_VERSION = "\(.*\)"$/\1/p' apps/frappe/frappe/commands/testing.py)
+	mkdir -p "$RUNNER_TEMP/playwright"
+	npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" "@playwright/test@${version:?}"
+	cp -a "$RUNNER_TEMP/playwright/node_modules/." apps/frappe/node_modules/
+}
+
 # Run one phase of the tests: <phase> [run-tests arguments]
 run_phase() {
 	# Only the MariaDB job uploads coverage.
@@ -323,6 +340,9 @@ case "$1" in
 	assets) prepare_assets ;;
 	tests) run_tests ;;
 	web-tests) cd "$BENCH" && run_web_tests ;;
+	web) cd "$BENCH" && start_web_server ;;
+	services) cd "$BENCH" && start_services ;;
+	playwright) cd "$BENCH" && install_playwright ;;
 	*) echo "Unknown step: $1"; exit 1 ;;
 esac
 exit "$status"
