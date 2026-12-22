@@ -322,26 +322,17 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 		for message in _drain(inputs.next_steering):
 			yield message
 
-		async for event in _auto_compact(model, inputs, schemas, context):
-			if isinstance(event, Usage):
-				budget.add(event)
+		async for event in _counted_compaction(model, inputs, schemas, context, budget):
 			yield event
 		if budget.exhausted:
 			yield RunEnded(reason="budget")
 			return
 
-		assistant: AssistantMessage | None = None
-		async for event in _counted_turn(model, request, inputs, context, budget):
-			if isinstance(event, AssistantMessage):
-				assistant = event
+		turn = _Turn()
+		async for event in _checked_turn(model, request, inputs, context, budget, turn):
 			yield event
-		if assistant is None:
-			raise RuntimeError("model stream ended without an assistant message")
-		if assistant.stop_reason == "error":
-			raise RuntimeError(assistant.error_message or "model response failed")
+		assistant = turn.assistant
 		if assistant.stop_reason == "aborted":
-			for call in assistant.tool_calls:  # close any calls the aborted turn carries
-				yield _result(call, _ABORTED, is_error=True)
 			yield RunEnded(reason="aborted")
 			return
 
@@ -375,23 +366,77 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 			yield RunEnded(reason="budget")
 			return
 
-	if inputs.last_turn_prompt is not None:
-		async for event in _last_turn(model, request, inputs, context, budget):
-			yield event
-	yield RunEnded(reason="max_turns")
+	if inputs.last_turn_prompt is None:
+		yield RunEnded(reason="max_turns")
+		return
+	async for event in _last_turn(model, request, inputs, schemas, context, budget):
+		yield event
 
 
 async def _last_turn(
-	model: Model, request: ModelRequest, inputs: LoopInputs, context: _ContextTracker, budget: TokenBudget
+	model: Model,
+	request: ModelRequest,
+	inputs: LoopInputs,
+	schemas: list[dict],
+	context: _ContextTracker,
+	budget: TokenBudget,
 ) -> AsyncIterator[AnyEvent]:
 	"""One more turn past max_turns for the answer; any call it makes is closed unrun."""
 	_raise_if_aborted(inputs.abort)
-	yield UserMessage(content=inputs.last_turn_prompt or "")
-	async for event in _counted_turn(model, request, inputs, context, budget):
+	async for event in _counted_compaction(model, inputs, schemas, context, budget):
 		yield event
+	if budget.exhausted:
+		yield RunEnded(reason="budget")
+		return
+	yield UserMessage(content=inputs.last_turn_prompt or "")
+	turn = _Turn()
+	async for event in _checked_turn(model, request, inputs, context, budget, turn):
+		yield event
+	if turn.assistant.stop_reason == "aborted":
+		yield RunEnded(reason="aborted")
+		return
+	for call in turn.assistant.tool_calls:
+		yield _result(call, _NO_TURNS_LEFT, is_error=True)
+	yield RunEnded(reason="max_turns")
+
+
+@dataclass
+class _Turn:
+	"""Where `_checked_turn` leaves the model's reply."""
+
+	assistant: AssistantMessage | None = None
+
+
+async def _checked_turn(
+	model: Model,
+	request: ModelRequest,
+	inputs: LoopInputs,
+	context: _ContextTracker,
+	budget: TokenBudget,
+	turn: _Turn,
+) -> AsyncIterator[AnyEvent]:
+	"""`_counted_turn`, raising on a failed reply and closing the calls of an aborted one."""
+	async for event in _counted_turn(model, request, inputs, context, budget):
 		if isinstance(event, AssistantMessage):
-			for call in event.tool_calls:
-				yield _result(call, _NO_TURNS_LEFT, is_error=True)
+			turn.assistant = event
+		yield event
+	if turn.assistant is None:
+		raise RuntimeError("model stream ended without an assistant message")
+	if turn.assistant.stop_reason == "error":
+		raise RuntimeError(turn.assistant.error_message or "model response failed")
+	if turn.assistant.stop_reason == "aborted":
+		for call in turn.assistant.tool_calls:  # close any calls the aborted turn carries
+			yield _result(call, _ABORTED, is_error=True)
+
+
+async def _counted_compaction(
+	model: Model, inputs: LoopInputs, schemas: list[dict], context: _ContextTracker, budget: TokenBudget
+) -> AsyncIterator[AnyEvent]:
+	"""`_auto_compact`, its usage counted against the budget."""
+	async for event in _auto_compact(model, inputs, schemas, context):
+		if isinstance(event, Usage):
+			budget.add(event)
+		yield event
 
 
 async def _counted_turn(
