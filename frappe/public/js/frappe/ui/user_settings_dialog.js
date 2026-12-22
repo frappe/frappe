@@ -920,9 +920,10 @@ function _connect_ai_tab() {
 			panel.body.append(_mcp_instructions());
 
 			panel.body.append(_section_heading(__("frappectl")));
-			panel.body.append(
+			const $frappectl = $(
 				`<div class="text-base text-ink-gray-8">${help.frappectl_html()}</div>`
-			);
+			).appendTo(panel.body);
+			help.setup_copy_buttons($frappectl);
 		},
 	};
 }
