@@ -596,6 +596,102 @@ class TestHTMLUtils(IntegrationTestCase):
 		self.assertIn("ordered", clean)
 		self.assertNotIn("xyz", clean)
 
+		# content that happens to parse as JSON is still sanitized when it carries tags
+		self.assertNotIn("<script>", sanitize_html('"<script>alert(1)</script>"'))
+		self.assertNotIn("<script>", sanitize_html('["<script>alert(1)</script>"]'))
+		self.assertNotIn("<script>", sanitize_html('{"x": "<script>alert(1)</script>"}'))
+
+		# tag-free content (including JSON) is returned unchanged
+		self.assertEqual(sanitize_html('[["name", "=", "x"]]'), '[["name", "=", "x"]]')
+		self.assertEqual(sanitize_html("plain text"), "plain text")
+
+	def test_sanitize_html_payload(self):
+		import json
+
+		from frappe.utils.html_utils import sanitize_html, sanitize_html_payload
+
+		# a web form submission: the Text Editor value carries a quoted attribute, and
+		# sanitizing the serialized payload would rewrite that quote as `&quot;` and
+		# leave the JSON unparseable
+		payload = json.dumps({"requirement": '<div class="ql-editor read-mode"><p>Hi</p></div>'})
+		self.assertEqual(sanitize_html_payload(payload), payload)
+		self.assertEqual(json.loads(sanitize_html_payload(payload)), json.loads(payload))
+
+		# markup inside a payload is still sanitized, at every depth
+		for unsafe in (
+			'"<script>alert(1)</script>"',
+			'["<script>alert(1)</script>"]',
+			'{"x": "<script>alert(1)</script>"}',
+			'{"a": {"b": ["<img src=x onerror=alert(1)>"]}}',
+		):
+			clean = sanitize_html_payload(unsafe)
+			self.assertNotIn("<script>", clean)
+			self.assertNotIn("onerror", clean)
+
+		# a payload nested inside another payload is handled too
+		nested = json.dumps({"args": json.dumps({"desc": "<script>alert(1)</script>"})})
+		self.assertNotIn("<script>", sanitize_html_payload(nested))
+		self.assertEqual(json.loads(json.loads(sanitize_html_payload(nested))["args"])["desc"], "")
+
+		# tag-free content is returned unchanged
+		for untouched in ('[["name", "=", "x"]]', "plain text", "1-10", "", "null"):
+			self.assertEqual(sanitize_html_payload(untouched), untouched)
+
+		# content that is not JSON is sanitized exactly as before
+		html = "<script>alert(1)</script><p>hi</p>"
+		self.assertEqual(sanitize_html_payload(html), sanitize_html(html))
+
+		# non-strings are left alone
+		self.assertEqual(sanitize_html_payload(None), None)
+
+		# a guest can post arbitrarily nested JSON cheaply (two bytes a level), so the
+		# walk is bounded; past the bound it sanitizes the text as one blob instead of
+		# running the interpreter out of stack
+		self.assertEqual(sanitize_html_payload("[" * 5000 + "]" * 5000), "[" * 5000 + "]" * 5000)
+		buried = json.dumps(json.loads("[" * 800 + '"<script>alert(1)</script>"' + "]" * 800))
+		self.assertNotIn("<script>", sanitize_html_payload(buried))
+
+		# a payload at a realistic depth is still walked, not treated as one blob
+		nested_doc = json.dumps({"doc": {"items": [{"description": '<div class="x"><p>hi</p></div>'}]}})
+		self.assertEqual(sanitize_html_payload(nested_doc), nested_doc)
+
+	def test_sanitize_html_data_uri(self):
+		from frappe.utils.html_utils import sanitize_html, sanitize_html_payload
+
+		png = '<img src="data:image/png;base64,iVBORw0KGgo=">'
+		self.assertEqual(sanitize_html(png), png)
+		named = '<img src="data:image/png;filename=a.png;base64,iVBORw0KGgo=">'
+		self.assertEqual(sanitize_html(named), named)
+		payload = json.dumps({"description": f"<p>{png}</p>"})
+		self.assertEqual(sanitize_html_payload(payload), payload)
+
+		for unsafe in (
+			'<img src="data:image/svg+xml;base64,PHN2Zz4=">',
+			'<img src="data:text/html;base64,PHNjcmlwdD4=">',
+			'<img src="data:image/png;filename=a.exe;base64,iVBORw0KGgo=">',
+			'<img src="data:image/png;charset=x;base64,iVBORw0KGgo=">',
+			'<img src="data:image/png,<svg onload=alert(1)>">',
+			'<img src="&#100;ata:text/html,x">',
+			'<img srcset="data:image/png;base64,iVBORw0KGgo= 1x">',
+			'<a href="data:image/png;base64,iVBORw0KGgo=">x</a>',
+			'<a href="data:text/html,<script>alert(1)</script>">x</a>',
+			'<iframe src="data:text/html,<script>alert(1)</script>"></iframe>',
+		):
+			self.assertNotIn("data:", sanitize_html(unsafe).lower(), unsafe)
+
+		for unsafe in (
+			'<a href="da\tta:text/html,<script>alert(1)</script>">x</a>',
+			'<a href="da&#9;ta:text/html,x">x</a>',
+			'<a href="d\nata:text/html,x">x</a>',
+			'<a href="\x01data:text/html,x">x</a>',
+			'<img src="data\t:image/svg+xml;base64,PHN2Zz4=">',
+		):
+			self.assertNotIn("href", sanitize_html(unsafe), unsafe)
+			self.assertNotIn("src", sanitize_html(unsafe), unsafe)
+
+		for text in ('<img src="/a.png" alt="Data: sales chart">', '<span title="data: x">s</span>'):
+			self.assertEqual(sanitize_html(text), text)
+
 	def test_sanitize_svg(self):
 		from frappe.utils.html_utils import sanitize_svg
 
