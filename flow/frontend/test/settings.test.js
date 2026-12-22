@@ -196,6 +196,17 @@ test("a record that comes with an app has no Delete; one made on the site has", 
 	assert.ok(await menu({ is_system_generated: 0 }));
 });
 
+test("a record page's menu holds the items its panel gives, before Delete", async (t) => {
+	transport.answers["frappe.client.get"] = () => ({ name: "source-1", title: "ToDo" });
+	const menuItems = [{ label: "Set as default", icon: "lucide-star", onClick() {} }];
+	const el = mount(t, DocForm, { spec: sourceSpec, name: "source-1", menuItems });
+	await until(() => el.querySelector("[aria-label='More actions']"));
+	el.querySelector("[aria-label='More actions']").click();
+	await nextTick();
+	const items = [...el.querySelectorAll("[role=menuitem]")].map((b) => b.textContent);
+	assert.deepEqual(items, ["Set as default", "Delete"]);
+});
+
 test("link and multilink search the server, keeping their options while it loads and the selection always", async (t) => {
 	for (const typeName of ["link", "multilink"]) {
 		transport.calls.length = 0;
@@ -903,6 +914,7 @@ test("a chat model that is on is made the default from its menu", async (t) => {
 		value: "Small",
 	});
 	assert.deepEqual(changes, ["Flow Settings"]);
+
 });
 
 test("a key names its provider only by a prefix no other provider's keys share", async () => {

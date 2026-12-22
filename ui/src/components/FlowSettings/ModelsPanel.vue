@@ -6,6 +6,7 @@
 		:name="editing"
 		:title="__('Edit model')"
 		:back="__('Back to models')"
+		:menu-items="editingMenu"
 		@saved="load"
 		@deleted="leave"
 		@close="leave"
@@ -382,6 +383,14 @@ async function toggle(model: Model, on: boolean, provider = "") {
 	}
 }
 
+const editingMenu = computed(() => {
+	for (const service of services.value) {
+		const model = service.models.find((m) => m.name === editing.value);
+		if (model) return modelMenu(model, !service.enabled);
+	}
+	const model = other.value.find((m) => m.name === editing.value);
+	return model ? modelMenu(model) : [];
+});
 function modelMenu(model: Model, paused = false) {
 	const settable =
 		page.can("Flow Settings", "write") &&
