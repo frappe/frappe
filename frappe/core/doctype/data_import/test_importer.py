@@ -728,16 +728,10 @@ class TestImporter(IntegrationTestCase):
 
 	def test_user_without_create_permission_gets_the_link_error(self):
 		gender = "Data Import Test Gender Denied"
-<<<<<<< HEAD
-		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test")
-=======
 		user = self._user_without_gender_create()
 		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test", owner=user)
-		# the only row fails, and the rollback after it would also remove the uncommitted import and user
-		frappe.db.commit()  # nosemgrep
->>>>>>> d74ecf0 (fix(data-import): check access to the import file before reading it)
 
-		with self.set_user(self._user_without_gender_create()):
+		with self.set_user(user):
 			data_import.start_import()
 		self.assertEqual(data_import.reload().status, "Error")
 		self.assertFalse(frappe.db.exists("Gender", gender))
