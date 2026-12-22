@@ -256,6 +256,8 @@ start_worker() {
 
 # What the UI tests need: the web server, socketio and a worker.
 start_services() {
+	# As `bench start` does: the browser then finds socketio on its own port.
+	export DEV_SERVER=1
 	start_web_server
 	node apps/frappe/socketio.js &> "$GITHUB_WORKSPACE/bench_socketio.log" &
 	start_worker
