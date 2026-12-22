@@ -716,8 +716,8 @@ class TestImporter(IntegrationTestCase):
 
 	def test_user_without_create_permission_gets_the_link_error(self):
 		gender = "Data Import Test Gender Denied"
-		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test")
 		user = self._user_without_gender_create()
+		data_import = self._contact_import_creating_gender(gender, "Zed Denied Test", owner=user)
 		# the only row fails, and the rollback after it would also remove the uncommitted import and user
 		frappe.db.commit()  # nosemgrep
 
@@ -736,7 +736,7 @@ class TestImporter(IntegrationTestCase):
 		messages = [frappe.parse_json(m)["message"] for m in frappe.parse_json(log[0].messages)]
 		self.assertIn(f"Could not find Gender: {gender}", messages)
 
-	def _contact_import_creating_gender(self, gender, first_name):
+	def _contact_import_creating_gender(self, gender, first_name, owner="Administrator"):
 		"""A saved Contact import whose missing Gender is marked to be created when the import runs."""
 		self.addCleanup(delete_docs_if_committed, "Gender", gender)
 		import_file = frappe.get_doc(
@@ -745,7 +745,8 @@ class TestImporter(IntegrationTestCase):
 			file_name="data_import_create_gender.csv",
 			is_private=1,
 		)
-		import_file.save(ignore_permissions=True)
+		with self.set_user(owner):
+			import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
 
 		data_import = self.get_importer("Contact", import_file)
@@ -943,7 +944,8 @@ class TestImporter(IntegrationTestCase):
 			file_name="data_import_user_language.csv",
 			is_private=1,
 		)
-		import_file.save(ignore_permissions=True)
+		with self.set_user("test@example.com"):
+			import_file.save(ignore_permissions=True)
 		_register_file_cleanup(self, import_file)
 		self.addCleanup(delete_docs_if_committed, "Currency", "_Test User Language")
 
