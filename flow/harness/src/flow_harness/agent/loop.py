@@ -176,11 +176,14 @@ class LoopInputs:
 	server_tools: dict[str, Tool] | None = None
 	extension_runtime: ExtensionRuntime | None = None
 	budget: TokenBudget | None = None
+	# a run that reaches max_turns asks the model once more with this, running no tools
+	last_turn_prompt: str | None = None
 
 
 _ABORTED = json.dumps(
 	{"status": "aborted", "message": "Tool not executed. The run was aborted before this call ran."}
 )
+_NO_TURNS_LEFT = json.dumps({"status": "skipped", "message": "Tool not executed. No turns were left."})
 _TRUNCATED = json.dumps(
 	{
 		"status": "truncated",
@@ -372,7 +375,23 @@ async def _loop(inputs: LoopInputs) -> AsyncIterator[AnyEvent]:
 			yield RunEnded(reason="budget")
 			return
 
+	if inputs.last_turn_prompt is not None:
+		async for event in _last_turn(model, request, inputs, context, budget):
+			yield event
 	yield RunEnded(reason="max_turns")
+
+
+async def _last_turn(
+	model: Model, request: ModelRequest, inputs: LoopInputs, context: _ContextTracker, budget: TokenBudget
+) -> AsyncIterator[AnyEvent]:
+	"""One more turn past max_turns for the answer; any call it makes is closed unrun."""
+	_raise_if_aborted(inputs.abort)
+	yield UserMessage(content=inputs.last_turn_prompt or "")
+	async for event in _counted_turn(model, request, inputs, context, budget):
+		yield event
+		if isinstance(event, AssistantMessage):
+			for call in event.tool_calls:
+				yield _result(call, _NO_TURNS_LEFT, is_error=True)
 
 
 async def _counted_turn(

@@ -27,6 +27,10 @@ from flow_harness.tools import SubagentOutcome, Tool
 from flow_harness.tools.builtins.subagent import subagent
 
 CANCELLED = json.dumps({"status": "cancelled", "message": "User cancelled this pending tool call."})
+LAST_TURN_PROMPT = (
+	"You have run out of turns, so no tool will run. Call none. From what you have done so far, "
+	"give your final answer now, and say what is left undone."
+)
 
 
 @dataclass
@@ -244,6 +248,7 @@ def _child_inputs(
 		next_steering=None,
 		server_tools={name: tool for name, tool in tools.items() if name != subagent.name},
 		run_subagent=None,  # nothing inside a child can delegate
+		last_turn_prompt=LAST_TURN_PROMPT,  # its work reaches the caller even at max_turns
 		model=None if own_model else inputs.model,
 		model_name=agent.model or inputs.model_name,
 		credential_id=None if own_model else inputs.credential_id,
