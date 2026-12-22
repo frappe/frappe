@@ -9,15 +9,33 @@ import frappe
 from frappe.utils import get_request_session
 
 
-def make_request(method, url, auth=None, headers=None, data=None, json=None, params=None):
+def make_request(
+	method,
+	url,
+	auth=None,
+	headers=None,
+	data=None,
+	json=None,
+	params=None,
+	*,
+	session=None,
+	timeout=None,
+):
 	auth = auth or ""
 	data = data or {}
 	headers = headers or {}
 
 	try:
-		s = get_request_session()
+		s = session or get_request_session()
 		response = frappe.flags.integration_request = s.request(
-			method, url, data=data, auth=auth, headers=headers, json=json, params=params
+			method,
+			url,
+			data=data,
+			auth=auth,
+			headers=headers,
+			json=json,
+			params=params,
+			timeout=timeout,
 		)
 		response.raise_for_status()
 
