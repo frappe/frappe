@@ -131,7 +131,7 @@ class TestSchedulerHeartbeat(UnitTestCase):
 		with self.assertRaisesRegex(RuntimeError, "stop"):
 			scheduler_utils.start_scheduler()
 
-		file_lock.return_value.acquire.assert_called_once_with(blocking=False)
+		file_lock.return_value.acquire.assert_called_once_with(timeout=600, poll_interval=1)
 		heartbeat_sleep.assert_called_once_with(120)
 		enqueue_events.assert_called_once_with()
 
