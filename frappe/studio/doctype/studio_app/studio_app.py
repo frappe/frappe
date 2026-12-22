@@ -144,6 +144,7 @@ class StudioApp(WebsiteGenerator):
 		favicon: DF.AttachImage | None
 		frappe_app: DF.Literal[None]
 		is_standard: DF.Check
+		publish_as_island: DF.Check
 		route: DF.Data | None
 		show_on_desktop: DF.Check
 	# end: auto-generated types

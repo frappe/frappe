@@ -84,6 +84,7 @@ const { values: argv } = parseArgs({
 		"app-folder": { type: "string" },
 		"tailwind-content": { type: "string", multiple: true },
 		"database-app": { type: "boolean" },
+		island: { type: "boolean" },
 	},
 	strict: false,
 })
@@ -106,6 +107,7 @@ await generateAppBuild(
 	argv["app-folder"],
 	argv["tailwind-content"],
 	argv["database-app"],
+	argv.island,
 )
 
 export async function generateAppBuild(
@@ -121,6 +123,7 @@ export async function generateAppBuild(
 	appFolder,
 	tailwindContent = [],
 	databaseApp = false,
+	island = false,
 ) {
 	if (!appName) return
 	if (databaseApp && !appFolder) throw new Error("--database-app requires --app-folder")
@@ -132,16 +135,19 @@ export async function generateAppBuild(
 	// componentScripts: { component_id: file_path }
 	const componentScripts = componentScriptsJson ? JSON.parse(componentScriptsJson) : {}
 	const componentSources = findComponentSources(componentList, customComponents)
+	const appFile = writeTempFile(
+		`app-${appName}.js`,
+		getAppContent(componentSources, pageScripts, routerFile, componentScripts),
+	)
 	const entryFiles = {
-		studioIsland: writeEntryFile(
-			`island-${appName}.js`,
-			getIslandContent(appName, componentSources, pageScripts, routerFile, componentScripts),
-		),
-		studioRenderer: writeEntryFile(`renderer-${appName}.js`, getRendererContent(appName)),
+		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName)),
+	}
+	if (island) {
+		entryFiles.studioIsland = writeTempFile(`island-${appName}.js`, getIslandContent(appName))
 	}
 	const iconList = icons ? icons.split(",") : []
 	await buildWithVite(appName, entryFiles, outDir, base, iconList, appFolder, tailwindContent, databaseApp)
-	Object.values(entryFiles).forEach(deleteEntryFile)
+	;[appFile, ...Object.values(entryFiles)].forEach(deleteTempFile)
 }
 
 function findComponentSources(appComponents, customComponents = {}) {
@@ -188,19 +194,24 @@ function findComponentSources(appComponents, customComponents = {}) {
 }
 
 function getRendererContent(appName) {
-	return `import { mountPage } from "./island-${appName}.js"
+	return `import { setup, routerConfig } from "./app-${appName}.js"
+import { mountApp } from "@/runtime/mountApp"
 import { getWindowApp } from "@/runtime/router/app_router"
 
-mountPage("#app", getWindowApp())`
+mountApp("#app", { app: getWindowApp(), setup, prepare: async () => routerConfig })`
 }
 
-function getIslandContent(
-	appName,
-	componentSources,
-	pageScripts = [],
-	routerFile = null,
-	componentScripts = {},
-) {
+function getIslandContent(appName) {
+	return `import { setup, routerConfig } from "./app-${appName}.js"
+import { mountIsland } from "@/runtime/mountIsland"
+
+export function mount(el, context) {
+	return mountIsland(el, context, { appName: ${JSON.stringify(appName)}, setup, routerConfig })
+}`
+}
+
+// What the full page and the island share: the app's components, scripts and router config.
+function getAppContent(componentSources, pageScripts = [], routerFile = null, componentScripts = {}) {
 	const {
 		frappeUIComponents,
 		frappeUIMolecules,
@@ -272,14 +283,13 @@ ${componentScriptEntries
 		: ""
 
 	// An app without a router file falls back to Studio's own routing.
-	const routerImport = routerFile ? `import routerConfig from ${JSON.stringify(routerFile)}` : ""
-	const routerConfig = routerFile ? "routerConfig" : "undefined"
+	const routerExport = routerFile
+		? `export { default as routerConfig } from ${JSON.stringify(routerFile)}`
+		: "export const routerConfig = undefined"
 
-	const islandContent = `import "@/runtime/index.css"
+	return `import "@/runtime/index.css"
 import { defineAsyncComponent } from "vue"
-import { mountApp } from "@/runtime/mountApp"
-import { mountIsland } from "@/runtime/mountIsland"
-${routerImport}
+${routerExport}
 
 ${frappeUIImports}
 ${frappeUIMoleculeImports}
@@ -293,18 +303,9 @@ ${componentScriptImport}
 ${pageScriptSetup}
 ${componentScriptSetup}
 
-function setup(app) {
+export function setup(app) {
 	${componentRegistrations}
-}
-
-export function mount(el, context) {
-	return mountIsland(el, context, { appName: ${JSON.stringify(appName)}, setup, routerConfig: ${routerConfig} })
-}
-
-export function mountPage(el, app) {
-	return mountApp(el, { app, setup, prepare: async () => ${routerConfig} })
 }`
-	return islandContent
 }
 
 // Build one `import { … } from "<source>"` line per @framework/ui source module,
@@ -329,12 +330,12 @@ function getFrameworkUIImports(frameworkUIComponents) {
 		.join("\n")
 }
 
-function writeEntryFile(fileName, content) {
-	const entryPath = path.resolve(TEMP_DIR, fileName)
+function writeTempFile(fileName, content) {
+	const filePath = path.resolve(TEMP_DIR, fileName)
 
-	writeFileSync(entryPath, content)
-	console.log(`Entry file created at: ${entryPath}`)
-	return entryPath
+	writeFileSync(filePath, content)
+	console.log(`Temporary file created at: ${filePath}`)
+	return filePath
 }
 
 async function buildWithVite(
@@ -347,6 +348,7 @@ async function buildWithVite(
 	tailwindContent = [],
 	databaseApp = false,
 ) {
+	const isIsland = Boolean(entryFiles.studioIsland)
 	outDir = outDir || path.resolve(__dirname, `../../../../frappe/public/app_builds/${appName}`)
 	basePath = basePath || `/assets/frappe/app_builds/${appName}/`
 
@@ -368,7 +370,7 @@ async function buildWithVite(
 			sharedDependencyResolver(path.resolve(__dirname, "../../")),
 			// resolves @framework/ui's own deps from studio's node_modules
 			frameworkui(),
-			hostStylesheets(),
+			isIsland && hostStylesheets(),
 		],
 		resolve: {
 			alias: [
@@ -402,7 +404,8 @@ async function buildWithVite(
 		},
 		build: {
 			manifest: true,
-			cssCodeSplit: false,
+			// an island adopts one stylesheet
+			cssCodeSplit: !isIsland,
 			rolldownOptions: {
 				input: entryFiles,
 				preserveEntrySignatures: "exports-only",
@@ -442,11 +445,11 @@ function getAppTailwindConfig(appFolder, appIconClasses, appTailwindContent) {
 	}
 }
 
-function deleteEntryFile(entryPath) {
+function deleteTempFile(filePath) {
 	try {
-		fs.unlinkSync(entryPath)
-		console.log(`Deleted temporary entry file: ${entryPath}`)
+		fs.unlinkSync(filePath)
+		console.log(`Deleted temporary file: ${filePath}`)
 	} catch (error) {
-		console.warn(`Could not delete temporary entry file: ${entryPath} - ${error.message}`)
+		console.warn(`Could not delete temporary file: ${filePath} - ${error.message}`)
 	}
 }

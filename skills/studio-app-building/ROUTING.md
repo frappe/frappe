@@ -27,7 +27,8 @@ object. For example, use `boot.onboarding_complete`. Keys can be missing.
 Use `?.` when accessing nested keys that may be missing.
 
 A page script's `setup` also gets it, as `setup({ boot })`. Use that form in
-an app that runs as an island inside another app: there, pages, bindings and
+an app that runs as an island inside another app (`publish_as_island` on the
+Studio App, which takes effect on the next build): there, pages, bindings and
 `setup` get the app's `boot`, but the router config gets no global `boot`. In
 the router config, read it as `globalThis.boot?.onboarding_complete`.
 
