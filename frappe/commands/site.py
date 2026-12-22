@@ -1,5 +1,6 @@
 # imports - standard imports
 import getpass
+import json
 import os
 import shutil
 import sys
@@ -797,6 +798,33 @@ def migrate(context: CliCtxObj, skip_failing=False, skip_search_index=False, ski
 			print()
 	if not context.sites:
 		raise SiteNotSpecifiedError
+
+
+@click.command("online-migrate")
+@click.argument("step", type=click.Choice(["plan", "expand"]))
+@pass_context
+def online_migrate(context: CliCtxObj, step: str):
+	"Migrate one site while the previous release serves it. Prints the result as JSON on the last line"
+	from frappe.online_migrate import OnlineMigration, RequiresMaintenance, SiteBusy
+	from frappe.utils.synchronization import filelock
+
+	site = get_site(context)
+	result = {"status": "done", "reasons": []}
+	try:
+		with frappe.init_site(site):
+			frappe.connect()
+			frappe.conf.developer_mode = 0
+			with filelock("bench_migrate", timeout=1):
+				migration = OnlineMigration()
+				if step == "expand":
+					migration.expand()
+				elif reasons := migration.plan():
+					result = {"status": "maintenance", "reasons": reasons}
+	except RequiresMaintenance as error:
+		result = {"status": "maintenance", "reasons": str(error).splitlines()}
+	except (SiteBusy, frappe.QueryTimeoutError) as error:
+		result = {"status": "busy", "reasons": [str(error)]}
+	print(json.dumps(result))
 
 
 @click.command("build-search-index")
@@ -1833,6 +1861,7 @@ commands = [
 	install_app,
 	list_apps,
 	migrate,
+	online_migrate,
 	migrate_to,
 	new_site,
 	reinstall,
