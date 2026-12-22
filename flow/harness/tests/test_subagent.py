@@ -383,7 +383,6 @@ async def test_subagent_arguments_are_resolved_or_refused(tmp_path):
 						_spawn("c1", "slow"),
 						_spawn("c2", "more", subagent_id="c1"),
 						_spawn("c3", "more", subagent_id="nope"),
-						_spawn("c4", "more", agent="general", subagent_id="c1"),
 						_spawn("c5", "x", agent="Nobody"),
 						# empty arguments count as left out
 						_spawn("c6", "find it", agent="Lookup", subagent_id=""),
@@ -410,7 +409,6 @@ async def test_subagent_arguments_are_resolved_or_refused(tmp_path):
 		"c1": ("late\n\n[subagent_id: c1]", False),
 		"c2": ("[sub-agent 'c1' is still running]", True),
 		"c3": ("[unknown subagent_id 'nope']", True),
-		"c4": ("[pass either agent or subagent_id, not both]", True),
 		"c5": ("[unknown agent 'Nobody'; available: general, Lookup]", True),
 		"c6": ("found\n\n[subagent_id: c6]", False),
 		"c7": ("answered\n\n[subagent_id: c7]", False),

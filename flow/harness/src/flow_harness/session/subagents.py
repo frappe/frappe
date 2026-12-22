@@ -65,10 +65,8 @@ class SubagentRunner:
 		child_id = subagent_id or call_id
 		if subagent_id is None:
 			child, config = Transcript(child_id), _agent(inputs.config, agent)
-		elif agent is not None:
-			raise ValueError("pass either agent or subagent_id, not both")
 		else:
-			child, config = self._continued(inputs.config, child_id)
+			child, config = self._continued(inputs.config, child_id, agent)
 		self._running.add(child_id)
 		try:
 			async with self._slots:
@@ -98,13 +96,18 @@ class SubagentRunner:
 			pause.answers.set_result(None)
 		return bool(pauses)
 
-	def _continued(self, config: SessionConfig, subagent_id: str) -> tuple[Transcript, SubagentConfig]:
-		"""The child `subagent_id` rebuilt from the log for one more task, with the agent it ran as."""
+	def _continued(
+		self, config: SessionConfig, subagent_id: str, agent: str | None
+	) -> tuple[Transcript, SubagentConfig]:
+		"""The child `subagent_id` rebuilt from the log for one more task, with the agent it ran as,
+		which `agent`, when given, must name."""
 		if subagent_id in self._running:
 			raise ValueError(f"sub-agent {subagent_id!r} is still running")
 		name = _recorded_agent(self._log, subagent_id)
 		if name is None:
 			raise ValueError(f"unknown subagent_id {subagent_id!r}")
+		if agent not in (None, name):
+			raise ValueError(f"sub-agent {subagent_id!r} runs as {name!r}, not {agent!r}")
 		child = Transcript.replay(self._log, subagent_id=subagent_id)
 		self._close_open_calls(child)
 		return child, _agent(config, name)
