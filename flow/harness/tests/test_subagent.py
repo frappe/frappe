@@ -792,6 +792,31 @@ async def test_continuing_a_child_keeps_its_context_and_agent_even_after_a_reloa
 	] * 3
 
 
+async def test_a_continued_child_may_name_only_the_agent_it_ran_as(tmp_path):
+	session, events = _session(tmp_path, subagents=[SubagentConfig(name="Lookup")])
+	model = ScriptedModel(
+		{
+			"go": [
+				AssistantMessage(content=[_spawn("c1", "first", agent="Lookup")]),
+				AssistantMessage(content=[_spawn("c2", "second", agent="Lookup", subagent_id="c1")]),
+				AssistantMessage(content=[_spawn("c3", "third", agent="general", subagent_id="c1")]),
+				AssistantMessage(content="done"),
+			],
+			"first": [AssistantMessage(content="one")],
+			"second": [AssistantMessage(content="two")],
+		}
+	)
+
+	await _run(session, "go", model)
+
+	results = {r["tool_call_id"]: (r["content"], r["is_error"]) for r in _of(events, "tool_result")}
+	assert results == {
+		"c1": ("one\n\n[subagent_id: c1]", False),
+		"c2": ("two\n\n[subagent_id: c1]", False),
+		"c3": ("[sub-agent 'c1' runs as 'Lookup', not 'general']", True),
+	}
+
+
 async def test_a_continued_child_has_what_an_abort_or_a_crash_left_open_closed_first(tmp_path):
 	for how in ("abort", "restart"):
 		base = tmp_path / how
