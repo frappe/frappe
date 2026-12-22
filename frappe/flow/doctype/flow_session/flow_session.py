@@ -158,7 +158,7 @@ class FlowSession(Document):
 		from frappe.flow.daemon import lifecycle
 		from frappe.flow.doctype.flow_agent.flow_agent import DEFAULT_MAX_ITERATIONS
 		from frappe.flow.lib.model import is_model_supported, model_config
-		from frappe.flow.tools.builtins import SCREEN_TOOL_SLUG
+		from frappe.flow.tools.builtins import SCREEN_TOOL_SLUG, SUBAGENT_TOOL_SLUG
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
 		if not agent.enabled:
@@ -211,6 +211,8 @@ class FlowSession(Document):
 			config["token_budget"] = agent.token_budget
 		if not agent.general_sub_agent:  # the server offers it unless told not to
 			config["general_subagent"] = False
+			if not config["subagents"]:  # all disabled: the tool has no agent to run
+				config["tools"] = [tool for tool in config["tools"] if tool != SUBAGENT_TOOL_SLUG]
 		if frappe.conf.flow_callback_timeout:
 			config["callback_timeout"] = frappe.conf.flow_callback_timeout
 		return config

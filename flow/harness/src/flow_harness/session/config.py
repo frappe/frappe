@@ -132,8 +132,6 @@ class SessionConfig(BaseModel):
 			raise ValueError(f"agent name {GENERAL_AGENT!r} is reserved")
 		if len(set(names)) != len(names):
 			raise ValueError("agent names must be unique")
-		if "subagent" in self.tools and not (self.general_subagent or self.subagents):
-			raise ValueError("the subagent tool has no agent to run: offer general or add a sub-agent")
 		return self
 
 	def redacted(self) -> dict:

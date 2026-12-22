@@ -354,8 +354,6 @@ def test_agent_definitions_are_checked_and_their_keys_redacted(tmp_path):
 		SessionConfig(subagents=[SubagentConfig(name="general")])
 	with pytest.raises(ValidationError, match="unique"):
 		SessionConfig(subagents=[SubagentConfig(name="a"), SubagentConfig(name="a")])
-	with pytest.raises(ValidationError, match="no agent to run"):
-		SessionConfig(general_subagent=False)
 	capped = SessionStore(str(tmp_path / "capped"), tool_allowlist={"read", "subagent"})
 	config = SessionConfig(cwd=str(tmp_path), subagents=[SubagentConfig(name="a", tools=["bash", "read"])])
 	with pytest.raises(PolicyError, match="bash"):
