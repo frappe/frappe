@@ -20,9 +20,15 @@ permissions:
 env:
   # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
   # workers finish close to 4 shards of 2 on fewer runner-minutes.
-  SHARD_COUNT: 2
+  SHARDS: 2
   # Test processes that run side by side in one shard, each on its own copy of the site.
   WORKERS: 4
+  DB: sqlite
+  PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
+  PILOT_HOME: /home/runner/pilot
+  BENCH: /home/runner/pilot/benches/ci
+  # The uv cache and the bench are on different file systems.
+  UV_LINK_MODE: copy
 
 jobs:
   checkrun:
@@ -67,46 +73,156 @@ jobs:
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
       - id: set-matrix
         run: |
-          matrix=$(jq -nc --argjson count "$SHARD_COUNT" '{"include": [range(1; $count + 1) | {"shard": .}]}')
+          matrix=$(jq -nc --argjson count "$SHARDS" '{"include": [range(1; $count + 1) | {"shard": .}]}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   test:
     needs: discover
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # This profile deliberately has no web server. The setup action exports to avoid deadlock failures
+    # This profile deliberately has no web server. The setup script exports to avoid deadlock failures
     env:
       NODE_ENV: production
-      ALL_TESTS: ${{ needs.discover.outputs.tests }}
-      SHARD_INDEX: ${{ matrix.shard }}
+      SELECTED_TESTS: ${{ join(fromJson(needs.discover.outputs.tests), ' ') }}
+      SHARD: ${{ matrix.shard }}
       FRAPPE_TEST_SMTP_SERVER: 0
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
     name: Integration (SQLite, ${{ matrix.shard }})
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
-        with:
-          python-version: "3.14"
-          node-version: 24
-          db: sqlite
-          prebuilt-assets: true
-          db-root-password: db_root
-          disable-web: true
-          disable-socketio: true
-          disable-workers: true
-      - name: Run Tests
-        shell: bash
+      # The same setup as the MariaDB job in server-tests.yml: steps that need
+      # nothing from each other start together, the longest in the background.
+
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - &mount
+        name: Mount the bench folder in memory
         run: |
-          echo "$ALL_TESTS" | jq -r '.[]' > "$RUNNER_TEMP/all_tests.txt"
-          bench --site test_site run-tests \
-            --app frappe \
-            --module-list-path "$RUNNER_TEMP/all_tests.txt" \
-            --workers "$WORKERS" \
-            --shard "$SHARD_INDEX/$SHARD_COUNT" \
-            --retries 1
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
+      # The MariaDB job of server-tests.yml saves this bench. The other jobs only
+      # restore it, so PILOT_SHA and the key must match that workflow.
+      - &bench-cache
+        id: bench-cache
+        name: Restore the Pilot bench
+        background: true
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/pilot
+          key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
+          restore-keys: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-
+
+      # The apt cache step below resolves package versions from these lists.
+      - &apt-update
+        id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
+      - &tools
+        parallel:
+          - name: Check out the code
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
+          - name: Set up Node
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+
+      - &wait-apt
+        name: Wait for apt-get update
+        wait: apt-update
+
+      - &system
+        id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - &wait-bench
+        name: Wait for the Pilot bench and the system packages
+        wait: [bench-cache, system]
+
+      # The script holds the longer steps of this job.
+      - &bench
+        id: bench
+        name: Update the Pilot bench
+        env:
+          PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
+        run: bash .github/helper/server_tests.sh bench
+
+      # Created in the background while the assets are prepared.
+      - &site
+        id: site
+        name: Create Site
+        background: true
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: bash .github/helper/server_tests.sh site
+
+      # A current bench has Chromium, unless frappe now needs another version.
+      - &chrome
+        id: chrome
+        name: Set up Chromium
+        background: true
+        run: pilot -b ci frappe setup-chrome
+
+      # Same paths as the Save Built Assets workflow, so its cache restores here.
+      - &built-assets
+        name: Restore built assets
+        id: built-assets
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/apps/frappe/frappe/public/dist
+            ${{ github.workspace }}/apps/frappe/frappe/public/studio
+            ${{ github.workspace }}/apps/frappe/frappe/public/flow
+            ${{ github.workspace }}/apps/frappe/frappe/public/app_builds
+            ${{ github.workspace }}/sites/assets/assets.json
+            ${{ github.workspace }}/sites/assets/assets-rtl.json
+            ${{ github.workspace }}/sites/assets/locale
+          key: ${{ steps.bench.outputs.built-assets-key }}
+
+      - &assets
+        name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          ASSETS_RESTORED: ${{ steps.built-assets.outputs.cache-hit }}
+          BENCH_STATE: ${{ steps.bench.outputs.state }}
+        run: bash .github/helper/server_tests.sh assets
+
+      - &wait-site
+        name: Wait for the site and Chromium
+        wait: [site, chrome]
+
+      - name: Run Tests
+        run: bash .github/helper/server_tests.sh tests
 
   http-integration:
     needs: checkrun
@@ -118,29 +234,20 @@ jobs:
       NODE_ENV: production
     name: SQLite HTTP integration
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
-        with:
-          python-version: "3.14"
-          node-version: 24
-          db: sqlite
-          prebuilt-assets: true
-          db-root-password: db_root
-          disable-socketio: true
-          disable-workers: true
-          enable-server-scripts: true
-      - name: Wait for web server
-        shell: bash
-        run: |
-          if ! curl --fail --silent --show-error \
-            --retry 30 --retry-delay 1 --retry-connrefused \
-            http://test_site:8000/api/method/ping > /dev/null; then
-            echo "Frappe web server did not become ready"
-            cat "$GITHUB_WORKSPACE/bench_start.log"
-            exit 1
-          fi
+      # The same setup steps as the job above.
+      - *mount
+      - *bench-cache
+      - *apt-update
+      - *tools
+      - *wait-apt
+      - *system
+      - *wait-bench
+      - *bench
+      - *site
+      - *chrome
+      - *built-assets
+      - *assets
+      - *wait-site
+
       - name: Run HTTP-dependent SQLite tests
-        shell: bash
-        run: |
-          bench --site test_site run-tests --app frappe --test-service web-server
+        run: bash .github/helper/server_tests.sh web-tests
