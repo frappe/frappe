@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import json
+import os
 import pickle
 import re
 import threading
@@ -20,6 +21,13 @@ from frappe.utils import cint, cstr
 # 5 is faster than default which is 4.
 # Python uses old protocol for backward compatibility, we don't support anything <3.10.
 DEFAULT_PICKLE_PROTOCOL = 5
+
+# Values read from app code, not from the site. During an online update two releases share this Redis, and
+# each must read its own: an old worker cannot import a hook that only the new code has.
+RELEASE_KEYS = frozenset(
+	{"app_hooks", "app_modules", "installed_app_modules", "module_app", "module_installed_app"}
+)
+RELEASE = os.environ.get("FRAPPE_RELEASE")
 
 
 class RedisearchWrapper(Search):
@@ -66,6 +74,8 @@ class RedisWrapper(redis.Redis):
 				user = frappe.local.session.get("user")
 
 			key = f"user:{user}:{key}"
+		elif RELEASE and key in RELEASE_KEYS:
+			key = f"release:{RELEASE}:{key}"
 
 		return f"{frappe.local.conf.get('db_name')}|{key}".encode()
 
