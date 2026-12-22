@@ -132,10 +132,9 @@ jobs:
         run: |
           [ "$FRESH_SITE" == "true" ] && exit 0
           gh run list --repo "$GITHUB_REPOSITORY" --workflow server-tests.yml \
-            --event merge_group --limit 20 \
+            --event merge_group --status success --limit 20 \
             --json databaseId,headSha,headBranch \
             --jq ".[] | select(.headBranch | startswith(\"gh-readonly-queue/$BASE/\")) | \"\(.databaseId) \(.headSha)\"" |
-          head -n 5 |
           while read -r run_id sha; do
             status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
             [[ "$status" =~ ^(ahead|identical)$ ]] || continue
