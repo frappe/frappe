@@ -32,6 +32,12 @@
 			</span>
 			<span class="mt-1 block truncate text-sm text-ink-gray-5">{{ model.model_id }}</span>
 		</button>
+		<Switch
+			:model-value="Boolean(model.enabled) && !paused"
+			:disabled="!canWrite || paused"
+			:aria-label="__('{0} on', [model.title])"
+			@update:model-value="(on) => emit('toggle', on)"
+		/>
 		<Dropdown v-if="menu.length" :options="menu" align="end">
 			<Button
 				variant="ghost"
@@ -39,12 +45,8 @@
 				:aria-label="__('{0} settings', [model.title])"
 			/>
 		</Dropdown>
-		<Switch
-			:model-value="Boolean(model.enabled) && !paused"
-			:disabled="!canWrite || paused"
-			:aria-label="__('{0} on', [model.title])"
-			@update:model-value="(on) => emit('toggle', on)"
-		/>
+		<!-- keeps every row's switch in line with the rows that have a menu -->
+		<span v-else class="size-7 flex-none" aria-hidden="true" />
 	</li>
 </template>
 
