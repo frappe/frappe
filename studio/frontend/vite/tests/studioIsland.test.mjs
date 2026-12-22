@@ -132,6 +132,44 @@ test("a route the host sets is not reported back, even through a redirect", asyn
 	app.unmount()
 })
 
+test("a host that returns before its last route loads keeps the page it returned to", async () => {
+	const runtime = await loadRuntime()
+	const { router, events, app, update } = await mountIsland(runtime, { route: ["board"], query: {} })
+	let finishLoading
+	const loading = new Promise((resolve) => (finishLoading = resolve))
+	router.beforeEach((to) => (to.path === "/customers" ? loading : undefined))
+
+	await update({ route: ["customers"] })
+	await update({ route: ["board"] })
+	finishLoading()
+	await new Promise((resolve) => setTimeout(resolve))
+
+	assert.equal(router.currentRoute.value.path, "/board")
+	assert.deepEqual(events.route, [])
+
+	await router.push("/orders")
+	assert.deepEqual(events.route, [[["orders"], {}]])
+	app.unmount()
+})
+
+test("a host that echoes the island's route does not cancel the island's next navigation", async () => {
+	const runtime = await loadRuntime()
+	const { router, events, app, update } = await mountIsland(runtime, { route: ["board"], query: {} })
+	await router.push("/orders")
+	let finishLoading
+	const loading = new Promise((resolve) => (finishLoading = resolve))
+	router.beforeEach((to) => (to.path === "/customers" ? loading : undefined))
+
+	const navigation = router.push("/customers")
+	await update({ route: ["orders"] })
+	finishLoading()
+	await navigation
+
+	assert.equal(router.currentRoute.value.path, "/customers")
+	assert.deepEqual(events.route.at(-1), [["customers"], {}])
+	app.unmount()
+})
+
 test("an encoded segment, repeated query and flag survive a host route round-trip", async () => {
 	const runtime = await loadRuntime()
 	const { router, events, app, update } = await mountIsland(runtime, { route: ["board"] })

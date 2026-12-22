@@ -31,7 +31,8 @@ let hostNavigation: Promise<unknown> | null = null
 watch(
 	() => islandPath(props),
 	(path) => {
-		if (path === router.currentRoute.value.fullPath) return
+		// While a host route loads, a return to the current page must still cancel it.
+		if (path === router.currentRoute.value.fullPath && !hostNavigation) return
 		const navigation = router.push(path).catch((error) => console.error(error))
 		hostNavigation = navigation
 		navigation.finally(() => {
