@@ -3,7 +3,13 @@ import { pinia } from "../support/component"
 import { setActivePinia } from "pinia"
 import { reactive } from "vue"
 // @ts-ignore
-import { createDocumentResource, createListResource, createResource, resourcesPlugin } from "frappe-ui"
+import {
+	createDocumentResource,
+	createListResource,
+	createResource,
+	resourcesPlugin,
+	TextInput,
+} from "frappe-ui"
 import { NumberCard } from "frappe-ui/charts"
 
 import PropsEditor from "@/components/PropsEditor.vue"
@@ -111,6 +117,53 @@ describe("dynamic value selector", () => {
 		cy.contains('[role="option"]', 'employee.data["date of joining"]').click()
 		cy.wrap(block).its("componentProps.title").should("equal", '{{ employee.data["date of joining"] }}')
 		cy.then(() => (scope.resources = {}))
+	})
+
+	it("turns on sync by default only for an empty v-model prop", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
+		const scope = usePageScope() as any
+		const block = getBlockInstance({
+			componentName: "TextInput",
+			componentProps: { label: "", modelValue: "{{ form.leave_type }}" },
+		})
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+		// propRow needs a row with only the label, and a code value adds text to it
+		const openSelector = (propName: string) =>
+			cy
+				.get(".group.w-full")
+				.filter((_, row) => row.innerText.trim().split("\n")[0] === propName)
+				.first()
+				.find("button")
+				.first()
+				.click()
+		const syncSwitch = () => cy.get('[data-slot="footer"] [role="switch"]')
+
+		openSelector("label")
+		syncSwitch().should("have.attr", "aria-checked", "false")
+		cy.get("body").type("{esc}")
+
+		// the page has nothing to pick, and a one-way value keeps sync off
+		openSelector("modelValue")
+		syncSwitch().should("have.attr", "aria-checked", "false")
+		cy.get('[data-slot="search"] input').type("1 + 1{enter}")
+		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ 1 + 1 }}")
+
+		cy.then(() => {
+			scope.pageScriptBindings = { form: reactive({ leave_type: "" }) }
+			block.removeProp("modelValue")
+		})
+		openSelector("modelValue")
+		syncSwitch().should("have.attr", "aria-checked", "true")
+		cy.contains('[role="option"]', "form.leave_type").click()
+		cy.wrap(block)
+			.its("componentProps.modelValue")
+			.should("deep.equal", { $type: "variable", name: "form.leave_type" })
+		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {
