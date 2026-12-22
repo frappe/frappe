@@ -10,8 +10,8 @@
 	>
 		<template #trigger>
 			<IconButton
-				:icon="bindVariable ? Link2 : LucideCirclePlus"
-				:label="bindVariable ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
+				:icon="isVariableBound ? Link2 : LucideCirclePlus"
+				:label="isVariableBound ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
 				tooltipPlacement="left"
 				class="mr-1"
 				:class="attrs.class"
@@ -22,7 +22,7 @@
 
 		<template #item-typed-path="{ query }">Use "{{ query.trim() }}"</template>
 
-		<template #footer v-if="dynamicValueOptions.length > 0">
+		<template #footer>
 			<div
 				class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1 text-base"
 				@mousedown.prevent
@@ -57,16 +57,16 @@ import LucideCirclePlus from "~icons/lucide/circle-plus"
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
 
-const props = defineProps<{ block?: Block; isVariableBound?: string | null }>()
+const props = defineProps<{ block?: Block; isVariableBound?: string | null; syncByDefault?: boolean }>()
 const emit = defineEmits<{
 	(event: "update:modelValue", value: string, bindVariable: boolean): void
 }>()
-const bindVariable = ref(!!props.isVariableBound)
+const bindVariable = ref(!!props.isVariableBound || props.syncByDefault)
 
 watch(
-	() => props.isVariableBound,
-	(newValue) => {
-		bindVariable.value = !!newValue
+	() => [props.isVariableBound, props.syncByDefault],
+	() => {
+		bindVariable.value = !!props.isVariableBound || props.syncByDefault
 	},
 )
 
