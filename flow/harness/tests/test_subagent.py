@@ -444,7 +444,7 @@ async def test_without_the_general_agent_a_call_must_name_one(tmp_path):
 	description = next(
 		t["function"]["description"] for t in model.requests[0].tools if t["function"]["name"] == "subagent"
 	)
-	assert description.endswith("Available agents:\n- Lookup: finds things")
+	assert description.endswith("Available agents:\n- Lookup: finds things\nName one of these agents in `agent`.")
 	results = {r["tool_call_id"]: (r["content"], r["is_error"]) for r in _of(events, "tool_result")}
 	assert results == {
 		"c1": ("[unknown agent 'general'; available: Lookup]", True),
