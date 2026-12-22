@@ -81,6 +81,26 @@ class TestForm(IntegrationTestCase):
 		doc.reload()
 		self.assertEqual((doc.docstatus, doc.test), (2, "original"))
 
+	def test_form_response_leaves_the_document_whole(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.desk.form.save import send_updated_docs
+
+		doctype = new_doctype(
+			fields=[{"fieldtype": "Data", "fieldname": "secret", "label": "Secret", "permlevel": 1}],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1}],
+		).insert()
+		self.addCleanup(doctype.delete, force=True)
+		self.addCleanup(frappe.response.docs.clear)
+		user = create_user("test_form_response@example.com", "_Test Role")
+		doc = frappe.get_doc(doctype=doctype.name, secret="hidden").insert()
+
+		with set_user(user.name):
+			send_updated_docs(doc)
+			self.assertIsNone(frappe.response.docs[-1].get("secret"))
+			self.assertEqual(doc.secret, "hidden")
+			# a job queued before the response saves this same document
+			doc.save()
+
 	def make_submitted_doc(self):
 		from frappe.automation.doctype.auto_repeat.test_auto_repeat import create_submittable_doctype
 
