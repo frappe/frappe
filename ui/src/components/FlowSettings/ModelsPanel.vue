@@ -196,7 +196,7 @@
 						:model="model"
 						:paused="!service.enabled"
 						:can-write="canWriteModel"
-						:menu="modelMenu(model, !service.enabled)"
+						:menu="rowMenu(model, !service.enabled)"
 						@toggle="(on) => toggle(model, on, service.name)"
 						@open="openModel(model.name)"
 					/>
@@ -216,7 +216,7 @@
 						:key="model.name"
 						:model="model"
 						:can-write="canWriteModel"
-						:menu="modelMenu(model)"
+						:menu="rowMenu(model)"
 						@toggle="(on) => toggle(model, on)"
 						@open="openModel(model.name)"
 					/>
@@ -399,8 +399,14 @@ function modelMenu(model: Model, paused = false) {
 		!paused &&
 		model.name !== page.state.boot.default_model;
 	return settable
-		? [{ label: __("Set as default"), icon: "lucide-star", onClick: () => setDefault(model) }]
+		? [{ label: __("Set as default"), icon: "lucide-check", onClick: () => setDefault(model) }]
 		: [];
+}
+function rowMenu(model: Model, paused = false) {
+	return [
+		...modelMenu(model, paused),
+		{ label: __("Edit"), icon: "lucide-pencil", onClick: () => openModel(model.name) },
+	];
 }
 async function setDefault(model: Model) {
 	try {

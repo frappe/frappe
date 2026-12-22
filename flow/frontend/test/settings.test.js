@@ -874,7 +874,7 @@ test("a provider is deleted from its menu with its models", async (t) => {
 	await until(() => !el.textContent.includes("gateway.example.com"));
 });
 
-test("a chat model that is on is made the default from its menu", async (t) => {
+test("every model row has a menu; a chat model that is on is made the default from it", async (t) => {
 	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
 	const saved = { ...transport.answers };
 	t.after(() => Object.assign(transport.answers, saved));
@@ -899,11 +899,20 @@ test("a chat model that is on is made the default from its menu", async (t) => {
 	changes.length = 0;
 	const el = mount(t, ModelsPanel, {}, { boot: { default_model: "Big" } });
 	await until(() => el.textContent.includes("Small"));
-	const menuOf = (title) => el.querySelector(`[aria-label='${title} settings']`);
-	assert.equal(menuOf("Big"), null);
-	assert.equal(menuOf("Old"), null);
-	assert.equal(menuOf("Embed"), null);
-	menuOf("Small").click();
+	const items = async (title) => {
+		const menu = el.querySelector(`[aria-label='${title} settings']`).closest("[data-stub=Dropdown]");
+		menu.firstChild.click();
+		await nextTick();
+		const shown = [...menu.querySelectorAll("[role=menuitem]")];
+		menu.firstChild.click();
+		await nextTick();
+		return shown.map((b) => b.textContent);
+	};
+	assert.deepEqual(await items("Big"), ["Edit"]);
+	assert.deepEqual(await items("Old"), ["Edit"]);
+	assert.deepEqual(await items("Embed"), ["Edit"]);
+	assert.deepEqual(await items("Small"), ["Set as default", "Edit"]);
+	el.querySelector("[aria-label='Small settings']").click();
 	await nextTick();
 	el.querySelector("[role=menuitem]").click();
 	await until(() => changes.length);

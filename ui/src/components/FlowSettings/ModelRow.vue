@@ -38,15 +38,13 @@
 			:aria-label="__('{0} on', [model.title])"
 			@update:model-value="(on) => emit('toggle', on)"
 		/>
-		<Dropdown v-if="menu.length" :options="menu" align="end">
+		<Dropdown :options="menu" align="end">
 			<Button
 				variant="ghost"
 				icon="lucide-ellipsis"
 				:aria-label="__('{0} settings', [model.title])"
 			/>
 		</Dropdown>
-		<!-- keeps every row's switch in line with the rows that have a menu -->
-		<span v-else class="size-7 flex-none" aria-hidden="true" />
 	</li>
 </template>
 
@@ -62,9 +60,9 @@ withDefaults(
 		model: Model;
 		canWrite?: boolean;
 		paused?: boolean; // its provider is off
-		menu?: { label: string; icon: string; onClick: () => void }[];
+		menu: { label: string; icon: string; onClick: () => void }[];
 	}>(),
-	{ canWrite: false, paused: false, menu: () => [] }
+	{ canWrite: false, paused: false }
 );
 const page = useFlowSettingsHost();
 const emit = defineEmits<{ toggle: [on: boolean]; open: [] }>();
