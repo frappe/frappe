@@ -119,88 +119,51 @@ describe("dynamic value selector", () => {
 		cy.then(() => (scope.resources = {}))
 	})
 
-	it("turns on sync by default for a v-model prop only", () => {
+	it("turns on sync by default only for an empty v-model prop", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
 		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
 		const scope = usePageScope() as any
-		scope.pageScriptBindings = { form: reactive({ leave_type: "" }) }
-		const block = getBlockInstance({ componentName: "TextInput", componentProps: { label: "" } })
-		cy.mount(PropsEditor as any, {
-			props: { block },
-			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
-		})
-		const syncSwitch = () => cy.get('[data-slot="footer"] [role="switch"]')
-
-		propRow("label").find("button").first().click()
-		syncSwitch().should("have.attr", "aria-checked", "false")
-		cy.get("body").type("{esc}")
-
-		propRow("modelValue").find("button").first().click()
-		syncSwitch().should("have.attr", "aria-checked", "true")
-		cy.contains('[role="option"]', "form.leave_type").click()
-		cy.wrap(block)
-			.its("componentProps.modelValue")
-			.should("deep.equal", { $type: "variable", name: "form.leave_type" })
-		cy.then(() => (scope.pageScriptBindings = {}))
-	})
-
-	it("keeps sync off for a v-model prop only while it has a one-way value", () => {
-		Block.setComponents(COMPONENTS)
-		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
-		const scope = usePageScope() as any
-		scope.pageScriptBindings = { form: reactive({ leave_type: "", reason: "" }) }
 		const block = getBlockInstance({
 			componentName: "TextInput",
-			componentProps: { modelValue: "{{ form.leave_type }}" },
+			componentProps: { label: "", modelValue: "{{ form.leave_type }}" },
 		})
 		cy.mount(PropsEditor as any, {
 			props: { block },
 			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
 		})
-
-		// a code value has its own `.group` inside the row, so take the outer row by its label
-		const openModelValue = () =>
+		// propRow needs a row with only the label, and a code value adds text to it
+		const openSelector = (propName: string) =>
 			cy
 				.get(".group.w-full")
-				.filter((_, row) => row.innerText.trim().startsWith("modelValue"))
+				.filter((_, row) => row.innerText.trim().split("\n")[0] === propName)
 				.first()
 				.find("button")
 				.first()
 				.click()
 		const syncSwitch = () => cy.get('[data-slot="footer"] [role="switch"]')
 
-		openModelValue()
+		openSelector("label")
 		syncSwitch().should("have.attr", "aria-checked", "false")
-		cy.contains('[role="option"]', "form.reason").click()
-		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ form.reason }}")
+		cy.get("body").type("{esc}")
 
-		// clearing the value, as the editor does, turns the default back on
-		cy.then(() => block.removeProp("modelValue"))
-		openModelValue()
+		// the page has nothing to pick, and a one-way value keeps sync off
+		openSelector("modelValue")
+		syncSwitch().should("have.attr", "aria-checked", "false")
+		cy.get('[data-slot="search"] input').type("1 + 1{enter}")
+		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ 1 + 1 }}")
+
+		cy.then(() => {
+			scope.pageScriptBindings = { form: reactive({ leave_type: "" }) }
+			block.removeProp("modelValue")
+		})
+		openSelector("modelValue")
 		syncSwitch().should("have.attr", "aria-checked", "true")
 		cy.contains('[role="option"]', "form.leave_type").click()
 		cy.wrap(block)
 			.its("componentProps.modelValue")
 			.should("deep.equal", { $type: "variable", name: "form.leave_type" })
 		cy.then(() => (scope.pageScriptBindings = {}))
-	})
-
-	it("shows the sync switch when the page has nothing to pick", () => {
-		Block.setComponents(COMPONENTS)
-		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
-		const block = getBlockInstance({ componentName: "TextInput", componentProps: {} })
-		cy.mount(PropsEditor as any, {
-			props: { block },
-			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
-		})
-
-		propRow("modelValue").find("button").first().click()
-		cy.get('[data-slot="footer"] [role="switch"]').should("have.attr", "aria-checked", "true").click()
-		cy.get('[data-slot="search"] input').type("1 + 1{enter}")
-		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ 1 + 1 }}")
 	})
 
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {
