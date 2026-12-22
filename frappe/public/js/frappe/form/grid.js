@@ -179,6 +179,7 @@ export default class Grid {
 		this.duplicate_rows_button = this.grid_buttons.find(".grid-duplicate-rows");
 		this.remove_all_rows_button = this.grid_buttons.find(".grid-remove-all-rows");
 		this.selection_bar = new GridSelectionBar(this);
+		this.last_selected = "";
 
 		this.setup_allow_bulk_edit();
 		this.setup_check();
@@ -491,6 +492,14 @@ export default class Grid {
 
 	get_selected_children() {
 		return (this.data || []).filter((row) => row.__checked);
+	}
+
+	trigger_selection_change() {
+		const selected = this.get_selected().join();
+		if (selected === this.last_selected) return;
+
+		this.last_selected = selected;
+		this.frm?.script_manager.trigger(this.df.fieldname + "_selection_change", this.doctype);
 	}
 
 	_teardown_column_layout() {

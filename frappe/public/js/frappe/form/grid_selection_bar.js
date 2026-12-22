@@ -34,6 +34,7 @@ export default class GridSelectionBar {
 		this.$select_all.prop("disabled", count === this.grid.data.length);
 		this.refresh_actions();
 		this.refresh_pager();
+		this.grid.trigger_selection_change();
 	}
 
 	refresh_visible_actions() {
