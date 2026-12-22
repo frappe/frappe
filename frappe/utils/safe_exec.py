@@ -724,19 +724,9 @@ def render_safe_globals():
 
 def exec_safe_globals():
 	"""Safer subset of globals for exec. ops."""
-<<<<<<< HEAD
 	out = render_safe_globals()
 	out.frappe.update(
 		NamespaceDict(
-=======
-
-	render_safe = render_safe_globals()
-	exec_safe = NamespaceDict(
-		run_script=run_script,
-		FrappeClient=SafeFrappeClient,
-		get_visible_columns=get_visible_columns,
-		frappe=NamespaceDict(
->>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 			call=call_whitelisted_function,
 			get_meta=frappe.get_meta,
 			copy_doc=frappe.copy_doc,
@@ -783,7 +773,7 @@ def exec_safe_globals():
 	out.update(
 		NamespaceDict(
 			run_script=run_script,
-			FrappeClient=FrappeClient,
+			FrappeClient=SafeFrappeClient,
 			get_visible_columns=get_visible_columns,
 		)
 	)
