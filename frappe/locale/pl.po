@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:12\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Polish\n"
 "MIME-Version: 1.0\n"
@@ -11158,7 +11158,7 @@ msgstr "Filtrowane rekordy"
 #: frappe/website/doctype/help_article/help_article.py:95 frappe/www/list.py:51
 #, python-brace-format
 msgid "Filtered by \"{0}\""
-msgstr "Przefiltrowano według \"{0}\""
+msgstr ""
 
 #. Label of a Code field in DocType 'Access Log'
 #. Label of a JSON field in DocType 'DocField'
@@ -16262,7 +16262,7 @@ msgstr "Wymagany token logowania"
 
 #: frappe/www/login.html:125 frappe/www/login.html:209
 msgid "Login with Email Link"
-msgstr "Logowanie przez link"
+msgstr ""
 
 #: frappe/www/login.html:115
 msgid "Login with Frappe Cloud"

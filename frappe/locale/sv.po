@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:12\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Swedish\n"
 "MIME-Version: 1.0\n"
@@ -27239,7 +27239,7 @@ msgstr "Växla till Skrivbord"
 
 #: frappe/public/js/frappe/list/list_sidebar.js:296
 msgid "Switch to Frappe CRM for smarter sales"
-msgstr "Byt till Säljstöd för smartare försäljning"
+msgstr "Växla till Säljstöd för smartare försäljning"
 
 #: frappe/public/js/frappe/ui/capture.js:274
 msgid "Switching Camera"
@@ -29055,7 +29055,7 @@ msgstr "Byt Sidofält"
 #. Type: Action
 #: frappe/hooks.py
 msgid "Toggle Theme"
-msgstr "Byt Tema"
+msgstr "Växla Tema"
 
 #. Option for the 'Response Type' (Select) field in DocType 'OAuth Client'
 #: frappe/integrations/doctype/oauth_client/oauth_client.json:117

@@ -25,6 +25,7 @@ from frappe.twofactor import (
 )
 from frappe.utils import cint, date_diff, datetime, get_datetime, today
 from frappe.utils.deprecations import deprecation_warning
+from frappe.utils.ip_network import get_client_ip
 from frappe.utils.password import check_password, get_decrypted_password
 from frappe.website.utils import get_home_page
 
@@ -69,17 +70,10 @@ class HTTPRequest:
 			frappe.local.request_ip = frappe.request.remote_addr
 			return
 
-		if frappe.get_request_header("X-Forwarded-For"):
-			frappe.local.request_ip = (frappe.get_request_header("X-Forwarded-For").split(",", 1)[0]).strip()
-
-		elif frappe.get_request_header("REMOTE_ADDR"):
-			frappe.local.request_ip = frappe.get_request_header("REMOTE_ADDR")
-
-		elif frappe.request and getattr(frappe.request, "remote_addr", None):
-			frappe.local.request_ip = frappe.request.remote_addr
-
-		else:
-			frappe.local.request_ip = "127.0.0.1"
+		request = frappe.request
+		peer = getattr(request, "remote_addr", None)
+		forwarded_for = request.headers.getlist("X-Forwarded-For") if request else []
+		frappe.local.request_ip = get_client_ip(peer, forwarded_for) or "127.0.0.1"
 
 	def set_cookies(self):
 		frappe.local.cookie_manager = CookieManager()
@@ -256,6 +250,9 @@ class LoginManager:
 			user, pwd = frappe.form_dict.get("usr"), frappe.form_dict.get("pwd")
 		if not (user and pwd):
 			self.fail(_("Incomplete login details"), user=user)
+		# a JSON body can send lists or numbers; answer them like any failed login
+		if not (isinstance(user, str) and isinstance(pwd, str)):
+			self.fail("Invalid login credentials")
 
 		if len(pwd) > MAX_PASSWORD_SIZE:
 			self.fail(_("Password size exceeded the maximum allowed size"), user=user)
@@ -447,7 +444,7 @@ def clear_cookies():
 def validate_ip_address(user):
 	"""
 	Method to check if the user has IP restrictions enabled, and if so is the IP address they are
-	connecting from allowlisted.
+	connecting from inside one of the allowlisted networks.
 
 	Certain methods called from our socketio backend need direct access, and so the IP is not
 	checked for those
@@ -458,6 +455,7 @@ def validate_ip_address(user):
 		return True
 
 	from frappe.core.doctype.user.user import get_restricted_ip_list
+	from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
 
 	# Only fetch required fields - for perf
 	user_fields = ["restrict_ip", "bypass_restrict_ip_check_if_2fa_enabled"]
@@ -473,6 +471,9 @@ def validate_ip_address(user):
 	if not ip_list:
 		return
 
+	if is_ip_in_networks(frappe.local.request_ip, get_ip_networks(user_info.restrict_ip)):
+		return
+
 	system_settings = (
 		frappe.get_cached_doc("System Settings")
 		if not frappe.flags.in_test
@@ -486,9 +487,8 @@ def validate_ip_address(user):
 		# check if bypass restrict ip is enabled for login user
 		bypass_restrict_ip_check = user_info.bypass_restrict_ip_check_if_2fa_enabled
 
-	for ip in ip_list:
-		if frappe.local.request_ip.startswith(ip) or bypass_restrict_ip_check:
-			return
+	if bypass_restrict_ip_check:
+		return
 
 	frappe.throw(
 		_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",

@@ -140,3 +140,40 @@ class TestReportview(FrappeTestCase):
 
 		self.assertTrue(jobs, "Background job was not enqueued")
 		self.assertTrue(email_queue, "Email was not enqueued")
+
+	def test_export_query_keeps_child_table_filters_for_selected_rows(self):
+		import json
+		from csv import reader
+		from io import StringIO
+
+		members = ["test@example.com", "test1@example.com", "test2@example.com"]
+		group = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter",
+				"user_group_members": [{"user": user} for user in members],
+			}
+		).insert()
+		unselected = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter Unselected",
+				"user_group_members": [{"user": members[1]}],
+			}
+		).insert()
+
+		frappe.local.form_dict = frappe._dict(
+			doctype="User Group",
+			file_format_type="CSV",
+			fields=json.dumps(["`tabUser Group`.`name`", "`tabUser Group Member`.`user`"]),
+			filters=json.dumps([["User Group Member", "user", "=", members[1], False]]),
+			selected_items=json.dumps([group.name]),
+		)
+		export_query()
+
+		with StringIO(frappe.response["filecontent"].decode("utf-8")) as buf:
+			rows = list(reader(buf))[1:]
+
+		known = {group.name, unselected.name, *members}
+		exported = [[cell for cell in row if cell in known] for row in rows]
+		self.assertEqual(exported, [[group.name, members[1]]])

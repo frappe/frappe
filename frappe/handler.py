@@ -15,6 +15,7 @@ from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
 from frappe.monitor import add_data_to_monitor
 from frappe.permissions import check_doctype_permission
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint
 from frappe.utils.csvutils import build_csv_response
 from frappe.utils.deprecations import deprecation_warning
@@ -107,9 +108,11 @@ def is_valid_http_method(method):
 	if hasattr(frappe.local, "job"):
 		return
 
-	http_method = frappe.local.request.method
+	request = getattr(frappe.local, "request", None)
+	if not request:
+		return
 
-	if http_method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
+	if request.method not in frappe.allowed_http_methods_for_whitelisted_func[method]:
 		throw_permission_error()
 
 
@@ -176,6 +179,7 @@ def uploadfile():
 
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=300, seconds=60, user_based=True)
 def upload_file():
 	user = None
 	if frappe.session.user == "Guest":

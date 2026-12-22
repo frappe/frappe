@@ -64,6 +64,17 @@ class TestAuth(FrappeTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
+		self.addCleanup(frappe.form_dict.clear)
+		self.addCleanup(setattr, frappe.local, "response", frappe.local.response)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
 		self.set_system_settings("allow_login_using_user_name", 0)
@@ -193,6 +204,29 @@ class TestAuth(FrappeTestCase):
 		expiry_time = next(x for x in client.session.cookies if x.name == "sid").expires
 		current_time = datetime.datetime.now(tz=pytz.UTC).timestamp()
 		self.assertAlmostEqual(get_expiry_in_seconds(), expiry_time - current_time, delta=60 * 60)
+
+
+class TestRequestIP(FrappeTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
 
 
 class TestAPIKeyAuthFailureLog(FrappeTestCase):

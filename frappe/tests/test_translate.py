@@ -382,6 +382,15 @@ class TestTranslate(FrappeTestCase):
 			args, ("Multiline translation with format replacements and no context {0} {1}", None)
 		)
 
+	def test_country_translation_uses_requested_lang(self):
+		clear_cache()
+
+		frappe.local.lang = "de"
+		self.assertEqual(_("Germany", lang="en"), "Germany")
+
+		frappe.local.lang = "en"
+		self.assertEqual(_("Germany", lang="de"), "Deutschland")
+
 
 def verify_translation_files(app):
 	"""Function to verify translation file syntax in app."""

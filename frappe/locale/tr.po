@@ -3,7 +3,7 @@ msgstr ""
 "Project-Id-Version: frappe\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
 "POT-Creation-Date: 2026-11-29 09:32+0000\n"
-"PO-Revision-Date: 2026-12-14 04:15\n"
+"PO-Revision-Date: 2026-12-21 04:12\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: Turkish\n"
 "MIME-Version: 1.0\n"
@@ -3176,7 +3176,7 @@ msgstr "Kullanabileceğiniz kimlik doğrulama uygulamaları şunlardır: "
 #: frappe/email/doctype/email_account/email_account.py:319
 #, python-brace-format
 msgid "Authentication failed while receiving emails from Email Account: {0}."
-msgstr "E-posta Hesabından e-postalar alınırken kimlik doğrulama başarısız oldu: {0}."
+msgstr ""
 
 #. Label of a Data field in DocType 'Help Article'
 #: frappe/website/doctype/help_article/help_article.json:55
@@ -9945,7 +9945,7 @@ msgstr "Google Ayarları'na İstemci Kimliği ve İstemci Gizli Anahtarını gir
 
 #: frappe/templates/includes/login/login.js:349
 msgid "Enter Code displayed in OTP App."
-msgstr "OTP Uygulamasında görüntülenen Kodu girin."
+msgstr ""
 
 #: frappe/public/js/frappe/views/communication.js:789
 msgid "Enter Email Recipient(s) in the To, CC, or BCC fields"
@@ -11545,7 +11545,7 @@ msgstr "Belge Olayı"
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:155
 msgid "For Document Type"
-msgstr "Belge Türü İçin"
+msgstr ""
 
 #: frappe/public/js/frappe/widgets/widget_dialog.js:547
 #, python-brace-format
@@ -16281,7 +16281,7 @@ msgstr "Frappe Cloud ile Giriş Yap"
 
 #: frappe/www/login.html:48
 msgid "Login with LDAP"
-msgstr "LDAP ile giriş yapın"
+msgstr ""
 
 #. Label of a Check field in DocType 'System Settings'
 #: frappe/core/doctype/system_settings/system_settings.json:540
@@ -16300,7 +16300,7 @@ msgstr "Kullanıcı adı ve şifre ile giriş yapılmasına izin verilmiyor."
 #: frappe/www/login.html:99
 #, python-brace-format
 msgid "Login with {0}"
-msgstr "{0} ile Giriş Yapın"
+msgstr ""
 
 #: frappe/utils/oauth.py:181
 #, python-brace-format
@@ -16892,7 +16892,7 @@ msgstr "Mesaj kopyalandı"
 #: frappe/email/doctype/email_account/email_account.py:323
 #, python-brace-format
 msgid "Message from server: {0}"
-msgstr "Sunucudan mesaj: {0}"
+msgstr ""
 
 #: frappe/automation/doctype/auto_repeat/auto_repeat.js:108
 msgid "Message not setup"
@@ -18353,7 +18353,7 @@ msgstr "Eşleşen kayıt yok. Yeni bir kelime ile aramayı deneyin"
 
 #: frappe/public/js/frappe/web_form/web_form_list.js:177
 msgid "No more items to display"
-msgstr "Görüntülenecek başka bir öğe yok"
+msgstr ""
 
 #: frappe/utils/password_strength.py:35
 msgid "No need for symbols, digits, or uppercase letters."
@@ -18403,7 +18403,7 @@ msgstr ""
 
 #: frappe/core/doctype/user_permission/user_permission_list.js:175
 msgid "No records deleted"
-msgstr "Hiçbir kayıt silinmedi"
+msgstr ""
 
 #: frappe/contacts/report/addresses_and_contacts/addresses_and_contacts.py:115
 #, python-brace-format
@@ -20974,7 +20974,7 @@ msgstr "Portal Menüsü"
 #. Name of a DocType
 #: frappe/website/doctype/portal_menu_item/portal_menu_item.json:68
 msgid "Portal Menu Item"
-msgstr "Portal Menü Öğesi"
+msgstr ""
 
 #. Name of a DocType
 #. Label of a Link in the Website Workspace

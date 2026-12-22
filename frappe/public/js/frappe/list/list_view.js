@@ -954,8 +954,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			settings_button = `
 				<span class="list-actions">
 					<button class="btn btn-action btn-default btn-xs"
-						data-name="${doc.name}" data-idx="${doc._idx}"
-						title="${this.settings.button.get_description(doc)}">
+						data-name="${frappe.utils.escape_html(doc.name)}" data-idx="${doc._idx}"
+						title="${frappe.utils.escape_html(this.settings.button.get_description(doc))}">
 						${this.settings.button.get_label(doc)}
 					</button>
 				</span>

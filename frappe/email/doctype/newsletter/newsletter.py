@@ -242,7 +242,7 @@ class Newsletter(WebsiteGenerator):
 		if self.content_type == "HTML":
 			message = self.message_html
 
-		html = frappe.render_template(message, {"doc": self.as_dict()})
+		html = frappe.render_template(message, {"doc": self.as_dict()}, restrict_globals=True)
 
 		return self.add_source(html, medium=medium)
 
