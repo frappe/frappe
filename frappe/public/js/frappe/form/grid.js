@@ -410,6 +410,9 @@ export default class Grid {
 
 	scroll_to_top() {
 		if (frappe.flags.disable_auto_scroll) return;
+		const tabs_height =
+			this.wrapper.closest(".form-layout").find(".form-tabs-list:visible").outerHeight() || 0;
+		this.wrapper.css("scroll-margin-top", `calc(var(--page-head-height) + ${tabs_height}px)`);
 		this.wrapper.get(0).scrollIntoView({ behavior: "smooth", block: "start" });
 	}
 
