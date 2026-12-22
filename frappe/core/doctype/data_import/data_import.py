@@ -13,6 +13,7 @@ from frappe import _
 from frappe.client import get_count
 from frappe.core.doctype.data_import.exporter import Exporter, get_export_filters
 from frappe.core.doctype.data_import.importer import UPSERT, Importer
+from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.model import CORE_DOCTYPES
 from frappe.model.document import Document
 from frappe.model.utils.user_settings import get_user_settings
@@ -240,6 +241,9 @@ class DataImport(Document):
 		return self.get_importer().export_import_log()
 
 	def get_importer(self):
+		if self.import_file and not find_file_by_url(self.import_file):
+			frappe.throw(_("You are not permitted to access this file."), frappe.PermissionError)
+
 		return Importer(self.reference_doctype, data_import=self, use_sniffer=self.use_csv_sniffer)
 
 	def on_trash(self):
