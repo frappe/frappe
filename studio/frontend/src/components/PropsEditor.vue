@@ -29,7 +29,7 @@
 						isCodeField(config.inputType) || config.inputType === 'textarea' || Boolean(config.editor),
 				}"
 				:isVariableBound="isVariableBound(config.modelValue)"
-				:syncByDefault="SYNC_BY_DEFAULT_PROPS.includes(propName)"
+				:syncByDefault="isSyncByDefault(propName)"
 			/>
 
 			<Code
@@ -339,6 +339,12 @@ const handlePropUpdate = (propName: string, newValue: any) => {
 
 // props that the component updates itself (v-model), so a picked variable must follow the change
 const SYNC_BY_DEFAULT_PROPS = ["modelValue", "open"]
+
+// only a prop with no saved value, so a one-way value stays one-way when the user picks again
+const isSyncByDefault = (propName: string) => {
+	const value = props.block?.componentProps[propName]
+	return SYNC_BY_DEFAULT_PROPS.includes(propName) && (value === undefined || value === null || value === "")
+}
 
 const isVariableBound = (value: any) => {
 	return value?.$type === "variable" ? value.name : null

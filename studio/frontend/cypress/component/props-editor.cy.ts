@@ -145,6 +145,34 @@ describe("dynamic value selector", () => {
 		cy.then(() => (scope.pageScriptBindings = {}))
 	})
 
+	it("keeps sync off for a v-model prop that already has a one-way value", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
+		const scope = usePageScope() as any
+		scope.pageScriptBindings = { form: reactive({ leave_type: "", reason: "" }) }
+		const block = getBlockInstance({
+			componentName: "TextInput",
+			componentProps: { modelValue: "{{ form.leave_type }}" },
+		})
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+
+		// a code value has its own `.group` inside the row, so take the outer row by its label
+		cy.get(".group.w-full")
+			.filter((_, row) => row.innerText.trim().startsWith("modelValue"))
+			.first()
+			.find("button")
+			.first()
+			.click()
+		cy.get('[data-slot="footer"] [role="switch"]').should("have.attr", "aria-checked", "false")
+		cy.contains('[role="option"]', "form.reason").click()
+		cy.wrap(block).its("componentProps.modelValue").should("equal", "{{ form.reason }}")
+		cy.then(() => (scope.pageScriptBindings = {}))
+	})
+
 	it("shows the sync switch when the page has nothing to pick", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
