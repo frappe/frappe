@@ -7,7 +7,7 @@ import mimetypes
 import types
 from contextlib import contextmanager
 from copy import deepcopy
-from functools import lru_cache, partial
+from functools import cache, lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -369,39 +369,58 @@ def safe_render_template(*args, **kwargs):
 
 
 ALLOWED_SCHEMES = frozenset({"http", "https"})
+# (connect, read) — read is the gap between bytes, not the total duration, so a slow
+# but steady download is not cut off.
+SAFE_REQUEST_TIMEOUT = (10, 300)
 
 
-def make_safe_get_request(url: str, **kwargs):
+class BlockedRequest(frappe.ValidationError):
+	pass
+
+
+def validate_request_address(ip: str):
 	import ipaddress
+
+	try:
+		addr = ipaddress.ip_address(ip)
+	except ValueError:
+		raise BlockedRequest(f"Could not parse address: {ip}")
+
+	if not addr.is_global:
+		raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+
+def validate_request_url(url: str):
+	"""Reject anything that isn't a plain http(s) request to a globally routable host."""
 	import socket
 	from urllib.parse import urlparse
 
 	parsed = urlparse(url)
 
 	if parsed.scheme not in ALLOWED_SCHEMES:
-		frappe.throw(f"URL scheme '{parsed.scheme}' is not permitted")
+		raise BlockedRequest(f"URL scheme '{parsed.scheme}' is not permitted")
 
 	hostname = parsed.hostname
 	if not hostname:
-		frappe.throw("Invalid URL: no hostname")
+		raise BlockedRequest("Invalid URL: no hostname")
 
 	try:
-		addr_info = socket.getaddrinfo(hostname, None)
+		port = parsed.port or (443 if parsed.scheme == "https" else 80)
+	except ValueError:
+		raise BlockedRequest("Invalid URL: bad port")
+
+	try:
+		addr_info = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
 	except socket.gaierror:
-		frappe.throw(f"Could not resolve host: {hostname}")
+		raise BlockedRequest(f"Could not resolve host: {hostname}")
+
+	if not addr_info:
+		raise BlockedRequest(f"Could not resolve host: {hostname}")
 
 	for record in addr_info:
-		try:
-			addr = ipaddress.ip_address(record[4][0])
-		except (ValueError, IndexError):
-			continue
+		validate_request_address(record[4][0])
 
-		if not addr.is_global:
-			frappe.throw("Requests to internal network addresses are not permitted")
 
-<<<<<<< HEAD
-	return frappe.integrations.utils.make_get_request(url, **kwargs)
-=======
 @cache
 def _get_ssrf_guarded_adapter_class():
 	"""Validate at two layers, because checking the URL string once covers neither
@@ -536,7 +555,6 @@ def make_safe_patch_request(url: str, **kwargs):
 
 def make_safe_delete_request(url: str, **kwargs):
 	return make_safe_request("DELETE", url, **kwargs)
->>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 
 
 def render_safe_globals():
@@ -675,19 +693,9 @@ def render_safe_globals():
 
 def exec_safe_globals():
 	"""Safer subset of globals for exec. ops."""
-<<<<<<< HEAD
 	out = render_safe_globals()
 	out.frappe.update(
 		NamespaceDict(
-=======
-
-	render_safe = render_safe_globals()
-	exec_safe = NamespaceDict(
-		run_script=run_script,
-		FrappeClient=SafeFrappeClient,
-		get_visible_columns=get_visible_columns,
-		frappe=NamespaceDict(
->>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 			call=call_whitelisted_function,
 			get_meta=frappe.get_meta,
 			copy_doc=frappe.copy_doc,
@@ -699,11 +707,10 @@ def exec_safe_globals():
 			sendmail=frappe.sendmail,
 			get_print=frappe.get_print,
 			attach_print=frappe.attach_print,
-			make_get_request=frappe.integrations.utils.make_get_request,
-			make_post_request=frappe.integrations.utils.make_post_request,
-			make_put_request=frappe.integrations.utils.make_put_request,
-			make_patch_request=frappe.integrations.utils.make_patch_request,
-			make_delete_request=frappe.integrations.utils.make_delete_request,
+			make_post_request=make_safe_post_request,
+			make_put_request=make_safe_put_request,
+			make_patch_request=make_safe_patch_request,
+			make_delete_request=make_safe_delete_request,
 			log_error=frappe.log_error,
 			get_list=frappe.get_list,
 			get_all=frappe.get_all,
@@ -733,7 +740,7 @@ def exec_safe_globals():
 	out.update(
 		NamespaceDict(
 			run_script=run_script,
-			FrappeClient=FrappeClient,
+			FrappeClient=SafeFrappeClient,
 			get_visible_columns=get_visible_columns,
 		)
 	)

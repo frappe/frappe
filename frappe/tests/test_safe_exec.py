@@ -2,6 +2,8 @@ import types
 from unittest.mock import patch
 
 import frappe
+import frappe.integrations.utils
+import frappe.utils.safe_exec as safe_exec_utils
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import SafeDoc, ServerScriptNotEnabled, get_safe_globals, safe_exec
@@ -186,12 +188,12 @@ class TestSafeExec(FrappeTestCase):
 		self.assertEqual(frappe.local.debug_log[-1], test_str)
 
 
-<<<<<<< HEAD
 class TestNoSafeExec(FrappeTestCase):
 	def test_safe_exec_disabled_by_default(self):
 		self.assertRaises(ServerScriptNotEnabled, safe_exec, "pass")
-=======
-class TestSSRFGuard(IntegrationTestCase):
+
+
+class TestSSRFGuard(FrappeTestCase):
 	def start_server(self, handler_cls):
 		import http.server
 		import threading
@@ -285,13 +287,13 @@ class TestSSRFGuard(IntegrationTestCase):
 
 	def test_frappe_client_in_sandbox(self):
 		url = f"http://127.0.0.1:{self.port}"
-		with self.enable_safe_exec():
-			_, _locals = safe_exec(f"client = FrappeClient('{url}')\nsession = client.session", None, {})
-			self.assertIsNone(_locals["session"])
-			self.assertRaises(SyntaxError, safe_exec, f"FrappeClient('{url}')._client", None, {})
-			self.assertRaises(
-				safe_exec_utils.BlockedRequest, safe_exec, f"FrappeClient('{url}').get_api('ping')", None, {}
-			)
+		self.enable_safe_exec()
+		_, _locals = safe_exec(f"client = FrappeClient('{url}')\nsession = client.session", None, {})
+		self.assertIsNone(_locals["session"])
+		self.assertRaises(SyntaxError, safe_exec, f"FrappeClient('{url}')._client", None, {})
+		self.assertRaises(
+			safe_exec_utils.BlockedRequest, safe_exec, f"FrappeClient('{url}').get_api('ping')", None, {}
+		)
 
 	def test_request_has_a_timeout(self):
 		captured = {}
@@ -302,7 +304,6 @@ class TestSSRFGuard(IntegrationTestCase):
 			safe_exec_utils.make_safe_get_request("http://example.com/")
 
 		self.assertEqual(captured["timeout"], safe_exec_utils.SAFE_REQUEST_TIMEOUT)
->>>>>>> c05391f (fix: route FrappeClient in scripts through the guarded request session)
 
 
 class TestSafeDoc(FrappeTestCase):
