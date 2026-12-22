@@ -84,7 +84,7 @@ import sys
 
 import frappe
 
-from studio.studio.doctype.studio_page.patches import (
+from frappe.studio.doctype.studio_page.patches import (
 	migrate_blocks_to_frappe_ui_v1 as frappe_ui_v1,
 	migrate_charts_to_frappe_ui_charts as charts,
 	migrate_get_icon_calls as get_icon,
@@ -122,7 +122,7 @@ def migrate_file(path) -> bool:
 	for location, component_id in dynamic_charts:
 		print(f"  {location}: chart {component_id} has a dynamic `config`: migrate its props by hand")
 
-	# same layout as studio.export.write_document_file, so the diff is only the blocks
+	# same layout as frappe.studio.export.write_document_file, so the diff is only the blocks
 	text = frappe.as_json(data) + "\n"
 	if text == frappe.read_file(path):
 		return False
