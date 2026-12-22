@@ -10,7 +10,7 @@ import requests
 import frappe
 from frappe.core.doctype.communication.email import make
 from frappe.desk.form.load import get_attachments
-from frappe.email.doctype.email_account.test_email_account import TestEmailAccount
+from frappe.email.doctype.email_account import test_email_account
 from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
@@ -574,7 +574,7 @@ class TestEmail(IntegrationTestCase):
 			if not email_account.enable_incoming:
 				email_account.enable_incoming = True
 				changed_flag = True
-			mails = TestEmailAccount.mocked_get_inbound_mails(email_account, messages)
+			mails = test_email_account.TestEmailAccount.mocked_get_inbound_mails(email_account, messages)
 
 			# TODO: fix this flaky test! - 'IndexError: list index out of range' for `.process()` line
 			if not mails:
