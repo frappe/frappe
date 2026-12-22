@@ -244,9 +244,17 @@ run_tests() {
 		export COVERAGE_DYNAMIC_CONTEXT=test_function
 	fi
 
-	run_phase parallel --workers "$WORKERS" --shard "$SHARD/$SHARDS" \
+	stop_args=()
+	if [ "$STOP_AFTER_FAILURE" == "true" ]; then
+		stop_args=(--stop-after-failure)
+	fi
+	run_phase parallel --workers "$WORKERS" --shard "$SHARD/$SHARDS" "${stop_args[@]}" \
 		--timings-path "$RUNNER_TEMP/test-timings.json" \
 		--write-timings "$BENCH/sites/test-timings-${SHARD}.json"
+
+	if [ "$status" != "0" ] && [ "$STOP_AFTER_FAILURE" == "true" ]; then
+		exit "$status"
+	fi
 
 	if [ "$SHARD" = "1" ]; then
 		env -u FRAPPE_SENTRY_DSN pilot -b ci frappe serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &

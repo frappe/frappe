@@ -440,6 +440,12 @@ def _get_doctypes_for_module_def(app, module_def):
 	help="Number of times to rerun failed tests before reporting failure.",
 )
 @click.option(
+	"--stop-after-failure",
+	is_flag=True,
+	default=False,
+	help="With --workers, start no more test modules once a test still fails after its retries.",
+)
+@click.option(
 	"--timings-path",
 	default=None,
 	help="Path to a JSON file with historical module durations for balanced sharding.",
@@ -475,6 +481,7 @@ def run_tests(
 	retries=0,
 	timings_path=None,
 	write_timings=None,
+	stop_after_failure=False,
 ):
 	"""Run python unit-tests"""
 	import frappe
@@ -527,6 +534,7 @@ def run_tests(
 			retries=retries,
 			timings_path=timings_path,
 			write_timings=write_timings,
+			stop_after_failure=stop_after_failure,
 		):
 			return
 

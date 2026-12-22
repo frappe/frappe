@@ -128,9 +128,10 @@ jobs:
               --headless \
               --parallel-site test_site_2 \
               --shard=${{ matrix.index }}/${{ needs.checkrun.outputs.shard_total || 4 }} \
-              $SELECTED_SPECS
+              $MAX_FAILURES $SELECTED_SPECS
         env:
           SELECTED_SPECS: ${{ needs.checkrun.outputs.specs }}
+          MAX_FAILURES: ${{ github.event_name != 'schedule' && '--max-failures=1' || '' }}
           UI_IMPACT_MAP_DIR: ${{ github.event_name == 'schedule' && format('{0}/ui-impact-map', github.workspace) || '' }}
 
       - name: Save Playwright browsers
