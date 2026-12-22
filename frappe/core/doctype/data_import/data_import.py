@@ -8,8 +8,15 @@ from rq.timeouts import JobTimeoutException
 
 import frappe
 from frappe import _
+<<<<<<< HEAD
 from frappe.core.doctype.data_import.exporter import Exporter
 from frappe.core.doctype.data_import.importer import Importer
+=======
+from frappe.client import count as count_documents
+from frappe.core.doctype.data_import.exporter import Exporter, get_export_filters
+from frappe.core.doctype.data_import.importer import UPSERT, Importer
+from frappe.core.doctype.file.utils import find_file_by_url
+>>>>>>> d74ecf0 (fix(data-import): check access to the import file before reading it)
 from frappe.model import CORE_DOCTYPES
 from frappe.model.document import Document
 from frappe.modules.import_file import import_file_by_path
@@ -135,7 +142,14 @@ class DataImport(Document):
 		return self.get_importer().export_import_log()
 
 	def get_importer(self):
+<<<<<<< HEAD
 		return Importer(self.reference_doctype, data_import=self)
+=======
+		if self.import_file and not find_file_by_url(self.import_file):
+			frappe.throw(_("You are not permitted to access this file."), frappe.PermissionError)
+
+		return Importer(self.reference_doctype, data_import=self, use_sniffer=self.use_csv_sniffer)
+>>>>>>> d74ecf0 (fix(data-import): check access to the import file before reading it)
 
 	def on_trash(self):
 		frappe.db.delete("Data Import Log", {"data_import": self.name})
