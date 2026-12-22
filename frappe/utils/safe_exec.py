@@ -648,8 +648,6 @@ def exec_safe_globals():
 			sendmail=frappe.sendmail,
 			get_print=frappe.get_print,
 			attach_print=frappe.attach_print,
-			# make_get_request is inherited from render_safe_globals; re-listing the same
-			# object here would trip _update_namespace's identity assert.
 			make_post_request=make_safe_post_request,
 			make_put_request=make_safe_put_request,
 			make_patch_request=make_safe_patch_request,

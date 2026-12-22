@@ -2,15 +2,10 @@ import types
 from unittest.mock import patch
 
 import frappe
-<<<<<<< HEAD
-from frappe.tests.utils import FrappeTestCase
-from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
-=======
 import frappe.integrations.utils
 import frappe.utils.safe_exec as safe_exec_utils
-from frappe.tests import IntegrationTestCase
-from frappe.utils.jinja import get_jenv, render_template
->>>>>>> d90ba13 (fix: add ip revalidation on every hop)
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils.jinja import get_jenv, get_jinja_hooks, render_template
 from frappe.utils.safe_exec import SafeDoc, ServerScriptNotEnabled, get_safe_globals, safe_exec
 
 
@@ -144,15 +139,12 @@ class TestSafeExec(FrappeTestCase):
 		self.assertEqual(frappe.local.debug_log[-1], test_str)
 
 
-<<<<<<< HEAD
 class TestNoSafeExec(FrappeTestCase):
 	def test_safe_exec_disabled_by_default(self):
 		self.assertRaises(ServerScriptNotEnabled, safe_exec, "pass")
 
 
-class TestSafeDoc(FrappeTestCase):
-=======
-class TestSSRFGuard(IntegrationTestCase):
+class TestSSRFGuard(FrappeTestCase):
 	def start_server(self, handler_cls):
 		import http.server
 		import threading
@@ -255,8 +247,7 @@ class TestSSRFGuard(IntegrationTestCase):
 		self.assertEqual(captured["timeout"], safe_exec_utils.SAFE_REQUEST_TIMEOUT)
 
 
-class TestSafeDoc(IntegrationTestCase):
->>>>>>> d90ba13 (fix: add ip revalidation on every hop)
+class TestSafeDoc(FrappeTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
