@@ -209,6 +209,8 @@ class FlowSession(Document):
 			config["small_model"] = model_config(small_model, check_permission=False)
 		if agent.token_budget:  # none: no cap
 			config["token_budget"] = agent.token_budget
+		if not agent.general_sub_agent:  # the server offers it unless told not to
+			config["general_subagent"] = False
 		if frappe.conf.flow_callback_timeout:
 			config["callback_timeout"] = frappe.conf.flow_callback_timeout
 		return config

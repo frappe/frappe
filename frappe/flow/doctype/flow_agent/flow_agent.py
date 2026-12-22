@@ -60,6 +60,7 @@ class FlowAgent(Document):
 		app: DF.Autocomplete | None
 		description: DF.SmallText | None
 		enabled: DF.Check
+		general_sub_agent: DF.Check
 		instructions: DF.LongText
 		is_system_generated: DF.Check
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
@@ -82,6 +83,7 @@ class FlowAgent(Document):
 		if before and (
 			[row.tool for row in before.tools] != [row.tool for row in self.tools]
 			or [row.agent for row in before.sub_agents] != [row.agent for row in self.sub_agents]
+			or before.general_sub_agent != self.general_sub_agent
 		):
 			warn_existing_sessions([self.name])
 
@@ -140,6 +142,7 @@ class FlowAgent(Document):
 				# the site may add skills and knowledge to the assistant
 				*(() if self.name == ASSISTANT_AGENT_NAME else ("knowledge_bases", "skills")),
 				"sub_agents",
+				"general_sub_agent",
 			),
 		)
 		# After the guard: attaching a tool is our side effect of the skills or sub-agents the caller
