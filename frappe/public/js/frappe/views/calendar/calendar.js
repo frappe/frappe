@@ -328,6 +328,7 @@ frappe.views.Calendar = class Calendar {
 			eventDisplay: "block",
 			eventOrder: "_calendar_order",
 			eventOrderStrict: true,
+			expandRows: true,
 			eventDidMount: (info) => {
 				const missing_time = info.event.extendedProps._calendar_missing_time;
 				if (missing_time) {
