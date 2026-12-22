@@ -195,6 +195,7 @@
 						:model="model"
 						:paused="!service.enabled"
 						:can-write="canWriteModel"
+						:menu="modelMenu(model, !service.enabled)"
 						@toggle="(on) => toggle(model, on, service.name)"
 						@open="openModel(model.name)"
 					/>
@@ -214,6 +215,7 @@
 						:key="model.name"
 						:model="model"
 						:can-write="canWriteModel"
+						:menu="modelMenu(model)"
 						@toggle="(on) => toggle(model, on)"
 						@open="openModel(model.name)"
 					/>
@@ -378,6 +380,32 @@ async function toggle(model: Model, on: boolean, provider = "") {
 	} finally {
 		saving.delete(model.name);
 	}
+}
+
+function modelMenu(model: Model, paused = false) {
+	const settable =
+		page.can("Flow Settings", "write") &&
+		!model.embedding &&
+		model.enabled &&
+		!paused &&
+		model.name !== page.state.boot.default_model;
+	return settable
+		? [{ label: __("Set as default"), icon: "lucide-star", onClick: () => setDefault(model) }]
+		: [];
+}
+async function setDefault(model: Model) {
+	try {
+		await call("frappe.client.set_value", {
+			doctype: "Flow Settings",
+			name: "Flow Settings",
+			fieldname: "default_model",
+			value: model.name,
+		});
+	} catch (failure) {
+		return toast.error((failure as Error).message);
+	}
+	page.changed("Flow Settings");
+	toast.success(__("{0} is the default model", [model.title]));
 }
 
 // Add model opening: the last one's failure goes, and the provider's list is asked for

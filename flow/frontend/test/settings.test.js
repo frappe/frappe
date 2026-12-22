@@ -863,6 +863,48 @@ test("a provider is deleted from its menu with its models", async (t) => {
 	await until(() => !el.textContent.includes("gateway.example.com"));
 });
 
+test("a chat model that is on is made the default from its menu", async (t) => {
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	transport.answers["frappe.flow.api.setup.services"] = () => ({
+		services: [
+			{
+				name: "openai",
+				label: "OpenAI",
+				enabled: 1,
+				models: [
+					{ name: "Big", title: "Big", model_id: "openai/big", enabled: 1 },
+					{ name: "Small", title: "Small", model_id: "openai/small", enabled: 1 },
+					{ name: "Old", title: "Old", model_id: "openai/old", enabled: 0 },
+					{ name: "Embed", title: "Embed", model_id: "openai/embed", enabled: 1, embedding: 1 },
+				],
+			},
+		],
+		other: [],
+	});
+	let set;
+	transport.answers["frappe.client.set_value"] = (args) => void (set = args);
+	changes.length = 0;
+	const el = mount(t, ModelsPanel, {}, { boot: { default_model: "Big" } });
+	await until(() => el.textContent.includes("Small"));
+	const menuOf = (title) => el.querySelector(`[aria-label='${title} settings']`);
+	assert.equal(menuOf("Big"), null);
+	assert.equal(menuOf("Old"), null);
+	assert.equal(menuOf("Embed"), null);
+	menuOf("Small").click();
+	await nextTick();
+	el.querySelector("[role=menuitem]").click();
+	await until(() => changes.length);
+	assert.deepEqual(set, {
+		doctype: "Flow Settings",
+		name: "Flow Settings",
+		fieldname: "default_model",
+		value: "Small",
+	});
+	assert.deepEqual(changes, ["Flow Settings"]);
+});
+
 test("a key names its provider only by a prefix no other provider's keys share", async () => {
 	const { detectService } = await loadModule("@framework/ui/components/FlowSettings/services.ts");
 	assert.equal(detectService("sk-ant-api03-abc")?.id, "anthropic");

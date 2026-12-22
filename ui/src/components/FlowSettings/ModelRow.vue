@@ -32,6 +32,13 @@
 			</span>
 			<span class="mt-1 block truncate text-sm text-ink-gray-5">{{ model.model_id }}</span>
 		</button>
+		<Dropdown v-if="menu.length" :options="menu" align="end">
+			<Button
+				variant="ghost"
+				icon="lucide-ellipsis"
+				:aria-label="__('{0} settings', [model.title])"
+			/>
+		</Dropdown>
 		<Switch
 			:model-value="Boolean(model.enabled) && !paused"
 			:disabled="!canWrite || paused"
@@ -42,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Switch } from "frappe-ui";
+import { Badge, Button, Dropdown, Switch } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
 import { useFlowSettingsHost } from "./host";
 import type { Model } from "./services";
@@ -53,8 +60,9 @@ withDefaults(
 		model: Model;
 		canWrite?: boolean;
 		paused?: boolean; // its provider is off
+		menu?: { label: string; icon: string; onClick: () => void }[];
 	}>(),
-	{ canWrite: false, paused: false }
+	{ canWrite: false, paused: false, menu: () => [] }
 );
 const page = useFlowSettingsHost();
 const emit = defineEmits<{ toggle: [on: boolean]; open: [] }>();
