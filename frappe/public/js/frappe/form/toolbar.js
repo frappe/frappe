@@ -11,7 +11,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		$.extend(this, opts);
 		this.page.mobile_menu_sheet = async (rows) => {
 			await frappe.require("mobile_menu.bundle.js");
-			return new frappe.ui.form.MobileMenu(this.frm).sheet_opts(rows);
+			return new frappe.ui.form.MobileMenu(this.frm).get_sheet_options(rows);
 		};
 		this.template_manager = new frappe.ui.form.TemplateManager({
 			frm: this.frm,
@@ -325,7 +325,12 @@ frappe.ui.form.Toolbar = class Toolbar {
 		return this.page.add_dropdown(label);
 	}
 	set_indicator() {
-		var indicator = frappe.get_indicator(this.frm.doc);
+		let doc = this.frm.doc;
+		// a phone shows unsaved changes through the Save button only
+		if (frappe.is_mobile() && doc.__unsaved) {
+			doc = this.frm.is_new() ? null : { ...doc, __unsaved: 0 };
+		}
+		let indicator = doc && frappe.get_indicator(doc);
 		if (
 			this.frm.save_disabled &&
 			indicator &&
@@ -975,7 +980,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 	show_title_as_dirty() {
 		if (this.frm.save_disabled && !this.frm.set_dirty) return;
 
-		if (this.frm.is_dirty()) {
+		if (this.frm.is_dirty() && !frappe.is_mobile()) {
 			this.page.set_indicator(__("Not Saved"), "orange");
 		}
 
