@@ -1,4 +1,9 @@
 frappe.ui.form.on("System Settings", {
+	setup(frm) {
+		for (const fieldname of ["enable_mcp", "frappectl_help"]) {
+			frappe.ui.ai_agent_help.setup_copy_buttons(frm.get_field(fieldname).$wrapper);
+		}
+	},
 	refresh: function (frm) {
 		frappe.call({
 			method: "frappe.core.doctype.system_settings.system_settings.load",
@@ -96,24 +101,24 @@ frappe.ui.form.on("System Settings", {
 
 	set_ai_agent_help(frm) {
 		const help = frappe.ui.ai_agent_help;
-		const endpoint = frappe.utils.escape_html(help.mcp_endpoint());
 
 		frm.set_df_property(
 			"enable_mcp",
 			"description",
 			[
-				__("Connect MCP clients to {0}.", [`<code>${endpoint}</code>`]),
-				__(
-					"Clients sign in with OAuth: they open this site's login and ask you to allow access. Configure this in {0}.",
-					[
-						frappe.utils.get_form_link(
-							"OAuth Settings",
-							"OAuth Settings",
-							true,
-							__("OAuth Settings")
-						),
-					]
-				),
+				__("Add this URL as a remote MCP server in your AI client:") +
+					help.copy_row_html(help.mcp_endpoint()) +
+					__(
+						"Clients sign in with OAuth: they open this site's login and ask you to allow access. Configure this in {0}.",
+						[
+							frappe.utils.get_form_link(
+								"OAuth Settings",
+								"OAuth Settings",
+								true,
+								__("OAuth Settings")
+							),
+						]
+					),
 				__("For more information, see the {0}.", [help.docs_link_html()]),
 			].join("<br>")
 		);
