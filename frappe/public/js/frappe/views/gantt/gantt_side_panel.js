@@ -60,6 +60,14 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.request_close();
 	};
 
+	/** For a view that is taken off its page. */
+	destroy() {
+		this.warn_on_leave(false);
+		this.remove_controls();
+		this.drop_back_entry();
+		removeEventListener("popstate", this.on_back, true);
+	}
+
 	/** Closed another way: its Back entry goes too. */
 	drop_back_entry() {
 		if (!this.back_entry) return;
@@ -402,7 +410,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			this.button({
 				icon: "maximize-2",
 				tooltip: __("Open full form"),
-				onclick: () => frappe.set_route("Form", this.view.doctype, task.id),
+				onclick: () => this.view.open_form({ doctype: this.view.doctype, id: task.id }),
 			}),
 			this.button({ icon: "x", tooltip: __("Close"), onclick: () => this.request_close() })
 		);
@@ -1044,7 +1052,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				const moved = this.view.timeline.preview?.get(String(task.id));
 				// the dates being edited stay
 				if (moved) return this.view.show_dates_of(task, moved.start);
-				if (task.missing) return frappe.set_route("Form", this.view.doctype, task.id);
+				if (task.missing) {
+					return this.view.open_form({ doctype: this.view.doctype, id: task.id });
+				}
 				return this.view.select_task(task);
 			});
 			row.classList.toggle("clash", task === clash);
@@ -1241,7 +1251,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			const name = this.make("button", "gantt-panel-row-title ellipsis", row.title);
 			name.type = "button";
 			name.addEventListener("click", () =>
-				frappe.set_route("Form", this.view.doctype, row.name)
+				this.view.open_form({ doctype: this.view.doctype, id: row.name })
 			);
 			line.append(name);
 			if (row.editable) {

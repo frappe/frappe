@@ -1242,7 +1242,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** In the side panel; a phone only selects the row. */
 	open_row(task, on_show) {
-		if (!frappe.is_mobile()) return this.side_panel.show(task, { keyboard: true, on_show });
+		if (!frappe.is_mobile()) return this.show_task(task, { keyboard: true, on_show });
 		this.side_panel.close();
 		this.timeline.set_selected(task.id);
 		return on_show?.();
@@ -2445,7 +2445,12 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	select_task({ id }) {
 		const task = this.tasks.find((task) => task.id === id);
 		if (!task) return;
-		this.side_panel.show(task, { on_show: () => this.go_to_row(task) });
+		this.show_task(task, { on_show: () => this.go_to_row(task) });
+	}
+
+	/** A document picked on the chart, in the side panel. */
+	show_task(task, opts) {
+		return this.side_panel.show(task, opts);
 	}
 
 	/** Scrolls to a row at a date it would move to. */
@@ -3295,7 +3300,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 				datetime: this.datetime,
 				column_label: __(this.doctype),
 				on_open: (task) => this.open_form(task),
-				on_select: (task, opts) => this.side_panel.show(task, opts),
+				on_select: (task, opts) => this.show_task(task, opts),
 				on_locked_drag: (task) =>
 					frappe.show_alert({
 						message: this.side_panel.lock_text(task.values),
