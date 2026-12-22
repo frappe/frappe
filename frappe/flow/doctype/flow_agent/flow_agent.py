@@ -149,6 +149,7 @@ class FlowAgent(Document):
 		# set, so a refused edit names what the caller actually changed, not our tools row.
 		self._ensure_skill_tool()
 		self._ensure_subagent_tool()
+		self._validate_subagent_tool()
 
 	def _validate_max_iterations(self):
 		if self.max_iterations is not None and self.max_iterations < 1:
@@ -210,6 +211,15 @@ class FlowAgent(Document):
 			return
 		if frappe.db.exists("Flow Tool", builtin_name(SUBAGENT_TOOL_SLUG)):
 			self.append("tools", {"tool": builtin_name(SUBAGENT_TOOL_SLUG)})
+
+	def _validate_subagent_tool(self):
+		"""Without General Sub-agent and sub-agents, the tool has no agent to run."""
+		from frappe.flow.tools.builtins import SUBAGENT_TOOL_SLUG, builtin_name
+
+		if self.general_sub_agent or self.sub_agents:
+			return
+		if any(row.tool == builtin_name(SUBAGENT_TOOL_SLUG) for row in self.tools):
+			frappe.throw(_("Turn on General Sub-agent or add a sub-agent: the Sub-agent tool has none to run."))
 
 	def client_tool_config(self, session: str | None = None) -> dict[str, list[Any]]:
 		"""The tools' schemas and which pause for approval. `session` binds attachment search."""
