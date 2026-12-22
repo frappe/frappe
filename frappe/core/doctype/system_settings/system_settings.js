@@ -3,6 +3,7 @@ frappe.ui.form.on("System Settings", {
 		for (const fieldname of ["enable_mcp", "frappectl_help"]) {
 			frappe.ui.ai_agent_help.setup_copy_buttons(frm.get_field(fieldname).$wrapper);
 		}
+		frm.get_field("enable_mcp").$wrapper.removeClass("input-max-width");
 	},
 	refresh: function (frm) {
 		frappe.call({
