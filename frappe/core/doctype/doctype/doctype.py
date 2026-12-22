@@ -241,6 +241,7 @@ class DocType(Document):
 		self.set_default_in_list_view()
 		self.set_default_translatable()
 		validate_series(self)
+		validate_naming_expression(self, self.autoname, self.name)
 		self.set("can_change_name_type", validate_autoincrement_autoname(self))
 		self.validate_document_type()
 		validate_fields(self)
@@ -1336,6 +1337,35 @@ def validate_series(dt, autoname=None, name=None):
 	validate_empty_name(dt, autoname)
 
 
+def validate_naming_expression(dt, autoname, name):
+	if not autoname or "#" in autoname or dt.get("istable") or dt.get("issingle") or is_system_change():
+		return
+
+	lowered = autoname.lower()
+	if lowered in ("hash", "uuid", "autoincrement") or lowered.startswith(
+		("field:", "naming_series:", "prompt", "format:")
+	):
+		return
+
+	previous = dt.get_doc_before_save() if dt.doctype == "DocType" else frappe.get_meta(name)
+	if previous and previous.autoname == autoname:
+		return
+
+	try:
+		controller = get_controller(name)
+	except (ImportError, frappe.DoesNotExistError):
+		controller = None
+
+	doc_hooks = frappe.get_doc_hooks()
+	if hasattr(controller, "autoname") or any(doc_hooks.get(key, {}).get("autoname") for key in (name, "*")):
+		return
+
+	frappe.throw(
+		_("Invalid naming expression {0}: series (#) missing").format(frappe.bold(autoname)),
+		title=_("Not Allowed"),
+	)
+
+
 def validate_empty_name(dt, autoname):
 	if dt.doctype == "Customize Form":
 		return
@@ -1485,6 +1515,13 @@ def validate_decimal_length(df, old_df=None):
 			),
 			title=_("Invalid Length"),
 		)
+
+
+def is_system_change():
+	return any(
+		frappe.flags.get(flag)
+		for flag in ("in_install", "in_migrate", "in_patch", "in_fixtures", "in_import", "in_uninstall")
+	)
 
 
 # this is separate because it is also called via custom field
