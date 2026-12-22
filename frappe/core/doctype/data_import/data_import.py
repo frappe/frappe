@@ -241,7 +241,10 @@ class DataImport(Document):
 		return self.get_importer().export_import_log()
 
 	def get_importer(self):
-		if self.import_file and not find_file_by_url(self.import_file):
+		# the importer reads google_sheets_url first, and also looks it up as a File url
+		if self.google_sheets_url:
+			validate_google_sheets_url(self.google_sheets_url)
+		elif self.import_file and not find_file_by_url(self.import_file):
 			frappe.throw(_("You are not permitted to access this file."), frappe.PermissionError)
 
 		return Importer(self.reference_doctype, data_import=self, use_sniffer=self.use_csv_sniffer)
