@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import email.utils
+import logging
 import os
 import re
 from email import policy
@@ -484,8 +485,15 @@ def inline_style_in_html(html, add_css=True):
 	else:
 		css_files = None
 
+	# cssutils logs every CSS value it cannot parse (e.g. 8-digit hex colours that the asset
+	# minifier emits for rgba()) at ERROR level, once per email. The property is skipped
+	# either way, so keep that noise out of the worker error log.
 	p = Premailer(
-		html=html, external_styles=css_files, strip_important=False, allow_loading_external_files=True
+		html=html,
+		external_styles=css_files,
+		strip_important=False,
+		allow_loading_external_files=True,
+		cssutils_logging_level=logging.CRITICAL,
 	)
 
 	return p.transform()

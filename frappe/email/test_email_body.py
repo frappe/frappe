@@ -212,6 +212,22 @@ w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 """
 		self.assertTrue(transformed_html in inline_style_in_html(html))
 
+	def test_inline_styling_does_not_log_unparsable_css(self):
+		import logging
+
+		import cssutils
+
+		# a fresh logger, so the level set by an earlier email cannot hide a regression
+		logger = logging.getLogger("frappe.tests.cssutils")
+		logger.setLevel(logging.INFO)
+		self.addCleanup(cssutils.log.setLog, cssutils.log._log)
+		cssutils.log.setLog(logger)
+
+		# the asset minifier writes rgba() as 8-digit hex, which cssutils cannot parse
+		html = "<style>p{box-shadow:0 3px 6px #0000001a}</style><p>This is a test email</p>"
+		with self.assertNoLogs(logger, level="ERROR"):
+			inline_style_in_html(html)
+
 	def test_email_header(self):
 		email_html = """
 <h3>Hey John Doe!</h3>
