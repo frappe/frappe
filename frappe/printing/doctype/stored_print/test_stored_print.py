@@ -684,3 +684,19 @@ class TestStoredPrint(IntegrationTestCase):
 		self.store(doc, stored_print=self.get_stored_print(doc, print_format.name).name)
 		print_format.delete()
 		self.assertIsNone(self.get_stored_print(doc, print_format.name))
+
+	def test_full_page_print_button_opens_stored_pdf(self):
+		from frappe.www.printview import get_context
+
+		doc = self.submit_and_store()
+		params = frappe._dict(doctype=DOCTYPE, name=doc.name, format=self.print_format.name)
+		with patch.object(frappe.local, "form_dict", params):
+			context = get_context({})
+		self.assertTrue(context["print_from_pdf"])
+		self.assertFalse(context["open_pdf"])
+
+		params.trigger_print = 1
+		with patch.object(frappe.local, "form_dict", params):
+			context = get_context({})
+		self.assertTrue(context["print_from_pdf"])
+		self.assertTrue(context["open_pdf"])
