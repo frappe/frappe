@@ -28,8 +28,8 @@ from flow_harness.tools.builtins.subagent import subagent
 
 CANCELLED = json.dumps({"status": "cancelled", "message": "User cancelled this pending tool call."})
 LAST_TURN_PROMPT = (
-	"You have run out of turns, so no tool will run. Call none. From what you have done so far, "
-	"give your final answer now, and say what is left undone."
+	"You have run out of turns, so for this reply only, no tool will run: call none. From what you "
+	"have done so far, give your final answer now, and say what is left undone."
 )
 
 
