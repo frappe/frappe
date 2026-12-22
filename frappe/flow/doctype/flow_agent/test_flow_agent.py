@@ -13,7 +13,7 @@ from frappe.flow.doctype.flow_agent.flow_agent import MAX_SKILLS
 from frappe.flow.doctype.flow_skill.flow_skill import sync_skills
 from frappe.flow.doctype.flow_skill.test_flow_skill import AppSkills
 from frappe.flow.tests.test_fake_daemon import FakeDaemon
-from frappe.flow.tools.builtins import bind_load_skill, sync_builtin_tools
+from frappe.flow.tools.builtins import SUBAGENT_TOOL_SLUG, bind_load_skill, builtin_name, sync_builtin_tools
 from frappe.tests import IntegrationTestCase
 from frappe.utils import today
 
@@ -75,6 +75,12 @@ class TestFlowAgentValidation(IntegrationTestCase):
 			with self.subTest(field=field), self.assertRaisesRegex(frappe.ValidationError, error):
 				agent.save()
 
+
+	def test_a_sub_agent_tool_needs_an_agent_to_run(self):
+		sync_builtin_tools()
+		agent = _agent(self.model_doc.name, general_sub_agent=0, tools=[{"tool": builtin_name(SUBAGENT_TOOL_SLUG)}])
+		with self.assertRaisesRegex(frappe.ValidationError, "General Sub-agent"):
+			frappe.get_doc(agent).insert()
 
 class TestFlowAgentKnowledgeSearch(IntegrationTestCase):
 	def setUp(self):
