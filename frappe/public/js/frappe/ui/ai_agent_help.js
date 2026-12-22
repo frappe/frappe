@@ -22,7 +22,7 @@ frappe.ui.ai_agent_help = {
 	},
 
 	copy_row_html(text) {
-		return `<div class="flex items-center gap-1 mb-2">
+		return `<div class="like-disabled-input flex items-center gap-1 my-2">
 			<code class="nohighlight flex-1 min-w-0 text-ink-gray-5">${frappe.utils.escape_html(text)}</code>
 			${frappe.ui.button.html({
 				icon: "copy",
