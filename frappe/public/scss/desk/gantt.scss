@@ -177,23 +177,6 @@ $gantt-panel-width: 22rem;
 	@include get_textstyle("sm", "regular");
 }
 
-.gantt-panel-field.has-slider .control-input-wrapper {
-	display: flex;
-	align-items: center;
-	gap: var(--padding-sm);
-
-	.control-input {
-		flex: 0 0 72px;
-	}
-}
-
-.gantt-panel-slider {
-	flex: 1;
-	min-width: 0;
-	accent-color: var(--ink-gray-8);
-	cursor: pointer;
-}
-
 .gantt-panel-title {
 	margin: 0;
 	color: var(--ink-gray-9);
@@ -206,34 +189,52 @@ $gantt-panel-width: 22rem;
 	column-gap: var(--padding-sm);
 
 	.gantt-panel-field.wide,
-	.gantt-panel-duration,
 	.gantt-panel-field:last-child:nth-child(odd) {
 		grid-column: 1 / -1;
 	}
 }
 
-.gantt-panel-duration {
-	margin: calc(-1 * var(--padding-xs)) 0 var(--padding-sm);
-	color: var(--ink-gray-5);
-	@include get_textstyle("sm", "regular");
-}
-
 .gantt-panel-details {
 	display: grid;
-	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-	gap: var(--padding-xs) var(--padding-sm);
-	margin: 0 0 var(--padding-md);
-	@include get_textstyle("sm", "regular");
+	grid-template-columns: calc(var(--spacing) * 28) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--padding-sm);
+	margin: 0;
 
 	dt {
 		color: var(--ink-gray-5);
 		font-weight: inherit;
+		@include get_textstyle("sm", "regular");
+	}
+
+	dt,
+	dd {
+		min-height: calc(var(--spacing) * 9);
+		line-height: calc(var(--spacing) * 9);
 	}
 
 	dd {
 		margin: 0;
 		color: var(--ink-gray-8);
+		@include get_textstyle("base", "regular");
 	}
+}
+
+.gantt-panel-more {
+	padding-top: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+}
+
+// the Schedule button lines its text up with the other values
+.gantt-panel-details .gantt-panel-link {
+	width: calc(100% + var(--padding-sm) * 2);
+	margin-inline: calc(-1 * var(--padding-sm));
+}
+
+.gantt-panel-progress-value {
+	min-width: calc(var(--spacing) * 9);
+	text-align: end;
+	font-variant-numeric: tabular-nums;
 }
 
 .gantt-panel-extra .title {
@@ -362,7 +363,6 @@ $gantt-panel-width: 22rem;
 	background: var(--surface-gray-3);
 }
 
-.gantt-panel-duration:empty,
 .gantt-panel-details:empty,
 .gantt-panel-extra:empty,
 .gantt-panel-history:empty {

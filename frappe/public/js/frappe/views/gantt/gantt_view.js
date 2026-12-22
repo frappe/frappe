@@ -282,9 +282,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** The fields changed here that the form can lock. */
 	get fields_with_rule() {
-		return [...this.date_fields, this.progress_field].filter(
-			(fieldname) => fieldname && this.lock_rule(fieldname)
-		);
+		return this.date_fields.filter((fieldname) => this.lock_rule(fieldname));
 	}
 
 	/** A rule can need the child rows, which the list doesn't have, so this loads the document. */

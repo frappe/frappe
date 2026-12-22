@@ -1,4 +1,5 @@
 import { trap_tab } from "../../ui/components/overlay.js";
+import { SELECT_STYLES } from "../../ui/components/select_styles.js";
 import { wall_time } from "./gantt_timeline.js";
 
 frappe.provide("frappe.views");
@@ -6,7 +7,7 @@ frappe.provide("frappe.views");
 // how many saves of a document its date changes go back
 const HISTORY_LIMIT = 20;
 
-/** One document's dates and progress as a draft saved only with Save, plus the DocType's popup. */
+/** One document's dates as a draft saved only with Save, plus the DocType's popup. */
 frappe.views.GanttSidePanel = class GanttSidePanel {
 	constructor(opts) {
 		this.view = opts.view;
@@ -132,6 +133,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			this.mode = "doc";
 			this.rows_id = (this.rows_id || 0) + 1;
 			this.missing = false;
+			this.dates_open = false;
 			this.last_item = this.view.get_item(task.id);
 			this.linked = new Map();
 			this.linked_key = null;
@@ -277,8 +279,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const { start, end } = this.field_map;
 		const values = { [start]: item[start] || null };
 		if (this.view.has_end_field) values[end] = item[end] || null;
-		if (this.view.progress_field)
-			values[this.view.progress_field] = item[this.view.progress_field] || 0;
 		return values;
 	}
 
@@ -319,7 +319,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	differs(fieldname, a, b) {
 		if (a === b) return false;
-		if (fieldname === this.view.progress_field) return Number(a || 0) !== Number(b || 0);
 		if (!a || !b) return !a !== !b;
 		return !wall_time(a).isSame(wall_time(b));
 	}
@@ -392,21 +391,23 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.remove_controls();
 		// a tooltip is not in the panel, so it would stay when its button goes
 		$(this.el)
-			.find(".es-button")
-			.each((_, button) => $(button).data("es-tooltip")?.destroy());
+			.find(".es-button, .gantt-panel-lock, .gantt-panel-details > *")
+			.each((_, el) => $(el).data("es-tooltip")?.destroy());
 		this.el.replaceChildren();
+		this.schedule_el = this.lock_el = this.progress_bar = null;
+		this.fields_el = this.footer_el = null;
 		this.built_for = this.build_key();
 		if (this.mode === "without_dates") return this.render_without_dates();
 		if (this.mode === "moved") return this.render_moved();
 		if (this.mode !== "doc") return this.render_outside();
 		const { task } = this;
-		const editable = this.editable_fields();
 		// the dates change together
 		const dates = task.editable ? this.view.date_fields : [];
 
 		const head = this.make("div", "gantt-panel-head");
+		const id = String(task.name) === String(task.id) ? __(this.view.doctype) : task.id;
 		head.append(
-			this.make("span", "gantt-panel-id ellipsis", task.id),
+			this.make("span", "gantt-panel-id ellipsis", id),
 			this.button({
 				icon: "maximize-2",
 				tooltip: __("Open full form"),
@@ -417,22 +418,19 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 		const body = this.make("div", "gantt-panel-body");
 		this.info_el = this.make("div", "gantt-panel-info");
-		const fields = this.make("div", "gantt-panel-fields");
-		for (const fieldname of this.view.date_fields) {
-			this.add_control(fields, fieldname, !dates.includes(fieldname));
-		}
-		this.duration_el = this.make("p", "gantt-panel-duration");
-		fields.append(this.duration_el);
-		const progress = this.view.progress_field;
-		if (progress) this.add_control(fields, progress, !editable.includes(progress));
+		const summary = this.make("dl", "gantt-panel-details");
+		summary.append(...this.schedule_row(dates.length > 0), ...this.progress_row());
+		this.fields_el = this.make("div", "gantt-panel-fields");
+		for (const fieldname of dates) this.add_control(this.fields_el, fieldname, false);
 
-		this.details_el = this.make("dl", "gantt-panel-details");
+		this.details_el = this.make("dl", "gantt-panel-details gantt-panel-more");
 		this.links_el = this.make("div", "gantt-panel-links");
 		this.history_el = this.make("div", "gantt-panel-history");
 		this.extra_el = this.make("div", "gantt-panel-extra");
 		body.append(
 			this.info_el,
-			fields,
+			summary,
+			this.fields_el,
 			this.details_el,
 			this.links_el,
 			this.history_el,
@@ -440,8 +438,78 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		);
 
 		this.el.append(head, body);
-		if (dates.length || editable.includes(progress)) this.el.append(this.footer());
+		if (dates.length) this.el.append(this.footer());
 		this.update();
+	}
+
+	/** The dates as one line; a click shows the fields when they can change. */
+	schedule_row(editable) {
+		const { date_fields, doctype, has_end_field } = this.view;
+		const label = has_end_field
+			? __("Schedule")
+			: __(frappe.meta.get_docfield(doctype, date_fields[0]).label, null, doctype);
+		this.schedule_el = this.make("span", "ellipsis text-base w-full");
+		this.duration_el = this.make("span", "text-sm text-ink-gray-5");
+		const value = editable
+			? this.make("button", "gantt-panel-link stacked")
+			: this.make("div", "flex flex-col items-start gap-0.5 min-w-0 py-1");
+		value.append(this.schedule_el, this.duration_el);
+		const dd = this.make("dd", "flex items-center gap-2 min-w-0");
+		dd.append(value);
+		if (editable) {
+			value.type = "button";
+			value.onclick = () => {
+				this.dates_open = !this.dates_open;
+				this.update_state();
+				if (this.dates_open)
+					$(this.fields_el).find("input:visible").first().trigger("focus");
+			};
+		} else {
+			this.lock_el = $(frappe.utils.icon("lock", "sm"))[0];
+			this.lock_el.classList.add(
+				"gantt-panel-lock",
+				"shrink-0",
+				"ms-auto",
+				"text-ink-gray-5"
+			);
+			this.lock_el.setAttribute("tabindex", "0");
+			this.lock_el.setAttribute("role", "img");
+			frappe.ui.tooltip(this.lock_el, { text: this.lock_text(this.item()) });
+			dd.append(this.lock_el);
+		}
+		return [this.make("dt", "", label), dd];
+	}
+
+	/** Shown, never edited: the form is where it changes. */
+	progress_row() {
+		const { progress } = this.field_map;
+		if (!this.view.progress_field && typeof progress !== "function") return [];
+		this.progress_bar = new frappe.ui.Progress({ value: 0 });
+		this.progress_bar.$el.addClass("flex-1");
+		this.progress_el = this.make("span", "gantt-panel-progress-value text-sm text-ink-gray-7");
+		const dd = this.make("dd", "flex items-center gap-2 min-w-0");
+		dd.append(this.progress_bar.$el[0], this.progress_el);
+		return [this.make("dt", "", __("Progress")), dd];
+	}
+
+	update_summary() {
+		const { start, end } = this.field_map;
+		const from = this.draft_date(start);
+		const to = (this.view.has_end_field && this.draft_date(end)) || from;
+		this.schedule_el.textContent = from
+			? this.view.timeline.format_range(from, to, !this.view.has_end_field)
+			: __("No dates");
+		this.duration_el.textContent = this.duration_text();
+		if (this.lock_el) {
+			const text = this.lock_text(this.item());
+			this.lock_el.setAttribute("aria-label", text);
+			$(this.lock_el).data("es-tooltip")?.set_text(text);
+		}
+		if (this.progress_bar) {
+			const value = Math.round(flt(this.task.progress));
+			this.progress_bar.set_value(value);
+			this.progress_el.textContent = `${value}%`;
+		}
 	}
 
 	update() {
@@ -491,9 +559,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			);
 			info.push(line);
 		}
-		if (!task.editable) {
-			info.push(frappe.ui.alert({ title: this.lock_text(item), icon: "lock" })[0]);
-		}
 		info.push(...(task.busy || []).map((range) => this.leave_note(range)));
 		if (task.bad_dates || task.no_end) {
 			info.push(
@@ -535,25 +600,49 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			.filter((df) => !unset(df) && !(about && df.fieldname === reference?.doctype))
 			.map((df) => [
 				__(df.label, null, this.view.doctype),
-				frappe.format(item[df.fieldname], df, null, item),
+				this.format_detail(item[df.fieldname], df, item),
 			]);
 		if (about) {
 			const title = frappe.utils.escape_html(about.title);
 			const link = frappe.utils.get_form_link(about.doctype, about.name, true, title);
 			rows.unshift([__(about.doctype), link]);
 		}
-		const people = this.task.assigned.map((user) => frappe.user.full_name(user)).join(", ");
-		if (people) {
-			rows.unshift([this.view.assigned_label, frappe.utils.escape_html(people)]);
+		const people = this.task.assigned;
+		if (people.length) {
+			rows.unshift([this.view.assigned_label, this.people_html(people)]);
 		}
 		const parts = rows
 			.filter(([, value]) => value && value.trim())
 			.flatMap(([label, value]) => {
+				const dt = this.make("dt", "ellipsis", label);
 				const dd = this.make("dd", "ellipsis");
 				dd.innerHTML = value;
-				return [this.make("dt", "", label), dd];
+				return [dt, dd];
 			});
 		this.fill(this.details_el, parts);
+		for (const el of this.details_el.querySelectorAll(":scope > *")) {
+			if (!$(el).data("es-tooltip")) frappe.ui.tooltip(el, { only_on_overflow: true });
+		}
+	}
+
+	people_html(users) {
+		const avatars = users.map((user) => ({
+			label: frappe.user.full_name(user),
+			image: frappe.user.image(user) || undefined,
+		}));
+		const names = avatars.map(({ label }) => label).join(", ");
+		return `<span class="flex items-center gap-2 min-w-0">${frappe.ui.avatar_group.html({
+			avatars,
+			size: "sm",
+		})}<span class="ellipsis">${frappe.utils.escape_html(names)}</span></span>`;
+	}
+
+	/** A Select value with a known style is a badge, as on the Kanban board. */
+	format_detail(value, df, item) {
+		const style =
+			df.fieldtype === "Select" && SELECT_STYLES[String(value).trim().toLowerCase()];
+		if (!style?.icon) return frappe.format(value, df, { inline: 1 }, item);
+		return frappe.ui.badge.html({ label: __(value), theme: style.theme, icon: style.icon });
 	}
 
 	/** Shows the draft's values, except in a field that is in use. */
@@ -577,7 +666,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	/** Sets a control, which can round its value: that alone is not an edit. */
 	set_control(control, value) {
 		control.source = value;
-		if (control.slider) control.slider.value = Number(value) || 0;
 		control.setting = (control.setting || 0) + 1;
 		return Promise.resolve(control.set_value(value)).finally(() => {
 			control.setting--;
@@ -593,7 +681,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const docfield = frappe.meta.get_docfield(this.view.doctype, fieldname);
 		const label = __(docfield.label, null, this.view.doctype);
 		const value = this.loaded[fieldname];
-		if (fieldname !== this.view.progress_field && !value) {
+		if (!value) {
 			return this.warning_note(
 				__("{0} was cleared while you were editing. Save replaces it with your value.", [
 					label,
@@ -603,12 +691,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		return this.warning_note(
 			__(
 				"{0} was changed to {1} while you were editing. Save replaces it with your value.",
-				[
-					label,
-					fieldname === this.view.progress_field
-						? value
-						: this.view.timeline.format(this.view.shown_date(fieldname, value)),
-				]
+				[label, this.view.timeline.format(this.view.shown_date(fieldname, value))]
 			)
 		);
 	}
@@ -665,7 +748,6 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 					if (control.setting || !this.draft) return;
 					const was = this.draft_date(fieldname);
 					this.draft[fieldname] = this.control_value(control);
-					if (control.slider) control.slider.value = Number(this.draft[fieldname]) || 0;
 					if (fieldname === this.field_map.start) this.move_end(was);
 					this.update_state();
 					if (this.view.date_fields.includes(fieldname)) this.show_dates();
@@ -677,42 +759,26 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			render_input: true,
 		});
 		this.controls[fieldname] = control;
-		if (fieldname === this.view.progress_field && !read_only)
-			this.add_slider(wrapper, control);
 		// before the field is left: Tab skips a button that is disabled
 		control.$input?.on("input", () => {
+			if (this.footer_el) this.footer_el.hidden = false;
 			for (const button of [this.cancel_button, this.save_button])
 				if (button && !this.is_saving()) button.disabled = false;
 		});
 		this.set_control(control, this.draft[fieldname]);
 	}
 
-	/** Progress can be dragged as well as typed. */
-	add_slider(wrapper, control) {
-		const { fieldname, label } = control.df;
-		const slider = this.make("input", "gantt-panel-slider");
-		Object.assign(slider, { type: "range", min: 0, max: 100, step: 5 });
-		slider.setAttribute("aria-label", label);
-		slider.addEventListener("input", () => {
-			this.draft[fieldname] = Number(slider.value);
-			this.set_control(control, this.draft[fieldname]);
-			this.update_state();
-		});
-		wrapper.classList.add("has-slider");
-		control.$wrapper.find(".control-input-wrapper").prepend(slider);
-		control.slider = slider;
-	}
-
 	footer() {
 		const footer = this.make("div", "gantt-panel-footer");
-		this.unsaved_el = this.make("span", "me-auto text-sm text-ink-gray-5", __("Not saved"));
+		this.footer_el = footer;
+		const unsaved = this.make("span", "me-auto text-sm text-ink-gray-5", __("Not saved"));
 		this.cancel_button = this.button({ label: __("Cancel"), onclick: () => this.cancel() });
 		this.save_button = this.button({
 			label: __("Save"),
 			variant: "solid",
 			onclick: () => this.save(),
 		});
-		footer.append(this.unsaved_el, this.cancel_button, this.save_button);
+		footer.append(unsaved, this.cancel_button, this.save_button);
 		return footer;
 	}
 
@@ -726,7 +792,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		const loses_focus =
 			(!can_save && activeElement === this.save_button) ||
 			(!can_cancel && activeElement === this.cancel_button);
-		if (this.unsaved_el) this.unsaved_el.hidden = !dirty;
+		if (this.footer_el) this.footer_el.hidden = !dirty;
+		if (this.fields_el) this.fields_el.hidden = !(this.dates_open || dirty);
 		this.warn_on_leave(dirty);
 		if (this.save_button) this.save_button.disabled = !can_save;
 		if (this.cancel_button) this.cancel_button.disabled = !can_cancel;
@@ -734,7 +801,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		if (this.task) this.view.timeline?.set_preview(...edited);
 		this.update_info();
 		this.load_around();
-		if (this.duration_el) this.duration_el.textContent = this.duration_text();
+		if (this.schedule_el) this.update_summary();
 		if (this.links_el) this.render_links();
 	}
 
@@ -1110,6 +1177,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	}
 
 	cancel() {
+		this.dates_open = false;
 		this.reset_draft();
 		this.refresh();
 		this.show_dates();
@@ -1141,6 +1209,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				return;
 			}
 			if (saved) {
+				this.dates_open = false;
 				if (!this.view.get_item(id)) Object.assign(this.last_item, values);
 				const now = this.saved_values();
 				for (const [fieldname, value] of Object.entries(values)) {
