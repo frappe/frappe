@@ -103,14 +103,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.base_ref || github.ref_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
           [ "$GITHUB_EVENT_NAME" != "schedule" ] || exit 0
           gh run list --repo "$GITHUB_REPOSITORY" --workflow postgres-tests.yml \
             --event schedule --branch "$BASE" --limit 3 \
             --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' |
           while read -r run_id sha; do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
             [[ "$status" =~ ^(ahead|identical)$ ]] || continue
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
           done || true
