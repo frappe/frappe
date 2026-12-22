@@ -199,9 +199,9 @@ def merge_copies(
 	if lang := readers[0].root_object.get("/Lang"):
 		writer.root_object[NameObject("/Lang")] = lang
 	if password:
-		from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
+		from frappe.utils.pdf import encrypt_pdf_writer
 
-		writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
+		encrypt_pdf_writer(writer, password)
 	stream = BytesIO()
 	writer.write(stream)
 	return stream.getvalue()

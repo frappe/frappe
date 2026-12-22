@@ -1,14 +1,23 @@
 #!/bin/bash
-# Steps of the MariaDB job in server-tests.yml.
-# Usage: server_tests.sh <bench|site|assets|tests>
+# Steps of the test jobs that use a Pilot bench. $DB is their database.
+# Usage: server_tests.sh <bench|site|assets|tests|web-tests>
 set -eo pipefail
+
+DB="${DB:-mariadb}"
 
 export PATH="$PILOT_HOME/bin:$PATH"
 SITE_PYTHON="$BENCH/env/bin/python"
 
-wait_for_mariadb() {
-	timeout 120 bash -c 'until docker exec mariadb healthcheck.sh --connect --innodb_initialized &> /dev/null; do sleep 1; done' ||
-		{ echo "MariaDB did not become ready within 120 seconds"; docker logs mariadb || true; exit 1; }
+wait_for_database() {
+	local ready
+	case "$DB" in
+		mariadb) ready="healthcheck.sh --connect --innodb_initialized" ;;
+		# Over TCP, because the temporary server of the first start has only a socket.
+		postgres) ready="pg_isready --quiet --host 127.0.0.1" ;;
+		sqlite) return ;;
+	esac
+	timeout 120 bash -c "until docker exec $DB $ready &> /dev/null; do sleep 1; done" ||
+		{ echo "$DB did not become ready within 120 seconds"; docker logs "$DB" || true; exit 1; }
 }
 
 wait_for_redis() {
@@ -46,8 +55,13 @@ init_bench() {
 	# dpkg does not see the packages the apt cache restored.
 	sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config python3-dev libmariadb-dev
 
-	# `pilot init` logs in to the database.
-	wait_for_mariadb
+	# `pilot init` logs in to MariaDB. A SQLite bench needs no server and can hold
+	# sites of any database, so the Postgres job makes one too.
+	local bench_db=sqlite
+	if [ "$DB" == "mariadb" ]; then
+		bench_db=mariadb
+		wait_for_database
+	fi
 
 	# Pilot clones a branch; the checkout is detached.
 	git -C "$GITHUB_WORKSPACE" checkout --quiet -B ci-head
@@ -66,6 +80,7 @@ init_bench() {
 	cat > "$BENCH/bench.toml" <<-EOF
 		[bench]
 		name = "ci"
+		db_type = "$bench_db"
 		python = "3.14"
 		watch_apps_js = false
 		reload_python = false
@@ -156,6 +171,21 @@ setup_bench() {
 	echo "$packages" > "$BENCH/.ci-packages"
 }
 
+# What `new-site --source-sql` restores. For SQLite that is the database file.
+dump_site() {
+	case "$DB" in
+		mariadb) docker exec mariadb mariadb-dump --user=root --password="$DB_ROOT_PASSWORD" test_frappe ;;
+		# Restored by the site's own user, so without the owners.
+		postgres) docker exec postgres pg_dump --username=postgres --no-owner --no-privileges test_frappe ;;
+		sqlite)
+			# Not a plain copy, which would miss what is still in the WAL.
+			"$SITE_PYTHON" -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute("VACUUM INTO ?", sys.argv[2:])' \
+				sites/test_site/db/test_frappe.db "$RUNNER_TEMP/test_frappe.db"
+			cat "$RUNNER_TEMP/test_frappe.db"
+			;;
+	esac
+}
+
 create_site() {
 	cd "$BENCH"
 
@@ -164,9 +194,13 @@ create_site() {
 		redis-server "config/redis_$service.conf" &> "$GITHUB_WORKSPACE/redis_$service.log" &
 	done
 	# The container may still be pulling, and it must accept logins.
-	wait_for_mariadb
+	wait_for_database
+	if [ "$DB" == "postgres" ]; then
+		# The cached bench has the MariaDB login.
+		update_json sites/common_site_config.json '{root_login: "postgres"}'
+	fi
 
-	site_args=(test_site --db-type mariadb --db-host 127.0.0.1 --db-name test_frappe --db-password test_frappe --verbose)
+	site_args=(test_site --db-type "$DB" --db-host 127.0.0.1 --db-name test_frappe --db-password test_frappe --verbose)
 	snapshot="$RUNNER_TEMP/site-snapshot/test_frappe.sql.gz"
 
 	# migrate needs redis.
@@ -180,8 +214,7 @@ create_site() {
 		pilot -b ci frappe new-site "${site_args[@]}" --force
 		if [ "$SAVE_SNAPSHOT" == "true" ]; then
 			mkdir -p "$RUNNER_TEMP/new-site-snapshot"
-			docker exec mariadb mariadb-dump --user=root --password="$DB_ROOT_PASSWORD" test_frappe |
-				gzip > "$RUNNER_TEMP/new-site-snapshot/test_frappe.sql.gz"
+			dump_site | gzip > "$RUNNER_TEMP/new-site-snapshot/test_frappe.sql.gz"
 		fi
 	fi
 
@@ -216,12 +249,36 @@ prepare_assets() {
 	fi
 }
 
+start_web_server() {
+	env -u FRAPPE_SENTRY_DSN pilot -b ci frappe serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
+	if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused \
+		http://test_site:8000/api/method/ping > /dev/null; then
+		echo "Frappe web server did not become ready"
+		cat "$GITHUB_WORKSPACE/bench_web.log"
+		exit 1
+	fi
+}
+
+start_worker() {
+	env -u FRAPPE_SENTRY_DSN pilot -b ci frappe worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+	if ! site_python "import time; from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"; then
+		echo "Frappe background worker did not become ready"
+		cat "$GITHUB_WORKSPACE/bench_worker.log"
+		exit 1
+	fi
+}
+
 # Run one phase of the tests: <phase> [run-tests arguments]
 run_phase() {
+	# Only the MariaDB job uploads coverage.
+	local coverage=()
+	if [ "$DB" == "mariadb" ]; then
+		coverage=(--coverage)
+	fi
 	if [ -n "$IMPACT_MAP_OUTFILE" ]; then
 		export COVERAGE_FILE="$BENCH/sites/.coverage.$1"
 	fi
-	pilot -b ci frappe --site test_site run-tests --app frappe --retries 1 --coverage \
+	pilot -b ci frappe --site test_site run-tests --app frappe --retries 1 "${coverage[@]}" \
 		"${@:2}" "${module_args[@]}" || status=1
 	if [ -f sites/coverage.xml ]; then
 		mv sites/coverage.xml "sites/coverage-$1.xml"
@@ -232,10 +289,14 @@ site_python() {
 	(cd sites && "$SITE_PYTHON" -c "import frappe; frappe.init('test_site'); $1")
 }
 
+run_web_tests() {
+	start_web_server
+	export FRAPPE_TEST_WEB_SERVER=1
+	run_phase web-server --test-service web-server
+}
+
 run_tests() {
 	cd "$BENCH"
-	status=0
-	module_args=()
 	if [ -n "$SELECTED_TESTS" ]; then
 		printf '%s' "$SELECTED_TESTS" | tr ' ' '\n' > "$RUNNER_TEMP/selected_tests.txt"
 		module_args=(--module-list-path "$RUNNER_TEMP/selected_tests.txt")
@@ -256,27 +317,15 @@ run_tests() {
 		exit "$status"
 	fi
 
-	if [ "$SHARD" = "1" ]; then
-		env -u FRAPPE_SENTRY_DSN pilot -b ci frappe serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
-		export FRAPPE_TEST_WEB_SERVER=1
-		if ! curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused \
-			http://test_site:8000/api/method/ping > /dev/null; then
-			echo "Frappe web server did not become ready"
-			cat "$GITHUB_WORKSPACE/bench_web.log"
-			exit 1
-		fi
-		run_phase web-server --test-service web-server
+	# SQLite has a job of its own for the web server tests, and none for the worker tests.
+	if [ "$SHARD" = "1" ] && [ "$DB" != "sqlite" ]; then
+		run_web_tests
 	fi
 
-	if [ "$SHARD" = "$SHARDS" ]; then
+	if [ "$SHARD" = "$SHARDS" ] && [ "$DB" != "sqlite" ]; then
 		site_python "from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()"
-		env -u FRAPPE_SENTRY_DSN pilot -b ci frappe worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
+		start_worker
 		export FRAPPE_TEST_BACKGROUND_WORKER=1
-		if ! site_python "import time; from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"; then
-			echo "Frappe background worker did not become ready"
-			cat "$GITHUB_WORKSPACE/bench_worker.log"
-			exit 1
-		fi
 		run_phase background-worker --test-service background-worker
 	fi
 
@@ -284,13 +333,18 @@ run_tests() {
 		"$SITE_PYTHON" apps/frappe/.github/helper/impact_map.py build \
 			"$BENCH/sites/$IMPACT_MAP_OUTFILE" "$BENCH/apps/frappe" "$BENCH/sites"/.coverage.*
 	fi
-	exit "$status"
 }
+
+# What run_phase adds to.
+status=0
+module_args=()
 
 case "$1" in
 	bench) setup_bench ;;
 	site) create_site ;;
 	assets) prepare_assets ;;
 	tests) run_tests ;;
+	web-tests) cd "$BENCH" && run_web_tests ;;
 	*) echo "Unknown step: $1"; exit 1 ;;
 esac
+exit "$status"
