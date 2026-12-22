@@ -63,7 +63,6 @@ const emit = defineEmits<{
 }>()
 const bindVariable = ref(!!props.isVariableBound || props.syncByDefault)
 
-// the default also changes while the selector stays open, e.g. when the prop is cleared
 watch(
 	() => [props.isVariableBound, props.syncByDefault],
 	() => {

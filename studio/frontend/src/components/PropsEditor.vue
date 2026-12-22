@@ -337,10 +337,8 @@ const handlePropUpdate = (propName: string, newValue: any) => {
 	}
 }
 
-// props that the component updates itself (v-model), so a picked variable must follow the change
+// v-model props, while empty: a saved one-way value stays one-way
 const SYNC_BY_DEFAULT_PROPS = ["modelValue", "open"]
-
-// only a prop with no saved value, so a one-way value stays one-way when the user picks again
 const isSyncByDefault = (propName: string) => {
 	const value = props.block?.componentProps[propName]
 	return SYNC_BY_DEFAULT_PROPS.includes(propName) && (value === undefined || value === null || value === "")
