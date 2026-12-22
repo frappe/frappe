@@ -90,15 +90,8 @@ def get_context(context) -> PrintContext:
 	print_format_name = getattr(print_format, "name", "Standard")
 	pdf_generator = resolve_pdf_generator(print_format, frappe.form_dict.get("pdf_generator"))
 
-	from frappe.printing.doctype.stored_print.stored_print import prints_from_store
-
-	open_stored_pdf = cint(frappe.form_dict.trigger_print) and prints_from_store(doc, print_format)
-	if open_stored_pdf:
-		frappe.form_dict.trigger_print = None
-
 	context = {
 		"standalone": standalone,
-		"open_stored_pdf": open_stored_pdf,
 		"comment": frappe.session.user,
 		"title": frappe.utils.strip_html(cstr(doc.get_title() or doc.name)),
 		"print_filename": get_print_filename(doc),
@@ -115,10 +108,13 @@ def get_context(context) -> PrintContext:
 		"settings": frappe.as_json(settings, indent=None) if settings else None,
 	}
 
+	from frappe.printing.doctype.stored_print.stored_print import prints_from_store
 	from frappe.printing.layout import has_page_specific_zone
 
-	context["print_from_pdf"] = len(get_copy_labels(print_format)) > 1 or (
-		standalone and has_page_specific_zone(getattr(print_format, "format_data", None))
+	context["print_from_pdf"] = (
+		len(get_copy_labels(print_format)) > 1
+		or prints_from_store(doc, print_format)
+		or (standalone and has_page_specific_zone(getattr(print_format, "format_data", None)))
 	)
 	context["open_pdf"] = context["print_from_pdf"] and cint(frappe.form_dict.trigger_print)
 
