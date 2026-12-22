@@ -15,7 +15,7 @@ import time
 from typing import NoReturn
 
 from redis.exceptions import RedisError
-from rq.defaults import DEFAULT_WORKER_TTL
+from rq.defaults import DEFAULT_MAINTENANCE_TASK_INTERVAL, DEFAULT_WORKER_TTL
 
 import frappe
 from frappe.utils import cint, get_bench_id, get_bench_path, get_datetime, get_sites, now_datetime
@@ -50,7 +50,8 @@ def start_scheduler() -> NoReturn:
 
 	try:
 		lock = FileLock(lock_path)
-		lock.acquire(blocking=False)
+		# Wait as long as a worker takes to try again, so a new process takes over once the old one stops.
+		lock.acquire(timeout=DEFAULT_MAINTENANCE_TASK_INTERVAL, poll_interval=1)
 	except Timeout:
 		frappe.logger("scheduler").debug("Scheduler already running")
 		return
