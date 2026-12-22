@@ -22,6 +22,13 @@
 					size="sm"
 					class="flex-none"
 				/>
+				<Badge
+					v-else-if="model.name === page.state.boot.default_model"
+					:label="__('Default')"
+					theme="gray"
+					size="sm"
+					class="flex-none"
+				/>
 			</span>
 			<span class="mt-1 block truncate text-sm text-ink-gray-5">{{ model.model_id }}</span>
 		</button>
@@ -37,6 +44,7 @@
 <script setup lang="ts">
 import { Badge, Switch } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
+import { useFlowSettingsHost } from "./host";
 import type { Model } from "./services";
 
 // A model on the Models tab: its name, and its switch.
@@ -48,5 +56,6 @@ withDefaults(
 	}>(),
 	{ canWrite: false, paused: false }
 );
+const page = useFlowSettingsHost();
 const emit = defineEmits<{ toggle: [on: boolean]; open: [] }>();
 </script>
