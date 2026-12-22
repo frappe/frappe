@@ -7,7 +7,7 @@
 		:title="__('Edit model')"
 		:back="__('Back to models')"
 		:menu-items="editingMenu"
-		@saved="load"
+		@saved="(doc) => ((editing = doc.name), load())"
 		@deleted="leave"
 		@close="leave"
 	/>
