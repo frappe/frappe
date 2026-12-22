@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from flow_harness.agent.agent import Agent
 from flow_harness.agent.loop import HookDecision, LoopInputs, TokenBudget
-from flow_harness.events import AssistantMessage, ToolCall, Usage
+from flow_harness.events import AssistantMessage, TextContent, ToolCall, Usage
 from flow_harness.model import ProviderError
 from flow_harness.model.credentials import CredentialStore
 from flow_harness.model.mock import MockModel, _last_user
@@ -23,7 +23,7 @@ from flow_harness.server.routes.sessions import _summary
 from flow_harness.session.config import SessionConfig, SubagentConfig
 from flow_harness.session.session import ResumeError, SessionConflict
 from flow_harness.session.store import PolicyError, SessionStore
-from flow_harness.session.subagents import _child_inputs
+from flow_harness.session.subagents import LAST_TURN_PROMPT, _child_inputs
 from flow_harness.session.transcript import Transcript
 from flow_harness.tools import ToolContext, ToolResult, select_tools, tool
 from flow_harness.tools.builtins.subagent import subagent
@@ -551,6 +551,35 @@ async def test_a_child_that_stops_short_is_an_error_result_and_the_session_carri
 		results["c2"]["is_error"] and "[sub-agent stopped: error: ProviderError:" in results["c2"]["content"]
 	)
 	assert _of(events, "run_ended")[-1]["reason"] == "done"
+
+
+async def test_a_child_at_its_turn_cap_answers_once_more_without_running_tools(tmp_path):
+	quick = SubagentConfig(name="Quick", max_turns=1)
+	session, events = _session(tmp_path, approval_mode="auto_approve", subagents=[quick], max_turns=2)
+	model = ScriptedModel(
+		{
+			"go": [
+				AssistantMessage(content=[_spawn("c1", "count", agent="Quick")]),
+				AssistantMessage(content=[_bash("c4")]),
+			],
+			"count": [AssistantMessage(content=[TextContent(text="I'll start counting."), _bash("c2")])],
+			LAST_TURN_PROMPT: [AssistantMessage(content=[TextContent(text="seven so far"), _bash("c3")])],
+		}
+	)
+
+	await _run(session, "go", model)
+
+	[last] = [r for r in model.requests if _last_user(r.messages) == LAST_TURN_PROMPT]
+	assert last.tools  # offered as before, so the provider takes the history; none is run
+	child = {r["tool_call_id"]: r for r in _of(events, "tool_result", subagent="c1")}
+	assert not child["c2"]["is_error"]
+	assert child["c3"]["is_error"] and "No turns were left" in child["c3"]["content"]
+	assert [e["reason"] for e in _of(events, "run_ended", subagent="c1")] == ["max_turns"]
+	result = _of(events, "tool_result")[0]
+	assert result["content"] == "seven so far\n\n[sub-agent stopped: max_turns]\n\n[subagent_id: c1]"
+	assert result["is_error"] and result["details"]["end_reason"] == "max_turns"
+	# the session itself stops at its cap without one
+	assert _of(events, "run_ended")[-1]["reason"] == "max_turns"
 
 
 async def test_a_child_approval_pauses_only_the_child_and_takes_one_answer(tmp_path):
