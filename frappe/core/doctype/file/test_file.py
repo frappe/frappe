@@ -186,6 +186,21 @@ class TestExtensionValidations(IntegrationTestCase):
 		bad_file = frappe.new_doc("File", file_name=f"{file_name}.phtml", content=content)
 		self.assertRaises(FileTypeNotAllowed, bad_file.insert)
 
+	@IntegrationTestCase.change_settings("System Settings", {"allowed_file_extensions": "JPG\nCSV"})
+	def test_allowlist_skips_external_links(self):
+		set_request(method="POST", path="/")
+		url = "https://drive.example.com/file/d/abc/view?usp=drive_link"
+		with self.set_user("test@example.com"):
+			file = frappe.new_doc("File", file_url=url).insert()
+		self.assertEqual(file.file_url, url)
+
+	@IntegrationTestCase.change_settings("System Settings", {"allowed_file_extensions": "JPG\nCSV"})
+	def test_allowlist_applies_to_links_to_this_site(self):
+		set_request(method="POST", path="/")
+		with self.set_user("test@example.com"):
+			file = frappe.new_doc("File", file_url=frappe.utils.get_url("/files/page.phtml"))
+			self.assertRaises(FileTypeNotAllowed, file.insert)
+
 
 class TestBase64File(IntegrationTestCase):
 	def setUp(self):
