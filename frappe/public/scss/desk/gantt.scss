@@ -423,17 +423,38 @@ body[data-route$="/Gantt"] .list-paging-area {
 	}
 }
 
-// the Gantt's Group button and its editor
-.page-form .gantt-group-selector {
+// the Gantt's Group and Settings buttons, and the Group editor
+.page-form .gantt-group-selector,
+.page-form .gantt-settings-button {
 	margin: var(--margin-xs);
 }
 
 .page-form.list-page-form {
 	@media (max-width: 767.98px) {
 		// the same gap as between Reload and Filter
-		.gantt-group-selector {
+		.gantt-group-selector,
+		.gantt-settings-button {
 			margin: var(--margin-xs) 0 var(--margin-xs) var(--spacing);
 		}
+	}
+}
+
+// the switches in Settings, a list rather than a form
+.gantt-footer-settings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing);
+
+	.frappe-control.form-group {
+		margin: 0;
+	}
+}
+
+// phones hide its label: a square, like the Group button
+@media (max-width: 575.98px) {
+	.page-form .gantt-settings-button {
+		padding-inline: 0;
+		width: var(--es-bt-h);
 	}
 }
 
