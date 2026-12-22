@@ -205,6 +205,7 @@ class TestDBQuery(IntegrationTestCase):
 
 		test2user = frappe.get_doc("User", "test2@example.com")
 		test2user.add_roles("Blogger")
+		self.addCleanup(test2user.remove_roles, "Blogger")
 		frappe.set_user("test2@example.com")
 
 		# this will get match conditions for Blog Post
