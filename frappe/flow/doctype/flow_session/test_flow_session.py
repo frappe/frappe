@@ -714,6 +714,7 @@ class TestFlowSessionServerConfig(IntegrationTestCase):
 		config = self.config()
 		SessionConfig.model_validate(config)
 		self.assertFalse(config["general_subagent"])
+		self.assertNotIn("subagent", config["tools"])  # it has no sub-agent either
 
 	def test_sub_agents_travel_with_their_own_model_and_callback_identity(self):
 		child_model = frappe.get_doc(
