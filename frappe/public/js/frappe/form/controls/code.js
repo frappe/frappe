@@ -25,8 +25,7 @@ frappe.ui.form.ControlCode = class ControlCode extends frappe.ui.form.ControlTex
 
 		this.copy_button = $(
 			`<button
-				class="btn icon-btn"
-				style="position: absolute; top: 32px; right: 5px;"
+				class="btn icon-btn code-copy-button"
 				onmouseover="this.classList.add('btn-default')"
 				onmouseout="this.classList.remove('btn-default')"
 				title="${__("Copy to Clipboard")}"
@@ -39,7 +38,7 @@ frappe.ui.form.ControlCode = class ControlCode extends frappe.ui.form.ControlTex
 		this.copy_button.on("click", () => {
 			frappe.utils.copy_to_clipboard(this.get_model_value() || this.get_value());
 		});
-		this.copy_button.appendTo(this.$wrapper);
+		this.copy_button.appendTo(this.$input_wrapper || this.$wrapper);
 	}
 
 	make_ace_editor() {
