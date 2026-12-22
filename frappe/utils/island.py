@@ -11,9 +11,10 @@ assets.json is bench-wide, so the registry keeps only the islands of the apps
 installed on the site. An island's app is the one its URL is served from,
 `/assets/<app>/dist/...`.
 
-An app that builds islands at runtime, outside the bench build, adds them with an
-`island_assets` hook: a method that returns entries in assets.json's own shape.
-They belong to the site that built them, so no app filter applies to them.
+An app that builds islands at runtime, outside the bench build, resolves them with
+an `island_assets` hook: a method that takes an island's name and returns its
+assets, or `None` for a name it does not know. These islands are not in the
+registry, so boot and desk do not list them.
 
 Two hosts resolve a name against the registry. The desk loader,
 `frappe.ui.mount_island`, reads it from boot on the client. A page without desk
@@ -47,25 +48,12 @@ def page_island_name(app: str, page: str) -> str:
 def get_ui_islands() -> list[str]:
 	"""Every island on this site, by name."""
 	installed = set(frappe.get_installed_apps())
-	built = {
+
+	return sorted(
 		name
 		for key, url in get_assets_json().items()
 		if (name := island_name(key)) and island_app(url) in installed
-	}
-	added = {name for key in get_hooked_island_assets() if (name := island_name(key))}
-	return sorted(built | added)
-
-
-def get_island_assets_json() -> dict:
-	"""assets.json, with the islands this site's `island_assets` hooks add."""
-	return get_assets_json() | get_hooked_island_assets()
-
-
-def get_hooked_island_assets() -> dict:
-	assets = {}
-	for method in frappe.get_hooks("island_assets"):
-		assets.update(frappe.get_attr(method)())
-	return assets
+	)
 
 
 def island_name(asset_key: str) -> str | None:
@@ -86,9 +74,19 @@ def get_island_assets(name: str) -> dict:
 
 	For a host page that has no desk boot to resolve the name against.
 	"""
-	assets_json = get_island_assets_json()
-	js = assets_json.get(name + ISLAND_JS_SUFFIX) if name in get_ui_islands() else None
-	if not js:
-		frappe.throw(_('Island "{0}" is not on this site. Build the app that ships it.').format(name))
+	if name in get_ui_islands():
+		assets_json = get_assets_json()
+		return {
+			"js": assets_json[name + ISLAND_JS_SUFFIX],
+			"css": assets_json.get(name + ISLAND_CSS_SUFFIX) or None,
+		}
+	if assets := get_hooked_island_assets(name):
+		return assets
+	frappe.throw(_('Island "{0}" is not on this site. Build the app that ships it.').format(name))
 
-	return {"js": js, "css": assets_json.get(name + ISLAND_CSS_SUFFIX) or None}
+
+def get_hooked_island_assets(name: str) -> dict | None:
+	"""The assets of an island an app built on this site, from the first `island_assets` hook that knows it."""
+	for method in frappe.get_hooks("island_assets"):
+		if assets := frappe.get_attr(method)(name):
+			return assets
