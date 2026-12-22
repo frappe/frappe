@@ -685,7 +685,11 @@ class EmailAccount(Document):
 				# then do not send notifications for the same email.
 				if communication and mail.flags.is_new_communication:
 					# notify all participants of this thread
-					if self.enable_auto_reply and not mail.is_auto_submitted():
+					if (
+						self.enable_auto_reply
+						and not mail.is_auto_submitted()
+						and communication.sent_or_received == "Received"
+					):
 						self.send_auto_reply(communication, mail)
 
 					communication.send_email(is_inbound_mail_communcation=True)
