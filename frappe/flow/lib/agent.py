@@ -76,6 +76,8 @@ class Agent:
 	functions in an installed app, since the flow server calls them back by import path.
 	The model calls them `<app>__<tool name>`, like `crm__read_records`.
 	`sub_agents` are Agents this one may hand a task to; they are synced before it.
+	`general_sub_agent` also offers a copy of this agent as a sub-agent; turn it off to make the
+	agent pick one of `sub_agents`.
 	`skills` are Flow Skill names. One without an app prefix, like `onboarding`, is this app's
 	skill if it ships one, else the site's skill of that name.
 	`public` opens the agent to people who are not signed in, through Flow's guest API. Their
@@ -95,6 +97,7 @@ class Agent:
 		knowledge: Knowledge | list[Knowledge] | None = None,
 		skills: list[str] | None = None,
 		sub_agents: list[Agent] | None = None,
+		general_sub_agent: bool = True,
 		max_iterations: int = DEFAULT_MAX_ITERATIONS,
 		auto_approve: bool = False,
 		public: bool = False,
@@ -112,6 +115,7 @@ class Agent:
 		self.knowledge = list(knowledge or [])
 		self.skills = list(skills or [])
 		self.sub_agents = list(sub_agents or [])
+		self.general_sub_agent = general_sub_agent
 		self.max_iterations = max_iterations
 		self.auto_approve = auto_approve
 		self.public = public
@@ -138,6 +142,7 @@ class Agent:
 		doc.description = self.description
 		doc.instructions = self.instructions
 		doc.max_iterations = self.max_iterations
+		doc.general_sub_agent = int(self.general_sub_agent)
 		doc.public = int(self.public)
 		doc.session_retention_days = self.session_retention_days
 		doc.is_system_generated = 1
