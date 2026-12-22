@@ -195,7 +195,7 @@ class TestPermissions(IntegrationTestCase):
 			self.assertFalse(frappe.has_permission(doctype, "write", doc=other, user=user.name))
 		finally:
 			cleanup()
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep
 
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
