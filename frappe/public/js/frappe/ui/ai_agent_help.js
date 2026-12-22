@@ -15,20 +15,37 @@ frappe.ui.ai_agent_help = {
 		)}</a>`;
 	},
 
+	setup_copy_buttons($wrapper) {
+		$wrapper.on("click", "[data-copy]", (e) => {
+			frappe.utils.copy_to_clipboard($(e.currentTarget).attr("data-copy"));
+		});
+	},
+
+	copy_row_html(text) {
+		return `<div class="flex items-center gap-1 mb-2">
+			<code class="nohighlight flex-1 min-w-0 text-ink-gray-5">${frappe.utils.escape_html(text)}</code>
+			${frappe.ui.button.html({
+				icon: "copy",
+				variant: "ghost",
+				title: __("Copy to Clipboard"),
+				attrs: { "data-copy": text },
+			})}
+		</div>`;
+	},
+
 	frappectl_html() {
-		const base_url = frappe.utils.escape_html(frappe.urllib.get_base_url());
 		return `
 			<p>${__(
 				"frappectl is a command-line client for Frappe sites, built for people and AI agents."
 			)}</p>
 			<p>${__("Install it:")}</p>
-			<pre><code>uv tool install frappectl</code></pre>
+			${this.copy_row_html("uv tool install frappectl")}
 			<p>${__("Sign in to this site:")}</p>
-			<pre><code>frappectl auth login ${base_url}</code></pre>
+			${this.copy_row_html(`frappectl auth login ${frappe.urllib.get_base_url()}`)}
 			<p>${__("Then use it:")}</p>
-			<pre><code>frappectl doc list ToDo
-frappectl guide
-frappectl assistant claude</code></pre>
+			${this.copy_row_html("frappectl doc list ToDo")}
+			${this.copy_row_html("frappectl guide")}
+			${this.copy_row_html("frappectl assistant claude")}
 			<p>${__("For more information, see {0}.", [
 				'<a href="https://github.com/frappe/frappectl" target="_blank" rel="noopener noreferrer">github.com/frappe/frappectl</a>',
 			])}</p>
