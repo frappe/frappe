@@ -129,7 +129,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.base_ref || github.ref_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
         run: |
           [ "$FRESH_SITE" == "true" ] && exit 0
           gh run list --repo "$GITHUB_REPOSITORY" --workflow server-tests.yml \
@@ -138,7 +137,7 @@ jobs:
             --jq ".[] | select(.headBranch | startswith(\"gh-readonly-queue/$BASE/\")) | \"\(.databaseId) \(.headSha)\"" |
           head -n 5 |
           while read -r run_id sha; do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
             [[ "$status" =~ ^(ahead|identical)$ ]] || continue
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
           done || true
