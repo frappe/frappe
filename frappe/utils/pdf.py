@@ -41,6 +41,12 @@ class FrappePDFKit(OriginalPDFKit):
 		"""
 		return {}
 
+	@staticmethod
+	def handle_error(exit_code, stderr):
+		if exit_code == 1 and "due to network error" in stderr:
+			return
+		OriginalPDFKit.handle_error(exit_code, stderr)
+
 
 # Replace PDFKit in all relevant modules
 pdfkit.PDFKit = FrappePDFKit
@@ -66,8 +72,11 @@ def pdf_header_html(soup, head, content, styles, html_id, css, path=None):
 
 
 def pdf_body_html(template, args, **kwargs):
+	from frappe.utils.jinja import safe_render_flags
+
 	try:
-		return template.render(args, filters={"len": len})
+		with safe_render_flags():
+			return template.render(args, filters={"len": len})
 	except Exception as e:
 		# Guess line number ?
 		frappe.throw(
@@ -107,7 +116,14 @@ def get_pdf(html, options=None, output: PdfWriter | None = None, smart_shrinking
 	html = scrub_urls(html)
 	html, options = prepare_options(html, options)
 
-	options.update({"disable-javascript": "", "disable-local-file-access": ""})
+	options.update(
+		{
+			"disable-javascript": "",
+			"disable-local-file-access": "",
+			"proxy": "http://0.0.0.0:0",
+			"bypass-proxy-for": _pdf_bypass_proxy_hosts(),
+		}
+	)
 
 	filedata = ""
 	if not smart_shrinking and Version(get_wkhtmltopdf_version()) > Version("0.12.3"):
@@ -161,6 +177,37 @@ def get_file_data_from_writer(writer_obj):
 
 	# Read up to size bytes from the object and return them
 	return stream.read()
+
+
+def _pdf_bypass_proxy_hosts() -> list[str]:
+	"""Hosts wkhtmltopdf is allowed to fetch from while rendering a PDF.
+
+	The report HTML is built client-side and posted back, so its asset URLs are
+	absolute against whichever domain the user is browsing. wkhtmltopdf is pinned
+	to a dead proxy and only bypasses it for these hosts, so a site reached via a
+	secondary domain would otherwise fail every asset fetch with UnknownNetworkError.
+
+	Always allows the canonical host. Additional hosts (e.g. a site's alternate
+	domains) can be allowed via the `domains` site config key. The bypass list is
+	limited to these, so genuinely external resources stay blocked.
+	"""
+	hosts = {_hostname(frappe.utils.get_url(allow_header_override=False))}
+	hosts.update(_hostname(domain) for domain in (frappe.conf.domains or []))
+	hosts.discard(None)
+	return sorted(hosts)
+
+
+def _hostname(value: str) -> str | None:
+	"""Bare hostname for a `--bypass-proxy-for` entry.
+
+	wkhtmltopdf wants a bare host, but config values may arrive as a full URL,
+	with a scheme, or with a port (e.g. "https://a.com", "a.com:443"). urlparse
+	only finds the host in the netloc, so give bare values one before parsing —
+	otherwise an un-normalized entry silently fails the bypass for that domain.
+	"""
+	if "://" not in value:
+		value = "//" + value
+	return urlparse(value).hostname
 
 
 def prepare_options(html, options):
@@ -274,7 +321,7 @@ def get_print_format_styles(soup: BeautifulSoup) -> list[cssutils.css.Property]:
 		stylesheet += cstr(style_tag.string)
 
 	# Use css parser to tokenize the classes and their styles
-	parsed_sheet = cssutils.parseString(stylesheet)
+	parsed_sheet = cssutils.CSSParser(fetcher=lambda url: (None, "")).parseString(stylesheet)
 
 	# Get all styles that are only for .print-format
 	valid_styles = []

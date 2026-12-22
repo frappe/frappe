@@ -1,5 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 
+from contextlib import suppress
 from unittest.mock import patch
 
 import frappe
@@ -13,7 +14,35 @@ def _get_only_marker():
 	return "executed"
 
 
+@whitelist_for_tests(methods=["POST"])
+def _post_only_marker(*args, **kwargs):
+	frappe.flags.post_only_marker_ran = True
+	return []
+
+
 class TestClient(FrappeTestCase):
+	def test_get_doc_permissions_does_not_reveal_unreadable_documents(self):
+		email = "doc-perm-probe@example.com"
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "Probe",
+				"user_type": "Website User",
+				"send_welcome_email": 0,
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+
+		with self.set_user(user.name):
+			existing = frappe.client.get_doc_permissions("User", "Administrator")
+			missing = frappe.client.get_doc_permissions("User", "missing@example.com")
+		self.assertEqual(existing, missing)
+
+	def test_get_doc_permissions_for_readable_document(self):
+		permissions = frappe.client.get_doc_permissions("User", "Administrator")["permissions"]
+		self.assertTrue(permissions["read"])
+
 	def test_set_value(self):
 		todo = frappe.get_doc(dict(doctype="ToDo", description="test")).insert()
 		frappe.set_value("ToDo", todo.name, "description", "test 1")
@@ -87,6 +116,30 @@ class TestClient(FrappeTestCase):
 		frappe.local.form_dict = frappe._dict(method="frappe.tests.test_client._get_only_marker")
 
 		self.assertRaises(frappe.PermissionError, upload_file)
+
+	def test_dispatchers_respect_method_http_restriction(self):
+		"""A dispatcher runs the method it is given only for HTTP methods that method accepts."""
+		from frappe.desk.search import search_widget
+		from frappe.desk.treeview import get_all_nodes
+		from frappe.model.mapper import make_mapped_doc, map_docs
+
+		path = "frappe.tests.test_client._post_only_marker"
+		dispatchers = {
+			"search_widget": lambda: search_widget("ToDo", "", query=path),
+			"get_all_nodes": lambda: get_all_nodes("ToDo", "ToDo", "", path),
+			"make_mapped_doc": lambda: make_mapped_doc(path, "x"),
+			"map_docs": lambda: map_docs(path, '["x"]', "{}"),
+		}
+		self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+		with self.set_user("test@example.com"):
+			for name, dispatch in dispatchers.items():
+				for http_method, runs in (("GET", False), ("POST", True)):
+					with self.subTest(name, http_method=http_method):
+						frappe.local.request = frappe._dict(method=http_method)
+						frappe.flags.post_only_marker_ran = False
+						with suppress(frappe.PermissionError):
+							dispatch()
+						self.assertEqual(frappe.flags.post_only_marker_ran, runs)
 
 	def test_run_doc_method(self):
 		from frappe.handler import execute_cmd
@@ -289,6 +342,45 @@ class TestClient(FrappeTestCase):
 		# cleanup
 		for doc in docs:
 			frappe.delete_doc("Note", doc)
+
+	def test_get_value_on_single_respects_permlevel(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="single.permlevel@example.com",
+			first_name="Single Permlevel",
+			roles=[{"role": "Desk User"}],
+			send_welcome_email=0,
+		).insert(ignore_if_duplicate=True)
+		single = new_doctype(
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				{"fieldname": "secret", "fieldtype": "Data", "label": "Secret", "permlevel": 1},
+			],
+			permissions=[
+				{"role": "Desk User", "read": 1, "write": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 1},
+			],
+			issingle=1,
+		).insert()
+		doc = frappe.get_doc(single.name)
+		doc.title = "visible"
+		doc.secret = "hidden"
+		doc.save()
+
+		with self.set_user(user.name):
+			self.assertEqual(frappe.client.get_value(single.name, ["title", "secret"]), {"title": "visible"})
+			self.assertEqual(frappe.client.get_value(single.name, "title", single.name), {"title": "visible"})
+			self.assertEqual(frappe.client.get_value(single.name, "secret", as_dict=False), None)
+			self.assertEqual(
+				frappe.client.get_value(single.name, "title", {"title": "visible"}), {"title": "visible"}
+			)
+			with self.assertRaises(frappe.PermissionError):
+				frappe.client.get_value(single.name, "title", {"secret": "hidden"})
+
+		self.assertEqual(frappe.client.get_value(single.name, "secret"), {"secret": "hidden"})
 
 	def test_get_value_scientific_notation_docname(self):
 		from frappe.client import get_value

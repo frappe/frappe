@@ -18,7 +18,7 @@
 
 		{% if topic and topic.title %}
 		<div class="discussion-heading p-0">
-			{{ topic.title }}
+			{{ topic.title | e }}
 		</div>
 		{% endif %}
 	</div>

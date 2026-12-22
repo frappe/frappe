@@ -9,6 +9,7 @@
 		:error="error"
 		:required="required"
 		:options="linkOptions"
+		:filterable="!idLabels"
 		:disabled="disabled"
 		:placeholder="placeholder ?? `Search ${doctype.toLowerCase()}`"
 		:loading="options.loading && !options.data"
@@ -28,7 +29,7 @@
 				type="button"
 				aria-label="Clear"
 				data-slot="clear"
-				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-1 text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				@click.stop="clearValue"
 				@pointerdown.stop
 			>
@@ -39,7 +40,7 @@
 				type="button"
 				aria-label="Edit linked record"
 				data-slot="edit"
-				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-1 text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				@click.stop="emit('edit', model!)"
 				@pointerdown.stop
 			>
@@ -50,7 +51,7 @@
 				type="button"
 				aria-label="Open linked record"
 				data-slot="redirect"
-				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+				class="group-hover:grid group-focus:grid group-focus-within:grid hidden size-4 place-items-center rounded-1 text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				@click.stop="emit('redirect', model!)"
 				@pointerdown.stop
 			>
@@ -75,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { toIdOption, toLinkOption } from "./linkOption";
 import { computed, ref, useSlots, watch } from "vue";
 import { Combobox, createResource, frappeRequest, debounce } from "frappe-ui";
 import type { ComboboxOption, ComboboxCustomOption } from "frappe-ui";
@@ -112,11 +114,7 @@ const options = createResource({
 	method: "POST",
 	resourceFetcher: frappeRequest,
 	transform: (data: LinkOption[]): LinkOption[] =>
-		data.map((doc: any) => ({
-			label: doc.label || doc.value,
-			value: doc.value,
-			description: doc.description,
-		})),
+		data.map(props.idLabels ? toIdOption : toLinkOption),
 });
 
 const createNewOption: ComboboxCustomOption = {
@@ -129,7 +127,11 @@ const createNewOption: ComboboxCustomOption = {
 };
 
 const linkOptions = computed<ComboboxOption[]>(() => {
-	const _options = options.data || [];
+	let _options: ComboboxOption[] = options.data || [];
+	const known = model.value && _options.some((option: any) => option.value === model.value);
+	if (props.title && model.value && !known) {
+		_options = [{ label: props.title, value: model.value }, ..._options];
+	}
 	if (props.creatable) {
 		return [..._options, createNewOption];
 	}

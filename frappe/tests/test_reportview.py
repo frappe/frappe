@@ -2,11 +2,43 @@
 # License: MIT. See LICENSE
 
 import frappe
-from frappe.desk.reportview import export_query, extract_fieldnames
+from frappe.desk.reportview import export_query, extract_fieldnames, get
 from frappe.tests.utils import FrappeTestCase
 
 
 class TestReportview(FrappeTestCase):
+	def setUp(self):
+		super().setUp()
+		previous_form_dict = frappe.local.form_dict
+		self.addCleanup(setattr, frappe.local, "form_dict", previous_form_dict)
+
+	def make_todo(self, description):
+		return frappe.get_doc(
+			doctype="ToDo",
+			description=description,
+			allocated_to=frappe.session.user,
+			assigned_by=frappe.session.user,
+		).insert()
+
+	def test_get_leaves_out_comments_field(self):
+		with self.set_user("test@example.com"):
+			todo = self.make_todo("Report view comments field")
+			todo.add_comment("Comment", "First comment")
+			frappe.local.form_dict = frappe._dict(
+				doctype="ToDo",
+				fields=["name", "_comments", "`tabToDo`.`_comments`"],
+				filters={"name": todo.name},
+				with_comment_count=1,
+			)
+			result = get()
+			self.assertEqual(result["keys"], ["name", "_comment_count"])
+			self.assertEqual(result["values"], [[todo.name, 1]])
+
+			frappe.local.form_dict = frappe._dict(
+				doctype="ToDo", fields=["name"], filters=[["ToDo", "_comments", "like", "%a%"]]
+			)
+			self.assertRaises(frappe.DataError, get)
+
 	def test_csv(self):
 		from csv import QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC, DictReader
 		from io import StringIO
@@ -108,3 +140,40 @@ class TestReportview(FrappeTestCase):
 
 		self.assertTrue(jobs, "Background job was not enqueued")
 		self.assertTrue(email_queue, "Email was not enqueued")
+
+	def test_export_query_keeps_child_table_filters_for_selected_rows(self):
+		import json
+		from csv import reader
+		from io import StringIO
+
+		members = ["test@example.com", "test1@example.com", "test2@example.com"]
+		group = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter",
+				"user_group_members": [{"user": user} for user in members],
+			}
+		).insert()
+		unselected = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter Unselected",
+				"user_group_members": [{"user": members[1]}],
+			}
+		).insert()
+
+		frappe.local.form_dict = frappe._dict(
+			doctype="User Group",
+			file_format_type="CSV",
+			fields=json.dumps(["`tabUser Group`.`name`", "`tabUser Group Member`.`user`"]),
+			filters=json.dumps([["User Group Member", "user", "=", members[1], False]]),
+			selected_items=json.dumps([group.name]),
+		)
+		export_query()
+
+		with StringIO(frappe.response["filecontent"].decode("utf-8")) as buf:
+			rows = list(reader(buf))[1:]
+
+		known = {group.name, unselected.name, *members}
+		exported = [[cell for cell in row if cell in known] for row in rows]
+		self.assertEqual(exported, [[group.name, members[1]]])

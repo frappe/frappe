@@ -33,6 +33,8 @@ NumericType = int | float
 
 
 if typing.TYPE_CHECKING:
+	from werkzeug.wrappers import Request
+
 	T = TypeVar("T")
 
 
@@ -134,19 +136,19 @@ def get_datetime(
 		return parser.parse(datetime_str)
 
 
-def get_timedelta(time: str | datetime.timedelta | None = None) -> datetime.timedelta | None:
-	"""Return `datetime.timedelta` object from string value of a valid time format.
+def get_timedelta(time: str | datetime.time | datetime.timedelta | None = None) -> datetime.timedelta | None:
+	"""Return `datetime.timedelta` object from a time value.
 
 	Return None if `time` is not a valid format.
 
 	Args:
-	        time (str | datetime.timedelta): A valid time representation. This string is parsed
+	        time (str | datetime.time | datetime.timedelta): A valid time representation. Strings are parsed
 	        using `dateutil.parser.parse`. Examples of valid inputs are:
 	        '0:0:0', '17:21:00', '2012-01-19 17:21:00'. Checkout
 	        https://dateutil.readthedocs.io/en/stable/parser.html#dateutil.parser.parse
 
 	Returns:
-	        datetime.timedelta: Timedelta object equivalent of the passed `time` string
+	        datetime.timedelta: Timedelta object equivalent of the passed `time` value
 	"""
 	if isinstance(time, datetime.timedelta):
 		return time
@@ -155,7 +157,7 @@ def get_timedelta(time: str | datetime.timedelta | None = None) -> datetime.time
 
 	try:
 		try:
-			t = parser.parse(time)
+			t = time if isinstance(time, datetime.time) else parser.parse(time)
 		except ParserError as e:
 			if "day" in e.args[1] or "hour must be in" in e.args[0]:
 				return parse_timedelta(time)
@@ -1669,10 +1671,18 @@ def get_url(
 	return urljoin(host_name, uri) if uri else host_name
 
 
+def get_request_host(request: "Request") -> str:
+	return request.host or request.headers.get("Host", "")
+
+
 def get_host_name_from_request() -> str:
-	if hasattr(frappe.local, "request") and frappe.local.request and frappe.local.request.host:
+	if (
+		hasattr(frappe.local, "request")
+		and frappe.local.request
+		and (host := get_request_host(frappe.local.request))
+	):
 		protocol = "https://" if "https" == frappe.get_request_header("X-Forwarded-Proto", "") else "http://"
-		return protocol + frappe.local.request.host
+		return protocol + host
 
 
 def url_contains_port(url: str) -> bool:

@@ -5,12 +5,14 @@ from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.client import get_count
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.core.page.permission_manager.permission_manager import add, reset, update
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.database.utils import DefaultOrderBy
 from frappe.desk.reportview import get_filters_cond
 from frappe.handler import execute_cmd
+from frappe.model import get_permitted_fields
 from frappe.model.db_query import DatabaseQuery, get_between_date_filter
 from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 from frappe.query_builder import Column
@@ -44,7 +46,18 @@ def setup_patched_blog_post():
 	reset("Blog Post")
 	add("Blog Post", "Website Manager", 1)
 	update("Blog Post", "Website Manager", 1, "write", 1)
-	yield
+	try:
+		yield
+	finally:
+		remove_blog_post_patches()
+
+
+def remove_blog_post_patches():
+	reset("Blog Post")
+	frappe.db.delete(
+		"Property Setter", {"doc_type": "Blog Post", "field_name": "published", "property": "permlevel"}
+	)
+	clear_custom_fields("Blog Post")
 
 
 class TestDBQuery(FrappeTestCase):
@@ -398,6 +411,82 @@ class TestDBQuery(FrappeTestCase):
 		cond = get_between_date_filter([start, end], datetime_df)
 		self.assertQueryEqual(cond, f"'{start}.000000' AND '{end}.000000'")
 
+	def test_comments_blob_not_readable(self):
+		with setup_test_user(set_user=True):
+			row = frappe.get_list("Blog Post", fields=["name", "_comments"], with_comment_count=1, limit=1)[0]
+			self.assertNotIn("_comments", row)
+			self.assertIn("_comment_count", row)
+			# legacy engine, row without name
+			row = DatabaseQuery("Blog Post").execute(
+				fields=["title"], with_comment_count=1, limit_page_length=1
+			)[0]
+			self.assertNotIn("_comments", row)
+			row = frappe.get_list(
+				"Blog Post", fields=["name", "ifnull(nullif(name, name), _comments) as leaked"], limit=1
+			)[0]
+			self.assertNotIn("leaked", row)
+			with self.assertRaises(frappe.PermissionError):
+				frappe.get_list("Blog Post", filters={"_comments": ("like", "%a%")})
+			# core doctypes permit every table column, so the cache column must not be one
+			self.assertNotIn("_comments", get_permitted_fields("Module Def"))
+			self.assertNotIn(
+				"_comments", frappe.get_list("Module Def", fields=["name", "_comments"], limit=1)[0]
+			)
+			with self.assertRaises(frappe.PermissionError):
+				frappe.get_list("Module Def", filters={"_comments": ("like", "%a%")})
+
+	def test_comment_count_keeps_distinct(self):
+		with setup_test_user(set_user=True):
+			commented = frappe.get_doc(doctype="ToDo", description="distinct comment count").insert()
+			plain = frappe.get_doc(doctype="ToDo", description="distinct comment count").insert()
+			commented.add_comment("Comment", "only on one")
+			args = dict(
+				filters={"name": ("in", [commented.name, plain.name])}, distinct=True, with_comment_count=1
+			)
+			rows = frappe.get_list("ToDo", fields=["description"], **args)
+			self.assertEqual(len(rows), 1)
+			self.assertNotIn("_comment_count", rows[0])
+			rows = frappe.get_list("ToDo", fields=["name"], **args)
+			self.assertEqual({r.name: r._comment_count for r in rows}, {commented.name: 1, plain.name: 0})
+			rows = frappe.get_list("ToDo", fields=["name as name"], **args)
+			self.assertEqual({r.name: r._comment_count for r in rows}, {commented.name: 1, plain.name: 0})
+			# the name under another alias, in either case, still maps rows to documents
+			rows = frappe.get_list("ToDo", fields=["name AS id"], **args)
+			self.assertEqual({r.id: r._comment_count for r in rows}, {commented.name: 1, plain.name: 0})
+			# postgres casts a qualified name, which must not hide its alias
+			rows = frappe.get_list("ToDo", fields=["`tabToDo`.`name` as id"], **args)
+			self.assertEqual({r.id: r._comment_count for r in rows}, {commented.name: 1, plain.name: 0})
+			# an alias is not the document's name, so it must not split rows or get a count
+			rows = frappe.get_list("ToDo", fields=["description as name"], **args)
+			self.assertEqual(len(rows), 1)
+			self.assertNotIn("_comment_count", rows[0])
+			# `*` carries the name, also when permissions leave it unexpanded
+			rows = frappe.get_list("ToDo", fields=["*"], ignore_permissions=True, **args)
+			self.assertEqual({r.name: r._comment_count for r in rows}, {commented.name: 1, plain.name: 0})
+			self.assertNotIn("_comments", rows[0])
+			# child tables have no comment cache
+			rows = frappe.get_all("DocField", fields=["name"], distinct=True, with_comment_count=1, limit=1)
+			self.assertEqual(rows[0]._comment_count, 0)
+
+	def test_comment_count_skips_self_link_name(self):
+		with setup_test_user(set_user=True):
+			folder = frappe.get_doc(
+				doctype="File", file_name=frappe.generate_hash(length=8), is_folder=1
+			).insert()
+			for i in range(2):
+				frappe.get_doc(
+					doctype="File", file_name=f"comment count {i}.txt", content="x", folder=folder.name
+				).insert().add_comment("Comment", f"comment {i}")
+			rows = frappe.get_list(
+				"File",
+				fields=["folder.name"],
+				filters={"folder": folder.name},
+				distinct=True,
+				with_comment_count=1,
+			)
+			# the linked folder's name is not the row's own name, so files must not split the row
+			self.assertEqual([tuple(row.values()) for row in rows], [(folder.name,)])
+
 	def test_ignore_permissions_for_get_filters_cond(self):
 		frappe.set_user("test2@example.com")
 		self.assertRaises(frappe.PermissionError, get_filters_cond, "DocType", dict(istable=1), [])
@@ -622,6 +711,8 @@ class TestDBQuery(FrappeTestCase):
 			"select count(`tabNote`.name) as c from `tabNote` group by `tabNote`.owner",
 			"select `tabA`.`name` from `tabA` left join `tabB` tb on (tb.`name` = `tabA`.`link`) where tb.`x` in ('a', 'b')",
 			"select `tabX`.`name` from `tabX` where `tabX`.`email` = 'a@b.com'",
+			"select `name` from `tabReport` where `name` in ('transporter\\\\', 'Trial Balance (Simple)')",
+			"select `name` from `tabNote` where `title` in ('it\\'s', 'O''Brien', 'sleep(5)')",
 		]
 		for query in valid:
 			with self.subTest(query=query):
@@ -655,6 +746,7 @@ class TestDBQuery(FrappeTestCase):
 			"select `tabNote`.`name` from `tabNote` where x = user()",
 			"select `tabNote`.`name` from `tabNote` order by rand()",
 			"select updatexml(1, 2, 3) from `tabNote`",
+			"select `name` from `tabNote` where `title` = 'a\\\\' and sleep(5)",
 		]
 		for query in invalid:
 			with self.subTest(query=query):
@@ -976,7 +1068,6 @@ class TestDBQuery(FrappeTestCase):
 		with setup_patched_blog_post(), setup_test_user(set_user=True):
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "published"],
 				limit=1,
 			)
@@ -986,7 +1077,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "`published`"],
 				limit=1,
 			)
@@ -996,7 +1086,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "`tabBlog Post`.`published`"],
 				limit=1,
 			)
@@ -1006,13 +1095,84 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "`tabTest Child`.`test_field`"],
 				limit=1,
 			)
 			self.assertFalse("test_field" in data[0])
 			self.assertTrue("name" in data[0])
 			self.assertEqual(len(data[0]), 1)
+
+	def test_permlevel_fields_cannot_be_added_to_a_single_field(self):
+		with setup_patched_blog_post(), setup_test_user(set_user=True):
+			for field in (
+				"name`,`published",
+				"`name`,`published`",
+				"name` , published",
+				" `name`,`published`",
+				" name,published",
+				"name`#\n,`published",
+				"name` #\n , `published",
+				"name`#,`published as alias",
+			):
+				with self.subTest(field=field):
+					self.assertRaises(frappe.DataError, frappe.get_list, "Blog Post", fields=[field], limit=1)
+
+			for field in (
+				"`tabBlog Post`.name,`tabBlog Post`.published",
+				"name as title_alias,published",
+				"ifnull(name, published) as joined",
+			):
+				with self.subTest(field=field):
+					data = frappe.get_list("Blog Post", fields=["name", field], limit=1)
+					self.assertEqual(list(data[0]), ["name"])
+
+	def test_permlevel_fields_in_filters(self):
+		# A permlevel-protected field must not be usable in filters,
+		# else get_count / get_list tell its value one guess at a time.
+		with setup_patched_blog_post(), setup_test_user(set_user=True):
+			for filters in (
+				{"published": 1},
+				[["published", "=", 1]],
+				[["Blog Post", "published", "like", "1%"]],
+			):
+				self.assertRaises(
+					frappe.PermissionError, frappe.get_list, "Blog Post", fields=["name"], filters=filters
+				)
+
+			self.assertRaises(
+				frappe.PermissionError,
+				frappe.get_list,
+				"Blog Post",
+				fields=["name"],
+				or_filters={"published": 1},
+			)
+
+			frappe.local.form_dict = frappe._dict()
+			self.assertRaises(frappe.PermissionError, get_count, "Blog Post", filters={"published": 1})
+
+			# permlevel-0 fields stay filterable
+			frappe.get_list("Blog Post", fields=["name"], filters={"title": ["like", "%"]}, limit=1)
+
+		# a user who can read the permlevel may filter by it
+		frappe.set_user("Administrator")
+		with setup_patched_blog_post():
+			frappe.get_list("Blog Post", fields=["name"], filters={"published": 1}, limit=1)
+
+			# the check is for the user the query runs for, not the session user
+			with setup_test_user() as test_user:
+				self.assertRaises(
+					frappe.PermissionError,
+					frappe.get_list,
+					"Blog Post",
+					fields=["name"],
+					filters={"published": 1},
+					user=test_user.name,
+				)
+
+	def test_user_type_filter_for_desk_user(self):
+		# user_query filters every User link search by user_type (permlevel 1)
+		with setup_test_user(set_user=True):
+			frappe.get_list("User", fields=["name"], filters={"user_type": "System User"}, limit=1)
 
 	def test_permlevel_fields_in_order_by(self):
 		# A permlevel-protected field must not be usable in order by / group by,
@@ -1046,7 +1206,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "MAX(`published`)"],
 				limit=1,
 			)
@@ -1055,7 +1214,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "LAST(published)"],
 				limit=1,
 			)
@@ -1064,7 +1222,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "MAX(`modified`)"],
 				limit=1,
 				order_by=None,
@@ -1074,7 +1231,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "now() abhi"],
 				limit=1,
 			)
@@ -1083,7 +1239,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "'LABEL'"],
 				limit=1,
 			)
@@ -1093,7 +1248,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "COUNT(*) as count"],
 				limit=1,
 				order_by=None,
@@ -1104,7 +1258,6 @@ class TestDBQuery(FrappeTestCase):
 
 			data = frappe.get_list(
 				"Blog Post",
-				filters={"published": 1},
 				fields=["name", "COUNT(*) count"],
 				limit=1,
 				order_by=None,
@@ -1384,6 +1537,11 @@ def _dn_hook_subquery(user, doctype=None, **kwargs):
 	return f"`tab{doctype}`.`name` in (select name from `tab{doctype}` where 1=0)"
 
 
+def _dn_hook_or(user, doctype=None, **kwargs):
+	"""Returns a condition with a top-level `or` — must not escape the JOIN's `and`."""
+	return f"`tab{doctype}`.`name` = '__no_match__' or `tab{doctype}`.`secret` = 'up_a'"
+
+
 class TestDotNotationPermission(FrappeTestCase):
 	"""dot-notation link field queries must respect row-level restrictions on the linked DocType."""
 
@@ -1551,6 +1709,24 @@ class TestDotNotationPermission(FrappeTestCase):
 			frappe.set_user(self.USER)
 			# hook returns "name = '__no_match__'" → JOIN matches nothing → null
 			self.assertIsNone(self._get(self.p_up_a.name, "up_link.secret"))
+
+	def test_permission_hook_with_or_is_parenthesised(self):
+		"""A hook returning `a or b` must be grouped, otherwise the JOIN ON becomes
+		`(name = link and a) or b` and matches rows unrelated to the link field."""
+		hook_path = "frappe.tests.test_db_query._dn_hook_or"
+		orig = frappe.get_hooks
+
+		def patched(*args, **kw):
+			key = args[0] if args else kw.get("hook")
+			if key == "permission_query_conditions":
+				return {self.CHILD_UP: [hook_path]}
+			return orig(*args, **kw)
+
+		with patch.object(frappe, "get_hooks", side_effect=patched):
+			frappe.set_user(self.USER)
+			# linked doc "up_b" fails the hook; it must not borrow "up_a" via the `or` branch
+			self.assertIsNone(self._get(self.p_up_b.name, "up_link.secret"))
+			self.assertEqual(self._get(self.p_up_a.name, "up_link.secret"), "up_a")
 
 	def test_real_user_permission_query_condition_hook_is_aliased(self):
 		frappe.set_user(self.USER)
@@ -1812,6 +1988,7 @@ class TestReportView(FrappeTestCase):
 		user.add_roles("Blogger")
 
 		make_property_setter("Blog Post", "published", "permlevel", 1, "Int")
+		self.addCleanup(remove_blog_post_patches)
 		reset("Blog Post")
 		add("Blog Post", "Website Manager", 1)
 		update("Blog Post", "Website Manager", 1, "write", 1)

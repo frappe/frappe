@@ -3,6 +3,7 @@ import string
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.database import savepoint
 from frappe.desk.form import linked_with
 from frappe.tests.utils import FrappeTestCase
@@ -120,6 +121,22 @@ class TestLinkedWith(FrappeTestCase):
 
 		child_record.delete()
 		parent_record.delete()
+
+	def test_get_skips_customizations_of_deleted_doctype(self):
+		deleted = new_doctype().insert()
+		create_custom_field(
+			deleted.name, {"fieldname": "parent_doctype", "fieldtype": "Link", "options": "Parent DocType"}
+		)
+		# what an app uninstall leaves behind: the table is dropped, its customizations stay
+		frappe.delete_doc("DocType", deleted.name)
+		frappe.db.sql_ddl(f"DROP TABLE `tab{deleted.name}`")
+
+		try:
+			parent_record = frappe.new_doc("Parent DocType").insert()
+			self.assertNotIn(deleted.name, linked_with.get("Parent DocType", parent_record.name))
+			parent_record.delete()
+		finally:
+			frappe.db.delete("Custom Field", {"dt": deleted.name})
 
 	def test_get_submitted_linked_docs(self):
 		parent_record = frappe.get_doc({"doctype": "Parent DocType"}).insert()

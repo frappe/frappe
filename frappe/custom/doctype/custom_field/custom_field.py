@@ -178,7 +178,7 @@ class CustomField(Document):
 				)
 
 			if self.insert_after == "append":
-				self.insert_after = fieldnames[-1]
+				self.insert_after = fieldnames[-1] if fieldnames else None
 
 			if self.insert_after and self.insert_after in fieldnames:
 				self.idx = fieldnames.index(self.insert_after) + 1

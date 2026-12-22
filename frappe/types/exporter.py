@@ -53,7 +53,7 @@ non_nullable_types = {
 
 class TypeExporter:
 	def __init__(self, doc):
-		from frappe.model.base_document import get_controller
+		from frappe.model.document import get_controller
 
 		self.doc = doc
 		self.doctype = doc.name
@@ -84,7 +84,10 @@ class TypeExporter:
 			# Regex by default will only match till line ends, span end is when we need to stop
 			if class_def := re.search(rf"class {despaced_name}\(.*", code):  # )
 				class_definition_end = class_def.span()[1] + 1
-				code = code[:class_definition_end] + new_code + "\n" + code[class_definition_end:]
+				rest = code[class_definition_end:]
+				if rest.strip() == "pass":  # untouched boilerplate body
+					rest = ""
+				code = code[:class_definition_end] + new_code + "\n" + rest
 
 		if self._validate_code(code):
 			self.controller_path.write_text(code)
@@ -132,7 +135,7 @@ class TypeExporter:
 		return "\n".join(sorted(self.imports))
 
 	def _get_doctype_imports(self, doctype):
-		from frappe.model.base_document import get_controller
+		from frappe.model.document import get_controller
 
 		doctype_module = get_controller(doctype)
 

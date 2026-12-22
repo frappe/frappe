@@ -81,8 +81,13 @@ def make(
 			category=DeprecationWarning,
 		)
 
+	if not frappe.permissions.is_system_user():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
 	if doctype and name:
 		frappe.has_permission(doctype, doc=name, ptype="email", throw=True)
+	else:
+		frappe.has_permission("Communication", ptype="create", throw=True)
 
 	return _make(
 		doctype=doctype,
@@ -171,6 +176,8 @@ def _make(
 		}
 	)
 	comm.flags.skip_add_signature = not add_signature
+	if cint(send_email) and not (recipients or cc or bcc):
+		frappe.throw(_("At least one recipient is required"))
 	comm.insert(ignore_permissions=True)
 
 	# if not committed, delayed task doesn't find the communication

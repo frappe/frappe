@@ -3,6 +3,7 @@
 import json
 import time
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -12,8 +13,10 @@ import frappe
 import frappe.exceptions
 from frappe.core.doctype.user.user import (
 	User,
+	get_roles,
 	handle_password_test_fail,
 	reset_password,
+	rewrite_owner_fields,
 	sign_up,
 	test_password_strength,
 	update_password,
@@ -24,7 +27,15 @@ from frappe.frappeclient import FrappeClient
 from frappe.model.delete_doc import delete_doc
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import get_url
+from frappe.utils import (
+	add_to_date,
+	extract_email_id,
+	get_email_addresses,
+	get_mail_sender,
+	get_url,
+	get_user_by_email,
+	get_user_display_id,
+)
 from frappe.www.login import sanitize_redirect
 
 user_module = frappe.core.doctype.user.user
@@ -70,6 +81,113 @@ class TestUser(FrappeTestCase):
 
 		delete_contact(new_user.name)
 		frappe.delete_doc("User", new_user.name)
+
+	def test_frappe_social_login_userid_is_immutable(self):
+		user_id = frappe.generate_hash() + "@example.com"
+		user = frappe.get_doc(doctype="User", email=user_id, first_name="Tester").insert()
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True)
+
+		original_userid = user.get_social_login_userid("frappe")
+		self.assertTrue(original_userid)
+		row_name = user.social_logins[0].name
+
+		# the owner can be granted write on their own record, e.g. through sharing
+		frappe.share.add("User", user.name, user.name, write=1)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user.name)
+
+		# a write cannot change the OIDC `sub`, even though `userid` is only read_only in the form
+		user = frappe.get_doc("User", user.name)
+		user.social_logins[0].userid = "Administrator"
+		user.save()
+		self.assertEqual(frappe.db.get_value("User Social Login", row_name, "userid"), original_userid)
+
+		# nor can it be replaced by dropping the row and appending a crafted one
+		user.social_logins = []
+		user.set_social_login_userid("frappe", "Administrator")
+		user.save()
+		self.assertEqual(
+			frappe.db.get_value("User Social Login", {"parent": user.name, "provider": "frappe"}, "userid"),
+			original_userid,
+		)
+
+		# nor through a direct save of the child row, which skips the parent controller
+		row_name = frappe.db.get_value(
+			"User Social Login", {"parent": user.name, "provider": "frappe"}, "name"
+		)
+		child = frappe.get_doc("User Social Login", row_name)
+		child.userid = "Administrator"
+		self.assertRaises(frappe.ValidationError, child.save)
+		self.assertEqual(frappe.db.get_value("User Social Login", row_name, "userid"), original_userid)
+
+		# nor by relabeling the frappe row as another provider to smuggle a userid back in
+		child = frappe.get_doc("User Social Login", row_name)
+		child.provider = "custom"
+		child.userid = "Administrator"
+		self.assertRaises(frappe.ValidationError, child.save)
+		self.assertEqual(frappe.db.get_value("User Social Login", row_name, "provider"), "frappe")
+
+	def insert_user_as_manager(self, first_name, username=None):
+		if frappe.session.user == "Administrator":
+			manager = frappe.get_doc(
+				doctype="User",
+				email=f"{frappe.generate_hash()}@example.com",
+				first_name="Manager",
+				roles=[{"role": "System Manager"}],
+			).insert()
+			self.addCleanup(delete_user, manager.name)
+			frappe.set_user(manager.name)
+
+		user = frappe.get_doc(
+			doctype="User",
+			email=f"{frappe.generate_hash()}@example.com",
+			first_name=first_name,
+			username=username,
+		).insert()
+		self.addCleanup(delete_user, user.name)
+		return user
+
+	def test_username_from_a_taken_first_name(self):
+		first_name = f"Tester {frappe.generate_hash(length=8)}"
+		base = frappe.scrub(first_name)
+		first = self.insert_user_as_manager(first_name)
+		self.insert_user_as_manager("Decoy", username=f"{base}-\u00b2")
+		second = self.insert_user_as_manager(first_name)
+
+		self.assertEqual(first.username, base)
+		self.assertEqual(second.username, f"{base}-1")
+
+	def test_username_from_a_first_name_taken_with_accents(self):
+		suffix = frappe.generate_hash(length=8)
+		self.insert_user_as_manager("Accented", username=f"jos\u00e9{suffix}")
+		self.insert_user_as_manager("Accented", username=f"jos\u00e9{suffix}-1")
+		user = self.insert_user_as_manager(f"Jose{suffix}")
+
+		self.assertTrue(user.username)
+
+	def test_username_taken_while_the_user_is_saved(self):
+		first_name = f"Tester {frappe.generate_hash(length=8)}"
+		base = frappe.scrub(first_name)
+		self.insert_user_as_manager(first_name)
+		other = self.insert_user_as_manager("Other")
+		validate_username = User.validate_username
+
+		def taken_meanwhile(user):
+			validate_username(user)
+			frappe.db.set_value("User", other.name, "username", user.username)
+
+		with patch.object(User, "validate_username", taken_meanwhile):
+			second = self.insert_user_as_manager(first_name)
+
+		self.assertEqual(second.username, f"{base}-2")
+		self.assertFalse([m for m in frappe.message_log if "unique" in str(m)])
+
+	def test_get_roles_of_another_user_needs_read_permission(self):
+		with test_user(roles=["Desk User"]) as user, self.set_user(user.name):
+			with patch.dict(frappe.form_dict, uid="Administrator"):
+				self.assertRaises(frappe.PermissionError, get_roles)
+			with patch.dict(frappe.form_dict, uid=user.name):
+				self.assertIn("Desk User", get_roles())
 
 	def test_delete(self):
 		frappe.get_doc("User", "test@example.com").add_roles("_Test Role 2")
@@ -314,6 +432,112 @@ class TestUser(FrappeTestCase):
 
 		frappe.delete_doc("User", new_name)
 
+	def test_user_rename_defers_the_owner_sweep(self):
+		old_name = "test_user_rename_owner@example.com"
+		new_name = "test_user_rename_owner_new@example.com"
+		user = frappe.get_doc(
+			{"doctype": "User", "email": old_name, "first_name": "_Test", "send_welcome_email": 0}
+		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "owned by a renamed user"}).insert()
+		frappe.db.set_value(
+			"ToDo", todo.name, {"owner": old_name, "modified_by": old_name}, update_modified=False
+		)
+
+		with patch("frappe.enqueue") as enqueue:
+			frappe.rename_doc("User", user.name, new_name)
+
+		enqueue.assert_any_call(
+			"frappe.core.doctype.user.user.rewrite_owner_fields",
+			old_name=old_name,
+			new_name=new_name,
+			commit=True,
+			queue="long",
+			timeout=36000,
+			enqueue_after_commit=True,
+		)
+		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "owner"), old_name)
+
+		rewrite_owner_fields(old_name, new_name)
+
+		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "owner"), new_name)
+		self.assertEqual(frappe.db.get_value("ToDo", todo.name, "modified_by"), new_name)
+
+	def test_owner_sweep_leaves_rows_of_a_new_user_at_the_old_name(self):
+		old_name = "test_user_rename_reused@example.com"
+		new_name = "test_user_rename_reused_new@example.com"
+		frappe.get_doc(
+			{"doctype": "User", "email": old_name, "first_name": "_Test", "send_welcome_email": 0}
+		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+		taken_at = frappe.db.get_value("User", old_name, "creation")
+
+		before = frappe.get_doc({"doctype": "ToDo", "description": "written before the rename"}).insert()
+		after = frappe.get_doc({"doctype": "ToDo", "description": "written by the new holder"}).insert()
+		for todo, written_at in (
+			(before, add_to_date(taken_at, minutes=-1)),
+			(after, add_to_date(taken_at, minutes=1)),
+		):
+			frappe.db.set_value(
+				"ToDo",
+				todo.name,
+				{"owner": old_name, "modified_by": old_name, "creation": written_at, "modified": written_at},
+				update_modified=False,
+			)
+
+		rewrite_owner_fields(old_name, new_name)
+
+		self.assertEqual(
+			frappe.db.get_value("ToDo", before.name, ["owner", "modified_by"]), (new_name, new_name)
+		)
+		self.assertEqual(
+			frappe.db.get_value("ToDo", after.name, ["owner", "modified_by"]), (old_name, old_name)
+		)
+
+	def test_user_rename_and_delete_blocked_while_owner_sweep_is_pending(self):
+		freed = "test_user_rename_pending_freed@example.com"
+		renamed = "test_user_rename_pending@example.com"
+		other = "test_user_rename_pending_other@example.com"
+		for email in (freed, renamed, other):
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": "_Test", "send_welcome_email": 0}
+			).insert(ignore_permissions=True, ignore_if_duplicate=True)
+
+		unrelated = "test_user_rename_pending_unrelated@example.com"
+		frappe.get_doc(
+			{"doctype": "User", "email": unrelated, "first_name": "_Test", "send_welcome_email": 0}
+		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+
+		def pending_job(method, old_name, new_name):
+			return SimpleNamespace(
+				kwargs={
+					"site": frappe.local.site,
+					"method": method,
+					"kwargs": {"old_name": old_name, "new_name": new_name},
+				}
+			)
+
+		pending_jobs = [
+			pending_job("frappe.core.doctype.user.user.rewrite_owner_fields", freed, renamed),
+			pending_job("frappe.utils.global_search.rebuild_for_doctype", unrelated, unrelated),
+		]
+		with (
+			patch("frappe.core.doctype.user.user.get_queue", return_value=SimpleNamespace(jobs=pending_jobs)),
+			patch("frappe.core.doctype.user.user.get_running_jobs_in_queue", return_value=[]),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
+				frappe.rename_doc("User", renamed, "test_user_rename_pending_new@example.com")
+
+			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
+				frappe.rename_doc("User", other, renamed, merge=True)
+
+			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
+				frappe.rename_doc("User", freed, "test_user_rename_pending_freed_new@example.com")
+
+			with self.assertRaisesRegex(frappe.ValidationError, "still being applied"):
+				frappe.delete_doc("User", freed)
+
+			frappe.rename_doc("User", unrelated, "test_user_rename_pending_unrelated_new@example.com")
+
 	def test_signup(self):
 		import frappe.website.utils
 
@@ -351,7 +575,10 @@ class TestUser(FrappeTestCase):
 		)
 
 		# throttle user creation
-		with patch.object(user_module.frappe.db, "get_creation_count", return_value=301):
+		with (
+			patch.object(user_module.frappe.db, "get_creation_count", return_value=301),
+			patch.dict(frappe.flags, {"in_test": False}),
+		):
 			self.assertRaisesRegex(
 				frappe.exceptions.ValidationError,
 				"Throttled",
@@ -494,6 +721,52 @@ class TestUser(FrappeTestCase):
 			"The reset password link has been expired",
 		)
 
+	@contextmanager
+	def outgoing_email_account(self):
+		exists = frappe.db.exists
+
+		def exists_with_outgoing_account(doctype, *args, **kwargs):
+			if doctype == "Email Account":
+				return "Test Outgoing Account"
+			return exists(doctype, *args, **kwargs)
+
+		with patch.object(frappe.db, "exists", side_effect=exists_with_outgoing_account):
+			yield
+
+	def test_second_save_of_new_user_does_not_send_password_changed_alert(self):
+		"""Social login inserts the user through add_roles and saves it again in the same request."""
+		frappe.set_user("Guest")
+		user: User = frappe.new_doc(
+			"User",
+			email="oauth-signup@example.com",
+			first_name="OAuth",
+			user_type="Website User",
+			new_password=frappe.generate_hash(),
+		)
+		user.flags.ignore_permissions = True
+		user.flags.no_welcome_mail = True
+		try:
+			with self.outgoing_email_account(), patch.object(frappe, "sendmail") as sendmail:
+				user.add_roles("_Test Role")
+				user.save()
+
+			sendmail.assert_not_called()
+		finally:
+			frappe.set_user("Administrator")
+			user.delete(force=True, ignore_permissions=True)
+
+	def test_password_change_by_user_still_sends_password_changed_alert(self):
+		with test_user(roles=["_Test Role"]) as created:
+			frappe.set_user(created.name)
+			user: User = frappe.get_doc("User", created.name)
+			user.new_password = "Eastern_43A1W_changed"
+			with self.outgoing_email_account(), patch.object(frappe, "sendmail") as sendmail:
+				user.save()
+
+			sendmail.assert_called_once()
+			self.assertEqual(sendmail.call_args.kwargs["recipients"], [created.email])
+			frappe.set_user("Administrator")
+
 
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
@@ -504,6 +777,46 @@ class TestImpersonation(FrappeAPITestCase):
 			)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
+
+
+class TestUserEmailHelpers(FrappeTestCase):
+	def test_get_user_display_id(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(get_user_display_id(user.name), user.email)
+
+		self.assertEqual(get_user_display_id("Administrator"), "Administrator")
+		self.assertEqual(get_user_display_id("_Test Missing User"), "_Test Missing User")
+		with self.set_user("Guest"):
+			self.assertEqual(get_user_display_id(), "Guest")
+
+	def test_get_email_addresses(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(
+				get_email_addresses([user.name, "Guest", "guest", "_Test Missing User", None]), {user.email}
+			)
+
+		with test_user(roles=[], enabled=0) as user:
+			self.assertEqual(get_email_addresses([user.name]), set())
+			self.assertEqual(get_email_addresses([user.name], enabled=None), {user.email})
+			self.assertEqual(get_email_addresses([user.name], enabled=False), {user.email})
+
+	def test_get_user_by_email(self):
+		with test_user(roles=[]) as user:
+			self.assertEqual(get_user_by_email(f" {user.email.upper()} "), user.name)
+
+		self.assertIsNone(get_user_by_email(None))
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertIsNone(get_user_by_email(admin_email))
+		self.assertEqual(get_user_by_email(admin_email, include_standard_users=True), "Administrator")
+
+	def test_get_mail_sender(self):
+		self.assertEqual(get_mail_sender("Administrator"), "Administrator")
+		self.assertEqual(get_mail_sender("Guest"), "Guest")
+
+		with test_user(roles=[]) as user:
+			self.assertEqual(extract_email_id(get_mail_sender(user.name)), user.email)
+			with self.set_user(user.name):
+				self.assertEqual(get_mail_sender(), get_mail_sender(user.name))
 
 
 @contextmanager
@@ -527,6 +840,13 @@ def test_user(
 	finally:
 		user.delete(force=True, ignore_permissions=True)
 		commit and frappe.db.commit()
+
+
+def delete_user(user):
+	frappe.delete_doc("User", user, force=True, ignore_permissions=True)
+	# a user that outlives the class rollback keeps counting against throttle_user_creation
+	# for every module that runs later
+	frappe.db.commit()  # nosemgrep
 
 
 def delete_contact(user):

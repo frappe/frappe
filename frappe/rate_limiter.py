@@ -108,6 +108,7 @@ def rate_limit(
 	seconds: int = 24 * 60 * 60,
 	methods: str | list = "ALL",
 	ip_based: bool = True,
+	user_based: bool = False,
 ):
 	"""Decorator to rate limit an endpoint.
 
@@ -122,6 +123,7 @@ def rate_limit(
 	        `ALL` is a wildcard that applies rate limit on all methods.
 	:type methods: string or list or tuple
 	:param ip_based: flag to allow ip based rate-limiting
+	:param user_based: flag to allow authenticated user based rate-limiting
 	:type ip_based: Boolean
 
 	:returns: a decorator function that limit the number of requests per endpoint
@@ -139,25 +141,32 @@ def rate_limit(
 			_limit = limit() if callable(limit) else limit
 
 			ip = frappe.local.request_ip if ip_based is True else None
+			user_key = frappe.form_dict.get(key, "") if key else None
 
-			user_key = frappe.form_dict.get(key, "")
+			if user_based:
+				user = frappe.session.user
+				if user and user != "Guest":
+					identity = user
+				elif ip:
+					identity = ip
+				else:
+					identity = getattr(frappe.local, "request_ip", None) or "Guest"
 
-			identity = None
+				if key and user_key:
+					identity = f"{identity}:{user_key}"
 
-			if key and ip_based:
-				identity = ":".join([ip, user_key])
-
-			identity = identity or ip or user_key
+			else:
+				identity = None
+				if key and ip_based:
+					identity = ":".join([ip, user_key])
+				identity = identity or ip or user_key
 
 			if not identity:
-				frappe.throw(_("Either key or IP flag is required."))
+				frappe.throw(_("Either key, IP flag, or User flag is required."))
 
 			cache_key = frappe.cache.make_key(f"rl:{frappe.form_dict.cmd}:{identity}")
 
-			value = frappe.cache.get(cache_key) or 0
-			if not value:
-				frappe.cache.setex(cache_key, seconds, 0)
-
+			frappe.cache.set(cache_key, 0, ex=seconds, nx=True)  # nosemgrep: frappe-cache-breaks-multitenancy
 			value = frappe.cache.incrby(cache_key, 1)
 			if value > _limit:
 				frappe.throw(

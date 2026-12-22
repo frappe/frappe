@@ -20,6 +20,8 @@ from frappe.utils import (
 	get_build_version,
 	get_system_timezone,
 	md_to_html,
+	parse_addr,
+	split_emails,
 )
 
 FRONTMATTER_PATTERN = re.compile(r"^\s*(?:---|\+\+\+)(.*?)(?:---|\+\+\+)\s*(.+)$", re.S | re.M)
@@ -71,27 +73,43 @@ def get_comment_list(doctype, name):
 		or_filters=[["owner", "=", frappe.session.user], ["published", "=", 1]],
 	)
 
-	communications = frappe.get_all(
-		"Communication",
-		fields=[
-			"name",
-			"creation",
-			"owner",
-			"owner as comment_email",
-			"sender_full_name as comment_by",
-			"content",
-			"recipients",
-		],
-		filters=dict(
-			reference_doctype=doctype,
-			reference_name=name,
-		),
-		or_filters=[
-			["recipients", "like", f"%{frappe.session.user}%"],
-			["cc", "like", f"%{frappe.session.user}%"],
-			["bcc", "like", f"%{frappe.session.user}%"],
-		],
-	)
+	communications = []
+	if frappe.session.user != "Guest":
+		user_email = frappe.utils.get_email_address()
+		communications = frappe.get_all(
+			"Communication",
+			fields=[
+				"name",
+				"creation",
+				"owner",
+				"owner as comment_email",
+				"sender_full_name as comment_by",
+				"content",
+				"recipients",
+				"cc",
+				"bcc",
+			],
+			filters=dict(
+				reference_doctype=doctype,
+				reference_name=name,
+			),
+			or_filters=[
+				["recipients", "like", f"%{user_email}%"],
+				["cc", "like", f"%{user_email}%"],
+				["bcc", "like", f"%{user_email}%"],
+			],
+		)
+
+		# "like" also matches longer addresses (ann@ inside joann@)
+		communications = [
+			c
+			for c in communications
+			if any(
+				parse_addr(address)[1].lower() == user_email
+				for field in ("recipients", "cc", "bcc")
+				for address in split_emails(c.get(field))
+			)
+		]
 
 	return sorted((comments + communications), key=lambda comment: comment["creation"], reverse=True)
 
@@ -178,7 +196,7 @@ def get_boot_data():
 		},
 		"sysdefaults": {
 			"float_precision": cint(frappe.get_system_settings("float_precision")) or 3,
-			"currency_precision": cint(frappe.get_system_settings("currency_precision")),
+			"currency_precision": cint(frappe.get_system_settings("currency_precision"), None),
 			"date_format": frappe.get_system_settings("date_format") or "yyyy-mm-dd",
 			"time_format": frappe.get_system_settings("time_format") or "HH:mm:ss",
 			"first_day_of_the_week": frappe.get_system_settings("first_day_of_the_week") or "Sunday",

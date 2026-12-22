@@ -6,7 +6,7 @@
 		{{ avatar(creator.name, size="avatar-medium") }}
 	</div>
 	<div class="flex-grow-1">
-		<div class="discussion-topic-title">{{ topic.title }}</div>
+		<div class="discussion-topic-title">{{ topic.title | e }}</div>
 		<div class="sidebar-topic">
 			<svg class="icon icon-sm m-0 mr-2">
 				<use class="" href="#icon-reply"></use>

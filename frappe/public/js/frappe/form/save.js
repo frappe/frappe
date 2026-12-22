@@ -327,33 +327,10 @@ frappe.ui.form.update_calling_link = (newdoc) => {
 		frappe.model.with_doctype(newdoc.doctype, () => {
 			let meta = frappe.get_meta(newdoc.doctype);
 			// set value
-			if (doc && doc.parentfield) {
-				//update values for child table
-				$.each(
-					frappe._from_link.frm.fields_dict[doc.parentfield].grid.grid_rows,
-					function (index, field) {
-						if (field.doc && field.doc.name === frappe._from_link.docname) {
-							if (meta.title_field && meta.show_title_field_in_link) {
-								frappe.utils.add_link_title(
-									newdoc.doctype,
-									newdoc.name,
-									newdoc[meta.title_field]
-								);
-							}
-							frappe._from_link.set_value(newdoc.name);
-						}
-					}
-				);
-			} else {
-				if (meta.title_field && meta.show_title_field_in_link) {
-					frappe.utils.add_link_title(
-						newdoc.doctype,
-						newdoc.name,
-						newdoc[meta.title_field]
-					);
-				}
-				frappe._from_link.set_value(newdoc.name);
+			if (meta.title_field && meta.show_title_field_in_link) {
+				frappe.utils.add_link_title(newdoc.doctype, newdoc.name, newdoc[meta.title_field]);
 			}
+			frappe._from_link.set_value(newdoc.name);
 
 			// refresh field
 			frappe._from_link.refresh();

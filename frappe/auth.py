@@ -2,6 +2,7 @@
 # MIT License. See LICENSE
 import base64
 import binascii
+from typing import NoReturn
 from urllib.parse import quote, urlencode, urlparse
 
 from werkzeug.wrappers import Response
@@ -24,12 +25,14 @@ from frappe.twofactor import (
 )
 from frappe.utils import cint, date_diff, datetime, get_datetime, today
 from frappe.utils.deprecations import deprecation_warning
+from frappe.utils.ip_network import get_client_ip
 from frappe.utils.password import check_password, get_decrypted_password
 from frappe.website.utils import get_home_page
 
 SAFE_HTTP_METHODS = frozenset(("GET", "HEAD", "OPTIONS"))
 UNSAFE_HTTP_METHODS = frozenset(("POST", "PUT", "DELETE", "PATCH"))
 MAX_PASSWORD_SIZE = 512
+API_AUTH_FAILURE_LOG_INTERVAL = 5 * 60  # seconds
 
 
 class HTTPRequest:
@@ -62,17 +65,15 @@ class HTTPRequest:
 		return self._domain
 
 	def set_request_ip(self):
-		if frappe.get_request_header("X-Forwarded-For"):
-			frappe.local.request_ip = (frappe.get_request_header("X-Forwarded-For").split(",", 1)[0]).strip()
-
-		elif frappe.get_request_header("REMOTE_ADDR"):
-			frappe.local.request_ip = frappe.get_request_header("REMOTE_ADDR")
-
-		elif frappe.request and getattr(frappe.request, "remote_addr", None):
+		# bench start serves requests directly, so use the address of the connection itself
+		if frappe._dev_server and frappe.request and frappe.request.remote_addr:
 			frappe.local.request_ip = frappe.request.remote_addr
+			return
 
-		else:
-			frappe.local.request_ip = "127.0.0.1"
+		request = frappe.request
+		peer = getattr(request, "remote_addr", None)
+		forwarded_for = request.headers.getlist("X-Forwarded-For") if request else []
+		frappe.local.request_ip = get_client_ip(peer, forwarded_for) or "127.0.0.1"
 
 	def set_cookies(self):
 		frappe.local.cookie_manager = CookieManager()
@@ -131,10 +132,9 @@ class LoginManager:
 		if frappe.get_system_settings("disable_user_pass_login"):
 			frappe.throw(_("Login with username and password is not allowed."), frappe.AuthenticationError)
 
-		# clear cache
-		frappe.clear_cache(user=frappe.form_dict.get("usr"))
 		user, pwd = get_cached_user_pass()
 		self.authenticate(user=user, pwd=pwd)
+		frappe.clear_cache(user=self.user)
 		if self.force_user_to_reset_password():
 			doc = frappe.get_doc("User", self.user)
 			frappe.local.response["redirect_to"] = doc._reset_password(
@@ -250,6 +250,9 @@ class LoginManager:
 			user, pwd = frappe.form_dict.get("usr"), frappe.form_dict.get("pwd")
 		if not (user and pwd):
 			self.fail(_("Incomplete login details"), user=user)
+		# a JSON body can send lists or numbers; answer them like any failed login
+		if not (isinstance(user, str) and isinstance(pwd, str)):
+			self.fail("Invalid login credentials")
 
 		if len(pwd) > MAX_PASSWORD_SIZE:
 			self.fail(_("Password size exceeded the maximum allowed size"), user=user)
@@ -262,22 +265,19 @@ class LoginManager:
 			ip_tracker and ip_tracker.add_failure_attempt()
 			self.fail("Invalid login credentials", user=_raw_user_name)
 
-		# Current login flow uses cached credentials for authentication while checking OTP.
-		# Incase of OTP check, tracker for auth needs to be disabled(If not, it can remove tracker history as it is going to succeed anyway)
-		# Tracker is activated for 2FA incase of OTP.
-		ignore_tracker = should_run_2fa(user.name) and ("otp" in frappe.form_dict)
-		user_tracker = None if ignore_tracker else get_login_attempt_tracker(user.name)
+		user_tracker = get_login_attempt_tracker(user.name)
 
 		if not user.is_authenticated:
-			user_tracker and user_tracker.add_failure_attempt()
+			user_tracker.add_failure_attempt()
 			ip_tracker and ip_tracker.add_failure_attempt()
 			self.fail("Invalid login credentials", user=user.name)
 		elif not (user.name == "Administrator" or user.enabled):
-			user_tracker and user_tracker.add_failure_attempt()
+			user_tracker.add_failure_attempt()
 			ip_tracker and ip_tracker.add_failure_attempt()
 			self.fail("User disabled or missing", user=user.name)
 		else:
-			user_tracker and user_tracker.add_success_attempt()
+			if not should_run_2fa(user.name):
+				user_tracker.add_success_attempt()
 			ip_tracker and ip_tracker.add_success_attempt()
 		self.user = user.name
 
@@ -444,7 +444,7 @@ def clear_cookies():
 def validate_ip_address(user):
 	"""
 	Method to check if the user has IP restrictions enabled, and if so is the IP address they are
-	connecting from allowlisted.
+	connecting from inside one of the allowlisted networks.
 
 	Certain methods called from our socketio backend need direct access, and so the IP is not
 	checked for those
@@ -455,6 +455,7 @@ def validate_ip_address(user):
 		return True
 
 	from frappe.core.doctype.user.user import get_restricted_ip_list
+	from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
 
 	# Only fetch required fields - for perf
 	user_fields = ["restrict_ip", "bypass_restrict_ip_check_if_2fa_enabled"]
@@ -463,8 +464,14 @@ def validate_ip_address(user):
 		if not frappe.flags.in_test
 		else frappe.db.get_value("User", user, user_fields, as_dict=True)
 	)
+	if not user_info:
+		return
+
 	ip_list = get_restricted_ip_list(user_info)
 	if not ip_list:
+		return
+
+	if is_ip_in_networks(frappe.local.request_ip, get_ip_networks(user_info.restrict_ip)):
 		return
 
 	system_settings = (
@@ -480,9 +487,8 @@ def validate_ip_address(user):
 		# check if bypass restrict ip is enabled for login user
 		bypass_restrict_ip_check = user_info.bypass_restrict_ip_check_if_2fa_enabled
 
-	for ip in ip_list:
-		if frappe.local.request_ip.startswith(ip) or bypass_restrict_ip_check:
-			return
+	if bypass_restrict_ip_check:
+		return
 
 	frappe.throw(
 		_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",
@@ -708,7 +714,7 @@ def validate_auth_via_api_keys(authorization_header):
 def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=None):
 	"""frappe_authorization_source to provide api key and secret for a doctype apart from User"""
 	if not api_key or not api_secret:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("missing API key or secret")
 
 	doctype = frappe_authorization_source or "User"
 	try:
@@ -719,7 +725,7 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 		raise frappe.AuthenticationError
 
 	if not docname:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("invalid API key")
 	form_dict = frappe.local.form_dict
 	doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
 	if doc_secret and api_secret == doc_secret:
@@ -731,7 +737,24 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 			frappe.set_user(user)
 		frappe.local.form_dict = form_dict
 	else:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("invalid API secret", user=docname if doctype == "User" else None)
+
+
+def reject_api_key_auth(reason: str, user: str | None = None) -> NoReturn:
+	"""Log a failed login and reject the request.
+
+	At most one entry is written per user (or for unknown keys) each interval, so failed
+	requests cannot grow the Activity Log without bound. Neither the key nor the secret that
+	was sent is recorded.
+	"""
+	throttle_key = f"api_auth_failure_logged:{user or 'unknown'}"
+	if not frappe.cache.get_value(throttle_key, expires=True):
+		frappe.cache.set_value(throttle_key, 1, expires_in_sec=API_AUTH_FAILURE_LOG_INTERVAL)
+		add_authentication_log(
+			f"API key authentication failed: {reason}", user or _("Unknown User"), status="Failed"
+		)
+
+	raise frappe.AuthenticationError
 
 
 def validate_auth_via_hooks():
