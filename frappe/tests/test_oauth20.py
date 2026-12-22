@@ -366,6 +366,29 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertFalse(response.json.get("active"))
 		self.assertEqual(response.json.get("client_id"), self.client_id)
 
+	def test_introspect_token_reports_expired_access_token_inactive(self):
+		access_token, token = self._make_bearer_token()
+		refresh_token = frappe.generate_hash()
+		token.db_set(
+			{
+				"refresh_token": get_oauth_token_hash(refresh_token),
+				"expiration_time": add_to_date(None, hours=-1),
+			}
+		)
+
+		response = self.introspect(access_token, headers=self.get_client_auth_headers())
+
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(response.json.get("active"))
+		self.assertEqual(response.json.get("client_id"), self.client_id)
+
+		response = self.introspect(
+			refresh_token, headers=self.get_client_auth_headers(), token_type_hint="refresh_token"
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("active"))
+
 	def test_introspect_token_unknown_token_is_inactive(self):
 		response = self.introspect("this-token-does-not-exist", headers=self.get_client_auth_headers())
 
@@ -734,34 +757,73 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertTrue(response.json.get("access_token"))
 		self.assertTrue(response.json.get("id_token"))
 
-	def request_pkce_token(self, code_verifier):
-		update_client_for_auth_code_grant(self.client_id, public=True)
+	def test_confidential_client_accepts_valid_s256_pkce_verifier(self):
+		response = self.request_pkce_token(PKCE_CODE_VERIFIER, public=False)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("access_token"))
+		self.assertTrue(response.json.get("id_token"))
+
+	def test_confidential_client_rejects_invalid_or_missing_pkce_verifier(self):
+		for verifier, expected_error in (
+			("invalid-verifier", "invalid_grant"),
+			(None, "invalid_request"),
+		):
+			with self.subTest(code_verifier=verifier):
+				response = self.request_pkce_token(verifier, public=False)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], expected_error)
+
+	def test_confidential_client_rejects_unsolicited_pkce_verifier(self):
+		for verifier in (PKCE_CODE_VERIFIER, ""):
+			with self.subTest(code_verifier=verifier):
+				response = self.request_pkce_token(verifier, public=False, code_challenge=None)
+
+				self.assertEqual(response.status_code, 400)
+				self.assertEqual(response.json["error"], "invalid_grant")
+				self.assertIsNone(response.json.get("access_token"))
+
+	def test_confidential_client_without_pkce_succeeds(self):
+		response = self.request_pkce_token(None, public=False, code_challenge=None)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertTrue(response.json.get("access_token"))
+
+	def request_pkce_token(self, code_verifier, *, public=True, code_challenge=PKCE_CODE_CHALLENGE):
+		update_client_for_auth_code_grant(self.client_id, public=public)
 
 		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		auth_params = {
+			"client_id": self.client_id,
+			"scope": self.scope,
+			"response_type": "code",
+			"redirect_uri": self.redirect_uri,
+		}
+		if code_challenge is not None:
+			auth_params.update(
+				{
+					"code_challenge_method": "S256",
+					"code_challenge": code_challenge,
+				}
+			)
 		response = self.get(
 			"/api/method/frappe.integrations.oauth2.authorize",
-			{
-				"client_id": self.client_id,
-				"scope": self.scope,
-				"response_type": "code",
-				"redirect_uri": self.redirect_uri,
-				"code_challenge_method": "S256",
-				"code_challenge": PKCE_CODE_CHALLENGE,
-			},
+			auth_params,
 			follow_redirects=True,
 		)
 		query = parse_qs(response.request.environ["QUERY_STRING"])
 
 		return self.post(
 			"/api/method/frappe.integrations.oauth2.get_token",
-			headers=self.form_header,
+			headers=self.form_header if public else self.get_client_auth_headers(),
 			data={
 				"grant_type": "authorization_code",
 				"code": query["code"][0],
 				"redirect_uri": self.redirect_uri,
 				"client_id": self.client_id,
 				"scope": self.scope,
-				**({"code_verifier": code_verifier} if code_verifier else {}),
+				**({"code_verifier": code_verifier} if code_verifier is not None else {}),
 			},
 		)
 

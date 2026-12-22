@@ -38,6 +38,7 @@ const CLOSE_SHARE = 0.25;
 const FLICK = 0.5; // px per ms
 const EXPAND_DRAG = 40;
 const SETTLE_MS = 250; // keep in sync with the height transition in bottom_sheet.css
+const NESTED_MS = 500; // keep in sync with the [data-nested] timings in bottom_sheet.css
 
 // the menu layer; a sheet lifted to or past it has to lift what it opens as well
 const MENU_LAYER = 1060;
@@ -81,7 +82,8 @@ function slot_parts(content, sheet) {
  * forms and confirmations on phones. Modal: the page behind is dimmed and
  * doesn't scroll, focus stays inside until it closes. Drag the handle down
  * to close, or between snap points. A follow-up choice is a step pushed
- * into the same sheet (Back appears), never a second sheet.
+ * into the same sheet (Back appears). A sheet opened while another is open
+ * stacks on it, and closes with the one below.
  *
  * Not part of the desk bundles: load its script and styles before the first use.
  * @example
@@ -160,6 +162,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 		this.set_height(this.popover ? "auto" : this.snap_points[0] || this.height);
 
 		this.lift_layers(layer_above_open_dialogs(root));
+		if (!this.popover) this.stack_on_sheet(this.find_sheet_below());
 		document.body.appendChild(root);
 		if (this.popover) this.place_popover();
 		root.setAttribute("data-state", "open");
@@ -179,9 +182,11 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 	close(reason = "owner") {
 		if (!this.root) return;
+		this.above?.close(reason);
 		const root = this.root;
 		this.root = null;
 		this.unbind();
+		this.unstack_sheet();
 		open_sheets.delete(this);
 		if (!open_sheets.size) {
 			document.documentElement.classList.remove(
@@ -195,7 +200,10 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 		// a swipe keeps its drag offset, so the exit slides on from there
 		root.setAttribute("data-state", "closed");
-		setTimeout(() => root.remove(), EXIT_MS + 50);
+		setTimeout(
+			() => root.remove(),
+			(root.hasAttribute("data-nested") ? NESTED_MS : EXIT_MS) + 50
+		);
 
 		// back to where it came from, unless the tap that closed it moved focus on
 		// (an option that opened another sheet or a dialog)
@@ -205,6 +213,24 @@ frappe.ui.BottomSheet = class BottomSheet {
 
 	toggle() {
 		this.is_open ? this.close("owner") : this.open();
+	}
+
+	find_sheet_below() {
+		const below = [...open_sheets].pop();
+		return below && !below.popover ? below : null;
+	}
+
+	stack_on_sheet(below) {
+		if (!below) return;
+		this.below = below;
+		below.above = this;
+		this.root.setAttribute("data-nested", "");
+	}
+
+	unstack_sheet() {
+		const below = this.below;
+		this.below = null;
+		if (below?.above === this) below.above = null;
 	}
 
 	destroy() {

@@ -15,6 +15,7 @@ from frappe.printing.fieldtypes import CONTENT_FIELDTYPES
 from frappe.printing.layout import iter_fields, iter_layout_columns, iter_zones, zone_repeats, zone_show_on
 from frappe.utils.data import cint, cstr, flt
 from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.print_utils import run_after_print
 
 ZONE_PAGE_CLASSES = {
 	"first_page": "visible-first-page",
@@ -61,7 +62,8 @@ def global_variables_context(template: str | None, doc) -> dict:
 		frappe.throw(_("Illegal template"))
 	try:
 		with safe_render_flags():
-			module = get_jenv().from_string(template).make_module({"doc": doc})
+			context = {"doc": doc, "copy_label": cstr(doc.flags.copy_label)}
+			module = get_jenv().from_string(template).make_module(context)
 	except Exception as e:
 		frappe.throw(
 			_("The global variables of this print format could not be set: {0}").format(str(e)),
@@ -145,6 +147,7 @@ def get_typst_pdf(print_format, html, options, output, pdf_generator=None):
 			settings=frappe.parse_json(fd.get("settings")) if fd.get("settings") else None,
 			no_letterhead=fd.get("no_letterhead"),
 		)
+		return generator.render_pdf((options or {}).get("password"), pdf_generator)
 	return generator.render_typst_pdf(password=(options or {}).get("password"))
 
 
@@ -174,9 +177,13 @@ def get_qr_code(value: str) -> str | None:
 
 	stream = io.BytesIO()
 	try:
-		qrcreate(value).svg(stream, scale=5, quiet_zone=1, omithw=True)
+		try:
+			qr = qrcreate(value)
+		except ValueError:
+			qr = qrcreate(value, encoding="utf-8", mode="binary")
 	except ValueError:
 		return None
+	qr.svg(stream, scale=5, quiet_zone=1, omithw=True)
 	return "data:image/svg+xml;base64," + base64.b64encode(stream.getvalue()).decode()
 
 
@@ -225,7 +232,7 @@ def get_barcode(value: str, barcode_format: str = "CODE128", show_text: bool = T
 	try:
 		code = barcode.get(name, value, options=options)
 		modules = "".join(code.build())
-	except BarcodeError:
+	except (BarcodeError, ValueError):
 		return None
 	fullcode = code.get_fullcode()
 	# python-barcode adds a missing check digit, replaces a wrong one, pads ITF and upper-cases CODE39
@@ -394,6 +401,7 @@ def get_html(
 	no_letterhead=None,
 	doc=None,
 	print_filename=None,
+	copy_index=0,
 ):
 	from frappe.www.printview import validate_print
 
@@ -402,7 +410,13 @@ def get_html(
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print(doc)
 	generator = PrintFormatGenerator(
-		print_format, doc, letterhead, style=style, settings=settings, no_letterhead=no_letterhead
+		print_format,
+		doc,
+		letterhead,
+		style=style,
+		settings=settings,
+		no_letterhead=no_letterhead,
+		copy_index=copy_index,
 	)
 	generator.context.print_filename = print_filename
 	return generator.get_html_preview(action_banner=action_banner, trigger_print=trigger_print)
@@ -505,7 +519,11 @@ def check_conditions(doctype: str, name: str, conditions: list[str] | str):
 
 
 def condition_locals(doc, print_settings) -> dict:
-	return {"doc": doc.as_dict(), "print_settings": print_settings.as_dict()}
+	return {
+		"doc": doc.as_dict(),
+		"print_settings": print_settings.as_dict(),
+		"copy_label": cstr(doc.flags.copy_label),
+	}
 
 
 class PrintFormatGenerator:
@@ -530,7 +548,11 @@ class PrintFormatGenerator:
 		settings=None,
 		no_letterhead=None,
 		ignore_pdf_standard=False,
+		copy_index=0,
 	):
+		from frappe.printing.doctype.print_format.print_format import get_copy_labels
+		from frappe.utils.print_utils import copy_print_doc
+
 		self.print_format = (
 			print_format
 			if not isinstance(print_format, str)
@@ -546,7 +568,10 @@ class PrintFormatGenerator:
 		self.letterhead = None
 		self.apply_classic_margin_defaults()
 
+		self.copy_labels = get_copy_labels(self.print_format)
+		self.doc.flags.copy_label = self.copy_labels[copy_index] if self.copy_labels else None
 		self.build_context()
+		self.prepared_doc = copy_print_doc(self.doc) if len(self.copy_labels) > 1 else None
 		self.layout = self.get_layout(self.print_format)
 		self.context.layout = self.layout
 		self.letterhead = self.get_letterhead(letterhead, no_letterhead)
@@ -713,7 +738,47 @@ class PrintFormatGenerator:
 	# ----- PDF (Chrome) --------------------------------------------------
 
 	def render_pdf(self, password=None, pdf_generator=None):
-		"""Return PDF bytes using the format's renderer.
+		"""Return PDF bytes using the format's renderer, with one copy per row of the format's Copies."""
+		if len(self.copy_labels) < 2:
+			pdf, from_custom_generator = self._render_pdf(password, pdf_generator)
+		else:
+			pdf, from_custom_generator = self._render_copies(password, pdf_generator)
+		if from_custom_generator:
+			return pdf
+		return run_after_print(self.doc, pdf, password=password)
+
+	def _render_copies(self, password=None, pdf_generator=None):
+		from frappe.printing.doctype.print_format.print_format import throw_pdf_standard_with_copies
+		from frappe.utils.pdf_generator.pdf_merge import merge_copies
+		from frappe.utils.print_utils import copy_print_doc, resolve_pdf_generator
+
+		if (
+			self.print_format.get("pdf_standard")
+			and not self.ignore_pdf_standard
+			and resolve_pdf_generator(self.print_format, pdf_generator) == "Typst"
+		):
+			throw_pdf_standard_with_copies()
+
+		pdf, from_custom_generator = self._render_pdf(pdf_generator=pdf_generator)
+		copies = [pdf]
+		first_doc, first_layout = self.doc, self.layout
+		try:
+			for label in self.copy_labels[1:]:
+				doc = copy_print_doc(self.prepared_doc)
+				doc.flags.copy_label = label
+				self.doc = self.context.doc = doc
+				self.layout = self.context.layout = self.get_layout(self.print_format)
+				copies.append(self._render_pdf(pdf_generator=pdf_generator)[0])
+		finally:
+			self.doc = self.context.doc = first_doc
+			self.layout = self.context.layout = first_layout
+		return merge_copies(copies, password if from_custom_generator else None), from_custom_generator
+
+	def _render_pdf(self, password=None, pdf_generator=None):
+		"""Return the PDF of one copy and whether a custom renderer made it.
+
+		A custom renderer applies the password itself. All other PDFs are plain
+		and still need `run_after_print`.
 
 		Renderers other than the built-in Chromium are resolved through the
 		`pdf_generator` hook, so an app can register its own the same way the
@@ -723,6 +788,7 @@ class PrintFormatGenerator:
 		pf = self.print_format
 		generator_name = resolve_pdf_generator(pf, pdf_generator)
 		if generator_name not in HTML_PDF_GENERATORS:
+			is_frappe_generator = generator_name == "Typst"
 			previous = getattr(frappe.local, "print_format_generator", None)
 			frappe.local.print_format_generator = self
 			try:
@@ -738,7 +804,7 @@ class PrintFormatGenerator:
 						pdf_generator=generator_name,
 					)
 					if pdf:
-						return pdf
+						return pdf, not is_frappe_generator
 			finally:
 				frappe.local.print_format_generator = previous
 		from frappe.utils.typst_emitter import has_typst_blocks
@@ -759,18 +825,14 @@ class PrintFormatGenerator:
 		}
 		if self._header_absorbs_top_margin:
 			options["header-includes-top-margin"] = True
-		if password:
-			options["password"] = password
 		options.update(self.page_options())
 		background = self.layout.get("background")
-		if background:
-			options.pop("password", None)
 		pdf = render_html_pdf(pf.name, html, options, generator_name)
-		return self.underlay_background(pdf, background, password, generator_name) if background else pdf
+		if background:
+			pdf = self.underlay_background(pdf, background, pdf_generator=generator_name)
+		return pdf, False
 
-	def underlay_background(
-		self, pdf: bytes, background: dict, password: str | None = None, pdf_generator: str = "chrome"
-	) -> bytes:
+	def underlay_background(self, pdf: bytes, background: dict, pdf_generator: str = "chrome") -> bytes:
 		"""Draw the page background under every page of ``pdf``, edge to edge."""
 		from io import BytesIO
 
@@ -789,10 +851,6 @@ class PrintFormatGenerator:
 		writer = PdfWriter(clone_from=BytesIO(pdf))
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
-		if password:
-			from frappe.utils.pdf import PDF_ENCRYPTION_ALGORITHM
-
-			writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
 		out = BytesIO()
 		writer.write(out)
 		return out.getvalue()
@@ -830,7 +888,6 @@ class PrintFormatGenerator:
 
 		import typst
 
-		from frappe.utils.pdf import encrypt_pdf
 		from frappe.utils.typst_emitter import (
 			TypstEmitter,
 			ensure_typst_fonts,
@@ -920,8 +977,6 @@ class PrintFormatGenerator:
 					_("This document cannot be printed as {0}: {1}").format(pdf_standard, reason),
 					title=_("PDF Standard"),
 				)
-		if password:
-			pdf = encrypt_pdf(pdf, password)
 		return pdf
 
 	def _build_html_for_chrome(self):
@@ -1019,7 +1074,7 @@ class PrintFormatGenerator:
 			return None
 
 		page_no_html = self._page_number_html(page_pos) if wants_page_no else None
-		ctx = {"doc": self.context.doc}
+		ctx = {"doc": self.context.doc, "copy_label": cstr(self.doc.flags.copy_label)}
 
 		parts = []
 		body_parts = []
@@ -1365,6 +1420,7 @@ class PrintFormatGenerator:
 	def set_field_renderers(self, layout):
 		eval_locals = condition_locals(self.doc, self.print_settings)
 		self.jinja_context = {
+			"copy_label": cstr(self.doc.flags.copy_label),
 			**global_variables_context(layout.get("global_variables"), self.doc),
 			"doc": self.doc,
 			"get_qr_code": get_qr_code,
@@ -1522,6 +1578,8 @@ class PrintFormatGenerator:
 			fieldtype = target_df.fieldtype
 		else:
 			field = self.doc.meta.get_field(path)
+			if not field and path == "copy_label":
+				return cstr(self.doc.flags.copy_label)
 			if (not field and path != "name") or (field and field.fieldtype == "Table"):
 				return match.group(0)
 			if field and not self.has_field_access(self.doc, self.doc.meta, path):

@@ -836,6 +836,8 @@ frappe.ui.form.Layout = class Layout {
 				}
 			}
 		}
+
+		if (this.frm?.layout === this) this.frm.mobile_overview.refresh();
 	}
 
 	set_dependant_property(condition, fieldname, property) {

@@ -414,6 +414,15 @@ class TestTranslate(IntegrationTestCase):
 		)
 		frappe.db.delete("Translation", {"source_text": source})
 
+	def test_country_translation_uses_requested_lang(self):
+		clear_cache()
+
+		frappe.local.lang = "de"
+		self.assertEqual(_("Germany", lang="en"), "Germany")
+
+		frappe.local.lang = "en"
+		self.assertEqual(_("Germany", lang="de"), "Deutschland")
+
 
 def verify_translation_files(app):
 	"""Function to verify translation file syntax in app."""
