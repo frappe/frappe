@@ -144,7 +144,7 @@ class PersonalDataDeletionRequest(Document):
 		if self.status != "Pending Approval":
 			frappe.throw(_("This request has not yet been approved by the user."))
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def trigger_data_deletion(self):
 		"""Redact user data defined in current site's hooks under `user_data_fields`"""
 		self.validate_data_anonymization()
@@ -424,7 +424,7 @@ class PersonalDataDeletionRequest(Document):
 			},
 		)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def put_on_hold(self):
 		frappe.only_for("System Manager")
 		self.db_set("status", "On Hold")

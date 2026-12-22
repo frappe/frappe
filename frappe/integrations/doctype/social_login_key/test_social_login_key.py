@@ -35,6 +35,8 @@ class TestSocialLoginKey(IntegrationTestCase):
 		if user := get_user_by_email(TEST_GITHUB_USER):
 			frappe.delete_doc("User", user, force=True)
 		super().setUp()
+		# login_via_oauth2 commits after signing in, which would keep the test's users and settings
+		self.enterContext(patch.object(frappe.db, "commit"))
 		frappe.set_user("Guest")
 
 	def test_adding_frappe_social_login_provider(self):

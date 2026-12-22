@@ -50,6 +50,39 @@ class PrintViewTest(IntegrationTestCase):
 		self.assertTrue(context["standalone"])
 		self.assertIn(f'document.title = "{note.name}"', context["body"])
 
+	def test_qr_code_in_jinja_print_format(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="<img src='{{ get_qr_code(doc.name) }}'>",
+		).insert()
+
+		with self.set_user("test@example.com"):
+			html = frappe.get_print("Note", note.name, print_format.name)
+
+		self.assertIn("<img src='data:image/svg+xml;base64,", html)
+
+	def test_qr_code_of_non_latin_text(self):
+		from frappe.utils.jinja_globals import get_qr_code
+
+		with self.set_user("test@example.com"):
+			self.assertTrue(get_qr_code("राम ट्रेडर्स").startswith("data:image/svg+xml;base64,"))
+
+	def test_jinja_barcode_accepts_a_number(self):
+		from frappe.utils.jinja_globals import get_barcode
+
+		with self.set_user("test@example.com"):
+			self.assertTrue(get_barcode(1042))
+
+	def test_jinja_barcode_is_empty_when_the_value_is_too_long(self):
+		from frappe.utils.jinja_globals import get_barcode
+
+		with self.set_user("test@example.com"):
+			self.assertEqual(get_barcode("1" * 2001), "")
+
 	def test_print_preview_displays_link_titles(self):
 		from frappe.www.printpreview import get_context
 
@@ -320,6 +353,55 @@ class PrintViewTest(IntegrationTestCase):
 
 		self.assertEqual(note.print_heading, note.title)
 		self.assertTrue(note.flags.in_print)
+
+	def test_jinja_copies_do_not_share_before_print_changes(self):
+		import io
+
+		from pypdf import PdfReader
+
+		from frappe.desk.doctype.note.note import Note
+
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1, content="x").insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="{{ doc.content }}",
+			copies=[{"label": "Original"}, {"label": "Duplicate"}],
+		).insert()
+
+		def before_print(doc, print_settings=None):
+			doc.content += "x"
+
+		with (
+			self.set_user("test@example.com"),
+			patch.object(Note, "before_print", before_print),
+		):
+			pdf = frappe.get_print("Note", note.name, print_format.name, doc=note, as_pdf=True)
+
+		contents = [page.extract_text().strip() for page in PdfReader(io.BytesIO(pdf)).pages]
+		self.assertEqual(contents, ["xx", "xx"])
+
+	def test_copy_label_matches_a_label_with_an_apostrophe(self):
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(),
+			doc_type="Note",
+			custom_format=1,
+			html="""{% if copy_label == "Customer's Copy" %}Pay within 30 days{% endif %}""",
+			copies=[{"label": "Customer's Copy"}],
+		).insert()
+
+		with self.set_user("test@example.com"):
+			html = frappe.get_print("Note", note.name, print_format.name)
+
+		self.assertIn("Pay within 30 days", html)
+
+	def test_copy_label_is_empty_where_no_copy_is_printed(self):
+		with self.set_user("test@example.com"):
+			self.assertEqual(frappe.render_template("{{ copy_label }}", {}), "")
 
 	def test_unresolvable_format_falls_back_to_the_doctype_default(self):
 		"""Callers interpolate a missing name into the url ("format=None"), and formats

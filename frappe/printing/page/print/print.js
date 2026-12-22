@@ -151,7 +151,7 @@ frappe.ui.form.PrintView = class {
 					"print_format",
 					this.selected_format()
 				);
-				this.refresh_print_format();
+				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 			},
 		});
 		this.print_format_selector = this.print_format_field.$input;
@@ -381,7 +381,9 @@ frappe.ui.form.PrintView = class {
 	setup_menu() {
 		this.page.clear_menu();
 
-		this.page.add_menu_item(__("Full Page"), () => this.render_page("/printview?"));
+		this.page.add_menu_item(__("Full Page"), () =>
+			this.render_page("/printview?", false, this.get_print_format()?.pdf_generator)
+		);
 		this.page.add_menu_item(
 			__("Refresh"),
 			() => this.refresh_print_format(),
@@ -422,7 +424,7 @@ frappe.ui.form.PrintView = class {
 		let tasks = [
 			this.set_default_print_format,
 			this.set_default_print_language,
-			this.set_default_letterhead,
+			this.update_letterhead_for_print_format,
 			this.preview,
 		].map((fn) => fn.bind(this));
 
@@ -543,7 +545,7 @@ frappe.ui.form.PrintView = class {
 	refresh_print_format() {
 		this.toggle_style_picker();
 		this.set_default_print_language();
-		this.update_letterhead_for_print_format().then(() => this.preview());
+		this.preview();
 	}
 
 	async update_letterhead_for_print_format() {
@@ -690,7 +692,7 @@ frappe.ui.form.PrintView = class {
 					"name"
 				)
 				.then(({ message }) => {
-					if (message?.name) this.set_letterhead_value(message.name);
+					this.set_letterhead_value(message?.name || "");
 				});
 
 		if (!this.frm.doc.letter_head) return get_default();
@@ -837,12 +839,15 @@ frappe.ui.form.PrintView = class {
 			</html>`;
 	}
 
-	render_barcodes(doc) {
-		doc.querySelectorAll("svg[data-barcode-value]").forEach((el) => {
+	async render_barcodes(doc) {
+		const barcodes = doc.querySelectorAll("svg[data-barcode-value]");
+		if (!barcodes.length) return;
+		await frappe.require("barcode.bundle.js");
+		barcodes.forEach((el) => {
 			const get_options = frappe.ui.form.ControlBarcode.prototype.get_options.bind({
 				df: { options: el.dataset.options },
 			});
-			JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
+			frappe.JsBarcode(el, el.dataset.barcodeValue, get_options(el.dataset.barcodeValue));
 			el.setAttribute("width", "100%");
 		});
 	}
@@ -988,10 +993,14 @@ frappe.ui.form.PrintView = class {
 				14
 			);
 			me.printer_setting_dialog();
-		} else if (cint(me.print_settings.print_generated_pdf) || me.has_page_specific_zone()) {
+		} else if (
+			cint(me.print_settings.print_generated_pdf) ||
+			me.has_page_specific_zone() ||
+			me.has_copies()
+		) {
 			me.print_pdf();
 		} else {
-			me.render_page("/printview?", true);
+			me.render_page("/printview?", true, me.get_print_format()?.pdf_generator);
 		}
 	}
 
@@ -1006,6 +1015,11 @@ frappe.ui.form.PrintView = class {
 		} catch (_) {
 			return false;
 		}
+	}
+
+	has_copies() {
+		const { __copies, copies } = this.get_print_format();
+		return (__copies ?? copies?.length) > 1;
 	}
 
 	print_by_server() {

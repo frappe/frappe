@@ -193,7 +193,7 @@ describe("a marked panel row", () => {
   });
 
   it("gives no error id to a control that still draws its own error text", async () => {
-    const root = await mount({ qty: "Quantity must be positive" }, "Barcode");
+    const root = await mount({ qty: "Quantity must be positive" }, "Vue Component");
 
     root.querySelector<HTMLElement>('[data-fieldname="qty"]')!.click();
     await nextTick();

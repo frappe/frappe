@@ -5,7 +5,7 @@ import postcss from "postcss";
 import tailwindcss from "tailwindcss";
 import { build } from "vite";
 
-import containerQueries from "../../container-queries.mjs";
+import containerQueries from "../../../ui/vite/island/container-queries.js";
 
 for (const minify of [false, true]) {
 	test(`island breakpoints follow the container with minify=${minify}`, async () => {
@@ -21,6 +21,7 @@ for (const minify of [false, true]) {
 							content: [{ raw: "sm:block max-sm:hidden", extension: "html" }],
 							corePlugins: { preflight: false },
 						}),
+						containerQueries,
 					],
 				},
 			},
@@ -43,7 +44,6 @@ for (const minify of [false, true]) {
 							`;
 					},
 				},
-				containerQueries,
 			],
 			build: {
 				write: false,

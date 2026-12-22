@@ -81,7 +81,10 @@ class TestScheduler(IntegrationTestCase):
 		last_activity = frappe.db.get_value(
 			"User", filters={}, fieldname="last_active", order_by="last_active desc"
 		)
-		frappe.db.truncate("Scheduled Job Log")
+		self.enterContext(patch.object(frappe.db, "commit"))
+		self.addCleanup(schedule_jobs_based_on_activity.clear_cache)
+		self.addCleanup(is_dormant.clear_cache)
+		frappe.db.delete("Scheduled Job Log")
 		self.assertTrue(schedule_jobs_based_on_activity(check_time=get_datetime("2100-01-01 00:00:00")))
 		self.assertTrue(schedule_jobs_based_on_activity(check_time=add_days(last_activity, 5)))
 
@@ -209,6 +212,5 @@ def get_test_job(method="frappe.tests.test_scheduler.test_timeout_10", frequency
 		job = frappe.get_doc("Scheduled Job Type", dict(method=method))
 		job.db_set("last_execution", "2010-01-01 00:00:00")
 		job.db_set("frequency", frequency)
-	frappe.db.commit()
 
 	return job

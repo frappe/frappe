@@ -94,10 +94,10 @@ let sizer = null
 let enterWaits = false
 let topWaits = false
 
-// the frame it opens in, which it keeps 8px inside: the island's host (the Desk panel, the page),
-// or the window where there is none
+// the frame it opens in, which it keeps 8px inside: the island's host (the Desk panel), the
+// chat's box on an app's page, or the window where there is neither
 function frameBox() {
-	const host = panel.value?.getRootNode().host
+	const host = panel.value?.getRootNode().host ?? panel.value?.closest("[data-flow-embedded]")
 	return host ? host.getBoundingClientRect() : { left: 0, right: document.documentElement.clientWidth }
 }
 

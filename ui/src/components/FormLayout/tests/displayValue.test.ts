@@ -20,6 +20,7 @@ describe("isSummaryField", () => {
       "Image",
       "Attach",
       "Attach Image",
+      "Signature",
     ])
       expect(isSummaryField(t)).toBe(true);
   });
@@ -74,6 +75,19 @@ describe("summarize", () => {
 });
 
 describe("displayValue", () => {
+  it("shows a Barcode's code, from desk's markup or as stored", () => {
+    const field = { fieldname: "b", fieldtype: "Barcode" };
+    const markup = '<svg height="88px" data-barcode-value="8901234567890" width="100%"><rect/></svg>';
+    expect(displayValue(markup, field)).toBe("8901234567890");
+    expect(displayValue("4006381333931", field)).toBe("4006381333931");
+  });
+
+  it("never shows a Signature's image data", () => {
+    const field = { fieldname: "s", fieldtype: "Signature" };
+    expect(displayValue("data:image/png;base64,iVBORw0KGgo=", field)).toBe("Set");
+    expect(displayValue(null, field)).toBe("Not set");
+  });
+
   it("returns an empty string for an unset value, so the row shows its placeholder", () => {
     expect(displayValue(null, field("Data"))).toBe("");
     expect(displayValue("", field("Link"))).toBe("");

@@ -2,7 +2,8 @@ import re
 import sqlite3
 import warnings
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, time, timedelta
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from uuid import UUID
@@ -22,6 +23,7 @@ from frappe.database.database import (
 )
 from frappe.database.sqlite import DEFAULT_BUSY_TIMEOUT_SECONDS
 from frappe.database.sqlite.compatibility import (
+	adapt_sqlite_time,
 	combine_date_with_time_duration,
 	convert_datetime_to_unix_timestamp,
 	convert_sqlite_date,
@@ -38,7 +40,7 @@ from frappe.database.sqlite.query_parameters import (
 )
 from frappe.database.sqlite.schema import SQLiteTable, quote_identifier
 from frappe.database.utils import FallBackDateTimeStr, convert_backtick_identifiers
-from frappe.utils import CallbackManager, get_datetime, get_table_name, now
+from frappe.utils import CallbackManager, format_timedelta, get_datetime, get_table_name, now
 
 _TRANSPILABLE_STATEMENTS = (exp.Select, exp.Insert, exp.Update, exp.Delete, exp.Union)
 
@@ -149,6 +151,11 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		super().connect()
 		self.begin()
 
+	def _get_max_query_parameters(self) -> int:
+		if not self._conn:
+			self.connect()
+		return self._conn.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+
 	def get_connection(self, read_only: bool = False):
 		if not hasattr(self, "_session_time_zone"):
 			self._session_time_zone = ZoneInfo("UTC")
@@ -189,6 +196,9 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		sqlite3.register_converter("date", convert_sqlite_date)
 		sqlite3.register_converter("time", convert_sqlite_time)
 		sqlite3.register_adapter(UUID, str)
+		sqlite3.register_adapter(timedelta, format_timedelta)
+		sqlite3.register_adapter(time, adapt_sqlite_time)
+		sqlite3.register_adapter(Decimal, str)
 		if read_only:
 			return sqlite3.connect(
 				f"file:{db_path}?mode=ro",
@@ -644,9 +654,15 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 		Such requests take the writer lock when their transaction begins, so a concurrent writer
 		makes them wait up to the busy timeout instead of failing at their first write.
+		Once the request is handled, its next transaction does not take the lock: the connection
+		stays open until after the response is sent, and the lock would block other writers.
 		"""
 		request = getattr(frappe.local, "request", None)
-		return request is not None and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
+		return (
+			request is not None
+			and request.method not in ("GET", "HEAD", "OPTIONS", "QUERY")
+			and not frappe.local.flags.request_handled
+		)
 
 	def begin(self, *, read_only=False, defer_writer_lock=False):
 		if read_only or frappe.flags.read_only or self.in_read_only_transaction:

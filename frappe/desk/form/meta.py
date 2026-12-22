@@ -81,8 +81,11 @@ class FormMeta(Meta):
 		for k in ASSET_KEYS:
 			d[k] = __dict.get(k)
 
-		# add masked fields (per-user, per-meta)
+		# add masked fields (per-user, per-meta), listed and flagged on each field
 		d["masked_fields"] = [df.fieldname for df in self.get_masked_fields(parenttype=parenttype)]
+		for field in d.get("fields") or []:
+			if field.get("fieldname") in d["masked_fields"]:
+				field["masked"] = 1
 
 		return d
 
@@ -223,8 +226,17 @@ class FormMeta(Meta):
 			filters={"parenttype": "Print Format", "parent": ("in", [pf.name for pf in print_formats])},
 			fields=["parent", "role"],
 		)
+		copies = []
+		# a site that is not migrated yet has no Print Format Copy table
+		if frappe.db.table_exists("Print Format Copy"):
+			copies = frappe.get_all(
+				"Print Format Copy",
+				filters={"parenttype": "Print Format", "parent": ("in", [pf.name for pf in print_formats])},
+				pluck="parent",
+			)
 		for pf in print_formats:
 			pf["__roles"] = [row.role for row in roles if row.parent == pf.name]
+			pf["__copies"] = copies.count(pf.name)
 
 		self.set("__print_formats", print_formats)
 

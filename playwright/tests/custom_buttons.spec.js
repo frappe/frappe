@@ -37,13 +37,23 @@ const check_button_count = async (page, label, group = "TestGroup") => {
 		page.locator(`[data-label="${encodeURIComponent(dropdown_btn_label)}"]`)
 	).toHaveCount(1);
 	await page.locator(".menu-btn-group > button").click();
-	const group_item = menu_items.filter({ hasText: exact_text(group) });
+	// a phone opens the menu as a sheet, where a group opens as a sheet on top
+	const sheet = page.locator(".es-bottom-sheet");
+	const group_item = sheet
+		.locator(".form-menu-sheet__group-row")
+		.filter({ has: page.locator(".form-menu-sheet__label", { hasText: exact_text(group) }) });
 	await expect(group_item).toHaveCount(1);
 	await group_item.click();
-	const nested_item = menu_items.filter({ hasText: exact_text(label) });
+	const nested_item = page
+		.getByRole("dialog", { name: group, exact: true })
+		.locator(".es-bottom-sheet__option")
+		.filter({ hasText: exact_text(label) });
 	await expect(nested_item).toHaveCount(1);
 	await expect(nested_item).toBeVisible();
 	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(1);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
 
 	await page.setViewportSize(viewport);
 };

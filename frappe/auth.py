@@ -29,6 +29,7 @@ from frappe.twofactor import (
 	should_run_2fa,
 )
 from frappe.utils import cint, date_diff, datetime, today
+from frappe.utils.ip_network import get_client_ip
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
 	check_password,
@@ -80,23 +81,22 @@ class HTTPRequest:
 			frappe.local.request_ip = frappe.request.remote_addr
 			return
 
-		if frappe.get_request_header("X-Forwarded-For"):
-			frappe.local.request_ip = (frappe.get_request_header("X-Forwarded-For").split(",", 1)[0]).strip()
-
-		elif frappe.get_request_header("REMOTE_ADDR"):
-			frappe.local.request_ip = frappe.get_request_header("REMOTE_ADDR")
-
-		elif frappe.request and getattr(frappe.request, "remote_addr", None):
-			frappe.local.request_ip = frappe.request.remote_addr
-
-		else:
-			frappe.local.request_ip = "127.0.0.1"
+		request = frappe.request
+		peer = getattr(request, "remote_addr", None)
+		forwarded_for = request.headers.getlist("X-Forwarded-For") if request else []
+		frappe.local.request_ip = get_client_ip(peer, forwarded_for) or "127.0.0.1"
 
 	def set_cookies(self):
 		frappe.local.cookie_manager = CookieManager()
 
 	def set_session(self):
+		if frappe.request.path == "/api/method/login":
+			self.validate_login_request()
 		frappe.local.login_manager = LoginManager()
+
+	def validate_login_request(self):
+		if frappe.request.method != "POST" or (is_from_other_origin() and not self.is_allowed_referrer()):
+			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 	def validate_csrf_token(self):
 		if (
@@ -104,9 +104,14 @@ class HTTPRequest:
 			or frappe.request.method not in UNSAFE_HTTP_METHODS
 			or frappe.conf.ignore_csrf
 			or not frappe.session
-			or not (saved_token := frappe.session.data.csrf_token)
+			or frappe.session.user == "Guest"
+			or not is_from_other_origin()
 			or (
-				(frappe.get_request_header("X-Frappe-CSRF-Token") or frappe.form_dict.pop("csrf_token", None))
+				(saved_token := frappe.session.data.csrf_token)
+				and (
+					frappe.get_request_header("X-Frappe-CSRF-Token")
+					or frappe.form_dict.pop("csrf_token", None)
+				)
 				== saved_token
 			)
 			or self.is_allowed_referrer()
@@ -136,6 +141,29 @@ class HTTPRequest:
 				return True
 
 		return origin in allowed_referrers if origin else False
+
+
+DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def is_from_other_origin() -> bool:
+	"""Whether the browser marks this request as sent by a page on another origin. Browsers set
+	`Sec-Fetch-Site` (secure origins) or `Origin`, and a page cannot change them; scripts send neither.
+	When `Host` has no port (a proxy may drop it), only the hostname of `Origin` is compared.
+	The raw `Host` header is used: Werkzeug's `request.host` is empty for a name such as `site_2`.
+	It may carry a default port (`:80`, `:443`) that `Origin` leaves out."""
+	if fetch_site := frappe.get_request_header("Sec-Fetch-Site"):
+		return fetch_site not in ("same-origin", "none")
+	if not (origin := frappe.get_request_header("Origin")):
+		return False
+	try:
+		origin, host = urlparse(origin), urlparse("//" + frappe.get_request_header("Host", ""))
+		if not host.port:
+			return origin.hostname != host.hostname
+		origin_port = origin.port or DEFAULT_PORTS.get(origin.scheme)
+		return (origin.hostname, origin_port) != (host.hostname, host.port)
+	except ValueError:
+		return True
 
 
 class LoginManager:
@@ -319,6 +347,9 @@ class LoginManager:
 			user, pwd = frappe.form_dict.get("usr"), frappe.form_dict.get("pwd")
 		if not (user and pwd):
 			self.fail(_("Incomplete login details"), user=user)
+		# a JSON body can send lists or numbers; answer them like any failed login
+		if not (isinstance(user, str) and isinstance(pwd, str)):
+			self.fail("Invalid login credentials")
 
 		validate_password_size(pwd)
 
@@ -461,6 +492,7 @@ class CookieManager:
 		samesite="Lax",
 		max_age=None,
 		deduplicate=False,
+		path="/",
 	):
 		request = getattr(frappe.local, "request", None)
 		if not secure and request is not None:
@@ -480,6 +512,7 @@ class CookieManager:
 			"httponly": httponly,
 			"samesite": samesite,
 			"max_age": max_age,
+			"path": path,
 		}
 
 	def delete_cookie(self, to_delete):
@@ -498,6 +531,7 @@ class CookieManager:
 				httponly=opts.get("httponly"),
 				samesite=opts.get("samesite"),
 				max_age=opts.get("max_age"),
+				path=opts.get("path"),
 			)
 
 		# expires yesterday!
@@ -506,7 +540,7 @@ class CookieManager:
 			response.set_cookie(key, "", expires=expires)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
 def get_logged_user():
 	return frappe.session.user
 
@@ -522,11 +556,19 @@ def clear_cookies():
 def validate_ip_address(user):
 	"""
 	Method to check if the user has IP restrictions enabled, and if so is the IP address they are
-	connecting from allowlisted.
+	connecting from inside one of the allowlisted networks.
 
 	Certain methods called from our socketio backend need direct access, and so the IP is not
 	checked for those
 	"""
+	if not is_ip_allowed(user):
+		frappe.throw(
+			_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",
+			frappe.AuthenticationError,
+		)
+
+
+def is_ip_allowed(user) -> bool:
 	request = getattr(frappe.local, "request", None)
 	if request is not None and request.path.startswith("/api/method/frappe.realtime."):
 		return True
@@ -534,17 +576,14 @@ def validate_ip_address(user):
 	try:
 		user_info = frappe.get_cached_doc("User", user)
 	except frappe.DoesNotExistError:
-		return
+		return True
 
-	ip_list = user_info.get_restricted_ip_list()
-
-	if not ip_list:
-		return
+	if not user_info.get_restricted_ip_list():
+		return True
 
 	check_request_ip()
-	for ip in ip_list:
-		if frappe.local.request_ip.startswith(ip):
-			return
+	if user_info.is_ip_in_restricted_networks(frappe.local.request_ip):
+		return True
 
 	# check if bypass restrict ip is enabled for all users
 	bypass_restrict_ip_check = frappe.get_system_settings("bypass_restrict_ip_check_if_2fa_enabled")
@@ -554,13 +593,7 @@ def validate_ip_address(user):
 		# check if bypass restrict ip is enabled for login user
 		bypass_restrict_ip_check = user_info.bypass_restrict_ip_check_if_2fa_enabled
 
-	if bypass_restrict_ip_check:
-		return
-
-	frappe.throw(
-		_("Access not allowed from this IP Address") + f": {frappe.local.request_ip}",
-		frappe.AuthenticationError,
-	)
+	return bool(bypass_restrict_ip_check)
 
 
 def get_login_attempt_tracker(key: str, raise_locked_exception: bool = True, unknown_user: bool = False):

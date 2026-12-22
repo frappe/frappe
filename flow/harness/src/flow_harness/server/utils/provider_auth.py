@@ -74,6 +74,7 @@ def create_custom_provider(
 	base_url: str,
 	models: tuple[str, ...],
 	api_key: str | None,
+	api: str,
 ) -> dict:
 	"""Store an endpoint under a slug from its name; collisions get a suffix."""
 	slug = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-") or "endpoint"
@@ -88,6 +89,7 @@ def create_custom_provider(
 		base_url=base_url,
 		models=models,
 		api_key=api_key,
+		api=api,
 	)
 	credential = store.get_custom(provider_id)
 	if credential is None:  # pragma: no cover — set_custom just wrote it
@@ -103,6 +105,7 @@ def update_custom_provider(
 	base_url: str,
 	models: tuple[str, ...],
 	api_key: str | None,
+	api: str,
 ) -> dict | None:
 	"""Rewrite an endpoint under its existing id; no api_key keeps the stored one
 	unless base_url changed. Returns None when the id has no stored custom endpoint."""
@@ -117,6 +120,7 @@ def update_custom_provider(
 		# a blank key keeps the stored one — but never across a base_url change:
 		# repointing the endpoint must not leak the old key to the new host
 		api_key=api_key or (existing.api_key if base_url == existing.base_url else None),
+		api=api,
 	)
 	credential = store.get_custom(provider_id)
 	if credential is None:  # pragma: no cover — set_custom just wrote it
@@ -131,6 +135,7 @@ def _custom_provider_row(provider_id: str, credential: CustomProviderCredential)
 		"name": credential.name,
 		"model_prefixes": prefixes,
 		"models": list(credential.models),
+		"api": credential.api,
 		"auth_methods": ["custom"],
 		"configured": True,
 		"credential_type": "custom",

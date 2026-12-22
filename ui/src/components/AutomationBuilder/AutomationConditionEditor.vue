@@ -18,13 +18,11 @@
 			:operators-for-field="expressionOperators"
 			@update:model-value="setFilters"
 		/>
-		<CodeEditor
+		<CodeEditorField
 			v-else
-			language="python"
-			:variant="variant"
+			:class="{ 'code-outline': variant === 'outline' }"
+			:field="codeField"
 			:model-value="modelValue || ''"
-			:placeholder="placeholder"
-			style="--cm-max-height: 13.5rem"
 			@update:model-value="$emit('update:modelValue', $event)"
 		/>
 
@@ -47,8 +45,9 @@ import WorkflowFilters from "./AutomationFilters.vue";
 import { expressionOperators, isFilterExpression, toExpression, toFilters } from "./conditions";
 import InfoIcon from "~icons/lucide/info";
 import { TabButtons, Tooltip } from "frappe-ui";
-import { CodeEditor } from "frappe-ui/code-editor";
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
+
+const CodeEditorField = defineAsyncComponent(() => import("../Fields/CodeEditorField.vue"));
 
 const props = defineProps({
 	modelValue: { type: String, default: "" },
@@ -66,6 +65,14 @@ const props = defineProps({
 
 const emit = defineEmits(["update:modelValue"]);
 const { meta } = useDoctypeMeta(() => props.doctype);
+
+const codeField = computed(() => ({
+	fieldname: "condition",
+	fieldtype: "Code",
+	options: "Python",
+	label: "",
+	placeholder: props.placeholder,
+}));
 
 const modes = computed(() => [
 	{ label: __("Filters"), value: "filters", disabled: !canUseFilters.value },
@@ -91,3 +98,10 @@ function setFilters(value) {
 	emit("update:modelValue", toExpression(rows, meta.value?.fields || [], props.scope));
 }
 </script>
+
+<style scoped>
+.code-outline {
+	--code-bg: var(--surface-base);
+	--code-border: var(--outline-gray-2);
+}
+</style>

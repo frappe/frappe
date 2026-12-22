@@ -24,13 +24,12 @@ def test_formatter_stamps_time_and_names_only_bad_levels():
 def test_setup_routes_access_lines_and_quiets_libraries():
 	root = logging.getLogger()
 	saved = (root.level, root.handlers[:])
-	saved_levels = {name: logging.getLogger(name).level for name in ("uvicorn.access", "LiteLLM")}
+	saved_levels = {name: logging.getLogger(name).level for name in ("uvicorn.access",)}
 	try:
 		setup_terminal_logging()
 		assert root.level == logging.WARNING
 		assert isinstance(root.handlers[0].formatter, _TerminalFormatter)
 		assert logging.getLogger("uvicorn.access").getEffectiveLevel() == logging.INFO
-		assert logging.getLogger("LiteLLM").getEffectiveLevel() == logging.WARNING
 	finally:
 		root.handlers[:] = saved[1]
 		root.setLevel(saved[0])

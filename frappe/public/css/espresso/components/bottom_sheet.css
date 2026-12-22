@@ -14,7 +14,9 @@
  *   </div>
  *
  * frappe.ui.BottomSheet sets --es-sheet-keyboard on the root to the height
- * an on-screen keyboard covers, so the sheet rides above it. */
+ * an on-screen keyboard covers, so the sheet rides above it.
+ *
+ * A sheet opened on another gets [data-nested] on its root. */
 
 .es-bottom-sheet-root {
     position: fixed;
@@ -159,10 +161,6 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     white-space: nowrap;
 }
 
-[dir="rtl"] .es-bottom-sheet__back svg {
-    transform: scaleX(-1);
-}
-
 /* a long title (say, a record's description) stops at two lines */
 .es-bottom-sheet__title {
     display: -webkit-box;
@@ -180,7 +178,7 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
 .es-bottom-sheet__subtitle {
     font-size: var(--text-sm);
     line-height: 1.4;
-    color: var(--ink-gray-6);
+    color: var(--ink-gray-5);
 }
 
 /* ---- the caller's header under a title: fixed above the body, not sticky inside it
@@ -364,6 +362,47 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
    then push the icon away from its label */
 .es-bottom-sheet__footer .es-button > .icon {
     margin: 0;
+}
+
+/* ---- a sheet opened on another: a darker scrim over the one below, which stays as it is ---- */
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__scrim {
+    background: var(--black-200);
+}
+
+[data-theme="dark"] .es-bottom-sheet-root[data-nested] .es-bottom-sheet__scrim {
+    background: var(--black-700);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet,
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__scrim {
+    animation-duration: 500ms;
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet[data-height="full"] {
+    height: calc(85vh - var(--es-sheet-keyboard, 0px));
+    height: calc(85dvh - var(--es-sheet-keyboard, 0px));
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__grip {
+    padding-top: calc(var(--spacing) * 3);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__handle {
+    width: calc(var(--spacing) * 12);
+    height: calc(var(--spacing) * 1.5);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__title {
+    font-size: var(--text-2xl);
+}
+
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__subheader {
+    padding-top: calc(var(--spacing) * 2);
+}
+
+/* rows reach out to the gutter, so their labels line up with the large title */
+.es-bottom-sheet-root[data-nested] .es-bottom-sheet__options {
+    margin-inline: calc(var(--spacing) * -2);
 }
 
 /* ---- popover: a sheet with an anchor, on a screen wider than a phone ---- */

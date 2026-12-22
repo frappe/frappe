@@ -150,7 +150,8 @@ def get_all_translations(lang: str) -> dict[str, str]:
 
 	:param lang: Language Code, e.g. `hi` or `es-CO`
 	"""
-	if not lang:
+	loading = getattr(frappe.local, "_loading_translations", None)
+	if not lang or (loading and lang in loading):
 		return {}
 
 	def _merge_translations():
@@ -169,10 +170,14 @@ def get_all_translations(lang: str) -> dict[str, str]:
 			all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
 			# Update with child language translations (overriding parent translations)
 			all_translations.update(get_user_translations(lang))
-			all_translations.update(get_translated_countries())
+			all_translations.update(get_translated_countries(lang))
 
 		return all_translations
 
+	if loading is None:
+		loading = set()
+		frappe.local._loading_translations = loading
+	loading.add(lang)
 	try:
 		return frappe.cache.hget(MERGED_TRANSLATION_KEY, lang, generator=_merge_translations)
 	except Exception:
@@ -180,6 +185,8 @@ def get_all_translations(lang: str) -> dict[str, str]:
 		# where locals are not initialized, translations don't make much sense there
 		frappe.logger().error("Unable to load translations", exc_info=True)
 		return {}
+	finally:
+		loading.discard(lang)
 
 
 def get_translations_from_apps(lang, apps=None):
@@ -914,7 +921,7 @@ def deduplicate_messages(messages):
 	return [next(g) for k, g in itertools.groupby(messages, op)]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_translations_for_source(source: str | None = None, translation_dict: str | dict | None = None):
 	if not (source and translation_dict):
 		return

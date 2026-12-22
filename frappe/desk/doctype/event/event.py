@@ -232,6 +232,11 @@ class Event(Document):
 			if participant.email:
 				continue
 
+			if participant.reference_doctype == "User":
+				if participant.reference_docname != "Guest":
+					participant.email = get_email_address(participant.reference_docname)
+				continue
+
 			if participant.reference_doctype != "Contact":
 				participant_contact = get_default_contact(
 					participant.reference_doctype, participant.reference_docname
@@ -520,7 +525,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 1)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, jump_ahead)
 
 		elif e.repeat_on == "Quarterly":
 			first_occurence_in_range = e.starts_on.date()
@@ -529,7 +535,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 3)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, 3 * jump_ahead)
 
 		elif e.repeat_on == "Yearly":
 			first_occurence_in_range = e.starts_on.date()
@@ -538,7 +545,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_years(target_date, 1)
+				jump_ahead += 1
+				target_date = add_years(first_occurence_in_range, jump_ahead)
 
 		elif e.repeat_on == "Half Yearly":
 			first_occurence_in_range = e.starts_on.date()
@@ -547,7 +555,8 @@ def get_events(
 
 			while target_date <= end:
 				resolve_event(e, target_date=target_date, repeat_till=repeat_till)
-				target_date = add_months(target_date, 6)
+				jump_ahead += 1
+				target_date = add_months(first_occurence_in_range, 6 * jump_ahead)
 
 	# Remove events that are not in the range and boolean weekdays fields
 	for event in resolved_events:

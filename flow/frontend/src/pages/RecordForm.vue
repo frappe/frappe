@@ -85,13 +85,11 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Button, dialog, toast } from "frappe-ui";
-import Dropdown from "frappe-ui/src/components/Dropdown/Dropdown.vue";
+import { Button, dialog, Dropdown, toast } from "frappe-ui";
 import LoadingState from "@flow/ui-core/components/LoadingState.vue";
 import { __ } from "@flow/ui-core/translate.js";
 
-import FieldControl from "../settings/FieldControl.vue";
-import { useRecord } from "../settings/records.js";
+import { FieldControl, useRecord } from "@framework/ui/FlowSettings";
 import PageHeader from "./PageHeader.vue";
 
 // A record's page: its fields in the column, its actions in the bar. Leaving it

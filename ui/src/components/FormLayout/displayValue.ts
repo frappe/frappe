@@ -5,6 +5,7 @@ import type { FormatFieldOptions } from "./formatNumber";
 import type { FieldMeta } from "../Fields/types";
 import { htmlToText } from "../RichText/html";
 import { groupIban } from "../Fields/dataOptions";
+import { readBarcode } from "../Fields/barcode";
 import { durationUnits } from "../Fields/durationUnits";
 import { isEmptyValue } from "./emptyValue";
 import { translate as __ } from "../../utils/translate";
@@ -33,6 +34,7 @@ const SUMMARY = [
   "Image",
   "Attach",
   "Attach Image",
+  "Signature",
 ];
 
 // The same for every value, so the row does not give away a password's length.
@@ -59,6 +61,9 @@ export function displayValue(
   field: FieldMeta,
   options: DisplayOptions = {},
 ): string {
+  // The server's placeholder (`XXXXXXXX`, `XX-XX-XXXX`) is the text; no fieldtype can format it.
+  // An empty value is not masked, so a number's 0 still formats.
+  if (field.masked && typeof value === "string") return value;
   // A `Read Only` field formats as Data with its own `options`, so each Data case applies to it.
   if (field.fieldtype === "Read Only")
     return displayValue(value, { ...field, fieldtype: "Data" }, options);
@@ -106,6 +111,9 @@ function formatValue(
       return field.choices?.find((one) => one.value === String(value))?.label ?? String(value);
     case "Data":
       return field.options === "IBAN" ? groupIban(String(value)) : String(value);
+    // Desk stores the bars' SVG markup; the code is what a person reads.
+    case "Barcode":
+      return readBarcode(value);
     default:
       return String(value);
   }

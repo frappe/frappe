@@ -103,6 +103,17 @@ $.extend(frappe.meta, {
 		return docfields;
 	},
 
+	/**
+	 * Fields that sum up a record, for link previews, Kanban cards and the like.
+	 * Value fields with `flag` set (such as in_preview), else the mandatory ones.
+	 * `usable(df)` narrows both lists. Mirrors Meta.get_display_fields on the server.
+	 */
+	get_display_fields: function (meta, flag, { usable = () => true } = {}) {
+		const is_usable_field = (df) => frappe.model.is_value_type(df.fieldtype) && usable(df);
+		const marked = meta.fields.filter((df) => df[flag] && is_usable_field(df));
+		return marked.length ? marked : meta.fields.filter((df) => df.reqd && is_usable_field(df));
+	},
+
 	get_linked_fields: function (doctype) {
 		return $.map(frappe.get_meta(doctype).fields, function (d) {
 			return d.fieldtype == "Link" ? d.options : null;

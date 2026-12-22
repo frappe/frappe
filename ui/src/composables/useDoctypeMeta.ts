@@ -28,6 +28,8 @@ export interface DoctypeMeta {
   editable_grid?: 0 | 1;
   fields?: RawMetaField[];
   permissions?: DocPermRow[];
+  /** Fields the server masks for this user; each one's own field also carries `masked`. */
+  masked_fields?: string[];
 }
 
 interface GetDoctypeResponse {

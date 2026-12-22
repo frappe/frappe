@@ -122,6 +122,10 @@ companion off the apps screen; declaring your own rail costs nothing.
 
 1. `notification_config` - method to get notification configuration
 
+#### Gantt view
+
+1. `gantt_calendar` - methods that give the Gantt view its holidays and the days people are away, as `frappe.desk.gantt.get_calendar` describes. Each takes `**kwargs`, so that more arguments can be added later, and checks what the user may see.
+
 #### Permissions
 
 1. `permission_query_conditions:[doctype]` - method to return additional query conditions at time of report / list etc.

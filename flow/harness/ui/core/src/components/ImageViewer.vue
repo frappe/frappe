@@ -23,7 +23,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue"
-import { usePortalTarget } from "frappe-ui/src/composables/usePortalTarget"
+import { usePortalTarget } from "frappe-ui"
 
 import { __ } from "../translate.js"
 

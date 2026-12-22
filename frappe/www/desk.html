@@ -94,7 +94,7 @@
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
 
 		{% for sound in (sounds or []) %}
-		<audio preload="auto" id="sound-{{ sound.name }}" volume={{ sound.volume or 1 }}>
+		<audio preload="none" id="sound-{{ sound.name }}" volume={{ sound.volume or 1 }}>
 			<source src="{{ sound.src }}"></source>
 		</audio>
 		{% endfor %}

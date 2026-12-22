@@ -10,8 +10,8 @@
 	>
 		<template #trigger>
 			<IconButton
-				:icon="bindVariable ? Link2 : LucideCirclePlus"
-				:label="bindVariable ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
+				:icon="isVariableBound ? Link2 : LucideCirclePlus"
+				:label="isVariableBound ? 'Synced with variable. Click to change.' : 'Click to set dynamic value'"
 				tooltipPlacement="left"
 				class="mr-1"
 				:class="attrs.class"
@@ -20,7 +20,9 @@
 			/>
 		</template>
 
-		<template #footer v-if="dynamicValueOptions.length > 0">
+		<template #item-typed-path="{ query }">Use "{{ query.trim() }}"</template>
+
+		<template #footer>
 			<div
 				class="flex items-center gap-1 border-t border-outline-gray-1 px-2 py-1 text-base"
 				@mousedown.prevent
@@ -35,7 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useAttrs, watch } from "vue"
+import { computed, ref, unref, useAttrs, watch } from "vue"
 import { Combobox, Switch, Tooltip } from "frappe-ui"
 import IconButton from "@/components/IconButton.vue"
 import useStudioStore from "@/stores/studioStore"
@@ -46,7 +48,7 @@ import type { VariableOption } from "@/runtime/types/Studio/StudioPageVariable"
 import type { StudioComponentInput } from "@/runtime/types/Studio/StudioComponent"
 import type { SlotScope } from "@/types"
 import { isObjectEmpty } from "@/utils/helpers"
-import { getBindingType } from "@/runtime/utils/parseCode"
+import { getBindingType, getPathParts } from "@/runtime/utils/parseCode"
 import { usePageScope } from "@/runtime/stores/codeStore"
 import Link2 from "~icons/lucide/link-2"
 import LucideCirclePlus from "~icons/lucide/circle-plus"
@@ -55,22 +57,23 @@ import LucideCirclePlus from "~icons/lucide/circle-plus"
 defineOptions({ inheritAttrs: false })
 const attrs = useAttrs()
 
-const props = defineProps<{ block?: Block; isVariableBound?: string | null }>()
+const props = defineProps<{ block?: Block; isVariableBound?: string | null; syncByDefault?: boolean }>()
 const emit = defineEmits<{
 	(event: "update:modelValue", value: string, bindVariable: boolean): void
 }>()
-const bindVariable = ref(!!props.isVariableBound)
+const bindVariable = ref(!!props.isVariableBound || props.syncByDefault)
 
 watch(
-	() => props.isVariableBound,
-	(newValue) => {
-		bindVariable.value = !!newValue
+	() => [props.isVariableBound, props.syncByDefault],
+	() => {
+		bindVariable.value = !!props.isVariableBound || props.syncByDefault
 	},
 )
 
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
 const pageScope = usePageScope()
+const VALID_IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u
 
 const dynamicValueOptions = computed(() => {
 	const groups = []
@@ -120,16 +123,10 @@ const dynamicValueOptions = computed(() => {
 		}
 
 		// Data Sources group
-		const dataSourceOptions = Object.keys(pageScope.resources).map((resourceName) => {
-			const completion =
-				pageScope.resources[resourceName]?.resource_type === "Document"
-					? `${resourceName}.doc`
-					: `${resourceName}.data`
-			return {
-				value: completion,
-				label: resourceName,
-				type: "array",
-			}
+		const dataSourceOptions = Object.entries(pageScope.resources).flatMap(([resourceName, resource]) => {
+			const isDocument = resource?.resource_type === "Document"
+			const path = isDocument ? `${resourceName}.doc` : `${resourceName}.data`
+			return getDataOptions(path, isDocument ? resource.doc : resource?.data, resourceName)
 		})
 		if (dataSourceOptions.length > 0) {
 			groups.push({
@@ -139,14 +136,14 @@ const dynamicValueOptions = computed(() => {
 		}
 
 		// Page script bindings group (refs/reactive/computed/functions
-		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).map(([name, binding]) => {
+		const pageScriptOptions = Object.entries(pageScope.pageScriptBindings).flatMap(([name, binding]) => {
 			const bindingType = getBindingType(binding)
 			const value = bindingType === "function" ? `${name}()` : name
-			return {
-				value,
-				label: name,
-				type: bindingType,
-			}
+			const bindingValue = unref(binding)
+			const fieldOptions = isResource(bindingValue)
+				? getResourceOptions(name, bindingValue)
+				: getFieldOptions(name, bindingValue)
+			return [{ value, label: name, type: bindingType }, ...fieldOptions]
 		})
 		if (pageScriptOptions.length > 0) {
 			groups.push({
@@ -160,23 +157,84 @@ const dynamicValueOptions = computed(() => {
 })
 
 // Combobox normalizes every option's `type` to "option", so the binding type goes in `description`
-const comboboxOptions = computed(() =>
-	dynamicValueOptions.value.map((group) => ({
-		...group,
-		options: group.options.map(({ type, ...option }) => ({ ...option, description: type?.toLowerCase() })),
-	})),
-)
+const comboboxOptions = computed(() => {
+	const optionValues = dynamicValueOptions.value.flatMap((group) =>
+		group.options.map((option) => option.value),
+	)
+	return [
+		...dynamicValueOptions.value.map((group) => ({
+			...group,
+			options: group.options.map(({ type, ...option }) => ({ ...option, description: type?.toLowerCase() })),
+		})),
+		{
+			type: "custom" as const,
+			key: "typed-path",
+			label: "Use typed path",
+			slot: "typed-path",
+			condition: ({ query }: { query: string }) =>
+				Boolean(query.trim()) &&
+				!optionValues.includes(query.trim()) &&
+				(!bindVariable.value || getPathParts(query.trim()) !== null),
+			onClick: ({ query }: { query: string }) => emit("update:modelValue", query.trim(), bindVariable.value),
+		},
+	]
+})
 
 function getSlotScopeOptions(slotScope?: SlotScope | null): VariableOption[] {
-	return Object.entries(slotScope || {}).flatMap(([name, value]) => {
-		if (value && typeof value === "object" && !Array.isArray(value)) {
-			return Object.keys(value).map((key) => ({
-				value: `${name}.${key}`,
-				label: `${name}.${key}`,
-				type: typeof value[key],
-			}))
-		}
-		return [{ value: name, label: name, type: typeof value }]
-	})
+	return Object.entries(slotScope || {}).flatMap(([name, value]) =>
+		isFieldObject(value) ? getFieldOptions(name, value) : [{ value: name, label: name, type: typeof value }],
+	)
+}
+
+// list rows get their fields from the Repeater or List row scope, so an array lists no fields
+function getFieldOptions(path: string, value: unknown): VariableOption[] {
+	if (!isFieldObject(value)) return []
+	return Object.entries(value)
+		.filter(([, fieldValue]) => typeof fieldValue !== "function")
+		.map(([key, fieldValue]) => {
+			const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
+			return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
+		})
+}
+
+// frappe-ui resources carry no marker, so a resource is an object with `reload` and `data` or `doc`
+function isResource(value: unknown): value is Record<string, unknown> {
+	return isFieldObject(value) && typeof value.reload === "function" && ("doc" in value || "data" in value)
+}
+
+function getResourceOptions(name: string, resource: Record<string, unknown>): VariableOption[] {
+	const dataPath = "doc" in resource ? `${name}.doc` : `${name}.data`
+	const data = "doc" in resource ? resource.doc : resource.data
+	return [...getDataOptions(dataPath, data, dataPath), ...getStateOptions(name, resource)]
+}
+
+function getDataOptions(path: string, data: unknown, label: string): VariableOption[] {
+	return [{ value: path, label, type: getValueType(data) }, ...getFieldOptions(path, data)]
+}
+
+// a list or document resource keeps its loading and error state on the resource that fetches it
+function getStateOptions(name: string, resource: Record<string, unknown>): VariableOption[] {
+	const owners: [string, unknown][] = [
+		[name, resource],
+		[`${name}.list`, resource.list],
+		[`${name}.get`, resource.get],
+	]
+	for (const [path, owner] of owners) {
+		if (!isFieldObject(owner) || !("loading" in owner)) continue
+		return ["loading", "error"].map((key) => ({
+			value: `${path}.${key}`,
+			label: `${path}.${key}`,
+			type: getValueType(owner[key]),
+		}))
+	}
+	return []
+}
+
+function isFieldObject(value: unknown): value is Record<string, unknown> {
+	return Boolean(value) && typeof value === "object" && !Array.isArray(value)
+}
+
+function getValueType(value: unknown) {
+	return Array.isArray(value) ? "array" : value == null ? "" : typeof value
 }
 </script>

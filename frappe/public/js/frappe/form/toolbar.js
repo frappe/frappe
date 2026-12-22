@@ -9,6 +9,10 @@ import { ReminderManager } from "./reminders";
 frappe.ui.form.Toolbar = class Toolbar {
 	constructor(opts) {
 		$.extend(this, opts);
+		this.page.mobile_menu_sheet = async (rows) => {
+			await frappe.require("mobile_menu.bundle.js");
+			return new frappe.ui.form.MobileMenu(this.frm).get_sheet_options(rows);
+		};
 		this.template_manager = new frappe.ui.form.TemplateManager({
 			frm: this.frm,
 			page: this.page,
@@ -27,7 +31,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.frm.meta.hide_toolbar) {
 			this.page.hide_menu();
 		} else {
-			if (this.frm.doc.__islocal) {
+			if (this.frm.doc.__islocal && !frappe.is_mobile()) {
 				this.page.hide_menu();
 			} else {
 				const is_children_visible =
@@ -321,7 +325,12 @@ frappe.ui.form.Toolbar = class Toolbar {
 		return this.page.add_dropdown(label);
 	}
 	set_indicator() {
-		var indicator = frappe.get_indicator(this.frm.doc);
+		let doc = this.frm.doc;
+		// a phone shows unsaved changes through the Save button only
+		if (frappe.is_mobile() && doc.__unsaved) {
+			doc = this.frm.is_new() ? null : { ...doc, __unsaved: 0 };
+		}
+		let indicator = doc && frappe.get_indicator(doc);
 		if (
 			this.frm.save_disabled &&
 			indicator &&
@@ -353,7 +362,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		// Navigate
 		if (!this.frm.is_new() && !this.frm.meta.issingle) {
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
+				"chevron-left",
 				() => {
 					this.frm.navigate_records(1);
 				},
@@ -361,7 +370,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 				__("Previous Document")
 			);
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-left" : "chevron-right",
+				"chevron-right",
 				() => {
 					this.frm.navigate_records(0);
 				},
@@ -534,13 +543,16 @@ frappe.ui.form.Toolbar = class Toolbar {
 		if (this.page.hide_sidebar || !frappe.boot.desk_settings.form_sidebar) {
 			return;
 		}
-		this.page.add_menu_item(
-			__("Toggle Sidebar"),
-			() => {
-				this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
-			},
-			true
-		);
+		this.page
+			.add_menu_item(
+				__("Toggle Sidebar"),
+				() => {
+					this.setup_sidebar_toggle(this.frm.sidebar.sidebar.parent());
+				},
+				true
+			)
+			.parent()
+			.addClass("hidden-xs");
 	}
 
 	add_reload() {
@@ -968,7 +980,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 	show_title_as_dirty() {
 		if (this.frm.save_disabled && !this.frm.set_dirty) return;
 
-		if (this.frm.is_dirty()) {
+		if (this.frm.is_dirty() && !frappe.is_mobile()) {
 			this.page.set_indicator(__("Not Saved"), "orange");
 		}
 
@@ -1092,7 +1104,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		};
 
 		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
+		sidebar_wrapper.on("click", "button:not(.dropdown-toggle, .add-tags-btn)", (e) =>
+			this.close_sidebar(e)
+		);
 		$(window).on("resize", close_on_wide);
 
 		this.close_sidebar = () => {

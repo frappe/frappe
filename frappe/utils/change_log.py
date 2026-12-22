@@ -5,6 +5,7 @@ import json
 import os
 import subprocess  # nosec
 from contextlib import suppress
+from functools import cache
 
 from semantic_version import SimpleSpec, Version
 
@@ -89,7 +90,7 @@ def get_change_log_for_app(app, from_version, to_version):
 	return [[cstr(d[0]), d[1]] for d in app_change_log]
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_last_known_versions():
 	with suppress(frappe.QueryDeadlockError):
 		frappe.db.set_value(
@@ -101,7 +102,7 @@ def update_last_known_versions():
 		)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_versions(include_disabled: bool = False):
 	frappe.permissions.validate_desk_user()
 	return get_app_versions(include_disabled)
@@ -159,6 +160,7 @@ def get_app_versions(include_disabled: bool = False):
 	return versions
 
 
+@cache
 def get_app_branch(app):
 	"""Return branch of an app."""
 	try:
@@ -176,6 +178,7 @@ def get_app_branch(app):
 		return ""
 
 
+@cache
 def get_app_last_commit_ref(app):
 	try:
 		with open(os.devnull, "wb") as null_stream:
@@ -373,7 +376,7 @@ def add_message_to_redis(update_json):
 	frappe.cache.sadd("changelog-update-user-set", *system_managers)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def show_update_popup():
 	if frappe.get_system_settings("disable_system_update_notification"):
 		return

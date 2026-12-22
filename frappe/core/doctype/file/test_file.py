@@ -16,6 +16,7 @@ from frappe.core.api.file import (
 	create_new_folder,
 	get_attached_images,
 	get_files_in_folder,
+	get_spreadsheet_preview,
 	move_file,
 	unzip_file,
 )
@@ -225,6 +226,21 @@ class TestExtensionValidations(IntegrationTestCase):
 		file_name = content = frappe.generate_hash()
 		bad_file = frappe.new_doc("File", file_name=f"{file_name}.phtml", content=content)
 		self.assertRaises(FileTypeNotAllowed, bad_file.insert)
+
+	@IntegrationTestCase.change_settings("System Settings", {"allowed_file_extensions": "JPG\nCSV"})
+	def test_allowlist_skips_external_links(self):
+		set_request(method="POST", path="/")
+		url = "https://drive.example.com/file/d/abc/view?usp=drive_link"
+		with self.set_user("test@example.com"):
+			file = frappe.new_doc("File", file_url=url).insert()
+		self.assertEqual(file.file_url, url)
+
+	@IntegrationTestCase.change_settings("System Settings", {"allowed_file_extensions": "JPG\nCSV"})
+	def test_allowlist_applies_to_links_to_this_site(self):
+		set_request(method="POST", path="/")
+		with self.set_user("test@example.com"):
+			file = frappe.new_doc("File", file_url=frappe.utils.get_url("/files/page.phtml"))
+			self.assertRaises(FileTypeNotAllowed, file.insert)
 
 
 class TestBase64File(IntegrationTestCase):
@@ -1239,7 +1255,7 @@ class TestChunkedUpload(IntegrationTestCase):
 		self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
 		return path
 
-	def upload_chunk(self, index, size, total_file_size):
+	def upload(self, content, **fields):
 		from io import BytesIO
 
 		from werkzeug.test import EnvironBuilder
@@ -1247,12 +1263,19 @@ class TestChunkedUpload(IntegrationTestCase):
 
 		from frappe.handler import upload_file
 
-		data = {"file": (BytesIO(b"a" * size), "chunked_upload.txt")}
+		data = {"file": (BytesIO(content), "chunked_upload.txt")}
 		frappe.local.request = Request(EnvironBuilder(method="POST", data=data).get_environ())
-		frappe.form_dict.update(
-			chunk_index=index, total_chunk_count=1000, chunk_byte_offset=0, total_file_size=total_file_size
-		)
+		frappe.form_dict.update(fields)
 		return upload_file()
+
+	def upload_chunk(self, index, size, total_file_size):
+		return self.upload(
+			b"a" * size,
+			chunk_index=index,
+			total_chunk_count=1000,
+			chunk_byte_offset=0,
+			total_file_size=total_file_size,
+		)
 
 	def test_chunk_within_max_file_size_is_kept(self):
 		self.upload_chunk(0, size=10, total_file_size=20)
@@ -1289,6 +1312,20 @@ class TestChunkedUpload(IntegrationTestCase):
 
 		self.assertNotEqual(self.temp_path, other_temp_path)
 		self.assertEqual(os.path.getsize(self.temp_path), 10)
+
+	def test_upload_without_chunks_does_not_use_the_buffer(self):
+		self.upload_chunk(0, size=10, total_file_size=20)
+
+		frappe.form_dict.clear()
+		file = self.upload(b"whole file")
+		self.addCleanup(frappe.delete_doc, "File", file.name, force=True)
+
+		self.assertEqual(file.get_content(), b"whole file")
+		self.assertEqual(self.temp_path.read_bytes(), b"a" * 10)
+
+	def test_incomplete_upload_without_chunks_is_rejected(self):
+		with self.assertRaisesRegex(ValidationError, "incomplete"):
+			self.upload(b"short", total_file_size=10)
 
 	def test_buffer_name_does_not_depend_on_filename_length(self):
 		from frappe.handler import get_chunk_temp_path
@@ -3245,3 +3282,78 @@ class TestFilePermissionQuery(UnitTestCase):
 		):
 			# should not raise frappe.exceptions.DoesNotExistError
 			get_permission_query_conditions(user="test1@example.com")
+
+
+class TestSpreadsheetPreview(IntegrationTestCase):
+	def setUp(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		date = frappe.utils.getdate("2026-12-01")
+		rows = [["Item", "Qty", "Date", "Batch"], *([f"Item {i}", i, date, "B 00:00:00"] for i in range(150))]
+		self.file = self.attach_xlsx(make_xlsx(rows, "Sheet1").getvalue())
+
+	def attach_xlsx(self, content):
+		with self.set_user("test@example.com"):
+			todo = frappe.get_doc(doctype="ToDo", description="spreadsheet preview").insert()
+			return frappe.get_doc(
+				doctype="File",
+				file_name="preview.xlsx",
+				attached_to_doctype="ToDo",
+				attached_to_name=todo.name,
+				is_private=1,
+				content=content,
+			).insert()
+
+	def test_returns_first_rows_and_total(self):
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(self.file.name)
+
+		self.assertEqual(preview["rows"][0], ["Item", "Qty", "Date", "Batch"])
+		self.assertEqual(preview["rows"][1], ["Item 0", "0", "2026-12-01", "B 00:00:00"])
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertEqual(preview["total_rows"], 150)
+
+	def test_needs_read_permission(self):
+		with self.set_user("test1@example.com"):
+			self.assertRaises(frappe.PermissionError, get_spreadsheet_preview, self.file.name)
+
+	def test_rejects_unreadable_file(self):
+		file = self.attach_xlsx(b"not a spreadsheet")
+		with self.set_user("test@example.com"):
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_rejects_linked_file(self):
+		with self.set_user("test@example.com"):
+			file = frappe.get_doc(
+				doctype="File", file_url="https://example.com/report.xlsx", file_name="report.xlsx"
+			).insert()
+			self.assertRaises(frappe.ValidationError, get_spreadsheet_preview, file.name)
+
+	def test_returns_first_columns_and_total(self):
+		from frappe.utils.xlsxutils import make_xlsx
+
+		file = self.attach_xlsx(make_xlsx([[f"Column {i}" for i in range(30)]], "Sheet1").getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"][0]), 20)
+		self.assertEqual(preview["total_columns"], 30)
+
+	def test_unknown_total_when_sheet_has_no_size(self):
+		from io import BytesIO
+
+		from openpyxl import Workbook
+
+		workbook = Workbook(write_only=True)
+		sheet = workbook.create_sheet()
+		for i in range(150):
+			sheet.append([f"Row {i}"])
+		content = BytesIO()
+		workbook.save(content)
+
+		file = self.attach_xlsx(content.getvalue())
+		with self.set_user("test@example.com"):
+			preview = get_spreadsheet_preview(file.name)
+
+		self.assertEqual(len(preview["rows"]), 101)
+		self.assertIsNone(preview["total_rows"])

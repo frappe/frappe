@@ -575,7 +575,10 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 	}
 
 	get required_libs() {
-		return "kanban_board.bundle.js";
+		return [
+			"kanban_board.bundle.js",
+			frappe.utils.is_rtl() ? "rtl_kanban_board.bundle.css" : "kanban_board.bundle.css",
+		];
 	}
 };
 

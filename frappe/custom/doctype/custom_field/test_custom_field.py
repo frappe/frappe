@@ -4,6 +4,7 @@
 from unittest import skipIf
 
 import frappe
+from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.custom.doctype.custom_field.custom_field import (
 	create_custom_field,
 	create_custom_fields,
@@ -12,13 +13,24 @@ from frappe.custom.doctype.custom_field.custom_field import (
 )
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils import drop_test_doctypes
 
 
 class TestCustomField(IntegrationTestCase):
+	def make_doctype(self, *fieldnames):
+		fields = [
+			{"fieldname": fieldname, "fieldtype": "Data", "label": fieldname} for fieldname in fieldnames
+		]
+		doctype = new_doctype(fields=fields).insert().name
+		self.addCleanup(drop_test_doctypes, doctype)
+		return doctype
+
 	def test_create_custom_fields(self):
+		doctype = self.make_doctype("phone")
+		other_doctype = self.make_doctype("phone")
 		create_custom_fields(
 			{
-				"Address": [
+				doctype: [
 					{
 						"fieldname": "_test_custom_field_1",
 						"label": "_Test Custom Field 1",
@@ -26,7 +38,7 @@ class TestCustomField(IntegrationTestCase):
 						"insert_after": "phone",
 					},
 				],
-				("Address", "Contact"): [
+				(doctype, other_doctype): [
 					{
 						"fieldname": "_test_custom_field_2",
 						"label": "_Test Custom Field 2",
@@ -37,56 +49,33 @@ class TestCustomField(IntegrationTestCase):
 			}
 		)
 
-		frappe.db.commit()
-
-		self.assertTrue(frappe.db.exists("Custom Field", "Address-_test_custom_field_1"))
-		self.assertTrue(frappe.db.exists("Custom Field", "Address-_test_custom_field_2"))
-		self.assertTrue(frappe.db.exists("Custom Field", "Contact-_test_custom_field_2"))
+		self.assertTrue(frappe.db.exists("Custom Field", f"{doctype}-_test_custom_field_1"))
+		self.assertTrue(frappe.db.exists("Custom Field", f"{doctype}-_test_custom_field_2"))
+		self.assertTrue(frappe.db.exists("Custom Field", f"{other_doctype}-_test_custom_field_2"))
 
 	def test_custom_field_sorting(self):
-		try:
-			custom_fields = {
-				"ToDo": [
-					{"fieldname": "a_test_field", "insert_after": "b_test_field"},
-					{"fieldname": "b_test_field", "insert_after": "status"},
-					{"fieldname": "c_test_field", "insert_after": "unknown_custom_field"},
-					{"fieldname": "d_test_field", "insert_after": "status"},
-				]
-			}
+		doctype = self.make_doctype("status")
+		custom_fields = {
+			doctype: [
+				{"fieldname": "a_test_field", "insert_after": "b_test_field"},
+				{"fieldname": "b_test_field", "insert_after": "status"},
+				{"fieldname": "c_test_field", "insert_after": "unknown_custom_field"},
+				{"fieldname": "d_test_field", "insert_after": "status"},
+			]
+		}
 
-			create_custom_fields(custom_fields, ignore_validate=True)
+		create_custom_fields(custom_fields, ignore_validate=True)
 
-			fields = frappe.get_meta("ToDo", cached=False).fields
+		fields = frappe.get_meta(doctype, cached=False).fields
 
-			for i, field in enumerate(fields):
-				if field.fieldname == "b_test_field":
-					self.assertEqual(fields[i - 1].fieldname, "status")
+		for i, field in enumerate(fields):
+			if field.fieldname == "b_test_field":
+				self.assertEqual(fields[i - 1].fieldname, "status")
 
-				if field.fieldname == "d_test_field":
-					self.assertEqual(fields[i - 1].fieldname, "a_test_field")
+			if field.fieldname == "d_test_field":
+				self.assertEqual(fields[i - 1].fieldname, "a_test_field")
 
-			self.assertEqual(fields[-1].fieldname, "c_test_field")
-
-		finally:
-			frappe.db.delete(
-				"Custom Field",
-				{
-					"dt": "ToDo",
-					"fieldname": (
-						"in",
-						(
-							"a_test_field",
-							"b_test_field",
-							"c_test_field",
-							"d_test_field",
-						),
-					),
-				},
-			)
-
-			# undo changes commited by DDL
-			# nosemgrep
-			frappe.db.commit()
+		self.assertEqual(fields[-1].fieldname, "c_test_field")
 
 	def test_custom_section_and_column_breaks_ordering(self):
 		doc = frappe.get_doc(
@@ -108,6 +97,7 @@ class TestCustomField(IntegrationTestCase):
 			}
 		)
 		doc.insert()
+		self.addCleanup(drop_test_doctypes, doc.name)
 
 		# Add a custom Section Break after the first section
 		custom_section = frappe.get_doc(
@@ -184,6 +174,7 @@ class TestCustomField(IntegrationTestCase):
 			}
 		)
 		doc.insert()
+		self.addCleanup(drop_test_doctypes, doc.name)
 
 		# A custom Tab Break should be appended after the first tab instead of splitting it
 		frappe.get_doc(
@@ -206,24 +197,25 @@ class TestCustomField(IntegrationTestCase):
 		def gen_fieldname():
 			return "test_" + frappe.generate_hash()
 
-		field = create_custom_field("ToDo", {"label": gen_fieldname()}, is_system_generated=False)
+		doctype = self.make_doctype()
+		field = create_custom_field(doctype, {"label": gen_fieldname()}, is_system_generated=False)
 		old = field.fieldname
 		new = gen_fieldname()
 		data = frappe.generate_hash()
-		doc = frappe.get_doc({"doctype": "ToDo", old: data, "description": "Something"}).insert()
+		doc = frappe.get_doc({"doctype": doctype, old: data}).insert()
 
 		rename_fieldname(field.name, new)
 		field.reload()
 		self.assertEqual(field.fieldname, new)
 
-		doc = frappe.get_doc("ToDo", doc.name)  # doc.reload doesn't clear old fields.
+		doc = frappe.get_doc(doctype, doc.name)  # doc.reload doesn't clear old fields.
 		self.assertEqual(doc.get(new), data)
 		self.assertFalse(doc.get(old))
 
 		field.delete()
 
 	def test_delete_custom_fields(self):
-		doctype = "ToDo"
+		doctype = self.make_doctype("status")
 		fields = [
 			{
 				"fieldname": f"test_delete_{frappe.generate_hash(length=5)}",

@@ -1,4 +1,3 @@
-import localforage from "localforage";
 import PhonePicker from "../../phone_picker/phone_picker";
 import { get_country_flag_url } from "../../utils/country_flag_url.js";
 
@@ -14,7 +13,12 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 
 	async setup_country_codes() {
 		const key = "country_code_info";
-		const cached = await localforage.getItem(key);
+		let cached = null;
+		try {
+			cached = JSON.parse(localStorage.getItem(key));
+		} catch (e) {
+			console.warn(e);
+		}
 		if (cached?.version && cached.version === window._version_number) {
 			this.country_codes = cached.country_codes;
 		} else {
@@ -24,17 +28,24 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 				"GET"
 			);
 			this.country_codes = data?.country_info;
-			localforage.setItem(key, {
-				version: window._version_number,
-				country_codes: this.country_codes,
-			});
+			try {
+				localStorage.setItem(
+					key,
+					JSON.stringify({
+						version: window._version_number,
+						country_codes: this.country_codes,
+					})
+				);
+			} catch (e) {
+				console.warn(e);
+			}
 		}
 	}
 
 	set_default_country() {
 		if (!this.get_value()) {
 			const default_country = frappe.sys_defaults?.country || "India";
-			if (this.country_codes && this.country_codes[default_country]) {
+			if (this.country_code_picker && this.country_codes?.[default_country]) {
 				this.country_code_picker.on_change(default_country, false);
 			}
 		}
@@ -55,6 +66,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 			if (!country) {
 				return this.reset_input();
 			}
+			this.selected_country = country;
 			const country_code = this.country_codes[country].code;
 			const country_isd = this.country_codes[country].isd;
 			this.set_flag(country_code);
@@ -135,6 +147,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 
 	reset_input() {
 		if (!this.$input) return;
+		this.selected_country = null;
 		this.$input.val("");
 		this.$wrapper.find(".country").text("");
 		if (this.selected_icon.find("svg").hasClass("hide")) {
@@ -203,20 +216,25 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 
 	// country_code for India is 'in'
 	get_country_code_and_change_flag(isd) {
-		let country_data = this.country_codes;
-		let flag = this.selected_icon.find("img");
-		for (const country in country_data) {
-			if (Object.values(country_data[country]).includes(isd)) {
-				let code = country_data[country].code;
-				flag = this.selected_icon.find("img");
-				if (!flag.length) {
-					this.selected_icon.prepend(this.get_country_flag(country));
-					this.selected_icon.find("svg").addClass("hide");
-				} else {
-					this.set_flag(code);
-				}
-			}
+		const country = this.get_country_for_isd(isd);
+		if (!country) return;
+		if (this.selected_icon.find("img").length) {
+			this.set_flag(this.country_codes[country].code);
+		} else {
+			this.selected_icon.prepend(this.get_country_flag(country));
+			this.selected_icon.find("svg").addClass("hide");
 		}
+	}
+
+	get_country_for_isd(isd) {
+		const matches = Object.keys(this.country_codes).filter(
+			(country) => this.country_codes[country].isd === isd
+		);
+		// several countries share an ISD (+1, +7): keep the one the user picked
+		for (const country of [this.selected_country, frappe.sys_defaults?.country]) {
+			if (matches.includes(country)) return country;
+		}
+		return matches.at(-1);
 	}
 
 	get_country(country) {

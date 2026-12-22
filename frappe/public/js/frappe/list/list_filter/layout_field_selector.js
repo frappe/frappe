@@ -1,3 +1,5 @@
+import { is_tag_field, with_tag_field } from "../tag_column";
+
 frappe.provide("frappe.ui");
 
 /** Drag-and-drop column picker (shared by layout create/edit). */
@@ -10,10 +12,22 @@ export default class LayoutFieldSelector {
 		this.max_number_of_fields = 50;
 		this.set_subject_field(this.meta);
 		this.preserved_widths = preserved_widths || [];
-		this.fields = this.normalize_fields(fields || this.get_default_fields()).uniqBy(
-			(f) => f.fieldname
+		this.fields = with_tag_field(
+			this.with_subject_first(
+				this.normalize_fields(fields || this.get_default_fields()).uniqBy(
+					(f) => f.fieldname
+				)
+			)
 		);
 		this.render();
+	}
+
+	with_subject_first(fields) {
+		const { fieldname } = this.subject_field;
+		const subject = { ...this.subject_field };
+		const width = fields.find((f) => f.fieldname === fieldname)?.width;
+		if (width) subject.width = width;
+		return [subject, ...fields.filter((f) => f.fieldname !== fieldname)];
 	}
 
 	normalize_fields(fields = []) {
@@ -122,18 +136,20 @@ export default class LayoutFieldSelector {
 	render() {
 		let rows = ``;
 		for (let idx in this.fields) {
-			if (idx == this.max_number_of_fields) break;
+			// the Tag row is not counted
+			if (idx == this.max_number_of_fields + 1) break;
 
 			const field = this.fields[idx];
 			const is_subject = idx == 0;
 			const is_status = field.fieldname === "status_field";
 			const is_sortable = is_subject ? "" : "sortable";
 			const show_handle = is_subject ? "hide" : "";
-			const can_remove = is_subject || is_status ? "hide" : "flex";
+			const can_remove = is_subject || is_status || is_tag_field(field) ? "hide" : "flex";
+			const hidden = is_tag_field(field) && !this.list_view.tags_shown ? "hide" : "";
 			const width = this.get_field_width(field, idx);
 
 			rows += `
-				<div class="control-input form-control fields_order ${is_sortable} flex"
+				<div class="control-input form-control fields_order ${is_sortable} flex ${hidden}"
 					style="margin-bottom: 5px; padding-bottom: 1.5px;"
 					data-fieldname="${field.fieldname}"
 					data-label="${field.label}"
@@ -270,6 +286,7 @@ export default class LayoutFieldSelector {
 
 		d.set_primary_action(__("Save"), (dialog_values) => {
 			const values = frappe.utils.sort_by_order(dialog_values.fields || [], field_order);
+			const previous = this.fields;
 
 			this.fields = [];
 			this.fields.push({ ...this.subject_field });
@@ -292,7 +309,10 @@ export default class LayoutFieldSelector {
 				}
 			}
 
-			this.fields = this.fields.uniqBy((f) => f.fieldname);
+			this.fields = with_tag_field(
+				this.fields.uniqBy((f) => f.fieldname),
+				previous
+			);
 			this.render();
 			d.hide();
 		});

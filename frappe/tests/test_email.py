@@ -10,11 +10,12 @@ import requests
 import frappe
 from frappe.core.doctype.communication.email import make
 from frappe.desk.form.load import get_attachments
-from frappe.email.doctype.email_account.test_email_account import TestEmailAccount
+from frappe.email.doctype.email_account import test_email_account
 from frappe.email.doctype.email_queue.email_queue import QueueBuilder
 from frappe.query_builder.utils import db_type_is
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import run_only_if
+from frappe.tests.utils import delete_committed_docs, recording_inserts
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_user_by_email
 
@@ -23,6 +24,8 @@ EXTRA_TEST_RECORD_DEPENDENCIES = ["Email Account"]
 
 class TestEmail(IntegrationTestCase):
 	def setUp(self):
+		# sending commits (EmailQueue.claim), which would keep the queues and the deletes below
+		self.enterContext(patch.object(frappe.db, "commit"))
 		frappe.db.delete("Email Unsubscribe")
 		frappe.db.delete("Email Queue")
 		frappe.db.delete("Email Queue Recipient")
@@ -184,7 +187,7 @@ class TestEmail(IntegrationTestCase):
 			expose_recipients="footer",
 			now=True,
 		)
-		frappe.db.commit()
+		frappe.db.after_commit.run()
 		email_queue = frappe.db.sql("""select name from `tabEmail Queue` where status='Sent'""", as_dict=1)
 		self.assertEqual(len(email_queue), 1)
 		queue_recipients = [
@@ -218,7 +221,7 @@ class TestEmail(IntegrationTestCase):
 			unsubscribe_message="Unsubscribe",
 			now=True,
 		)
-		frappe.db.commit()
+		frappe.db.after_commit.run()
 		email_queue = frappe.db.sql("""select name from `tabEmail Queue` where status='Sent'""", as_dict=1)
 		self.assertEqual(len(email_queue), 1)
 		queue_recipients = [
@@ -264,7 +267,7 @@ class TestEmail(IntegrationTestCase):
 					message="This mail is queued!",
 					now=True,
 				)
-				frappe.db.commit()
+				frappe.db.after_commit.run()
 				email_queue_sender = frappe.db.get_value("Email Queue", {"status": "Sent"}, "sender")
 				self.assertEqual(email_queue_sender, assertion)
 
@@ -571,7 +574,7 @@ class TestEmail(IntegrationTestCase):
 			if not email_account.enable_incoming:
 				email_account.enable_incoming = True
 				changed_flag = True
-			mails = TestEmailAccount.mocked_get_inbound_mails(email_account, messages)
+			mails = test_email_account.TestEmailAccount.mocked_get_inbound_mails(email_account, messages)
 
 			# TODO: fix this flaky test! - 'IndexError: list index out of range' for `.process()` line
 			if not mails:
@@ -676,6 +679,7 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 			sender=sender, recipients=recipients, subject=subject, content=content, now=True
 		)
 		frappe.db.commit()
+		self.addCleanup(delete_committed_docs, "Email Queue", email.name)
 		email.reload()
 		self.assertEqual(email.sender, sender)
 		self.assertEqual(len(email.recipients), 2)
@@ -689,11 +693,11 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 			self.assertEqual(sent_mail["subject"], subject)
 		self.assertSetEqual(set(recipients.split(",")), {m["to"][0] for m in sent_mails})
 
-	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=1)
+	@IntegrationTestCase.change_settings("System Settings", store_attached_pdf_document=1, commit=True)
 	def test_store_attachments(self):
 		""" "attach print" feature just tells email queue which document to attach, this is not
 		actually stored unless system setting says so."""
-
+		self.addCleanup(delete_sent_mail, self.enterContext(recording_inserts(*SENT_MAIL)))
 		name = make(
 			sender="test_sender@example.com",
 			recipients="test_recipient@example.com,test_recipient2@example.com",
@@ -731,3 +735,12 @@ class TestEmailIntegrationTest(IntegrationTestCase):
 
 			if not attachment_found:
 				self.fail("Attachment not found", email_content)
+
+
+SENT_MAIL = ("Email Queue", "Communication", "Document Share Key")
+
+
+def delete_sent_mail(sent):
+	"""Delete the mail a test sent, with its attachments and share keys."""
+	for doctype in SENT_MAIL:
+		delete_committed_docs(doctype, *sent[doctype])

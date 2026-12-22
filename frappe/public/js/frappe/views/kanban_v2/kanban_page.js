@@ -580,11 +580,12 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	/** Mirrors the server seed. */
 	default_card_fieldnames(meta) {
 		// Check fields read as Yes/No, which says little on a card; users can still add them
-		const usable = (df) =>
-			frappe.model.is_value_type(df.fieldtype) && !df.hidden && df.fieldtype !== "Check";
-		let dfs = meta.fields.filter((df) => df.in_list_view && usable(df));
-		if (!dfs.length) dfs = meta.fields.filter((df) => df.reqd && usable(df));
-		return dfs.map((df) => df.fieldname).slice(0, 6);
+		return frappe.meta
+			.get_display_fields(meta, "in_list_view", {
+				usable: (df) => !df.hidden && df.fieldtype !== "Check",
+			})
+			.map((df) => df.fieldname)
+			.slice(0, 6);
 	}
 
 	/** Same fallback order as the server seed. */
@@ -640,14 +641,12 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 	/** Mirrors `frappe.desk.link_preview.get_preview_data`, minus title and image. */
 	default_preview_fieldnames(meta) {
 		const skip = new Set([this.title_field, this.image_field, "name"]);
-		const usable = (df) =>
-			frappe.model.is_value_type(df.fieldtype) &&
-			!df.hidden &&
-			df.fieldtype !== "Check" &&
-			!skip.has(df.fieldname);
-		let dfs = meta.fields.filter((df) => df.in_preview && usable(df));
-		if (!dfs.length) dfs = meta.fields.filter((df) => df.reqd && usable(df));
-		return dfs.map((df) => df.fieldname).slice(0, 6);
+		return frappe.meta
+			.get_display_fields(meta, "in_preview", {
+				usable: (df) => !df.hidden && df.fieldtype !== "Check" && !skip.has(df.fieldname),
+			})
+			.map((df) => df.fieldname)
+			.slice(0, 6);
 	}
 
 	setup_toolbar() {
@@ -753,6 +752,8 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		(this._quick_filter_fields || []).forEach((fn) => {
 			const f = page.fields_dict[fn];
 			if (f) {
+				f.datepicker?.destroy();
+				f.awesomplete?.destroy();
 				f.$wrapper && f.$wrapper.remove();
 				delete page.fields_dict[fn];
 			}
@@ -1348,7 +1349,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		const wrap = document.createElement("div");
 		wrap.className = "inline-flex items-center gap-1";
 
-		wrap.appendChild(this.tag_badge(tags[0], "lg"));
+		wrap.appendChild(this.tag_badge(tags[0], "md"));
 
 		if (tags.length > 1) {
 			const more = document.createElement("span");
@@ -1362,30 +1363,10 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 		return wrap;
 	}
 
-	hash_theme(str) {
-		const themes = ["blue", "green", "amber", "red", "violet"];
-		let hash = 0;
-		const s = String(str || "");
-		for (let i = 0; i < s.length; i++) {
-			hash = (hash * 31 + s.charCodeAt(i)) % 997;
-		}
-		return themes[hash % themes.length];
-	}
-
-	tag_badge(tag, size = "md") {
+	tag_badge(tag, size = "sm") {
 		const MAX_TAG_CHARS = 15;
 		const label = tag.length > MAX_TAG_CHARS ? tag.slice(0, MAX_TAG_CHARS) + "…" : tag;
-		const $badge = frappe.ui.badge({
-			label,
-			theme: this.hash_theme(tag),
-			size,
-			title: tag,
-		});
-		frappe.tags.load_colors().then(() => {
-			const style = frappe.tags.color_style(tag);
-			if (style) $badge.removeAttr("data-theme").attr("style", style);
-		});
-		return $badge[0];
+		return frappe.tags.make(tag, { label, size })[0];
 	}
 
 	age_badge(card) {
@@ -2152,7 +2133,7 @@ frappe.views.KanbanV2Page = class KanbanV2Page {
 			icon.className = "text-ink-gray-5 shrink-0";
 			icon.innerHTML = frappe.utils.icon("tag", "sm");
 			right.appendChild(icon);
-			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "md")));
+			tags.forEach((tag) => right.appendChild(this.tag_badge(tag, "sm")));
 		}
 
 		if (comments || likes) {
@@ -2512,7 +2493,7 @@ frappe.views.KanbanV2View = class KanbanV2View {
  * adds no title, filter bar, quick filters or settings button, and leaves the route alone.
  * Always the v2 engine, whatever the board's "Use Kanban v2" says.
  *
- *   await frappe.require("kanban.bundle.js");
+ *   await frappe.require(["kanban.bundle.js", "kanban.bundle.css"]);
  *   const board = new frappe.views.KanbanV2Embed({
  *     container: frm.fields_dict.tasks_html.wrapper,
  *     board_name: "PROJ-0014",

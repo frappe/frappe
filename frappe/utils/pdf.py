@@ -95,9 +95,9 @@ def get_pdf(
 	options: dict | None = None,
 	output: "PdfWriter" | None = None,
 	print_format: str | None = None,
-	pdf_generator: str = "chrome",
+	pdf_generator: str = "PlutoPrint",
 ):
-	"""Render `html` to PDF with Chromium or PlutoPrint."""
+	"""Render `html` to PDF with PlutoPrint, or with Chromium when PlutoPrint cannot render it."""
 	from pypdf import PdfReader
 
 	from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
@@ -105,7 +105,7 @@ def get_pdf(
 
 	options = dict(options or {})
 	password = options.pop("password", None)
-	if pdf_generator == "PlutoPrint" and not options.get("page-ranges") and plutoprint_can_render(html):
+	if not options.get("page-ranges") and plutoprint_can_render(html):
 		pdf = PDFTransformer(PlutoBrowser(print_format, html, options)).transform_pdf(output=output)
 	else:
 		from frappe.utils.chromium import ChromiumManager
@@ -136,10 +136,23 @@ def encrypt_pdf(content: bytes, password: str) -> bytes:
 	from pypdf import PdfReader, PdfWriter
 
 	writer = PdfWriter(clone_from=PdfReader(io.BytesIO(content)))
-	writer.encrypt(password, algorithm=PDF_ENCRYPTION_ALGORITHM)
+	encrypt_pdf_writer(writer, password)
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
+
+
+def encrypt_pdf_writer(writer: "PdfWriter", password: str) -> None:
+	import stringprep
+
+	password = cstr(password)
+	if password and all(stringprep.in_table_b1(char) for char in password):
+		frappe.throw(
+			_("PDF password cannot contain only invisible characters"), title=_("Invalid PDF Password")
+		)
+
+	# pypdf normalizes a str password but not bytes, and some readers do not normalize the typed one
+	writer.encrypt(password, password.encode(), algorithm=PDF_ENCRYPTION_ALGORITHM)
 
 
 def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
@@ -151,7 +164,7 @@ def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
 def get_plutoprint_pdf(print_format, html, options, output, pdf_generator=None):
 	if pdf_generator != "PlutoPrint":
 		return
-	return get_pdf(html, options, output, print_format=print_format, pdf_generator="PlutoPrint")
+	return get_pdf(html, options, output, print_format=print_format)
 
 
 def get_print_format_styles(soup: "BeautifulSoup") -> list["cssutils.css.Property"]:

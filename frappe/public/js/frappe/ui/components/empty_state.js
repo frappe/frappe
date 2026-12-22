@@ -8,6 +8,7 @@ frappe.provide("frappe.ui");
  * @property {"solid"|"subtle"|"outline"|"ghost"} [variant] Button look (defaults: subtle for buttons, ghost for links).
  * @property {"gray"|"red"} [theme]
  * @property {string} [icon] Leading lucide icon.
+ * @property {string} [icon_right] Trailing lucide icon, on a button.
  * @property {function} [onclick] Renders the action as a button (element form only).
  * @property {string} [href] Renders the action as a link (opens in a new tab). Code-running schemes are refused.
  * @property {string} [css_class] Extra classes on this action (e.g. a hook a caller wires clicks to).
@@ -69,6 +70,7 @@ function build_action(action) {
 		variant: action.variant,
 		theme: action.theme,
 		icon: action.icon,
+		icon_right: action.icon_right,
 		size: action.size,
 		css_class: action.css_class,
 		onclick: action.onclick,

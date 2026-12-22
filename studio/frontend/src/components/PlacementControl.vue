@@ -15,30 +15,19 @@
 							'!items-start': option.includes('top'),
 							'!items-end': option.includes('bottom'),
 						}"
+						@mouseenter="hoveredSlot = getSlot(option)"
+						@mouseleave="hoveredSlot = null"
+						@click="setAlignment(option)"
+						@dblclick="setAlignment(option, true)"
 					>
 						<div
-							@click="setAlignment(option)"
-							@dblclick="setAlignment(option, true)"
-							class="flex size-1 items-center justify-center rounded-full bg-surface-gray-8 opacity-50 group-hover/option:hidden"
+							class="flex size-1 items-center justify-center rounded-full bg-surface-gray-8 opacity-50"
+							:class="{ 'group-hover/option:hidden': !isDistributed }"
 						></div>
 						<div
-							@click="setAlignment(option)"
-							@dblclick="setAlignment(option, true)"
-							class="hidden gap-[2px] hover:opacity-100 group-hover/option:flex"
-							:class="{
-								'flex-row': direction === 'row',
-								'flex-col': direction === 'column',
-								'items-center':
-									(direction === 'column' &&
-										(option === 'top-middle' || option === 'middle-middle' || option === 'bottom-middle')) ||
-									(direction === 'row' &&
-										(option === 'middle-left' || option === 'middle-middle' || option === 'middle-right')),
-								'items-end':
-									(direction === 'column' &&
-										(option === 'top-right' || option === 'middle-right' || option === 'bottom-right')) ||
-									(direction === 'row' &&
-										(option === 'bottom-left' || option === 'bottom-middle' || option === 'bottom-right')),
-							}"
+							v-if="!isDistributed"
+							class="hidden w-5 gap-[2px] hover:opacity-100 group-hover/option:flex"
+							:style="previewStyle(option)"
 						>
 							<div
 								class="rounded-1 bg-surface-gray-8"
@@ -66,13 +55,7 @@
 				</div>
 				<div
 					class="pointer-events-none absolute top-0 flex h-full w-full cursor-pointer gap-[2px] rounded-1 p-1.5"
-					:style="
-						{
-							'flex-direction': direction,
-							'justify-content': justifyContent,
-							'align-items': alignItems,
-						} as StyleValue
-					"
+					:style="selectedOverlayStyle"
 				>
 					<div
 						class="rounded-1 bg-surface-gray-9"
@@ -96,13 +79,40 @@
 						}"
 					></div>
 				</div>
+				<div
+					v-if="isDistributed && hoveredSlot"
+					class="pointer-events-none absolute top-0 flex h-full w-full cursor-pointer gap-[2px] rounded-1 p-1.5 opacity-40"
+					:style="hoverOverlayStyle"
+				>
+					<div
+						class="rounded-1 bg-surface-gray-8"
+						:class="{
+							'h-1 w-2': direction === 'column',
+							'h-2 w-1': direction === 'row',
+						}"
+					></div>
+					<div
+						class="rounded-1 bg-surface-gray-8"
+						:class="{
+							'h-1 w-3': direction === 'column',
+							'h-3 w-1': direction === 'row',
+						}"
+					></div>
+					<div
+						class="rounded-1 bg-surface-gray-8"
+						:class="{
+							'h-1 w-2': direction === 'column',
+							'h-2 w-1': direction === 'row',
+						}"
+					></div>
+				</div>
 			</div>
 		</div>
 	</div>
 </template>
 <script setup lang="ts">
 import blockController from "@/utils/blockController"
-import { computed, StyleValue } from "vue"
+import { type CSSProperties, computed, ref } from "vue"
 import InputLabel from "@/components/InputLabel.vue"
 
 defineProps<{ label?: string }>()
@@ -123,47 +133,56 @@ const direction = computed(() => (blockController.getStyle("flexDirection") || "
 const justifyContent = computed(() => (blockController.getStyle("justifyContent") || "flex-start") as string)
 const alignItems = computed(() => (blockController.getStyle("alignItems") || "stretch") as string)
 
-const setAlignment = (alignment: string, spaceBetween: boolean = false) => {
-	switch (alignment) {
-		case "top-right":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "flex-end" : "flex-start")
-			blockController.setStyle("alignItems", direction.value === "row" ? "flex-start" : "flex-end")
-			break
-		case "top-middle":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "center" : "flex-start")
-			blockController.setStyle("alignItems", direction.value === "row" ? "flex-start" : "center")
-			break
-		case "top-left":
-			blockController.setStyle("justifyContent", "flex-start")
-			blockController.setStyle("alignItems", "flex-start")
-			break
-		case "middle-right":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "flex-end" : "center")
-			blockController.setStyle("alignItems", direction.value === "row" ? "center" : "flex-end")
-			break
-		case "middle-middle":
-			blockController.setStyle("justifyContent", "center")
-			blockController.setStyle("alignItems", "center")
-			break
-		case "middle-left":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "flex-start" : "center")
-			blockController.setStyle("alignItems", direction.value === "row" ? "center" : "flex-start")
-			break
-		case "bottom-right":
-			blockController.setStyle("justifyContent", "flex-end")
-			blockController.setStyle("alignItems", "flex-end")
-			break
-		case "bottom-middle":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "center" : "flex-end")
-			blockController.setStyle("alignItems", direction.value === "row" ? "flex-end" : "center")
-			break
-		case "bottom-left":
-			blockController.setStyle("justifyContent", direction.value === "row" ? "flex-start" : "flex-end")
-			blockController.setStyle("alignItems", direction.value === "row" ? "flex-end" : "flex-start")
-			break
+const toFlex = (s: string) =>
+	s === "top" || s === "left" ? "flex-start" : s === "middle" ? "center" : "flex-end"
+
+const isDistributed = computed(() => isSpacing(justifyContent.value))
+const hoveredSlot = ref<string | null>(null)
+
+const getSlot = (option: string) => {
+	const [vertical, horizontal] = option.split("-")
+	return direction.value === "row" ? vertical : horizontal
+}
+
+const hoverAlignItems = computed(() =>
+	isDistributed.value && hoveredSlot.value ? toFlex(hoveredSlot.value) : alignItems.value,
+)
+
+const selectedOverlayStyle = computed<CSSProperties>(() => ({
+	flexDirection: direction.value as CSSProperties["flexDirection"],
+	justifyContent: justifyContent.value as CSSProperties["justifyContent"],
+	alignItems: alignItems.value,
+}))
+
+const hoverOverlayStyle = computed<CSSProperties>(() => ({
+	flexDirection: direction.value as CSSProperties["flexDirection"],
+	justifyContent: justifyContent.value as CSSProperties["justifyContent"],
+	alignItems: hoverAlignItems.value,
+}))
+
+const previewStyle = (option: string): CSSProperties => {
+	const [vertical, horizontal] = option.split("-")
+	const isRow = direction.value === "row"
+	return {
+		flexDirection: direction.value as CSSProperties["flexDirection"],
+		justifyContent: toFlex(isRow ? horizontal : vertical),
+		alignItems: toFlex(isRow ? vertical : horizontal),
 	}
+}
+
+const isSpacing = (v: string) => v.startsWith("space-")
+
+const setAlignment = (alignment: string, spaceBetween: boolean = false) => {
+	const [vertical, horizontal] = alignment.split("-")
+	const isRow = direction.value === "row"
+	blockController.setStyle("alignItems", toFlex(isRow ? vertical : horizontal))
 	if (spaceBetween) {
-		blockController.setStyle("justifyContent", "space-between")
+		blockController.setStyle(
+			"justifyContent",
+			isSpacing(justifyContent.value) ? toFlex(isRow ? horizontal : vertical) : "space-between",
+		)
+	} else if (!isSpacing(justifyContent.value)) {
+		blockController.setStyle("justifyContent", toFlex(isRow ? horizontal : vertical))
 	}
 }
 </script>

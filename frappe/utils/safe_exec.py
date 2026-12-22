@@ -428,6 +428,14 @@ def validate_request_address(ip: str):
 	except ValueError:
 		raise BlockedRequest(f"Could not parse address: {ip}")
 
+	if addr.version == 6:
+		if addr.is_site_local:
+			raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+		# Python reports NAT64 and IPv4-compatible addresses as global; check the embedded IPv4
+		if addr in ipaddress.ip_network("64:ff9b::/96") or addr in ipaddress.ip_network("::/96"):
+			addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+
 	if not addr.is_global:
 		raise BlockedRequest("Requests to internal network addresses are not permitted")
 
@@ -525,6 +533,58 @@ def make_safe_request(method: str, url: str, **kwargs):
 	if kwargs.get("timeout") is None:
 		kwargs["timeout"] = SAFE_REQUEST_TIMEOUT
 	return frappe.integrations.utils.make_request(method, url, session=get_safe_request_session(), **kwargs)
+
+
+class SafeFrappeClient:
+	"""FrappeClient for scripts: requests use the guarded session, which is not reachable from the script."""
+
+	_allowed_methods = frozenset(
+		{
+			"get_list",
+			"get_doc",
+			"get_value",
+			"insert",
+			"insert_many",
+			"update",
+			"bulk_update",
+			"delete",
+			"submit",
+			"cancel",
+			"set_value",
+			"rename_doc",
+			"get_api",
+			"post_api",
+			"get_request",
+			"post_request",
+			"logout",
+		}
+	)
+
+	def __init__(
+		self,
+		url,
+		username=None,
+		password=None,
+		verify=True,
+		api_key=None,
+		api_secret=None,
+		frappe_authorization_source=None,
+	):
+		self._client = FrappeClient(
+			url,
+			verify=verify,
+			api_key=api_key,
+			api_secret=api_secret,
+			frappe_authorization_source=frappe_authorization_source,
+		)
+		self._client.session = get_safe_request_session()
+		if username and password:
+			self._client._login(username, password)
+
+	def __getattr__(self, name):
+		if name not in SafeFrappeClient._allowed_methods:
+			raise AttributeError(name)
+		return getattr(self._client, name)
 
 
 def make_safe_get_request(url: str, **kwargs):
@@ -708,7 +768,7 @@ def exec_safe_globals():
 	render_safe = render_safe_globals()
 	exec_safe = NamespaceDict(
 		run_script=run_script,
-		FrappeClient=FrappeClient,
+		FrappeClient=SafeFrappeClient,
 		get_visible_columns=get_visible_columns,
 		frappe=NamespaceDict(
 			call=call_whitelisted_function,

@@ -60,6 +60,9 @@ def mark_as_seen(note: str):
 	note: Note = frappe.get_doc("Note", note)
 	note.check_permission("read")
 	current_user = frappe.session.user
+	# `frappe.set_user` resets the session, keep it to restore it afterwards.
+	sid = frappe.session.sid
+	session_data = frappe.session.data
 
 	# Save as Administrator so marking a public note as seen does not expose
 	# the viewing user through standard owner/modified_by metadata.
@@ -70,6 +73,8 @@ def mark_as_seen(note: str):
 			note.save(ignore_version=True)
 	finally:
 		frappe.set_user(current_user)
+		frappe.session.sid = sid
+		frappe.session.data = session_data
 
 
 def get_permission_query_conditions(user):
@@ -98,7 +103,7 @@ def reset_notes():
 	return frappe.cache.get_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}")
 
 
-def _get_unseen_notes():
+def _get_unseen_notes(login_manager):
 	from frappe.query_builder.terms import ParameterizedValueWrapper, SubQuery
 
 	note = frappe.qb.DocType("Note")
@@ -111,10 +116,10 @@ def _get_unseen_notes():
 			(note.notify_on_login == 1)
 			& (note.expire_notification_on > frappe.utils.now())
 			& (
-				ParameterizedValueWrapper(frappe.session.user).notin(
+				ParameterizedValueWrapper(login_manager.user).notin(
 					SubQuery(frappe.qb.from_(nsb).select(nsb.user).where(nsb.parent == note.name))
 				)
 			)
 		)
 	).run(as_dict=1)
-	frappe.cache.set_value(f"{UNSEEN_NOTES_KEY}{frappe.session.user}", results)
+	frappe.cache.set_value(f"{UNSEEN_NOTES_KEY}{login_manager.user}", results)

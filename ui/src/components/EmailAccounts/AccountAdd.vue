@@ -145,7 +145,7 @@ import { Button, ErrorMessage, ScrollArea, toast } from "frappe-ui";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import AccountFields from "./AccountFields.vue";
-import BackHeader from "./BackHeader.vue";
+import BackHeader from "../Settings/BackHeader.vue";
 import Banner from "./Banner.vue";
 import GmailConnect from "./GmailConnect.vue";
 import GmailForm from "./GmailForm.vue";

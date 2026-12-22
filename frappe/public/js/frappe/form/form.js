@@ -11,6 +11,7 @@ import "./success_action";
 import "./script_manager";
 import "./script_helpers";
 import "./sidebar/form_sidebar";
+import "./mobile_overview";
 import "./footer/footer";
 import "./form_tour";
 import { UndoManager } from "./undo_manager";
@@ -68,7 +69,10 @@ frappe.ui.form.get_breadcrumbs = function (frm) {
 	let title = frappe.model.get_doc_title(frm.doc);
 	title = __(title);
 	if (frappe.utils.is_html(title)) title = strip_html(title);
-	items.push({ label: title });
+	const { MobileOverview } = frappe.ui.form;
+	items.push({
+		label: MobileOverview.shows_title(frm) ? MobileOverview.get_page_title(frm) : title,
+	});
 
 	return items;
 };
@@ -332,6 +336,7 @@ frappe.ui.form.Form = class FrappeForm {
 		}
 
 		this.dashboard = new frappe.ui.form.Dashboard(dashboard_parent, this);
+		this.mobile_overview = new frappe.ui.form.MobileOverview(this);
 
 		this.tour = new frappe.ui.form.FormTour({
 			frm: this,
@@ -812,6 +817,7 @@ frappe.ui.form.Form = class FrappeForm {
 		} else {
 			this.layout.wrapper.find(".form-page").prepend($dashboard);
 		}
+		this.mobile_overview.attach_wrapper();
 
 		old_wrapper.remove();
 
@@ -987,6 +993,7 @@ frappe.ui.form.Form = class FrappeForm {
 		this.viewers.refresh();
 
 		this.dashboard.refresh();
+		this.mobile_overview.refresh();
 		this.page.set_breadcrumbs(frappe.ui.form.get_breadcrumbs(this));
 
 		this.show_submit_message();
@@ -1294,6 +1301,7 @@ frappe.ui.form.Form = class FrappeForm {
 				method: "frappe.desk.form.linked_with.cancel_all_linked_docs",
 				args: args,
 				freeze: true,
+				freeze_message: __("Cancelling documents..."),
 				callback: (resp) => {
 					if (resp.exc) {
 						return me.handle_save_fail(btn, on_error);
@@ -1851,7 +1859,7 @@ frappe.ui.form.Form = class FrappeForm {
 			frm: this,
 			subject: __(this.meta.name) + ": " + this.docname,
 			recipients: this.doc.email || this.doc.email_id || this.doc.contact_email,
-			attach_document_print: true,
+			attach_document_print: opts?.attach_document_print ?? true,
 			message: message,
 			// Use layout default email template if one is set
 			email_template: this._layout_email_template || undefined,
@@ -1957,11 +1965,17 @@ frappe.ui.form.Form = class FrappeForm {
 		this.footnote_area = frappe.utils.set_footnote(this.footnote_area, this.body, txt);
 	}
 
-	add_custom_button(label, fn, group, type = "default") {
+	/**
+	 * Add a button to the form's toolbar, or to a dropdown named `group`.
+	 *
+	 * `mobile_icon`, the name of an icon, shows only in the phone menu: on the button's own row
+	 * or, when it has a `group`, on the group's. One button per group is enough to set it.
+	 */
+	add_custom_button(label, fn, group, type = "default", mobile_icon) {
 		// temp! old parameter used to be icon
 		if (group && group.indexOf("fa fa-") !== -1) group = null;
 
-		let btn = this.page.add_inner_button(label, fn, group, type);
+		let btn = this.page.add_inner_button(label, fn, group, type, false, mobile_icon);
 		if (btn) {
 			this.custom_buttons[label] = btn;
 		}

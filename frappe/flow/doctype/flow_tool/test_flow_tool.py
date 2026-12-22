@@ -153,11 +153,11 @@ class TestFlowToolSystemGenerated(IntegrationTestCase):
 		):
 			with (
 				self.subTest(label),
-				self.assertRaisesRegex(frappe.ValidationError, "Cannot delete system-generated"),
+				self.assertRaisesRegex(frappe.ValidationError, "Cannot delete standard"),
 			):
 				change()
 		for field, value, error in (
-			("is_system_generated", 0, "Cannot remove the system-generated flag"),
+			("is_system_generated", 0, "Cannot turn off Is Standard"),
 			("import_path", "frappe.flow.tools.builtins.execute", "Cannot change Import Path"),
 			("description", "Updated description.", "Cannot change Description"),
 		):

@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 
 import warnings
+from contextlib import suppress
 from unittest.mock import patch
 
 import frappe
@@ -15,6 +16,12 @@ from frappe.utils import get_site_url
 @whitelist_for_tests(methods=["GET"])
 def _get_only_marker():
 	return "executed"
+
+
+@whitelist_for_tests(methods=["POST"])
+def _post_only_marker(*args, **kwargs):
+	frappe.flags.post_only_marker_ran = True
+	return []
 
 
 class TestClient(IntegrationTestCase):
@@ -131,6 +138,30 @@ class TestClient(IntegrationTestCase):
 		frappe.local.form_dict = frappe._dict(method="frappe.tests.test_client._get_only_marker")
 
 		self.assertRaises(frappe.PermissionError, upload_file)
+
+	def test_dispatchers_respect_method_http_restriction(self):
+		"""A dispatcher runs the method it is given only for HTTP methods that method accepts."""
+		from frappe.desk.search import search_widget
+		from frappe.desk.treeview import get_all_nodes
+		from frappe.model.mapper import make_mapped_doc, map_docs
+
+		path = "frappe.tests.test_client._post_only_marker"
+		dispatchers = {
+			"search_widget": lambda: search_widget("ToDo", "", query=path),
+			"get_all_nodes": lambda: get_all_nodes("ToDo", "ToDo", "", path),
+			"make_mapped_doc": lambda: make_mapped_doc(path, "x"),
+			"map_docs": lambda: map_docs(path, '["x"]', "{}"),
+		}
+		self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+		with self.set_user("test@example.com"):
+			for name, dispatch in dispatchers.items():
+				for http_method, runs in (("GET", False), ("POST", True)):
+					with self.subTest(name, http_method=http_method):
+						frappe.local.request = frappe._dict(method=http_method)
+						frappe.flags.post_only_marker_ran = False
+						with suppress(frappe.PermissionError):
+							dispatch()
+						self.assertEqual(frappe.flags.post_only_marker_ran, runs)
 
 	def test_run_doc_method(self):
 		from frappe.handler import execute_cmd
@@ -416,6 +447,42 @@ class TestClient(IntegrationTestCase):
 		)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_count("ToDo"))), 1)
 		self.assertEqual(len(deprecations(lambda: frappe.client.get_list("ToDo"))), 1)
+
+	def test_a_save_keeps_the_rows_of_other_documents(self):
+		from frappe.client import insert, save, set_value
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.core.doctype.user_permission.test_user_permission import create_user
+
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items"}],
+			permissions=[{"role": "_Test Role", "read": 1, "write": 1, "create": 1, "if_owner": 1}],
+		).insert()
+		self.addCleanup(parent.delete, force=True)
+		user = create_user("test_client_child_rows@example.com", "_Test Role")
+		other = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "other"}]}).insert()
+		row = {"name": other.items[0].name, "some_fieldname": "sent"}
+
+		with self.set_user(user.name):
+			doc = frappe.get_doc({"doctype": parent.name, "items": [{"some_fieldname": "own"}]}).insert()
+			sent = doc.as_dict()
+			save(sent | {"items": [*sent["items"], row]})
+			set_value(parent.name, doc.name, "items", [row])
+			insert(
+				{
+					"doctype": child,
+					"parenttype": parent.name,
+					"parent": doc.name,
+					"parentfield": "items",
+					**row,
+				}
+			)
+
+		self.assertEqual(
+			frappe.db.get_value(child, row["name"], ["parent", "some_fieldname"]), (other.name, "other")
+		)
+		doc.reload()
+		self.assertEqual([d.some_fieldname for d in doc.items], ["sent", "sent"])
 
 	def test_get_value_on_single_respects_permlevel(self):
 		from frappe.core.doctype.doctype.test_doctype import new_doctype

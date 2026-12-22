@@ -28,6 +28,7 @@ from frappe.frappeclient import AuthError, FrappeClient
 from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
+from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_datetime, get_site_url, get_url, get_user_by_email, now
 from frappe.utils.data import add_to_date, sha256_hash
@@ -76,16 +77,25 @@ class TestAuth(IntegrationTestCase):
 
 	@classmethod
 	def tearDownClass(cls):
-		frappe.db.rollback()
 		if user := get_user_by_email(cls.test_user_email):
-			frappe.delete_doc("User", user, force=True)
+			emails = frappe.get_all(
+				"Email Queue Recipient", {"recipient": cls.test_user_email}, pluck="parent"
+			)
+			delete_committed_docs("Email Queue", *emails)
+			delete_committed_docs("User", user)
 		frappe.local.request_ip = None
 		frappe.form_dict.email = None
 		frappe.local.response["http_status_code"] = None
-		frappe.db.commit()
 
 	def set_system_settings(self, k, v):
 		frappe.db.set_single_value("System Settings", k, v)
+		frappe.clear_cache()
+		frappe.db.commit()
+
+	def restore_system_settings(self, previous):
+		for field, (value, default) in previous.items():
+			frappe.db.set_single_value("System Settings", field, value)
+			frappe.db.set_default(field, default)
 		frappe.clear_cache()
 		frappe.db.commit()
 
@@ -164,6 +174,14 @@ class TestAuth(IntegrationTestCase):
 			frappe.form_dict.update({"usr": "unknown_auth@example.com", "pwd": "wrong_pwd_012"})
 			with self.assertRaises(frappe.AuthenticationError):
 				LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		self.addCleanup(frappe.form_dict.clear)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
 		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
 
 	def test_unknown_account_checks_a_password_hash(self):
@@ -308,11 +326,16 @@ class TestAuth(IntegrationTestCase):
 		from frappe.utils import add_days, set_request, today
 
 		system_settings = frappe.get_doc("System Settings")
+		# saving also copies the fields to the site defaults, which the cleanup restores too
+		previous = {
+			field: (system_settings.get(field), frappe.db.get_default(field))
+			for field in ("enable_two_factor_auth", "two_factor_method")
+		}
+		self.addCleanup(self.restore_system_settings, previous)
 		system_settings.enable_two_factor_auth = 1
 		system_settings.two_factor_method = "OTP App"
 		system_settings.flags.ignore_mandatory = True
 		system_settings.save(ignore_permissions=True)
-		self.addCleanup(self.set_system_settings, "enable_two_factor_auth", 0)
 
 		self.set_system_settings("force_user_to_reset_password", 1)
 		self.addCleanup(self.set_system_settings, "force_user_to_reset_password", 0)
@@ -377,10 +400,12 @@ class TestAuth(IntegrationTestCase):
 
 		self.addCleanup(frappe.form_dict.clear)
 		self.addCleanup(self.set_system_settings, "default_app", "")
-		for doctype, field in (("Website Settings", "home_page"), ("Portal Settings", "default_portal_home")):
-			self.addCleanup(
-				frappe.db.set_single_value, doctype, field, frappe.db.get_single_value(doctype, field)
-			)
+		self.addCleanup(
+			frappe.db.set_single_value,
+			"Website Settings",
+			"home_page",
+			frappe.db.get_single_value("Website Settings", "home_page"),
+		)
 		self.addCleanup(frappe.db.set_value, "Role", "System Manager", "home_page", None)
 		self.addCleanup(frappe.db.set_value, "User", self.test_user, "default_workspace", None)
 
@@ -394,14 +419,10 @@ class TestAuth(IntegrationTestCase):
 			frappe.db.set_single_value("Website Settings", "home_page", "about")
 			self.assertEqual(home_page_after_login(), app_home)
 
-			frappe.db.set_single_value("Portal Settings", "default_portal_home", "/contact")
-			self.assertEqual(home_page_after_login(), app_home)
-
 			frappe.db.set_value("User", self.test_user, "default_workspace", "Users")
 			self.assertEqual(home_page_after_login(), "/desk/users")
 
 			frappe.db.set_value("User", self.test_user, "default_workspace", None)
-			frappe.db.set_single_value("Portal Settings", "default_portal_home", None)
 			with self.patch_hooks({"role_home_page": {"System Manager": ["orders"]}}):
 				self.assertEqual(home_page_after_login(), "orders")
 
@@ -566,6 +587,29 @@ class TestAllowedReferrer(UnitTestCase):
 		frappe.local.request = None
 
 
+class TestRequestIP(UnitTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
+
+
 class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 	"""Header-authenticated requests must honour the user's `restrict_ip` allowlist.
 
@@ -574,23 +618,17 @@ class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 	`Authorization` header takes neither path, so `validate_auth` has to enforce it.
 	"""
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_ip_restriction@test.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_ip_restriction@test.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API IP Restricted")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API IP Restricted")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-		frappe.db.commit()
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)
@@ -656,21 +694,17 @@ class TestAPIKeyAuthFailureLog(IntegrationTestCase):
 
 	SUBJECT = "API key authentication failed%"
 
-	@classmethod
-	def setUpClass(cls):
-		super().setUpClass()
-		cls.user_email = "test_api_auth_failure@example.com"
-		if not (user := get_user_by_email(cls.user_email)):
+	def setUp(self):
+		self.user_email = "test_api_auth_failure@example.com"
+		if not (user := get_user_by_email(self.user_email)):
 			user = (
-				frappe.get_doc(doctype="User", email=cls.user_email, first_name="API Auth Failure")
+				frappe.get_doc(doctype="User", email=self.user_email, first_name="API Auth Failure")
 				.insert(ignore_permissions=True)
 				.name
 			)
-		cls.user = user
-		cls.api_secret = generate_keys(cls.user)["api_secret"]
-		cls.api_key = frappe.db.get_value("User", cls.user, "api_key")
-
-	def setUp(self):
+		self.user = user
+		self.api_secret = generate_keys(self.user)["api_secret"]
+		self.api_key = frappe.db.get_value("User", self.user, "api_key")
 		self._request = getattr(frappe.local, "request", None)
 		self._request_ip = getattr(frappe.local, "request_ip", None)
 		self._login_manager = getattr(frappe.local, "login_manager", None)
@@ -948,3 +982,143 @@ class TestSessionExpiry(FrappeAPITestCase):
 		frappe.local.response["session_expired"] = 1
 		with self.assertRaises(frappe.PermissionError):
 			frappe.is_whitelisted(not_whitelisted)
+
+
+class TestCSRFForEverySession(FrappeAPITestCase):
+	PORTAL_EMAIL = "csrf_portal_user@example.com"
+	PASSWORD = "Csrf-portal-pw-9!"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.portal_user = get_user_by_email(cls.PORTAL_EMAIL)
+		if not cls.portal_user:
+			cls.portal_user = (
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": cls.PORTAL_EMAIL,
+						"first_name": "CSRF Portal",
+						"user_type": "Website User",
+						"new_password": cls.PASSWORD,
+						"send_welcome_email": 0,
+					}
+				)
+				.insert(ignore_permissions=True)
+				.name
+			)
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", cls.portal_user, force=True)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		super().tearDownClass()
+
+	@property
+	def browser(self) -> dict:
+		return {"Sec-Fetch-Site": "same-origin", "Origin": self.site_url.rstrip("/")}
+
+	OTHER_ORIGINS = (
+		{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+		{"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"},
+		{"Host": "erp.example.com", "Origin": "https://evil.example"},
+		{"Host": "erp.example.com:8080", "Origin": "http://erp.example.com:9000"},
+	)
+
+	def login_as(self, user: str):
+		from frappe.auth import CookieManager, LoginManager
+		from frappe.utils import set_request
+
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
+			frappe.local.cookie_manager = CookieManager()
+			frappe.local.login_manager = LoginManager()
+			frappe.local.login_manager.login_as(user)
+			return frappe.local.session_obj
+
+	def test_every_session_gets_a_token(self):
+		session = self.login_as(self.portal_user)
+		self.assertTrue(session.data.data.csrf_token)
+
+	def test_post_from_another_origin_needs_the_session_token(self):
+		session = self.login_as(self.portal_user)
+		path = self.method("frappe.auth.get_logged_user")
+		data = {"sid": session.sid}
+		token = {"X-Frappe-CSRF-Token": session.data.data.csrf_token}
+
+		for headers in self.OTHER_ORIGINS:
+			with self.subTest(headers=headers):
+				self.assertEqual(self.post(path, data, headers=headers).status_code, 400)
+				response = self.post(path, data, headers=headers | token)
+				self.assertEqual(response.json["message"], self.portal_user)
+
+		# a page on the site itself may hold a stale token, e.g. after logging in without a reload
+		stale = {"X-Frappe-CSRF-Token": "stale"}
+		self.assertEqual(self.post(path, data, headers=self.browser | stale).status_code, 200)
+		# plain HTTP behind a proxy that passes Host without the port
+		proxied = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
+		self.assertEqual(self.post(path, data, headers=proxied | stale).status_code, 200)
+		self.assertEqual(
+			self.post(path, data).status_code, 200, "requests without browser headers are scripts"
+		)
+
+	def test_session_without_a_token_gets_one(self):
+		session = self.login_as(self.portal_user)
+		session.data.data.pop("csrf_token")
+		session.update(force=True)
+		path = self.method("frappe.auth.get_logged_user")
+		data = {"sid": session.sid}
+
+		other_origin = self.OTHER_ORIGINS[0]
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 400)
+		self.assertEqual(self.post(path, data, headers=self.browser).status_code, 200)
+		Sessions = frappe.qb.DocType("Sessions")
+		stored = (
+			frappe.qb.from_(Sessions)
+			.select(Sessions.sessiondata)
+			.where(Sessions.sid == session.sid_hash)
+			.run()
+		)[0][0]
+		token = frappe.parse_json(stored).get("csrf_token")
+		self.assertTrue(token)
+		self.assertEqual(self.post(path, data, headers=other_origin).status_code, 400)
+		headers = other_origin | {"X-Frappe-CSRF-Token": token}
+		self.assertEqual(self.post(path, data, headers=headers).status_code, 200)
+
+	def test_login_needs_a_same_origin_post(self):
+		path = self.method("login")
+		credentials = {"usr": self.PORTAL_EMAIL, "pwd": self.PASSWORD}
+
+		self.assertEqual(self.get(path, credentials).status_code, 403)
+		cross_site = {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
+		self.assertEqual(self.post(path, credentials, headers=cross_site).status_code, 403)
+		sibling = {"Sec-Fetch-Site": "same-site", "Origin": "https://other.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=sibling).status_code, 403)
+		self.assertEqual(
+			self.post(path, credentials, headers={"Origin": "https://evil.example"}).status_code, 403
+		)
+		self.assertEqual(self.post(path, credentials, headers={"Origin": "http://["}).status_code, 403)
+		self.assertEqual(self.post(path, credentials, headers=self.browser).status_code, 200)
+		# plain HTTP sends no Sec-Fetch-Site, and a proxy may pass Host without the port
+		other_port = {"Host": "erp.example.com", "Origin": "http://erp.example.com:8080"}
+		self.assertEqual(self.post(path, credentials, headers=other_port).status_code, 200)
+		# Werkzeug's request.host is empty for a host name with an underscore
+		underscore = {"Host": "test_site_2:8000", "Origin": "http://test_site_2:8000"}
+		self.assertEqual(self.post(path, credentials, headers=underscore).status_code, 200)
+		underscore_other = {"Host": "test_site_2:8000", "Origin": "http://evil.example"}
+		self.assertEqual(self.post(path, credentials, headers=underscore_other).status_code, 403)
+		# a proxy may pass the default port, which Origin leaves out
+		for host, origin in (
+			("erp.example.com:80", "http://erp.example.com"),
+			("erp.example.com:443", "https://erp.example.com"),
+		):
+			default_port = {"Host": host, "Origin": origin}
+			self.assertEqual(self.post(path, credentials, headers=default_port).status_code, 200)
+		wrong_port = {"Host": "erp.example.com:443", "Origin": "http://erp.example.com"}
+		self.assertEqual(self.post(path, credentials, headers=wrong_port).status_code, 403)
+		self.assertEqual(
+			self.post(path, credentials).status_code, 200, "scripts log in without browser headers"
+		)

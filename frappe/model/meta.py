@@ -18,6 +18,7 @@ Example:
 import json
 import os
 import typing
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
 import frappe
@@ -232,6 +233,24 @@ class Meta(Document):
 
 	def get_image_fields(self):
 		return self.get("fields", {"fieldtype": "Attach Image"})
+
+	def get_display_fields(self, flag: str, usable: Callable | None = None) -> list:
+		"""Fields that sum up a record, for link previews, Kanban cards and the like.
+
+		Value fields with `flag` set (such as in_preview), else the mandatory ones.
+
+		`usable(df)` narrows both lists."""
+
+		def is_usable_field(df):
+			return (
+				df.fieldtype not in NO_VALUE_FIELDS
+				and df.fieldtype not in table_fields
+				and (usable is None or usable(df))
+			)
+
+		return [df for df in self.fields if df.get(flag) and is_usable_field(df)] or [
+			df for df in self.fields if df.reqd and is_usable_field(df)
+		]
 
 	def get_code_fields(self):
 		return self.get("fields", {"fieldtype": "Code"})
@@ -864,12 +883,6 @@ class Meta(Document):
 				data.non_standard_fieldnames[link.link_doctype] = link.link_fieldname
 			elif link.is_child_table:
 				data.internal_links[link.parent_doctype] = [link.table_fieldname, link.link_fieldname]
-
-	def get_row_template(self):
-		return self.get_web_template(suffix="_row")
-
-	def get_list_template(self):
-		return self.get_web_template(suffix="_list")
 
 	def get_web_template(self, suffix=""):
 		"""Return the relative path of the row template for this doctype."""

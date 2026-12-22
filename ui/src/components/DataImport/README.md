@@ -44,7 +44,40 @@ const dataImport = useDataImport(name, { doctype: "CRM Lead" });
 - `@new-import` is optional. When set, a finished import offers "Start new
   import" (and Retry steps back unless the run timed out); open a new import of
   that document type.
-- The wizard fills its parent's height, so it works in a page or a `Dialog`.
+- By default each step sits in a bordered card, for a page.
+
+## In a Dialog or a BottomSheet
+
+Set `frameless` when the wizard sits on a surface that is already a frame,
+such as a `Dialog` or a `BottomSheet`. The step has no card. It fills the
+parent's height and scrolls inside it, and the Back and Next row stays at the
+parent's foot. Give the parent a fixed height, and at least 4px of side
+padding: the step's scroll area reaches 4px past the wizard's edges, so focus
+rings are not cut. A `Dialog` and a `BottomSheet` body have more.
+
+```vue
+<Dialog v-model:open="open" title="Import leads" size="5xl">
+  <div class="flex h-[calc(100dvh-16rem)] flex-col">
+    <DataImportWizard :dataImport="dataImport" frameless />
+  </div>
+</Dialog>
+```
+
+Frappe versions before this prop show the card. To check for it at run time,
+read `"frameless" in (DataImportWizard.props ?? {})`.
+
+## On a phone
+
+Below 640px (`usePhone`) the wizard changes its own layout, in every mode:
+
+- one line names the current step ("Step 2 of 4 · Map columns") over the
+  four bars;
+- the count tiles go two by two;
+- the result shows one "Started by" line;
+- Back is an icon button;
+- the Cancel Import confirm is a `BottomSheet`, not a `Dialog`.
+
+See `stories/DataImportWizard.story.vue` for the page, the dialog and the sheet.
 
 ## Moving from DataImport
 

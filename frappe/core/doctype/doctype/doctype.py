@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Union
 
@@ -529,8 +530,12 @@ class DocType(Document):
 		for d in self.get("fields"):
 			if d.fieldtype:
 				if not getattr(d, "fieldname", None):
-					if d.label:
-						d.fieldname = d.label.strip().lower().replace(" ", "_").strip("?")
+					d.fieldname = "".join(
+						c
+						for c in (d.label or "").strip().lower().replace(" ", "_")
+						if c == "_" or unicodedata.category(c)[0] in "LMN"
+					).strip("_")
+					if d.fieldname:
 						if d.fieldname in restricted:
 							d.fieldname = d.fieldname + "1"
 						if d.fieldtype == "Section Break":
@@ -1057,8 +1062,6 @@ class DocType(Document):
 			if not os.path.exists(templates_path):
 				os.makedirs(templates_path)
 			make_boilerplate("templates/controller.html", self.as_dict())
-			make_boilerplate("templates/controller_list.html", self.as_dict())
-			make_boilerplate("templates/controller_row.html", self.as_dict())
 
 	def export_types_to_controller(self):
 		from frappe.modules.utils import get_module_app
@@ -2060,12 +2063,17 @@ def validate_permissions_for_doctype(doctype, for_remove=False, alert=False):
 
 
 def clear_permissions_cache(doctype):
-	from frappe.cache_manager import clear_user_cache
+	from frappe.cache_manager import clear_defaults_cache, global_cache_keys, user_cache_keys
+	from frappe.desk.notifications import clear_notifications
+	from frappe.website.utils import clear_website_cache
 
 	frappe.clear_cache(doctype=doctype)
 	delete_notification_count_for(doctype)
-
-	clear_user_cache()
+	clear_notifications()
+	frappe.cache.delete_key(user_cache_keys)
+	frappe.cache.delete_value(global_cache_keys)
+	clear_defaults_cache()
+	clear_website_cache()
 
 
 def validate_permissions(doctype, for_remove=False, alert=False):

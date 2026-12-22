@@ -282,12 +282,12 @@ def get_notification_logs(limit: int = 20, read: int | None = None):
 	return {"notification_logs": notification_logs, "user_info": user_info}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def mark_all_as_read():
 	_mark_as_read({})
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def mark_as_read(docname: str):
 	if docname:
 		_mark_as_read({"name": str(docname)})

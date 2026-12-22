@@ -1,7 +1,8 @@
 // Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
-import localforage from "localforage";
+const get_localforage = () =>
+	frappe.require("localforage.bundle.js").then(() => frappe.localforage);
 
 frappe.last_edited_communication = {};
 const separator_element = "<div>---</div>";
@@ -849,40 +850,31 @@ frappe.views.CommunicationComposer = class {
 			};
 
 			control.get_pill_html = function (value) {
-				const $tag = frappe.ui.badge({
+				return frappe.ui.tag.html({
 					label: this.get_label(value) || value,
-					size: "lg",
-					icon_right: "x",
 					title: value,
+					avatar: { image: me.get_recipient_avatar(value), label: value },
+					dismissible: true,
 					css_class: "email-composer-recipient-tag tb-selected-value",
-					attrs: { "data-value": encodeURIComponent(value), draggable: "true" },
+					attrs: {
+						"data-value": encodeURIComponent(value),
+						draggable: "true",
+						tabindex: "0",
+						"aria-keyshortcuts": "Delete Backspace",
+						"aria-description": __("Press Delete to remove"),
+					},
 				});
-				const photo = me.get_recipient_avatar(value);
-				$tag.prepend(
-					frappe.ui.avatar.html({
-						image: photo,
-						label: value,
-						size: "xs",
-						css_class: "email-composer-tag-avatar",
-					})
-				);
-				$tag.find(".es-badge__label").addClass("pill-label ellipsis");
-				$tag.find(".es-badge__affix").attr({
-					role: "button",
-					tabindex: 0,
-					"aria-label": __("Remove"),
-				});
-				return $tag[0].outerHTML;
 			};
 
-			control.$multiselect_wrapper.on("mousedown", ".es-badge__affix", (e) => {
+			const remove = (e) => {
 				e.preventDefault();
 				this.remove_recipient(control, $(e.currentTarget).closest(".tb-selected-value"));
-			});
-			control.$multiselect_wrapper.on("keydown", ".es-badge__affix", (e) => {
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				this.remove_recipient(control, $(e.currentTarget).closest(".tb-selected-value"));
+			};
+			control.$multiselect_wrapper.on("mousedown", ".es-tag__dismiss", remove);
+			control.$multiselect_wrapper.on("keydown", ".tb-selected-value", (e) => {
+				if (e.key !== "Delete" && e.key !== "Backspace") return;
+				remove(e);
+				control.$input?.trigger("focus");
 			});
 
 			control.$multiselect_wrapper.on("dragstart", ".tb-selected-value", (e) => {
@@ -1307,6 +1299,8 @@ frappe.views.CommunicationComposer = class {
 		if (this.print_format) delete last_edited.select_print_format;
 		if (this.letter_head != null) delete last_edited.select_letter_head;
 		if (this.print_language) delete last_edited.print_language;
+		if (this.attach_document_print != null && !this.attach_document_print)
+			delete last_edited.attach_document_print;
 		await this.dialog.set_values(last_edited);
 		this.content_set = true;
 	}
@@ -1608,30 +1602,18 @@ frappe.views.CommunicationComposer = class {
 		const size = attachment.file_size
 			? frappe.form.formatters.FileSize(attachment.file_size)
 			: null;
-		const $badge = frappe.ui.badge({
+		const $tag = frappe.ui.tag({
 			label: size ? `${attachment.file_name} (${size})` : attachment.file_name,
 			icon: "paperclip",
-			icon_right: "x",
-			size: "lg",
 			title: attachment.file_name,
 			css_class: "max-w-xs",
+			dismissible: true,
+			ondismiss: () => {
+				this.selected_attachments?.delete(attachment.name);
+				$row.remove();
+			},
 		});
-		$badge.find(".es-badge__label").addClass("pill-label ellipsis");
-
-		const remove = () => {
-			this.selected_attachments?.delete(attachment.name);
-			$row.remove();
-		};
-		$badge
-			.find(".es-badge__affix")
-			.attr({ role: "button", tabindex: 0, "aria-label": __("Remove") })
-			.on("click", remove)
-			.on("keydown", (e) => {
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				remove();
-			});
-		return $row.append($badge);
+		return $row.append($tag);
 	}
 
 	setup_email() {
@@ -1695,13 +1677,17 @@ frappe.views.CommunicationComposer = class {
 	}
 
 	save_item_in_local_forage(key, value) {
-		localforage.setItem(key, value).catch((e) => {
-			if (e) {
-				// silently fail
-				console.log(e);
-				console.warn("[Communication] IndexedDB is full. Cannot save communication draft"); // eslint-disable-line
-			}
-		});
+		get_localforage()
+			.then((localforage) => localforage.setItem(key, value))
+			.catch((e) => {
+				if (e) {
+					// silently fail
+					console.log(e);
+					console.warn(
+						"[Communication] IndexedDB is full. Cannot save communication draft"
+					); // eslint-disable-line
+				}
+			});
 	}
 
 	clear_cache() {
@@ -1712,15 +1698,19 @@ frappe.views.CommunicationComposer = class {
 	delete_saved_draft() {
 		if (this.dialog && this.frm) {
 			for (const suffix of ["", "_use_html"]) {
-				localforage.removeItem(this.frm.doctype + this.frm.docname + suffix).catch((e) => {
-					if (e) {
-						// silently fail
-						console.log(e);
-						console.warn(
-							"[Communication] IndexedDB is full. Cannot save message as draft"
-						);
-					}
-				});
+				get_localforage()
+					.then((localforage) =>
+						localforage.removeItem(this.frm.doctype + this.frm.docname + suffix)
+					)
+					.catch((e) => {
+						if (e) {
+							// silently fail
+							console.log(e);
+							console.warn(
+								"[Communication] IndexedDB is full. Cannot save message as draft"
+							);
+						}
+					});
 			}
 		}
 	}
@@ -1883,6 +1873,7 @@ frappe.views.CommunicationComposer = class {
 		let message = this.message || "";
 		if (!message && this.frm) {
 			const { doctype, docname } = this.frm;
+			const localforage = await get_localforage();
 			message = (await localforage.getItem(doctype + docname)) || "";
 			const use_html = (await localforage.getItem(doctype + docname + "_use_html")) || 0;
 			await this.dialog.set_value("use_html", use_html);

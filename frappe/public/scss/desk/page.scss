@@ -14,13 +14,8 @@
 		}
 
 		.page-indicator-pill {
+			flex-shrink: 0;
 			margin-left: var(--margin-sm);
-
-			.indicator-doc-html {
-				height: 8px;
-				width: 8px;
-				border-radius: inherit;
-			}
 		}
 
 		.sub-heading {

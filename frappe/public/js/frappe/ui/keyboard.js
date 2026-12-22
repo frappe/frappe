@@ -187,12 +187,20 @@ frappe.ui.keys.show_keyboard_shortcut_dialog = () => {
 frappe.ui.keys.get_key = function (e) {
 	var keycode = e.keyCode || e.which;
 	var key = frappe.ui.keys.key_map[keycode] || String.fromCharCode(keycode);
+	let shift = e.shiftKey;
+
+	// non-US layouts type these on other keys, so name them by the US keystroke
+	const typed = frappe.ui.keys.typed_char_map[e.key];
+	if (typed) {
+		shift = typed[1] || (shift && key === typed[0]);
+		key = typed[0];
+	}
 
 	if (e.ctrlKey || e.metaKey) {
 		// add ctrl+ the key
 		key = "ctrl+" + key;
 	}
-	if (e.shiftKey) {
+	if (shift) {
 		// add shift+ the key
 		key = "shift+" + key;
 	}
@@ -329,6 +337,13 @@ frappe.ui.keys.key_map = {
 	190: ">",
 };
 
+frappe.ui.keys.typed_char_map = {
+	"/": ["/", false],
+	"?": ["/", true],
+	"<": ["<", true],
+	">": [">", true],
+};
+
 "abcdefghijklmnopqrstuvwxyz".split("").forEach((letter, i) => {
 	frappe.ui.keys.key_map[65 + i] = letter;
 });
@@ -348,7 +363,8 @@ frappe.ui.keyCode = {
 
 function handle_escape_key(e) {
 	if (!e.isDefaultPrevented()) close_grid_and_dialog();
-	document.activeElement?.blur();
+	// A modal may have already returned focus to the field that opened it.
+	if (document.activeElement === e.target) document.activeElement?.blur();
 	$(document).trigger("escape");
 }
 

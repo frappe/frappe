@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from flow_harness.events import ReasoningEffort
 
+# a custom provider's API (`model.providers.builtin.APIS`)
+ProviderApi = Literal["chat_completions", "anthropic_messages", "responses", "gemini"]
+
 # the sub-agent every session has: a copy of the caller with a fresh context
 GENERAL_AGENT = "general"
 
@@ -53,6 +56,8 @@ class SessionConfig(BaseModel):
 		api_key: Client-supplied model API key, used instead of the daemon's credential
 			store. Redacted in API responses.
 		api_base: Endpoint override that travels with `api_key`.
+		api: The API of a provider Flow does not know, served at `api_base`: `chat_completions`,
+			`anthropic_messages`, `responses` or `gemini`.
 		model_params: Extra provider params sent with every model call.
 		small_model: The model for side jobs such as the title; None uses `model`.
 		suggest_replies: After a run ends, offer the user a few next messages.
@@ -102,6 +107,7 @@ class SessionConfig(BaseModel):
 	credential_id: str | None = None
 	api_key: str | None = None
 	api_base: str | None = None
+	api: ProviderApi | None = None
 	model_params: dict[str, Any] = Field(default_factory=dict)
 	small_model: SmallModelConfig | None = None
 	suggest_replies: bool = False
@@ -146,6 +152,7 @@ class SmallModelConfig(BaseModel):
 		api_key: Client-supplied model API key that replaces the daemon's credential
 			store. Redacted in API responses.
 		api_base: Endpoint override that travels with `api_key`.
+		api: The API of a provider Flow does not know.
 		model_params: Extra provider params for its calls.
 	"""
 
@@ -154,6 +161,7 @@ class SmallModelConfig(BaseModel):
 	model: str = Field(min_length=1)
 	api_key: str | None = None
 	api_base: str | None = None
+	api: ProviderApi | None = None
 	model_params: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -167,6 +175,7 @@ class SubagentConfig(BaseModel):
 		api_key: Client-supplied model API key that replaces the daemon's credential
 			store. Redacted in API responses.
 		api_base: Endpoint override that travels with `api_key`.
+		api: The API of a provider Flow does not know.
 		model_params: Extra provider params for the child's model calls; like `api_key`,
 			never inherited once the child sets its own model.
 		reasoning_effort: How hard the model should think.
@@ -186,6 +195,7 @@ class SubagentConfig(BaseModel):
 	model: str | None = None
 	api_key: str | None = None
 	api_base: str | None = None
+	api: ProviderApi | None = None
 	model_params: dict[str, Any] | None = None
 	reasoning_effort: ReasoningEffort | None = None
 	system_prompt: str | None = None

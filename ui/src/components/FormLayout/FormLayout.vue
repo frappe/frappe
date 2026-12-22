@@ -8,7 +8,7 @@
 			@update:model-value="select"
 			:tabs="visibleTabs"
 			:class="[
-				!hasTabs ? `[&_[role='tablist']]:hidden` : '',
+				hasTabs ? TAB_STRIP : `[&_[role='tablist']]:hidden`,
 				`[&_[role='tabpanel']]:overflow-visible !overflow-visible`,
 			]"
 		>
@@ -224,6 +224,9 @@ function untabPanel(el: Element | ComponentPublicInstance | null) {
 function update(fieldname: string, value: any) {
 	doc.value[fieldname] = value;
 }
+
+const TAB_STRIP =
+	"[&_[role='tablist']]:min-h-10 [&_[role='tablist']]:px-3 sm:[&_[role='tablist']]:px-5";
 
 const { resolve } = useFieldTypes();
 

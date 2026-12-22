@@ -25,8 +25,10 @@ from frappe.automation_engine.registry import clear_automation_cache
 from frappe.automation_engine.runner import RUN, execute_automation
 from frappe.automation_engine.tests.test_relationships import PROVIDER as RELATIONSHIP_PROVIDER
 from frappe.database import get_db
+from frappe.database.utils import _session_isolation
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_query_builder import db_type_is, unimplemented_for
+from frappe.tests.utils import delete_committed_docs
 
 
 def make_automation():
@@ -46,7 +48,7 @@ class TestDrainer(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.db.delete(QUEUE)
-		frappe.db.delete("Automation Flow")
+		delete_all_flows()
 		self.automation = make_automation()
 		# claim_batch commits, so these tests cannot rely on the harness rollback.
 		frappe.db.commit()  # nosemgrep
@@ -55,7 +57,7 @@ class TestDrainer(IntegrationTestCase):
 		for name in frappe.get_all(QUEUE, pluck="name"):
 			clear_effects(name)
 		frappe.db.delete(QUEUE)
-		frappe.db.delete("Automation Flow")
+		delete_all_flows()
 		frappe.db.commit()  # nosemgrep
 
 	def add_row(self, ref_name, run_after=None, status=None):
@@ -491,12 +493,12 @@ class TestDrainer(IntegrationTestCase):
 
 	@unimplemented_for(db_type_is.SQLITE)
 	def test_drain_restores_the_session_isolation_level(self):
-		before = drainer._session_isolation()
+		before = _session_isolation()
 		self.add_row("T0")
 		during = []
-		drain(executor=lambda name: during.append(drainer._session_isolation()))
+		drain(executor=lambda name: during.append(_session_isolation()))
 		self.assertEqual(during, ["READ COMMITTED"])
-		self.assertEqual(drainer._session_isolation(), before)
+		self.assertEqual(_session_isolation(), before)
 
 	def committed_doc(self, values):
 		previous = frappe.flags.skip_automations
@@ -506,7 +508,7 @@ class TestDrainer(IntegrationTestCase):
 		finally:
 			frappe.flags.skip_automations = previous
 		frappe.db.commit()  # nosemgrep
-		self.addCleanup(delete_committed, doc.doctype, doc.name)
+		self.addCleanup(delete_committed_docs, doc.doctype, doc.name)
 		return doc
 
 	def target_related_note(self):
@@ -518,15 +520,13 @@ class TestDrainer(IntegrationTestCase):
 		frappe.db.commit()  # nosemgrep
 
 
+def delete_all_flows():
+	frappe.db.delete("Automation Action", {"parenttype": "Automation Flow"})
+	frappe.db.delete("Automation Flow")
+
+
 def delete_runs(automation):
-	for name in frappe.get_all(RUN, filters={"automation": automation}, pluck="name"):
-		frappe.delete_doc(RUN, name, force=True, ignore_permissions=True)
-	frappe.db.commit()  # nosemgrep
-
-
-def delete_committed(doctype, name):
-	frappe.delete_doc(doctype, name, force=True, ignore_permissions=True)
-	frappe.db.commit()  # nosemgrep
+	delete_committed_docs(RUN, *frappe.get_all(RUN, filters={"automation": automation}, pluck="name"))
 
 
 def edit_then_execute(doc):

@@ -81,25 +81,13 @@ function isObjectEmpty(obj: object | null | undefined | any): boolean {
 	return Object.keys(obj).length === 0
 }
 
-function setValueInObject(obj: Record<string, any>, key: string, value: any) {
-	if (isObjectEmpty(obj)) return
-
-	const propertyPath = key.split(".")
-	if (propertyPath.length === 1) {
-		// top level key
-		obj[key] = value
-	} else {
-		const targetProperty = propertyPath.pop()!
-		// navigate to the parent object
-		for (const key of propertyPath) {
-			if (!obj[key] || typeof obj[key] !== "object") {
-				obj[key] = {}
-			}
-			obj = obj[key]
-		}
-		// set the value on the parent object
-		obj[targetProperty] = value
+function setValueInObject(obj: Record<string, any>, pathParts: string[], value: any) {
+	for (const key of pathParts.slice(0, -1)) {
+		if (!obj || typeof obj !== "object") return
+		obj[key] ??= {}
+		obj = obj[key]
 	}
+	if (obj && typeof obj === "object") obj[pathParts[pathParts.length - 1]] = value
 }
 
 function generateId() {
