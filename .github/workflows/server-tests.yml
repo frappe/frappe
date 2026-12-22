@@ -279,6 +279,7 @@ jobs:
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
           IMPACT_MAP_OUTFILE: ${{ github.event_name == 'schedule' && format('impact-map-mariadb-{0}.json', matrix.index) || '' }}
           SELECTED_TESTS: ${{ needs.checkrun.outputs.tests }}
+          STOP_AFTER_FAILURE: ${{ github.event_name != 'schedule' }}
 
       - name: Upload site snapshot
         uses: actions/upload-artifact@v7
