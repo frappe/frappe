@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Annotated
 
-from flow_harness.session.config import SubagentConfig, known_agents
+from flow_harness.session.config import SessionConfig, known_agents
 from flow_harness.tools.builtins.common import truncate
 from flow_harness.tools.tool import SubagentOutcome, ToolContext, ToolResult, tool
 
@@ -47,11 +46,11 @@ async def subagent(
 	return _report(outcome, subagent_id or ctx.tool_call_id)
 
 
-def describe_agents(subagents: Iterable[SubagentConfig]) -> str:
+def describe_agents(config: SessionConfig) -> str:
 	"""The tool's description with the session's agents listed, for the model to pick from."""
 	lines = [
 		f"- {item.name}: {item.description}" if item.description else f"- {item.name}"
-		for item in known_agents(subagents).values()
+		for item in known_agents(config).values()
 	]
 	return subagent.description + "\n\nAvailable agents:\n" + "\n".join(lines)
 

@@ -3,7 +3,6 @@ importing the session lifecycle (which imports the loop)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -43,6 +42,7 @@ class SessionConfig(BaseModel):
 			(the `--append-system-prompt` flag of the TUI and the web command).
 		tools: Built-in and bundled tools available to the agent, by name.
 		subagents: Sub-agents the `subagent` tool can run, beside `general`.
+		general_subagent: Offer `general`; when off, the model must name one of `subagents`.
 		max_concurrent_subagents: How many sub-agents may run at once; later ones wait.
 		extension_tools: Extension tools available to the agent; None means every loaded one.
 		client_tools: Schemas registered by a client.
@@ -95,6 +95,7 @@ class SessionConfig(BaseModel):
 	system_append: str | None = None
 	tools: list[str] = Field(default_factory=lambda: ["bash", "read", "write", "edit", "subagent"])
 	subagents: list[SubagentConfig] = Field(default_factory=list)
+	general_subagent: bool = True
 	max_concurrent_subagents: int = Field(default=5, ge=1)
 	extension_tools: list[str] | None = None
 	client_tools: list[dict] = Field(default_factory=list)
@@ -230,6 +231,7 @@ class WebSearchConfig(BaseModel):
 GENERAL_SUBAGENT = SubagentConfig(name=GENERAL_AGENT, description="a copy of you with a fresh context")
 
 
-def known_agents(subagents: Iterable[SubagentConfig]) -> dict[str, SubagentConfig]:
-	"""The agents a session offers, by name, the general one first."""
-	return {item.name: item for item in (GENERAL_SUBAGENT, *subagents)}
+def known_agents(config: SessionConfig) -> dict[str, SubagentConfig]:
+	"""The agents a session offers, by name, the general one first when offered."""
+	general = [GENERAL_SUBAGENT] if config.general_subagent else []
+	return {item.name: item for item in (*general, *config.subagents)}

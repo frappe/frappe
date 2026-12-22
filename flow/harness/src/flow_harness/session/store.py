@@ -296,7 +296,7 @@ class SessionStore:
 		selected = select_tools(config.tools)
 		if subagent.name in selected:  # its description lists the session's agents
 			tool = copy.copy(subagent)
-			tool.description = describe_agents(config.subagents)
+			tool.description = describe_agents(config)
 			selected[subagent.name] = tool
 		composed = self.extension_runtime.compose_tools(selected, config.extension_tools)
 		if self.tool_allowlist is None:

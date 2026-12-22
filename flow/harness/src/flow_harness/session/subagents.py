@@ -253,8 +253,9 @@ def _child_inputs(
 
 def _agent(config: SessionConfig, name: str | None) -> SubagentConfig:
 	"""The agent to run as: `name` from the session's list, or general when unnamed."""
-	known = known_agents(config.subagents)
-	agent = known.get(name or GENERAL_AGENT)
+	known = known_agents(config)
+	name = name or GENERAL_AGENT
+	agent = known.get(name)
 	if agent is None:
 		raise ValueError(f"unknown agent {name!r}; available: {', '.join(known)}")
 	return agent
