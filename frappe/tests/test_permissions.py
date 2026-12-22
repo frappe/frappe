@@ -189,6 +189,36 @@ class TestPermissions(IntegrationTestCase):
 		self.assertIn(owner_only_dt, perms.can_export)
 		self.assertIn(shared_dt, perms.can_export)
 
+	def test_owner_only_import_allows_import(self):
+		role_name = "Test Owner Only Import Role"
+		doctype = "Test Owner Only Import"
+
+		frappe.set_user("Administrator")
+		frappe.get_doc(doctype="Role", role_name=role_name, desk_access=1).insert()
+		# creating the DocType runs DDL, which also commits the role
+		self.addCleanup(delete_committed_docs, "Role", role_name)
+		self.addCleanup(drop_test_doctypes, doctype)
+		new_doctype(
+			doctype,
+			fields=[{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
+			allow_import=1,
+			permissions=[{"role": role_name, "read": 1, "write": 1, "create": 1, "import": 1, "if_owner": 1}],
+		).insert()
+		other = frappe.get_doc(doctype=doctype, title="created by Administrator").insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test_owner_only_import@example.com",
+			first_name="Owner Import",
+			send_welcome_email=0,
+		).insert()
+		user.add_roles(role_name)
+		frappe.clear_cache(user=user.name)
+
+		self.assertTrue(frappe.has_permission(doctype, "import", user=user.name))
+		self.assertFalse(frappe.has_permission(doctype, "read", doc=other, user=user.name))
+		self.assertFalse(frappe.has_permission(doctype, "write", doc=other, user=user.name))
+
 	def test_user_permissions_in_doc(self):
 		add_user_permission("Test Blog Category", "_Test Blog Category 1", self.test2_user)
 
