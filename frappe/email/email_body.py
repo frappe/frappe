@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
+from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.utils import (
 	EMAIL_STRING_PATTERN,
@@ -665,6 +666,8 @@ def get_filecontent_from_path(path):
 		full_path = os.path.abspath(frappe.get_site_path("public", path))
 	elif path.startswith("private/files/"):
 		# private file
+		if not find_file_by_url(f"/{path}"):
+			return None
 		base_path = os.path.abspath(frappe.get_site_path("private", "files"))
 		full_path = os.path.abspath(frappe.get_site_path(path))
 	else:
