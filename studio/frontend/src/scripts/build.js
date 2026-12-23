@@ -298,6 +298,7 @@ ${componentScriptEntries
 		: "export const routerConfig = undefined"
 
 	return `import "@/runtime/index.css"
+import "@/runtime/setupFrappeUIResource"
 import { defineAsyncComponent } from "vue"
 ${routerExport}
 
