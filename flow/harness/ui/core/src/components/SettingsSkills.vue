@@ -301,7 +301,7 @@ function confirmDelete() {
 		size: "lg",
 		message: __("“{0}” will be removed from disk.", [name]),
 		actions: [
-			{ label: __("Cancel"), variant: "outline" },
+			{ label: __("Cancel", [], "Secondary button in warning dialog"), variant: "outline" },
 			{
 				label: __("Delete"),
 				variant: "solid",

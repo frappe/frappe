@@ -51,7 +51,10 @@
 					@click="clear"
 				/>
 				<div class="flex gap-2">
-					<Button :label="__('Cancel')" @click="open = false" />
+					<Button
+						:label="__('Cancel', [], 'Secondary button in warning dialog')"
+						@click="open = false"
+					/>
 					<Button variant="solid" :label="__('Save')" @click="save" />
 				</div>
 			</div>

@@ -128,7 +128,7 @@ frappe.listview_settings["DocType"] = {
 						frappe.set_route("Form", "DocType", doc.name);
 					});
 			},
-			secondary_action_label: __("Cancel"),
+			secondary_action_label: __("Cancel", null, "Secondary button in warning dialog"),
 			secondary_action() {
 				new_d.hide();
 				const [view, doctype, name] = frappe.get_route();
