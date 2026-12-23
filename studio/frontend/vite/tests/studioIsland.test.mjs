@@ -59,6 +59,12 @@ async function loadRuntime() {
 }
 
 async function mountIsland(runtime, initialProps) {
+	const island = createIsland(runtime, initialProps)
+	await island.start()
+	return island
+}
+
+function createIsland(runtime, initialProps) {
 	const history = runtime.createMemoryHistory()
 	history.replace(runtime.islandPath(initialProps))
 	const router = runtime.createRouter({
@@ -77,12 +83,12 @@ async function mountIsland(runtime, initialProps) {
 	const app = runtime.createApp({ render: () => runtime.h(runtime.StudioIsland, props.value) })
 	app.use(router)
 	app.mount({})
-	await router.push(history.location)
+	const start = () => router.push(history.location)
 	const update = async (next) => {
 		props.value = { ...props.value, ...next }
 		await new Promise((resolve) => setTimeout(resolve))
 	}
-	return { app, router, events, update }
+	return { app, router, events, start, update }
 }
 
 test("islandPath joins the route below the page and its query", async () => {
@@ -129,6 +135,34 @@ test("a route the host sets is not reported back, even through a redirect", asyn
 
 	await router.push("/customers")
 	assert.deepEqual(events.route, [[["customers"], {}]])
+	app.unmount()
+})
+
+test("the host can return home while the island's first page is loading", async () => {
+	const runtime = await loadRuntime()
+	const { app, router, events, start, update } = createIsland(runtime, { route: ["customers"] })
+	router.beforeResolve(async (to) => {
+		if (to.path === "/customers") await update({ route: [] })
+	})
+
+	await start()
+
+	assert.equal(router.currentRoute.value.path, "/board")
+	assert.deepEqual(events.route, [])
+	app.unmount()
+})
+
+test("the app's navigation is reported when it overtakes the first page", async () => {
+	const runtime = await loadRuntime()
+	const { app, router, events, start } = createIsland(runtime, { route: ["customers"] })
+	router.beforeResolve(async (to) => {
+		if (to.path === "/customers") await router.push("/orders")
+	})
+
+	await start()
+
+	assert.equal(router.currentRoute.value.path, "/orders")
+	assert.deepEqual(events.route, [[["orders"], {}]])
 	app.unmount()
 })
 

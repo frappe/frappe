@@ -4,7 +4,7 @@
 
 <script setup lang="ts">
 import { onUnmounted, provide, watch } from "vue"
-import { START_LOCATION, useRouter, type LocationQuery } from "vue-router"
+import { useRouter, type LocationQuery } from "vue-router"
 import AppRenderer from "@/runtime/AppRenderer.vue"
 import { islandPath, toIslandRoute } from "@/runtime/utils/islandRoute"
 
@@ -24,7 +24,8 @@ const router = useRouter()
 
 provide("reportTitle", (title: string) => emit("title", title))
 
-let pendingHostRoute: { path: string } | null = null
+// The host also sets the first page, which is still loading here.
+let pendingHostRoute: { path: string } | null = { path: islandPath(props) }
 
 watch(
 	() => islandPath(props),
@@ -43,8 +44,8 @@ watch(
 )
 
 onUnmounted(
-	router.afterEach((to, from, failure) => {
-		if (failure || from === START_LOCATION) return
+	router.afterEach((to, _from, failure) => {
+		if (failure) return
 		const requestedPath = islandPath(toIslandRoute(to.redirectedFrom ?? to))
 		const isHostRoute = pendingHostRoute?.path === requestedPath
 		pendingHostRoute = null
