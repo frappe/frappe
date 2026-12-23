@@ -22,7 +22,7 @@ def whitelist_for_tests(**whitelist_kwargs):
 	Supports all parameters that @frappe.whitelist() accepts.
 
 	Usage:
-		@whitelist_for_tests(allow_guest=True)
+		@whitelist_for_tests(allow_guest=True, methods=["GET"], rate_limit=None)
 		def my_guest_test_endpoint():
 			...
 	"""

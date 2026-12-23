@@ -602,12 +602,15 @@ def _in_request_or_test():
 	return getattr(local, "request", None) or in_test
 
 
+_NOT_SET = object()
+
+
 def whitelist(
 	allow_guest=False,
 	xss_safe=False,
 	methods=None,
 	force_types=None,
-	rate_limit=None,
+	rate_limit=_NOT_SET,
 	allow_website_user=False,
 ):
 	"""
@@ -623,6 +626,8 @@ def whitelist(
 						specification.
 	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
 						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
+						In tests, CI and `bench start`, a guest method that does neither, or has no
+						`methods`, raises TypeError.
 
 	Use as:
 
@@ -631,11 +636,13 @@ def whitelist(
 	                pass
 	"""
 
-	if rate_limit is not None:
+	if rate_limit is not _NOT_SET and rate_limit is not None:
 		raise TypeError(
 			"Use the @rate_limit(...) decorator to rate limit a method; "
 			"rate_limit=None only marks a guest method as deliberately not rate limited."
 		)
+
+	declares_methods = bool(methods)
 
 	if not methods:
 		methods = ("GET", "POST", "PUT", "DELETE", "QUERY")
@@ -652,6 +659,14 @@ def whitelist(
 
 		global whitelisted, guest_methods, xss_safe_methods, website_user_methods
 		global allowed_http_methods_for_whitelisted_func
+
+		if allow_guest and (in_test or _dev_server or os.environ.get("CI")):
+			rate_limited = getattr(fn, "_rate_limited", False)
+			if not declares_methods or rate_limited == (rate_limit is None):
+				raise TypeError(
+					f"Guest method {fn.__module__}.{fn.__qualname__} must pass methods=[...] to "
+					"@frappe.whitelist, and either put @rate_limit(...) below it or pass rate_limit=None."
+				)
 
 		# validate argument types if request is present or in test context
 		fn = validate_argument_types(fn, apply_condition=_in_request_or_test, force_types=force_types)
