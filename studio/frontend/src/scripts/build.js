@@ -22,6 +22,7 @@ import sharedDependencyResolver from "../../vite/sharedDependencyResolver.js"
 import databaseAppImports from "../../vite/databaseAppImports.js"
 import studioRootAlias from "../../vite/studioRootAlias.js"
 import frameworkUIAlias from "../../vite/frameworkUIAlias.js"
+import hostStylesheets from "../../vite/hostStylesheets.js"
 import { mergeStudioAppConfigs } from "../../tailwind/studioAppConfigs.js"
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url))
@@ -83,6 +84,7 @@ const { values: argv } = parseArgs({
 		"app-folder": { type: "string" },
 		"tailwind-content": { type: "string", multiple: true },
 		"database-app": { type: "boolean" },
+		"publish-as-island": { type: "boolean" },
 	},
 	strict: false,
 })
@@ -105,6 +107,7 @@ await generateAppBuild(
 	argv["app-folder"],
 	argv["tailwind-content"],
 	argv["database-app"],
+	argv["publish-as-island"],
 )
 
 export async function generateAppBuild(
@@ -120,6 +123,7 @@ export async function generateAppBuild(
 	appFolder,
 	tailwindContent = [],
 	databaseApp = false,
+	publishAsIsland = false,
 ) {
 	if (!appName) return
 	if (databaseApp && !appFolder) throw new Error("--database-app requires --app-folder")
@@ -131,20 +135,25 @@ export async function generateAppBuild(
 	// componentScripts: { component_id: file_path }
 	const componentScripts = componentScriptsJson ? JSON.parse(componentScriptsJson) : {}
 	const componentSources = findComponentSources(componentList, customComponents)
-	const rendererContent = getRendererContent(componentSources, pageScripts, routerFile, componentScripts)
-	const tempRendererPath = writeRendererFile(appName, rendererContent)
-	const iconList = icons ? icons.split(",") : []
-	await buildWithVite(
-		appName,
-		tempRendererPath,
-		outDir,
-		base,
-		iconList,
-		appFolder,
-		tailwindContent,
-		databaseApp,
+	const appFile = writeTempFile(
+		`app-${appName}.js`,
+		getAppContent(componentSources, pageScripts, routerFile, componentScripts),
 	)
-	deleteRendererFile(tempRendererPath)
+	const entryFiles = {
+		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName, publishAsIsland)),
+	}
+	if (publishAsIsland) {
+		entryFiles.studioIsland = writeTempFile(`island-${appName}.js`, getIslandContent(appName))
+	}
+	const iconList = icons ? icons.split(",") : []
+	try {
+		await buildWithVite(appName, entryFiles, outDir, base, iconList, appFolder, tailwindContent, databaseApp)
+	} finally {
+		deleteTempFile(appFile)
+		for (const file of Object.values(entryFiles)) {
+			deleteTempFile(file)
+		}
+	}
 }
 
 function findComponentSources(appComponents, customComponents = {}) {
@@ -190,7 +199,29 @@ function findComponentSources(appComponents, customComponents = {}) {
 	}
 }
 
-function getRendererContent(componentSources, pageScripts = [], routerFile = null, componentScripts = {}) {
+function getRendererContent(appName, publishAsIsland) {
+	const mountStyles = publishAsIsland
+		? `import { mountAppStyles } from "@/runtime/data/builtAppStyles"
+mountAppStyles(document.head)
+`
+		: ""
+	return `import { setup, routerConfig } from "./app-${appName}.js"
+import { mountApp } from "@/runtime/mountApp"
+import { getAppConfig } from "@/runtime/router/app_router"
+${mountStyles}
+mountApp("#app", { app: getAppConfig(), setup, prepare: async () => routerConfig })`
+}
+
+function getIslandContent(appName) {
+	return `import { setup, routerConfig } from "./app-${appName}.js"
+import { mountIsland } from "@/runtime/mountIsland"
+
+export function mount(el, context) {
+	return mountIsland(el, context, { appName: ${JSON.stringify(appName)}, setup, routerConfig })
+}`
+}
+
+function getAppContent(componentSources, pageScripts = [], routerFile = null, componentScripts = {}) {
 	const {
 		frappeUIComponents,
 		frappeUIMolecules,
@@ -262,19 +293,14 @@ ${componentScriptEntries
 		: ""
 
 	// An app without a router file falls back to Studio's own routing.
-	const routerImport = routerFile ? `import routerConfig from ${JSON.stringify(routerFile)}` : ""
-	const routerConfig = routerFile ? "routerConfig" : ""
+	const routerExport = routerFile
+		? `export { default as routerConfig } from ${JSON.stringify(routerFile)}`
+		: "export const routerConfig = undefined"
 
-	const rendererContent = `import "@/runtime/index.css"
-import { createApp, defineAsyncComponent } from "vue"
-import { createPinia } from "pinia"
+	return `import "@/runtime/index.css"
 import "@/runtime/setupFrappeUIResource"
-import { createAppRouter } from "@/runtime/router/app_router"
-import ErrorPage from "@/runtime/pages/ErrorPage.vue"
-import AppRenderer from "@/runtime/AppRenderer.vue"
-import { resourcesPlugin } from "frappe-ui"
-import { initSocket } from "@/runtime/socket"
-${routerImport}
+import { defineAsyncComponent } from "vue"
+${routerExport}
 
 ${frappeUIImports}
 ${frappeUIMoleculeImports}
@@ -285,26 +311,12 @@ ${customImports}
 ${pageScriptImport}
 ${componentScriptImport}
 
-const app = createApp(AppRenderer)
-const pinia = createPinia()
-
-app.use(pinia)
-app.use(resourcesPlugin)
-app.provide("socket", initSocket())
-
-${componentRegistrations}
-window.__APP_COMPONENTS__ = app._context.components
-
 ${pageScriptSetup}
 ${componentScriptSetup}
 
-createAppRouter(${routerConfig})
-	.then((router) => app.use(router).mount("#app"))
-	.catch((error) => {
-		console.error(error)
-		createApp(ErrorPage, { error }).mount("#app")
-	})`
-	return rendererContent
+export function setup(app) {
+	${componentRegistrations}
+}`
 }
 
 // Build one `import { … } from "<source>"` line per @framework/ui source module,
@@ -329,17 +341,17 @@ function getFrameworkUIImports(frameworkUIComponents) {
 		.join("\n")
 }
 
-function writeRendererFile(appName, content) {
-	const rendererPath = path.resolve(TEMP_DIR, `renderer-${appName}.js`)
+function writeTempFile(fileName, content) {
+	const filePath = path.resolve(TEMP_DIR, fileName)
 
-	writeFileSync(rendererPath, content)
-	console.log(`Renderer file created at: ${rendererPath}`)
-	return rendererPath
+	writeFileSync(filePath, content)
+	console.log(`Temporary file created at: ${filePath}`)
+	return filePath
 }
 
 async function buildWithVite(
 	appName,
-	entryFilePath,
+	entryFiles,
 	outDir,
 	basePath,
 	icons = [],
@@ -347,6 +359,7 @@ async function buildWithVite(
 	tailwindContent = [],
 	databaseApp = false,
 ) {
+	const publishAsIsland = Boolean(entryFiles.studioIsland)
 	outDir = outDir || path.resolve(__dirname, `../../../../frappe/public/app_builds/${appName}`)
 	basePath = basePath || `/assets/frappe/app_builds/${appName}/`
 
@@ -363,11 +376,12 @@ async function buildWithVite(
 				jinjaBootData: false,
 			}),
 			// Before studioRootAlias, so it sees @app/ specifiers as written.
-			databaseApp && databaseAppImports(appFolder),
+			databaseApp && databaseAppImports(appFolder, publishAsIsland),
 			studioRootAlias(),
 			sharedDependencyResolver(path.resolve(__dirname, "../../")),
 			// resolves @framework/ui's own deps from studio's node_modules
 			frameworkui(),
+			publishAsIsland && hostStylesheets(),
 		],
 		resolve: {
 			alias: [
@@ -401,10 +415,11 @@ async function buildWithVite(
 		},
 		build: {
 			manifest: true,
+			// an island adopts one stylesheet
+			cssCodeSplit: !publishAsIsland,
 			rolldownOptions: {
-				input: {
-					studioRenderer: path.resolve(__dirname, entryFilePath),
-				},
+				input: entryFiles,
+				preserveEntrySignatures: "exports-only",
 			},
 			outDir: outDir,
 			emptyOutDir: true,
@@ -441,11 +456,11 @@ function getAppTailwindConfig(appFolder, appIconClasses, appTailwindContent) {
 	}
 }
 
-function deleteRendererFile(rendererPath) {
+function deleteTempFile(filePath) {
 	try {
-		fs.unlinkSync(rendererPath)
-		console.log(`Deleted temporary renderer file: ${rendererPath}`)
+		fs.unlinkSync(filePath)
+		console.log(`Deleted temporary file: ${filePath}`)
 	} catch (error) {
-		console.warn(`Could not delete temporary renderer file: ${rendererPath} - ${error.message}`)
+		console.warn(`Could not delete temporary file: ${filePath} - ${error.message}`)
 	}
 }
