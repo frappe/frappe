@@ -18,6 +18,7 @@ import { useTreeNavigation } from "../composables/useTreeNavigation";
 import { watch, ref, computed, nextTick } from "vue";
 import { useDraftSave } from "./useDraftSave";
 import { useVersions } from "./useVersions";
+import { useFlow } from "../flow/useFlow";
 
 export function getStore(print_format_name) {
 	// variables
@@ -266,6 +267,7 @@ export function getStore(print_format_name) {
 		autosave,
 		resume_autosave,
 		flush,
+		save_format,
 	} = useDraftSave({
 		name: print_format_name,
 		print_format,
@@ -431,7 +433,23 @@ export function getStore(print_format_name) {
 		doc_type: computed(() => print_format.value?.doc_type),
 	});
 
+	const flow = useFlow({
+		print_format,
+		meta,
+		layout,
+		needs_setup,
+		viewing_version,
+		preview_doc,
+		preview_doc_name,
+		selection,
+		save_format,
+		adopt_layout,
+		load_letterhead,
+		clear_selection,
+	});
+
 	return {
+		flow,
 		print_format,
 		letterhead,
 		meta,

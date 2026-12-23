@@ -483,3 +483,21 @@ test("a chat on an app's page reads as the page around it, without the chat", ()
 	);
 	assert.equal(screen.text, "# John Doe\nStatus: Open");
 });
+
+test("the Print Format Editor sends its open format instead of the page's text", () => {
+	const format = { name: "Example Invoice", layout: { sections: [] } };
+	const body = el("Save & Apply");
+	const screen = readScreen(
+		page(
+			{ title: "Example Invoice", body, querySelector: () => null, querySelectorAll: () => [] },
+			{
+				frappe: {
+					get_route: () => ["print-format-builder", "Example Invoice"],
+					print_format_builder: { read_for_flow: () => format },
+				},
+			}
+		)
+	);
+	assert.deepEqual(screen.print_format, format);
+	assert.equal(screen.text, undefined);
+});

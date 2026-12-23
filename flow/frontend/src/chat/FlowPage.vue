@@ -74,6 +74,7 @@
 							<h2 class="text-balance text-[22px] text-ink-gray-8">
 								{{ __("What would you like to do?") }}
 							</h2>
+							<PageOffers class="justify-center px-5" :ideas="pageIdeas" @pick="pick" />
 						</template>
 					</template>
 					<template #error="{ error }">
@@ -99,6 +100,9 @@
 					:plus-lists="plusLists"
 					new-chat-mode-right
 				>
+					<template #above>
+						<PageOffers :offers="offers" :ideas="blockIdeas" @attach="attach" @pick="pick" />
+					</template>
 					<template #below="{ starting }">
 						<p v-if="starting && !inPanel" class="mt-2 px-3 text-center text-sm text-ink-gray-5">
 							{{ __("Flow is in beta and can make mistakes") }}
@@ -192,10 +196,12 @@ import { defaultModelProblem, FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
+import PageOffers from "./PageOffers.vue";
 import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
-import { readScreen } from "./screen.js";
+import { usePageOffers } from "./pageOffers.js";
+import { printFormatEditor, readScreen } from "./screen.js";
 import { presentTool } from "./toolMeta.js";
 
 // the composer commands Flow serves, its own agent picker first; the rest need the
@@ -270,19 +276,18 @@ provide("flowBesidePage", !ownsWindow);
 // answers for the chat it shows. A tab of its own has no page; it answers late, so a panel on the
 // same chat is heard first
 const STANDALONE_DELAY = 1500;
-socket.on("flow:read_screen", async (message) => {
+const lateAnswer = () => new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
+async function answerFromPage(message, answerWith) {
 	if (!message?.token || message.session !== store.state.sessionId) return;
 	const answer = { session: message.session, token: message.token };
 	if (ownsWindow) {
-		await new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
+		await lateAnswer();
 		answer.error = "Flow is open in a tab of its own, with no page beside it.";
 	} else {
 		try {
-			// the panel's chat is the island's host; on an app's page it is the root itself
-			const chat = inPanel ? root.value?.getRootNode().host : root.value;
-			answer.screen = readScreen(window, chat);
+			answer.screen = await answerWith();
 		} catch (error) {
-			answer.error = `The page beside the chat could not be read: ${error?.message ?? error}`;
+			answer.error = `The page beside the chat could not answer: ${error?.message ?? error}`;
 		}
 	}
 	try {
@@ -290,7 +295,23 @@ socket.on("flow:read_screen", async (message) => {
 	} catch {
 		// another panel on the chat answered first, or the call stopped waiting
 	}
-});
+}
+socket.on("flow:read_screen", (message) =>
+	answerFromPage(message, () =>
+		// the panel's chat is the island's host; on an app's page it is the root itself
+		readScreen(window, inPanel ? root.value?.getRootNode().host : root.value)
+	)
+);
+socket.on("flow:edit_print_format", (message) =>
+	answerFromPage(message, async () => {
+		const editor = printFormatEditor(window);
+		if (!editor) {
+			await lateAnswer();
+			throw new Error("no print format is open in the Print Format Editor.");
+		}
+		return editor.edit_for_flow(message.edits);
+	})
+);
 // the app around the chat owns the theme, which the island follows
 if (ownsWindow) useColorScheme();
 // the store keys a new chat's skills by folder; here they follow the chosen agent
@@ -451,6 +472,13 @@ if (embedded) watch(hostActions, (actions) => host.actions(actions), { immediate
 const composer = ref(null);
 const chat = ref(null);
 const root = ref(null);
+const { offers, blockIdeas, pageIdeas, attach, pick } = usePageOffers({
+	store,
+	page: computed(() => host?.page?.value),
+	message: host?.message,
+	composer,
+	ready: computed(() => !needsSetup.value),
+});
 provideComposerHeight(composer);
 provideFileDrop(chat, composer, root);
 

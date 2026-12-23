@@ -18,7 +18,7 @@ from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.lib.tool import Pending, ToolContext, tool
 from frappe.flow.memory import store as memory_store
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, turn
-from frappe.flow.tools.builtins import SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
+from frappe.flow.tools.builtins import EDIT_FORMAT_EVENT, SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email, set_request
 
@@ -106,6 +106,7 @@ class TestToolCallback(IntegrationTestCase):
 			"frappe/search_attachments",
 			"frappe/read_attachment",
 			"frappe/read_screen",
+			"frappe/edit_print_format",
 			"whoami",
 			"whoami_later",
 			"maybe_later",
@@ -387,6 +388,17 @@ class TestToolCallback(IntegrationTestCase):
 		with patch("frappe.publish_realtime") as publish:
 			self.assertTrue(self.call("read_screen")["is_error"])
 		publish.assert_not_called()
+
+	def test_edit_print_format_sends_the_edits_to_the_owners_page(self):
+		edits = [{"path": "margin_top", "value": 10}]
+		with patch("frappe.publish_realtime") as publish:
+			reply = self.call("edit_print_format", {"edits": edits}, result_token="t3")
+		self.assertEqual(reply, {"pending": True, "timeout": SCREEN_TIMEOUT})
+		publish.assert_called_once_with(
+			EDIT_FORMAT_EVENT,
+			{"session": self.session.name, "token": "t3", "edits": edits},
+			user=self.owner,
+		)
 
 	def test_a_job_skips_the_tool_once_its_run_stopped_waiting_or_it_waited_too_long(self):
 		stopped, late = FakeDaemon(), FakeDaemon()

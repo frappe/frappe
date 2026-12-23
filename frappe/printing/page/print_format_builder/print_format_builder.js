@@ -71,6 +71,8 @@ function load_print_format_builder(wrapper) {
 	}
 	leaving = null;
 	leaving_to = null;
+	const flow_message = frappe.route_options?.flow_message;
+	if (flow_message) frappe.route_options = null;
 	current?.destroy?.();
 	$parent.empty();
 
@@ -92,17 +94,18 @@ function load_print_format_builder(wrapper) {
 			frappe.set_route("Form", "Print Format", route[1]);
 			return;
 		}
-		mount_print_format_builder(wrapper, $parent, route[1]);
+		mount_print_format_builder(wrapper, $parent, route[1], flow_message);
 	});
 }
 
-function mount_print_format_builder(wrapper, $parent, print_format) {
+function mount_print_format_builder(wrapper, $parent, print_format, flow_message) {
 	frappe.require("print_format_builder.bundle.js").then(() => {
 		if (frappe.get_route()[1] !== print_format) return;
 		frappe.print_format_builder = new frappe.ui.PrintFormatBuilder({
 			wrapper: $parent,
 			page: wrapper.page,
 			print_format,
+			flow_message,
 		});
 	});
 }

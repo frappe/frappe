@@ -32,7 +32,7 @@
 </template>
 
 <script setup>
-import { onMounted, provide, ref, watch } from "vue";
+import { computed, onMounted, provide, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Button, LoadingIndicator } from "frappe-ui";
 import { __ } from "@flow/ui-core/translate.js";
@@ -48,6 +48,8 @@ const props = defineProps({
 	embedded: { type: Boolean, default: false },
 	path: { type: String, default: null },
 	asked: { type: String, default: null },
+	page: { type: Object, default: null },
+	message: { type: String, default: null },
 });
 const emit = defineEmits(["close", "navigate", "title", "actions"]);
 // the chat asked for last: by the host's prop, or on an app's page by window.flow.open()
@@ -76,6 +78,8 @@ provide("flowHost", {
 	close: () => emit("close"),
 	title: (title) => emit("title", title),
 	actions: (actions) => emit("actions", actions),
+	page: computed(() => props.page),
+	message: props.message,
 });
 
 const boot = ref(null);

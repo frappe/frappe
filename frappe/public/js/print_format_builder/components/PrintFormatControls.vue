@@ -365,6 +365,7 @@ import {
 	pluck,
 	setDragging,
 	FIELD_PLUCK_KEYS,
+	is_in_flow_chat,
 } from "../utils";
 import BlockCard from "./BlockCard.vue";
 import EmptyState from "./EmptyState.vue";
@@ -801,6 +802,7 @@ function handle_slash_key(e) {
 		e.key === "/" &&
 		!e.ctrlKey &&
 		!e.metaKey &&
+		!is_in_flow_chat(e) &&
 		document.activeElement.tagName !== "INPUT" &&
 		document.activeElement.tagName !== "TEXTAREA"
 	) {

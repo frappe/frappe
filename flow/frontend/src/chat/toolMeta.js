@@ -156,6 +156,11 @@ const TOOLS = {
 		// the page it read, by its title
 		subject: (args, result) => parseResult(result)?.title,
 	},
+	edit_print_format: {
+		icon: "lucide-printer",
+		label: __("Changing the print format"),
+		done: __("Changed the print format"),
+	},
 	// the flow server's own tool: its row opens the child's thread in the workspace panel
 	subagent: { icon: "lucide-bot", label: __("Sub-agent"), done: __("Ran sub-agents") },
 };

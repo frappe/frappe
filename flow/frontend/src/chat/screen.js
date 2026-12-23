@@ -38,7 +38,7 @@ export function readScreen(page, chat = null) {
 	const onDesk = typeof page.frappe?.get_route === "function";
 	const desk = onDesk ? readDesk(page) : {};
 	Object.assign(screen, desk);
-	if (!desk.list && !desk.report) screen.text = clip(readPage(page.document, onDesk), TEXT);
+	if (!desk.list && !desk.report && !desk.print_format) screen.text = clip(readPage(page.document, onDesk), TEXT);
 	return screen;
 }
 
@@ -49,12 +49,19 @@ function inChat(range, chat) {
 	);
 }
 
+export function printFormatEditor({ frappe }) {
+	return frappe?.get_route?.()[0] === "print-format-builder" ? frappe.print_format_builder : null;
+}
+
 function readDesk(page) {
 	const { frappe, cur_list } = page;
 	const route = frappe.get_route();
 	const frm = frappe.container?.page?.frm; // the form view keeps its form on its page
 	const screen = {};
-	if (route[0] === "Form" && frm?.doc) {
+	const editor = printFormatEditor(page);
+	if (editor) {
+		screen.print_format = editor.read_for_flow();
+	} else if (route[0] === "Form" && frm?.doc) {
 		screen.unsaved = Boolean(frm.is_new() || frm.is_dirty());
 		screen.missing_mandatory = missingMandatory(frm, frappe);
 	} else if (route[0] === "query-report" && frappe.query_report) {

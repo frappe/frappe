@@ -4,7 +4,7 @@ import "./inspector.css";
 import "../../../templates/print_format/print_format_doc.css";
 
 class PrintFormatBuilder {
-	constructor({ wrapper, page, print_format }) {
+	constructor({ wrapper, page, print_format, flow_message }) {
 		this.$wrapper = $(wrapper);
 		this.page = page;
 		this.print_format = print_format;
@@ -24,6 +24,9 @@ class PrintFormatBuilder {
 			description: __("Save & Apply Print Format"),
 			page: this.page,
 		});
+		if (window.flow) {
+			this.page.add_action_icon("flow", () => this.$component.toggle_flow(), "", __("Flow"));
+		}
 		this.page.add_action_icon(
 			"rotate-ccw-clock",
 			() => this.$component.toggle_history(),
@@ -53,7 +56,10 @@ class PrintFormatBuilder {
 		// wide screens the ⋯ would open an empty dropdown
 		this.page.menu_btn_group.addClass("hidden-xl");
 
-		let app = createApp(PrintFormatBuilderComponent, { print_format_name: print_format });
+		let app = createApp(PrintFormatBuilderComponent, {
+			print_format_name: print_format,
+			flow_message,
+		});
 		SetVueGlobals(app);
 		this.app = app;
 		this.$component = app.mount(this.$wrapper.get(0));
@@ -90,6 +96,14 @@ class PrintFormatBuilder {
 				draft.save_failed.value ||
 				draft.letterhead_unsaved.value)
 		);
+	}
+
+	read_for_flow() {
+		return this.$component.$store.flow.read();
+	}
+
+	edit_for_flow(edits) {
+		return this.$component.$store.flow.edit(edits);
 	}
 
 	flush() {

@@ -123,11 +123,11 @@ import PrintFormatControls from "./components/PrintFormatControls.vue";
 import FieldInspector from "./components/inspector/FieldInspector.vue";
 import DeskControl from "./components/DeskControl.vue";
 import { getStore } from "./stores";
-import { field_uid } from "./utils";
+import { field_uid, is_in_flow_chat } from "./utils";
 import { section_of } from "./layout";
 import { computed, nextTick, ref, onMounted, onUnmounted, provide, watch } from "vue";
 
-const props = defineProps(["print_format_name"]);
+const props = defineProps(["print_format_name", "flow_message"]);
 
 const ZOOM_KEY = "pfb_canvas_zoom";
 const ZOOM_LEVELS = [50, 60, 70, 80, 90, 100, 125, 150];
@@ -171,7 +171,13 @@ function toggle_preview() {
 	show_preview.value = !show_preview.value;
 }
 
+function toggle_flow() {
+	if ($store.needs_setup.value) on_start_default();
+	$store.flow.toggle();
+}
+
 function toggle_history() {
+	$store.flow.close();
 	$store.versions.toggle();
 }
 
@@ -366,6 +372,7 @@ function is_typing_context() {
 }
 
 function handle_keydown(e) {
+	if (is_in_flow_chat(e)) return;
 	if (show_preview.value || $store.versions.viewing.value) return;
 	// Zoom shortcuts: Ctrl+= / Ctrl+- / Ctrl+0
 	if (e.ctrlKey || e.metaKey) {
@@ -624,6 +631,10 @@ onMounted(() => {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();
 		}
+		if (props.flow_message) {
+			if ($store.needs_setup.value) on_start_default();
+			$store.flow.start(props.flow_message);
+		}
 	});
 });
 
@@ -636,7 +647,14 @@ onUnmounted(() => {
 	window.removeEventListener("pointerup", on_canvas_pointerup);
 });
 
-defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview, $store });
+defineExpose({
+	toggle_preview,
+	toggle_flow,
+	toggle_history,
+	open_print_settings,
+	show_preview,
+	$store,
+});
 </script>
 
 <style scoped>

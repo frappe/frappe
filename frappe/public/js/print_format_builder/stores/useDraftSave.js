@@ -289,6 +289,27 @@ export function useDraftSave({
 	}
 	const autosave = frappe.utils.debounce(autosave_changes, 3000);
 
+	async function save_format(make_changes) {
+		await flush();
+		const data = { ...get_preview_format_doc(), ...make_changes() };
+		autosave_inflight = true;
+		saving_count.value++;
+		try {
+			const r = await frappe.call({
+				method: "frappe.printing.doctype.print_format.print_format.save_draft",
+				args: { name, data, modified: print_format.value.modified },
+				silent: true,
+			});
+			print_format.value.modified = r.message;
+			has_draft.value = true;
+		} catch (xhr) {
+			throw new Error(frappe.utils.html2text(server_message(xhr)));
+		} finally {
+			autosave_inflight = false;
+			saving_count.value--;
+		}
+	}
+
 	return {
 		saving_count,
 		save_failed,
@@ -305,5 +326,6 @@ export function useDraftSave({
 		autosave,
 		resume_autosave,
 		flush,
+		save_format,
 	};
 }
