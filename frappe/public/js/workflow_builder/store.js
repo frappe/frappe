@@ -77,7 +77,7 @@ export const useStore = defineStore("workflow-builder-store", () => {
 		fetch();
 	}
 
-	async function save_changes() {
+	async function save_changes(ignore_warning) {
 		frappe.dom.freeze(__("Saving..."));
 
 		try {
@@ -87,6 +87,20 @@ export const useStore = defineStore("workflow-builder-store", () => {
 			validate_workflow(doc);
 			const workflow_data = clean_workflow_data();
 			doc.workflow_data = JSON.stringify(workflow_data);
+			if (!ignore_warning) {
+				const orphaned = await frappe.xcall(
+					"frappe.workflow.doctype.workflow.workflow.get_workflow_state_count",
+					{
+						doctype: doc.document_type,
+						workflow_state_field: doc.workflow_state_field,
+						states: doc.states.map((state) => state.state),
+					}
+				);
+				if (orphaned?.length) {
+					warn_orphaned_states(doc.workflow_state_field, orphaned);
+					return;
+				}
+			}
 			await frappe.db.set_value("Workflow", doc.name, doc);
 			frappe.toast(__("Workflow updated successfully"));
 			fetch();
@@ -95,6 +109,30 @@ export const useStore = defineStore("workflow-builder-store", () => {
 		} finally {
 			frappe.dom.unfreeze();
 		}
+	}
+
+	function warn_orphaned_states(state_field, orphaned) {
+		const rows = orphaned
+			.map(
+				(row) =>
+					`<tr><td>${frappe.utils.escape_html(row[state_field])}</td><td>${
+						row.count
+					}</td></tr>`
+			)
+			.join("");
+		frappe.warn(
+			__("Workflow States Don't Exist"),
+			`<p class="bold">${__("Are you sure you want to save this document?")}</p>
+			<p>${__(
+				"There are documents which have workflow states that do not exist in this Workflow. It is recommended that you add these states to the Workflow and change their states before removing these states."
+			)}</p>
+			<table class="table table-bordered">
+				<thead><tr><th>${__("State")}</th><th>${__("Count")}</th></tr></thead>
+				<tbody>${rows}</tbody>
+			</table>`,
+			() => save_changes(true),
+			__("Save Anyway")
+		);
 	}
 
 	function validate_workflow(doc) {
