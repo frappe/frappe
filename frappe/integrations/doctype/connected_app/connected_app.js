@@ -10,6 +10,9 @@ frappe.ui.form.on("Connected App", {
 				frm.set_value("userinfo_uri", oidc.userinfo_endpoint);
 				frm.set_value("introspection_uri", oidc.introspection_endpoint);
 				frm.set_value("revocation_uri", oidc.revocation_endpoint);
+				if (oidc.code_challenge_methods_supported?.includes("S256")) {
+					frm.set_value("use_pkce", 1);
+				}
 
 				frm.fields_dict.authorization_uri.section.collapse(false); // Un-collapse
 				frappe.show_alert(__("OpenID Configuration fetched successfully!"));
