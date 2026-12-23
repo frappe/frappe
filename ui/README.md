@@ -97,11 +97,11 @@ import { watchForAppUpdate } from "@framework/ui";
 
 const stop = watchForAppUpdate(socket, {
   title: __("CRM has been updated"),
-  bootVersion: window.build_version,
+  bootVersion: window._version_number,
 });
 ```
 
-The toast shows on Frappe's `version-update` event, on a socket reconnect when the server's build differs from `bootVersion`, and when Vite cannot load a chunk the update removed. Set `bootVersion` from `frappe.utils.get_build_version()` in the page's context. It does nothing on the Vite dev server. The app needs frappe-ui's `<ToastProvider />` or `<FrappeUIProvider>`.
+The toast shows on Frappe's `version-update` event, on a socket reconnect when the server's build differs from `bootVersion`, and when Vite cannot load a chunk the update removed. Pages built on Frappe's `base.html` or `desk.html` already set `window._version_number`. Any other page passes `frappe.utils.get_build_version()` from its context. It does nothing on the Vite dev server. The app needs frappe-ui's `<ToastProvider />` or `<FrappeUIProvider>`.
 
 ## Desk islands
 
