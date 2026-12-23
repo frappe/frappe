@@ -175,7 +175,13 @@ export class FrappeClient {
 	}
 
 	async run(sid, message, attachments = []) {
-		return this.transport.call("frappe.flow.api.run", { session: sid, message, attachments });
+		const page_tools = this.hooks.pageTools?.();
+		return this.transport.call("frappe.flow.api.run", {
+			session: sid,
+			message,
+			attachments,
+			...(page_tools ? { page_tools } : {}),
+		});
 	}
 
 	resume(sid, seq, answers) {

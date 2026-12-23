@@ -61,7 +61,6 @@ class ServerCase(IntegrationTestCase):
 					{"tool": "frappe/read_records"},
 					{"tool": "frappe/execute"},
 					{"tool": "frappe/read_screen"},
-					{"tool": "frappe/edit_print_format"},
 				],
 				"enabled": 1,
 			}
@@ -80,10 +79,8 @@ class TestNewSession(ServerCase):
 		trigger = new_session(self.agent, source="Trigger")
 		manual = new_session(self.agent)
 		self.assertNotIn("read_screen", tools(trigger))
-		self.assertNotIn("edit_print_format", tools(trigger))
 		self.assertFalse(self.daemon.configs[trigger.name]["suggest_replies"])
 		self.assertIn("read_screen", tools(manual))
-		self.assertIn("edit_print_format", tools(manual))
 		self.assertTrue(self.daemon.configs[manual.name]["suggest_replies"])
 
 	def test_new_session_starts_its_server_twin(self):

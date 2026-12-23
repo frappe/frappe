@@ -15,10 +15,11 @@ from frappe.flow.daemon.callback import (
 	run_background_tool,
 )
 from frappe.flow.daemon.client import DaemonClient, DaemonError
+from frappe.flow.lib.page_tools import PAGE_TOOL_EVENT, PAGE_TOOL_TIMEOUT
 from frappe.flow.lib.tool import Pending, ToolContext, tool
 from frappe.flow.memory import store as memory_store
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, turn
-from frappe.flow.tools.builtins import EDIT_FORMAT_EVENT, SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
+from frappe.flow.tools.builtins import SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email, set_request
 
@@ -106,7 +107,6 @@ class TestToolCallback(IntegrationTestCase):
 			"frappe/search_attachments",
 			"frappe/read_attachment",
 			"frappe/read_screen",
-			"frappe/edit_print_format",
 			"whoami",
 			"whoami_later",
 			"maybe_later",
@@ -389,21 +389,18 @@ class TestToolCallback(IntegrationTestCase):
 			self.assertTrue(self.call("read_screen")["is_error"])
 		publish.assert_not_called()
 
-	def test_edit_print_format_sends_the_edits_to_the_owners_page(self):
-		edits = [{"path": "margin_top", "value": 10}]
+	def test_a_page_tool_is_sent_to_the_owners_page_and_never_asks_first(self):
+		args = {"print_format": "Example Invoice", "edits": [{"path": "margin_top", "value": 10}]}
 		with patch("frappe.publish_realtime") as publish:
-			reply = self.call(
-				"edit_print_format", {"print_format": "Example Invoice", "edits": edits}, result_token="t3"
-			)
-		self.assertEqual(reply, {"pending": True, "timeout": SCREEN_TIMEOUT})
+			reply = self.call("page_edit_print_format", args, result_token="t3")
+			confirm = self.call("page_edit_print_format", args, mode="confirm")
+			unknown = self.call("edit_print_format", args, result_token="t4")
+		self.assertEqual(reply, {"pending": True, "timeout": PAGE_TOOL_TIMEOUT})
+		self.assertEqual(confirm, {"requires_confirmation": False})
+		self.assertTrue(unknown["is_error"])
 		publish.assert_called_once_with(
-			EDIT_FORMAT_EVENT,
-			{
-				"session": self.session.name,
-				"token": "t3",
-				"print_format": "Example Invoice",
-				"edits": edits,
-			},
+			PAGE_TOOL_EVENT,
+			{"session": self.session.name, "token": "t3", "tool": "page_edit_print_format", "args": args},
 			user=self.owner,
 		)
 

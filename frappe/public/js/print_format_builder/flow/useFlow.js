@@ -20,6 +20,26 @@ const SETTINGS = [
 	"pdf_standard",
 ];
 
+const EDIT_TOOL = "page_edit_print_format";
+const EDIT_TOOL_DESCRIPTION = `Change the print format open in the Print Format Editor beside this chat. The page shows it at once and the user can undo it; nothing prints differently until they click Save & Apply. Never update the Print Format record itself while it is open there.
+Before the first call, load the print-formats skill and the files it names, and call read_screen: it gives the layout, the settings and the path of every block.
+Don't ask for approval before you call this; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
+\`print_format\` is its name. \`edits\` run in order, and either all of them apply or none. Each is one of:
+- {"path": "layout.sections.0.columns.1.fields.2.font_size", "value": 14}: set a key
+- {"path": "layout.sections.2", "remove": true}: remove a key or a list item
+- {"path": "layout.sections.1.columns.0.fields.0", "insert": {...}}: put an item before that place
+- {"path": "layout", "value": {...}}: replace the whole layout, for a new design
+- {"path": "margin_top", "value": 10}: change a setting`;
+const EDIT_TOOL_PARAMETERS = {
+	type: "object",
+	properties: {
+		print_format: { type: "string" },
+		edits: { type: "array", items: { type: "object" } },
+	},
+	required: ["print_format", "edits"],
+};
+const OTHER_PAGE_DELAY = 1500;
+
 export function useFlow({
 	print_format,
 	meta,
@@ -59,6 +79,8 @@ export function useFlow({
 			print_format: print_format.value,
 			preview_doc: preview_doc.value,
 		}),
+		read,
+		tools,
 	}));
 
 	function snapshot() {
@@ -80,12 +102,15 @@ export function useFlow({
 			),
 			settings,
 			layout: saved_layout,
-			to_change_it:
-				"Load the print-formats skill and the files it names, then call edit_print_format.",
+			to_change_it: `Load the print-formats skill and the files it names, then call ${EDIT_TOOL}.`,
 		};
 	}
 
-	async function edit(edits) {
+	async function edit({ print_format: name, edits }) {
+		if (name !== print_format.value.name) {
+			await new Promise((resolve) => setTimeout(resolve, OTHER_PAGE_DELAY));
+			throw new Error(`${name} is not open in the Print Format Editor.`);
+		}
 		if (viewing_version.value) {
 			throw new Error(
 				"The user is looking at an old version, where nothing can be changed."
@@ -117,6 +142,18 @@ export function useFlow({
 		return reply;
 	}
 
+	const tools = [
+		{
+			name: EDIT_TOOL,
+			description: EDIT_TOOL_DESCRIPTION,
+			parameters: EDIT_TOOL_PARAMETERS,
+			icon: "lucide-printer",
+			label: __("Changing the print format"),
+			done: __("Changed the print format"),
+			run: edit,
+		},
+	];
+
 	function toggle() {
 		open.value = !open.value;
 	}
@@ -128,5 +165,5 @@ export function useFlow({
 		open.value = true;
 	}
 
-	return { open, page, first_message, read, edit, toggle, close, start };
+	return { open, page, first_message, toggle, close, start };
 }

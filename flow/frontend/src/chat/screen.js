@@ -27,7 +27,8 @@ const RUN = 5;
 // `chat` is the chat's own element when it shares the page's document: the launcher's island,
 // whose text sits in a shadow root, or a chat on an app's page, which the walk below skips. A
 // selection in it would read as the page's otherwise
-export function readScreen(page, chat = null) {
+// `shown` is what the page says of itself, sent in place of its text
+export function readScreen(page, chat = null, shown = undefined) {
 	const screen = {
 		url: page.location.pathname + page.location.search,
 		title: page.document.title,
@@ -38,7 +39,8 @@ export function readScreen(page, chat = null) {
 	const onDesk = typeof page.frappe?.get_route === "function";
 	const desk = onDesk ? readDesk(page) : {};
 	Object.assign(screen, desk);
-	if (!desk.list && !desk.report && !desk.print_format) screen.text = clip(readPage(page.document, onDesk), TEXT);
+	if (shown !== undefined) screen.page = shown;
+	else if (!desk.list && !desk.report) screen.text = clip(readPage(page.document, onDesk), TEXT);
 	return screen;
 }
 
@@ -49,19 +51,12 @@ function inChat(range, chat) {
 	);
 }
 
-export function printFormatEditor({ frappe }) {
-	return frappe?.get_route?.()[0] === "print-format-builder" ? frappe.print_format_builder : null;
-}
-
 function readDesk(page) {
 	const { frappe, cur_list } = page;
 	const route = frappe.get_route();
 	const frm = frappe.container?.page?.frm; // the form view keeps its form on its page
 	const screen = {};
-	const editor = printFormatEditor(page);
-	if (editor) {
-		screen.print_format = editor.read_for_flow();
-	} else if (route[0] === "Form" && frm?.doc) {
+	if (route[0] === "Form" && frm?.doc) {
 		screen.unsaved = Boolean(frm.is_new() || frm.is_dirty());
 		screen.missing_mandatory = missingMandatory(frm, frappe);
 	} else if (route[0] === "query-report" && frappe.query_report) {

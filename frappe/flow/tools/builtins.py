@@ -39,9 +39,6 @@ SUBAGENT_TOOL_SLUG = "subagent"
 SCREEN_TOOL_SLUG = "read_screen"
 SCREEN_EVENT = "flow:read_screen"
 SCREEN_TIMEOUT = 20  # seconds the user's panel has to answer
-EDIT_FORMAT_TOOL_SLUG = "edit_print_format"
-EDIT_FORMAT_EVENT = "flow:edit_print_format"
-PAGE_TOOL_SLUGS = frozenset({SCREEN_TOOL_SLUG, EDIT_FORMAT_TOOL_SLUG})
 SERVER_TOOL_SLUGS = SOURCE_TOOL_SLUGS | {SUBAGENT_TOOL_SLUG, "web_fetch", "web_search"}
 _DOCS_URL = "https://docs.frappe.io"
 _DOCS_SEARCH_API = f"{_DOCS_URL}/api/method/wiki.frappe_wiki.doctype.wiki_document.search.search"
@@ -1212,31 +1209,10 @@ def read_screen(*, ctx: ToolContext) -> Pending:
 	which required fields are empty; a Desk list or report sends only its filters, so read the records
 	yourself. Call it when the user means what is in front of them ("this record", "this page", "why
 	can't I save this"). No answer means the chat is not open beside a page."""
-	return _ask_page(SCREEN_EVENT, ctx)
-
-
-@tool
-def edit_print_format(print_format: str, edits: list[dict[str, Any]], *, ctx: ToolContext) -> Pending:
-	"""Change the print format open in the Print Format Editor beside this chat. The page shows it at
-	once and the user can undo it; nothing prints differently until they click Save & Apply. Call
-	read_screen first: it gives the layout, the settings and the path of every block. Don't ask for
-	approval before you call this; ask only for a fact you need and cannot find. A block quoted in the
-	message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave
-	every other block and all settings as they are.
-	`print_format` is its name. `edits` run in order, and either all of them apply or none. Each is one of:
-	- {"path": "layout.sections.0.columns.1.fields.2.font_size", "value": 14}: set a key
-	- {"path": "layout.sections.2", "remove": true}: remove a key or a list item
-	- {"path": "layout.sections.1.columns.0.fields.0", "insert": {...}}: put an item before that place
-	- {"path": "layout", "value": {...}}: replace the whole layout, for a new design
-	- {"path": "margin_top", "value": 10}: change a setting"""
-	return _ask_page(EDIT_FORMAT_EVENT, ctx, print_format=print_format, edits=edits)
-
-
-def _ask_page(event: str, ctx: ToolContext, **args: Any) -> Pending:
 	if not ctx.result_token:
-		frappe.throw(_("The page beside the chat can only answer a call that waits for a result."))
+		frappe.throw(_("read_screen can only answer a call that waits for a result."))
 	frappe.publish_realtime(
-		event, {"session": ctx.session_id, "token": ctx.result_token, **args}, user=ctx.user
+		SCREEN_EVENT, {"session": ctx.session_id, "token": ctx.result_token}, user=ctx.user
 	)
 	return Pending(timeout=SCREEN_TIMEOUT)
 
@@ -1404,7 +1380,6 @@ BUILTIN_TOOLS: list[Tool] = [
 	call_api,
 	execute,
 	read_screen,
-	edit_print_format,
 	request_secret,
 ]
 

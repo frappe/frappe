@@ -20,7 +20,9 @@ try {
 // props: `panel` ("desk" or "app", the page around the launcher's panel; none on /flow),
 // `boot` (rendered by /flow; the panel asks for it), `path` (the route the panel opens), `asked`
 // (the chat an app asked for, when that is the route), `page` and `message` (what the page around
-// the chat offers it and starts it with; see chat/pageOffers.js), and
+// the chat offers it and starts it with; see chat/pageOffers.js. `page.read()` is what
+// read_screen sends for the page, and `page.tools` are its own tools, each { name, description,
+// parameters, run(args), label, done, icon }, with a name that starts with "page_"), and
 // the listeners onClose, onNavigate(path). On /flow the routes are the
 // address after /flow; in the panel they run on a memory history and the launcher keeps the
 // last one for the next page. A new `path` moves an open panel to that route.

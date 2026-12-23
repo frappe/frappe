@@ -43,6 +43,17 @@ const session = {
 	runs: [],
 };
 
+test("a message carries the tools of the page around the chat, when it has any", async () => {
+	const tools = [{ name: "page_edit", description: "Edit the page.", parameters: { type: "object" } }];
+	const transport = fakeTransport({ "frappe.flow.api.run": { run: "R1", status: "started" } });
+	await new FrappeClient({ boot, transport, hooks: { pageTools: () => tools } }).run("S1", "hi");
+	await new FrappeClient({ boot, transport }).run("S1", "hi");
+	assert.deepEqual(transport.calls, [
+		["frappe.flow.api.run", { session: "S1", message: "hi", attachments: [], page_tools: tools }],
+		["frappe.flow.api.run", { session: "S1", message: "hi", attachments: [] }],
+	]);
+});
+
 test("a new chat is created with the page's agent and an offered model, and reported back", async () => {
 	const reported = [];
 	const transport = fakeTransport({

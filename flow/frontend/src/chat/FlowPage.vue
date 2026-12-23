@@ -201,7 +201,7 @@ import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
 import { usePageOffers } from "./pageOffers.js";
-import { printFormatEditor, readScreen } from "./screen.js";
+import { readScreen } from "./screen.js";
 import { presentTool } from "./toolMeta.js";
 
 // the composer commands Flow serves, its own agent picker first; the rest need the
@@ -247,12 +247,18 @@ const client = new FrappeClient({
 		onBoot: page.onBoot,
 		onSession: page.onSession,
 		onRows: page.onRows,
+		pageTools: () =>
+			host?.page?.value?.tools?.map(({ name, description, parameters }) => ({
+				name,
+				description,
+				parameters,
+			})),
 	},
 });
 const store = createFlowStore(client, {
 	requireCwd: false,
 	storageKey,
-	presentTool,
+	presentTool: (name, args, result) => pageToolCard(name) ?? presentTool(name, args, result),
 	turnActions: FeedbackBar,
 	listedModel: true, // list_sessions names each chat's model in force
 	onlyListedModels: true, // boot lists the models this user may use
@@ -299,19 +305,32 @@ async function answerFromPage(message, answerWith) {
 socket.on("flow:read_screen", (message) =>
 	answerFromPage(message, () =>
 		// the panel's chat is the island's host; on an app's page it is the root itself
-		readScreen(window, inPanel ? root.value?.getRootNode().host : root.value)
+		readScreen(
+			window,
+			inPanel ? root.value?.getRootNode().host : root.value,
+			host?.page?.value?.read?.()
+		)
 	)
 );
-socket.on("flow:edit_print_format", (message) =>
+// a tool the page around the chat brought: that page runs it. One without it answers late, so
+// the page that has it is heard first
+const pageTool = (name) => host?.page?.value?.tools?.find((tool) => tool.name === name);
+socket.on("flow:page_tool", (message) =>
 	answerFromPage(message, async () => {
-		const editor = printFormatEditor(window);
-		if (editor?.print_format !== message.print_format) {
+		const tool = pageTool(message.tool);
+		if (!tool) {
 			await lateAnswer();
-			throw new Error(`${message.print_format} is not open in the Print Format Editor.`);
+			throw new Error("The page that brought this tool is not open beside the chat.");
 		}
-		return editor.edit_for_flow(message.edits);
+		return tool.run(message.args ?? {});
 	})
 );
+function pageToolCard(name) {
+	const tool = pageTool(name);
+	return tool?.label
+		? { icon: tool.icon, label: tool.label, done: tool.done ?? tool.label, expandable: false }
+		: null;
+}
 // the app around the chat owns the theme, which the island follows
 if (ownsWindow) useColorScheme();
 // the store keys a new chat's skills by folder; here they follow the chosen agent

@@ -14,6 +14,7 @@ import frappe
 from frappe import _
 from frappe.auth import set_agent
 from frappe.flow.daemon.client import DaemonClient, DaemonError
+from frappe.flow.lib.page_tools import ask_page, is_page_tool
 from frappe.flow.lib.session import call_on_complete, sync_with_retry
 from frappe.flow.lib.tool import Pending, ToolContext
 
@@ -118,6 +119,8 @@ def _dispatch(
 	tools = agent_doc.client_tools(session_id)
 	tool = next((tool for tool in tools if tool.name == name), None)
 	if tool is None:
+		if is_page_tool(name):
+			return ask_page(session_id, name, args, mode, result_token)
 		return _error(_("Unknown tool {0}.").format(name))
 	if mode == "confirm":
 		if not _requires_confirmation(tool, args):

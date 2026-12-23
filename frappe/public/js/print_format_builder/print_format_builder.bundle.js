@@ -98,14 +98,6 @@ class PrintFormatBuilder {
 		);
 	}
 
-	read_for_flow() {
-		return this.$component.$store.flow.read();
-	}
-
-	edit_for_flow(edits) {
-		return this.$component.$store.flow.edit(edits);
-	}
-
 	flush() {
 		return this.$component.$store.draft.flush();
 	}
