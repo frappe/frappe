@@ -2706,7 +2706,12 @@ frappe.ui.form.Form = class FrappeForm {
 		const new_hash = next_tab_name.replace("__details", "");
 		const url = new URL(window.location.href);
 		url.hash = new_hash;
-		if (url.href !== window.location.href) {
+
+		// On first render the hash can link to a comment or field, which scroll_to_element() still has to read.
+		const hash = window.location.hash.substring(1);
+		const links_to_element =
+			!previous_tab_name && hash && !this.layout.tabs.some((t) => t.df.fieldname === hash);
+		if (url.href !== window.location.href && !links_to_element) {
 			history.replaceState(null, null, url);
 		}
 
