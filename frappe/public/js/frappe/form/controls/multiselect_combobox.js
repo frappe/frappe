@@ -337,7 +337,6 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		super.make();
 	}
 
-	// options name a DocType whose records show an image
 	shows_images() {
 		return !!frappe.boot?.link_settings?.[this.df.options]?.image_field;
 	}
@@ -455,8 +454,7 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		return this._data || [];
 	}
 
-	// any typed text is a value, as in the classic control (Add Tags creates new tags),
-	// unless options name the DocType that get_data searches: then only its records are
+	// Add Tags creates new tags from typed text; a DocType in options allows only its records
 	allows_free_text() {
 		return !(this.df.get_data && typeof this.df.options === "string");
 	}
@@ -532,7 +530,10 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	on_pick_values(values) {
 		if (this.get_picked_rows) {
 			keep_picked_rows(this, this.rows, values, (v) =>
-				this.loaded_rows().some((d) => d.value === v)
+				this.loaded_rows().some(
+					// a row without an image key is looked up for its photo
+					(d) => d.value === v && (!this.shows_images() || d.image !== undefined)
+				)
 			);
 		}
 		this.rows = values;

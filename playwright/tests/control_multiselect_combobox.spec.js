@@ -124,6 +124,12 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await search(page).press("Tab");
 		await expect(panel(page)).toHaveCount(0);
 		await expect(pill).toHaveCount(1);
+
+		// a picked user has an avatar too, though get_data asks for no images
+		await field(page, "users").click();
+		await search(page).fill(TEST_USER);
+		await option(page, TEST_USER).click();
+		await expect(pill.locator(".es-avatar")).toHaveCount(2);
 	});
 
 	test("MultiSelectPills and MultiSelect: a list, a comma string, free text and Backspace", async ({
