@@ -1,7 +1,6 @@
-import { inject, shallowRef, watch, type App, type ShallowRef } from "vue"
+import { inject, shallowRef, watch, type ShallowRef } from "vue"
 import { useRouter, type Router, type RouteLocationNormalized } from "vue-router"
 import { fetchAppPage } from "@/runtime/utils/helpers"
-import { getBlockInstance } from "@/runtime/utils/serializer"
 import { createPageScope, type PageScope } from "@/runtime/pages/pageScope"
 import useComponentStore from "@/runtime/stores/componentStore"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
@@ -26,7 +25,6 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	// same page, new params: the mounted page follows its route. A forced replace (preview reload) loads afresh.
 	if (pageName === from.meta.pageName && to.fullPath !== from.fullPath) return
 
-	const vueApp = inject<App | undefined>("vueApp", undefined)
 	const registeredComponents = inject("appComponents", {})
 	const socket = inject("socket", null)
 	const boot = inject<Record<string, unknown> | undefined>("boot", undefined)
@@ -48,8 +46,7 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 		componentStore.setStudioApp(appName)
 		await componentStore.setComponents(page.components || [])
 		if (navigation !== state.latestNavigation) return scope.teardownPage()
-		const createRoot = () => getBlockInstance(JSON.parse(page.blocks)[0])
-		const root = vueApp ? vueApp.runWithContext(createRoot) : createRoot()
+		const root = componentStore.createBlock(JSON.parse(page.blocks)[0])
 		state.loadedPages.set(to.fullPath, { page, scope, pageRoute, root })
 	} catch (error) {
 		scope.teardownPage()

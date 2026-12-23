@@ -33,7 +33,6 @@ setConfig("serverMessagesHandler", (messages: string[]) => {
 
 const studio = createApp(App)
 const pinia = createPinia()
-studio.provide("vueApp", studio)
 
 // For the main app builder
 studio.use(resourcesPlugin)

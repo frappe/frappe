@@ -1,7 +1,8 @@
-import { defineStore } from "pinia"
-import { inject, markRaw, onScopeDispose, reactive, shallowReactive, type App, type Component } from "vue"
+import { defineStore, getActivePinia, setActivePinia } from "pinia"
+import { markRaw, onScopeDispose, reactive, shallowReactive, type Component } from "vue"
 import { call } from "frappe-ui"
 import Block from "@/runtime/utils/block"
+import type { BlockOptions } from "@/runtime/types"
 import type { StudioComponent, StudioComponentInput } from "@/runtime/types/Studio/StudioComponent"
 import { compileComponentScript } from "@/runtime/browserRuntime/appRuntime"
 import {
@@ -19,7 +20,7 @@ import { isObjectEmpty } from "@/runtime/utils/helpers"
 import { getBlockInstance, getBlockObjectCopy } from "@/runtime/utils/serializer"
 
 const useComponentStore = defineStore("componentStore", () => {
-	const vueApp = inject<App | undefined>("vueApp", undefined)
+	const pinia = getActivePinia()
 	const componentMap = reactive<Map<string, Block>>(new Map())
 	const componentDocMap = reactive<Map<string, StudioComponent>>(new Map())
 	const fetchingComponent = reactive<Set<string>>(new Set())
@@ -137,14 +138,16 @@ const useComponentStore = defineStore("componentStore", () => {
 		missingComponents.delete(componentDoc.component_id)
 		componentDocMap.set(componentDoc.component_id, componentDoc)
 		if (componentDoc.block) {
-			// a fetch resolves after other mounts may have run, so build in this app's context
-			const createBlock = () => getBlockInstance(componentDoc.block)
-			componentMap.set(
-				componentDoc.component_id,
-				markRaw(vueApp ? vueApp.runWithContext(createBlock) : createBlock()),
-			)
+			componentMap.set(componentDoc.component_id, markRaw(createBlock(componentDoc.block)))
 		}
 		return loadComponentScript(componentDoc)
+	}
+
+	/** Create a block that loads its components from this store. */
+	function createBlock(options: BlockOptions | string) {
+		// after a fetch, the active Pinia can be another mount's
+		setActivePinia(pinia)
+		return getBlockInstance(options)
 	}
 
 	function removeCachedComponent(componentName: string) {
@@ -275,6 +278,7 @@ const useComponentStore = defineStore("componentStore", () => {
 		isComponentMissing,
 		getComponentName,
 		cacheComponent,
+		createBlock,
 		removeCachedComponent,
 		getNewStudioComponentInstance,
 	}
