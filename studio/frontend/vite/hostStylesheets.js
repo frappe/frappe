@@ -10,6 +10,10 @@ const hostLeavesTheBackground = {
 	},
 }
 
+export function toHostStylesheet(css) {
+	return postcss([rootToHost, hostLeavesTheBackground]).process(css, { from: undefined }).css
+}
+
 export default function hostStylesheets() {
 	return {
 		name: "studio-host-stylesheets",
@@ -22,9 +26,7 @@ export default function hostStylesheets() {
 				this.emitFile({
 					type: "asset",
 					fileName: stylesheet.fileName.replace(/\.css$/, ".host.css"),
-					source: postcss([rootToHost, hostLeavesTheBackground]).process(String(stylesheet.source), {
-						from: undefined,
-					}).css,
+					source: toHostStylesheet(String(stylesheet.source)),
 				})
 			}
 		},

@@ -140,7 +140,7 @@ export async function generateAppBuild(
 		getAppContent(componentSources, pageScripts, routerFile, componentScripts),
 	)
 	const entryFiles = {
-		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName)),
+		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName, island)),
 	}
 	if (island) {
 		entryFiles.studioIsland = writeTempFile(`island-${appName}.js`, getIslandContent(appName))
@@ -193,11 +193,16 @@ function findComponentSources(appComponents, customComponents = {}) {
 	}
 }
 
-function getRendererContent(appName) {
+function getRendererContent(appName, isIsland) {
+	const mountStyles = isIsland
+		? `import { mountAppStyles } from "@/runtime/data/builtAppStyles"
+mountAppStyles(document.head)
+`
+		: ""
 	return `import { setup, routerConfig } from "./app-${appName}.js"
 import { mountApp } from "@/runtime/mountApp"
 import { getWindowApp } from "@/runtime/router/app_router"
-
+${mountStyles}
 mountApp("#app", { app: getWindowApp(), setup, prepare: async () => routerConfig })`
 }
 
@@ -364,7 +369,7 @@ async function buildWithVite(
 				jinjaBootData: false,
 			}),
 			// Before studioRootAlias, so it sees @app/ specifiers as written.
-			databaseApp && databaseAppImports(appFolder),
+			databaseApp && databaseAppImports(appFolder, isIsland),
 			studioRootAlias(),
 			sharedDependencyResolver(path.resolve(__dirname, "../../")),
 			// resolves @framework/ui's own deps from studio's node_modules
