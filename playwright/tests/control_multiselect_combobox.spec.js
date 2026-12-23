@@ -89,6 +89,49 @@ test.describe("Control MultiSelect (combobox)", () => {
 		await expect(panel(page)).toHaveCount(0);
 	});
 
+	test("MultiSelectPills with a DocType: shows names and avatars, and takes no typed text", async ({
+		page,
+		api,
+	}) => {
+		const other = await api.user_id(OTHER_USER);
+		await page.evaluate((user) => {
+			const d = new frappe.ui.Dialog({
+				title: "Users",
+				fields: [
+					{ fieldtype: "Data", fieldname: "note", label: "Note" },
+					{
+						fieldtype: "MultiSelectPills",
+						fieldname: "users",
+						label: "Users",
+						options: "User",
+						get_data: (txt) => frappe.db.get_link_options("User", txt),
+					},
+				],
+			});
+			d.show();
+			d.set_value("users", [user]);
+		}, other);
+		const pill = pills(page, "users");
+		await expect(pill.locator(".es-tag__label")).toHaveText("Multiselect");
+		await expect(pill.locator(".es-avatar")).toBeVisible();
+
+		// only records of the DocType can be added, not the typed text
+		await field(page, "users").click();
+		await search(page).fill("no such user");
+		await expect(panel(page)).toContainText("No results");
+		await expect(panel(page).locator(".es-combobox__footer")).not.toContainText("Use");
+		await search(page).press("Enter");
+		await search(page).press("Tab");
+		await expect(panel(page)).toHaveCount(0);
+		await expect(pill).toHaveCount(1);
+
+		// a picked user has an avatar too, though get_data asks for no images
+		await field(page, "users").click();
+		await search(page).fill(TEST_USER);
+		await option(page, TEST_USER).click();
+		await expect(pill.locator(".es-avatar")).toHaveCount(2);
+	});
+
 	test("MultiSelectPills and MultiSelect: a list, a comma string, free text and Backspace", async ({
 		page,
 	}) => {

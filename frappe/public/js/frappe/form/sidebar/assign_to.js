@@ -199,6 +199,7 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 			{
 				fieldtype: "MultiSelectPills",
 				fieldname: "assign_to",
+				options: "User",
 				label: __("Assign To"),
 				reqd: true,
 				get_data: function (txt) {
