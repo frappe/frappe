@@ -26,12 +26,7 @@ Pages, bindings, and the router config read this data from the global `boot`
 object. For example, use `boot.onboarding_complete`. Keys can be missing.
 Use `?.` when accessing nested keys that may be missing.
 
-A page script's `setup` also gets it, as `setup({ boot })`. Use that form in
-an app that runs as an island inside another app (`publish_as_island` on the
-Studio App, which takes effect on the next build): there, pages, bindings and
-`setup` get the app's `boot`, but the router config gets no global `boot`. In
-the router config, read it as `globalThis.boot?.onboarding_complete`. In an
-island, `socket` is `null` unless the host app passes its own.
+A page script's `setup` also gets it, as `setup({ boot })`.
 
 ## App router config
 
@@ -55,6 +50,8 @@ and options follow Vue Router behavior. Studio adds three optional config keys:
   `router.beforeEach`, `router.afterEach`, or `router.beforeResolve`.
   Use `router.addRoute` for redirects only when necessary.
 
+This example reads `boot` in a guard. Not for islands, see below.
+
 ```js
 export default {
 	routerOptions: { scrollBehavior: () => ({ top: 0 }) },
@@ -70,3 +67,14 @@ export default {
 	},
 }
 ```
+
+## Apps published as islands
+
+With `publish_as_island` on, another app can show this app inside its own page
+after the next build. In an island, the global `boot` is missing or belongs to
+the host app:
+
+- In page scripts, use `setup({ boot })`. Bindings can use `boot` as usual.
+- In the router config, do not read `boot`. Fetch what a guard needs from the
+  server.
+- `socket` is `null` unless the host passes one. Check it before use.
