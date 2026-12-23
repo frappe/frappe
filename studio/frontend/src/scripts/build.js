@@ -146,8 +146,14 @@ export async function generateAppBuild(
 		entryFiles.studioIsland = writeTempFile(`island-${appName}.js`, getIslandContent(appName))
 	}
 	const iconList = icons ? icons.split(",") : []
-	await buildWithVite(appName, entryFiles, outDir, base, iconList, appFolder, tailwindContent, databaseApp)
-	;[appFile, ...Object.values(entryFiles)].forEach(deleteTempFile)
+	try {
+		await buildWithVite(appName, entryFiles, outDir, base, iconList, appFolder, tailwindContent, databaseApp)
+	} finally {
+		deleteTempFile(appFile)
+		for (const file of Object.values(entryFiles)) {
+			deleteTempFile(file)
+		}
+	}
 }
 
 function findComponentSources(appComponents, customComponents = {}) {
