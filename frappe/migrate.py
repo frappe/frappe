@@ -26,6 +26,7 @@ from frappe.desk.notifications import clear_notifications
 from frappe.installer import reapply_disabled_app_state
 from frappe.modules.patch_handler import PatchType
 from frappe.modules.utils import sync_customizations
+from frappe.online_migrate import LOCK_BUDGET_SECONDS
 from frappe.utils.connections import check_connection
 from frappe.utils.dashboard import sync_dashboards
 from frappe.utils.data import cint, comma_and
@@ -237,8 +238,10 @@ class SiteMigration:
 		"""
 		if frappe.db.db_type != "mariadb":
 			return
-		# A statement that waits for a table lock makes every later query on that table wait too.
-		frappe.db.sql("set session lock_wait_timeout = %s", 2 if self.online else 5 * 60)
+		if self.online:
+			frappe.db.yield_ddl_to_transactions(LOCK_BUDGET_SECONDS)
+		else:
+			frappe.db.sql("set session lock_wait_timeout = %s", 5 * 60)
 
 	def kill_idle_connections(self, idle_limit=30):
 		"""Assuming migrate has highest priority, kill everything else.
