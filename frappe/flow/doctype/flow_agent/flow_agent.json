@@ -206,11 +206,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
-<<<<<<< HEAD
- "modified": "2026-12-14 12:00:00.000000",
-=======
  "modified": "2026-12-23 12:00:00.000000",
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",

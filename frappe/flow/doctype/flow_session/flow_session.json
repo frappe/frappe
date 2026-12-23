@@ -139,11 +139,7 @@
    "link_fieldname": "session"
   }
  ],
-<<<<<<< HEAD
- "modified": "2026-11-20 12:00:00",
-=======
  "modified": "2026-12-23 12:00:00.000000",
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Session",

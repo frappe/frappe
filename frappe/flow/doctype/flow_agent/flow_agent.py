@@ -56,24 +56,15 @@ class FlowAgent(Document):
 		from frappe.types import DF
 
 		additional_instructions: DF.LongText | None
-<<<<<<< HEAD
 		app: DF.Data | None
-=======
-		app: DF.Autocomplete | None
 		chat_access: DF.Literal["Flow Users", "Website Users", "Guests"]
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 		description: DF.SmallText | None
 		enabled: DF.Check
 		instructions: DF.LongText
 		is_system_generated: DF.Check
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
 		max_iterations: DF.Int
-<<<<<<< HEAD
 		model: DF.Link
-		public: DF.Check
-=======
-		model: DF.Link | None
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 		roles: DF.TableMultiSelect[HasRole]
 		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]

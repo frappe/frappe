@@ -331,14 +331,5 @@ frappe.patches.v17_0.convert_user_restrict_ip_to_cidr
 frappe.patches.v17_0.set_owner_of_contacts_linked_to_users
 frappe.patches.v16_0.seed_naming_rule_series
 frappe.patches.v17_0.add_reference_index_to_integration_request
-<<<<<<< HEAD
-=======
-
-[post_fixture_sync]
-frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides
-frappe.patches.v17_0.migrate_s3_blob_keys
-frappe.patches.v17_0.fix_cny_and_iqd_currency_symbols
-frappe.patches.v17_0.clear_empty_web_form_introduction_text
 frappe.patches.v17_0.set_flow_agent_chat_access
 frappe.patches.v17_0.rename_flow_session_guest_token
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)

@@ -53,19 +53,14 @@ class FlowSession(Document):
 
 		agent: DF.Link
 		attachments: DF.Table[FlowSessionAttachment]
-<<<<<<< HEAD
 		approval_mode: DF.Literal["Ask", "Auto", "Auto-approve"]
-=======
 		chat_token: DF.Data | None
-		general_access: DF.Literal["Restricted", "Everyone"]
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 		last_synced_seq: DF.Int
 		messages: DF.Table[FlowSessionMessage]
 		model: DF.Link | None
 		personal_trigger: DF.Check
 		source: DF.Literal["Manual", "Trigger"]
 		title: DF.Data | None
-		guest_token: DF.Data | None
 	# end: auto-generated types
 
 	def before_insert(self):
@@ -161,13 +156,10 @@ class FlowSession(Document):
 		config = {
 			"session_id": self.name,
 			"title": self.title,
-<<<<<<< HEAD
-			**model_config(self.model or agent.model, check_permission=not is_guest_chat(agent)),
-=======
 			**model_config(
-				self.current_model(), check_permission=not is_open_to_caller(agent, self.chat_token)
+				self.model or agent.model,
+				check_permission=not is_open_to_caller(agent, self.chat_token),
 			),
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 			**agent.session_tool_config(self.name),
 			"subagents": agent.subagent_configs(self.name, context),
 			"skills_enabled": False,
@@ -348,11 +340,7 @@ class FlowSession(Document):
 			frappe.throw(_("Flow Agent {0} is disabled.").format(agent.name), title=_("Disabled Agent"))
 		if self.model and not frappe.db.exists("Flow Model", self.model):
 			frappe.throw(_("This chat's model was deleted. Pick another model."), title=_("Model Deleted"))
-<<<<<<< HEAD
-		model_config(self.model or agent.model, check_permission=not guest)
-=======
-		model_config(self.current_model(), check_permission=not is_open)
->>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
+		model_config(self.model or agent.model, check_permission=not is_open)
 
 	def set_model(self, model: str) -> None:
 		self._send_model(model)
