@@ -8,7 +8,7 @@ import { toHostStylesheet } from "./hostStylesheets.js"
 const CSS_PREFIX = "\0studio-database-css:"
 
 /** Restrict database source without restricting the renderer or its libraries. */
-export default function databaseAppImports(appFolder, isIsland = false) {
+export default function databaseAppImports(appFolder, publishAsIsland = false) {
 	const root = fs.realpathSync(appFolder) + path.sep
 	const inApp = (id) => {
 		const file = id.split("?")[0]
@@ -48,7 +48,7 @@ export default function databaseAppImports(appFolder, isIsland = false) {
 			const css = fs.readFileSync(file, "utf8")
 			// Match the preview: CSS URLs resolve in the browser, never against the server filesystem.
 			const name = path.relative(root, file)
-			if (!isIsland) {
+			if (!publishAsIsland) {
 				return `const style = document.createElement("style")
 style.dataset.studioAppCss = ${JSON.stringify(name)}
 style.textContent = ${JSON.stringify(css)}

@@ -17,7 +17,7 @@ const outsideFiles = {
 	"secret.txt": CANARY,
 }
 
-async function buildApp(files, { databaseApp = true, island = false } = {}) {
+async function buildApp(files, { databaseApp = true, publishAsIsland = false } = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "studio-db-imports-"))
 	const appFolder = path.join(tmp, "studio", "shop")
 	try {
@@ -32,7 +32,7 @@ async function buildApp(files, { databaseApp = true, island = false } = {}) {
 			}
 		}
 		let entry = path.join(appFolder, "entry.js")
-		if (island) {
+		if (publishAsIsland) {
 			entry = path.join(tmp, "island.js")
 			fs.writeFileSync(
 				entry,
@@ -45,7 +45,7 @@ async function buildApp(files, { databaseApp = true, island = false } = {}) {
 			logLevel: "silent",
 			resolve: { alias: { "@": path.join(frontend, "src") } },
 			plugins: [
-				databaseApp && databaseAppImports(appFolder, island),
+				databaseApp && databaseAppImports(appFolder, publishAsIsland),
 				studioRootAlias(),
 				sharedDependencyResolver(frontend),
 			],
@@ -95,7 +95,7 @@ test("a database island imports CSS without touching the document and replays it
 	const css = '@import "../../secret.css"; :root { --icon: url("../../secret.txt") }'
 	const bundle = await buildApp(
 		{ "entry.js": 'import "./theme.css"; import "@app/theme.css"', "theme.css": css },
-		{ island: true },
+		{ publishAsIsland: true },
 	)
 	assert.ok(!bundle.includes(CANARY))
 	const { mountAppStyles } = await import(
@@ -122,7 +122,10 @@ test("a database island imports CSS without touching the document and replays it
 
 test("a database island bundles CSS once when the shadow root needs no other copy", async () => {
 	const css = ".price { color: red }"
-	const bundle = await buildApp({ "entry.js": 'import "./theme.css"', "theme.css": css }, { island: true })
+	const bundle = await buildApp(
+		{ "entry.js": 'import "./theme.css"', "theme.css": css },
+		{ publishAsIsland: true },
+	)
 	assert.equal(bundle.split(css).length - 1, 1)
 })
 

@@ -84,7 +84,7 @@ const { values: argv } = parseArgs({
 		"app-folder": { type: "string" },
 		"tailwind-content": { type: "string", multiple: true },
 		"database-app": { type: "boolean" },
-		island: { type: "boolean" },
+		"publish-as-island": { type: "boolean" },
 	},
 	strict: false,
 })
@@ -107,7 +107,7 @@ await generateAppBuild(
 	argv["app-folder"],
 	argv["tailwind-content"],
 	argv["database-app"],
-	argv.island,
+	argv["publish-as-island"],
 )
 
 export async function generateAppBuild(
@@ -123,7 +123,7 @@ export async function generateAppBuild(
 	appFolder,
 	tailwindContent = [],
 	databaseApp = false,
-	island = false,
+	publishAsIsland = false,
 ) {
 	if (!appName) return
 	if (databaseApp && !appFolder) throw new Error("--database-app requires --app-folder")
@@ -140,9 +140,9 @@ export async function generateAppBuild(
 		getAppContent(componentSources, pageScripts, routerFile, componentScripts),
 	)
 	const entryFiles = {
-		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName, island)),
+		studioRenderer: writeTempFile(`renderer-${appName}.js`, getRendererContent(appName, publishAsIsland)),
 	}
-	if (island) {
+	if (publishAsIsland) {
 		entryFiles.studioIsland = writeTempFile(`island-${appName}.js`, getIslandContent(appName))
 	}
 	const iconList = icons ? icons.split(",") : []
@@ -193,8 +193,8 @@ function findComponentSources(appComponents, customComponents = {}) {
 	}
 }
 
-function getRendererContent(appName, isIsland) {
-	const mountStyles = isIsland
+function getRendererContent(appName, publishAsIsland) {
+	const mountStyles = publishAsIsland
 		? `import { mountAppStyles } from "@/runtime/data/builtAppStyles"
 mountAppStyles(document.head)
 `
@@ -352,7 +352,7 @@ async function buildWithVite(
 	tailwindContent = [],
 	databaseApp = false,
 ) {
-	const isIsland = Boolean(entryFiles.studioIsland)
+	const publishAsIsland = Boolean(entryFiles.studioIsland)
 	outDir = outDir || path.resolve(__dirname, `../../../../frappe/public/app_builds/${appName}`)
 	basePath = basePath || `/assets/frappe/app_builds/${appName}/`
 
@@ -369,12 +369,12 @@ async function buildWithVite(
 				jinjaBootData: false,
 			}),
 			// Before studioRootAlias, so it sees @app/ specifiers as written.
-			databaseApp && databaseAppImports(appFolder, isIsland),
+			databaseApp && databaseAppImports(appFolder, publishAsIsland),
 			studioRootAlias(),
 			sharedDependencyResolver(path.resolve(__dirname, "../../")),
 			// resolves @framework/ui's own deps from studio's node_modules
 			frameworkui(),
-			isIsland && hostStylesheets(),
+			publishAsIsland && hostStylesheets(),
 		],
 		resolve: {
 			alias: [
@@ -409,7 +409,7 @@ async function buildWithVite(
 		build: {
 			manifest: true,
 			// an island adopts one stylesheet
-			cssCodeSplit: !isIsland,
+			cssCodeSplit: !publishAsIsland,
 			rolldownOptions: {
 				input: entryFiles,
 				preserveEntrySignatures: "exports-only",

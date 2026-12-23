@@ -723,7 +723,7 @@ class TestStudioAppBuilder(IntegrationTestCase):
 			with patch("frappe.studio.build.subprocess.run") as run:
 				run.return_value.returncode = 0
 				builder.build()
-			self.assertEqual("--island" in run.call_args.args[0], bool(publish_as_island))
+			self.assertEqual("--publish-as-island" in run.call_args.args[0], bool(publish_as_island))
 
 	def test_component_names_reach_the_build_as_plain_arguments(self):
 		builder = StudioAppBuilder("shell-app", is_standard=False)
