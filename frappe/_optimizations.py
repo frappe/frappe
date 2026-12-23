@@ -64,6 +64,7 @@ def preload_modules():
 	import babel
 	import babel.dates
 	import bs4
+	import jinja2.sandbox  # threads that import it at the same time can deadlock
 	import nh3
 	import num2words
 	import pydantic
