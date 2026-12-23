@@ -181,3 +181,35 @@ test("an encoded segment, repeated query and flag survive a host route round-tri
 	assert.equal(router.currentRoute.value.fullPath, "/orders/a%2Fb?tag=a&tag=b&flag")
 	app.unmount()
 })
+
+test("the island's navigation is reported when it overtakes a loading host route", async () => {
+	const runtime = await loadRuntime()
+	const { router, events, app, update } = await mountIsland(runtime, { route: ["board"], query: {} })
+	let finishLoading
+	const loading = new Promise((resolve) => (finishLoading = resolve))
+	router.beforeEach((to) => (to.path === "/customers" ? loading : undefined))
+
+	await update({ route: ["customers"] })
+	await router.push("/orders")
+	finishLoading()
+	await new Promise((resolve) => setTimeout(resolve))
+
+	assert.equal(router.currentRoute.value.path, "/orders")
+	assert.deepEqual(events.route, [[["orders"], {}]])
+	app.unmount()
+})
+
+test("a host echo of a hash or an unescaped segment does not navigate", async () => {
+	const runtime = await loadRuntime()
+	const { router, events, app, update } = await mountIsland(runtime, { route: ["board"], query: {} })
+	await router.push("/a@b.com?email=a@b.com#notes")
+	const [route, query] = events.route.at(-1)
+	let navigations = 0
+	router.beforeEach(() => void navigations++)
+
+	await update({ route, query })
+
+	assert.equal(navigations, 0)
+	assert.equal(router.currentRoute.value.fullPath, "/a@b.com?email=a@b.com#notes")
+	app.unmount()
+})
