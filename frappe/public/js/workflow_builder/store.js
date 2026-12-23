@@ -183,8 +183,7 @@ export const useStore = defineStore("workflow-builder-store", () => {
 			Submitted: 1,
 			Cancelled: 2,
 		};
-		data.doc_status = is_submittable.value ? doc_status_map[data.doc_status] : 0;
-		return data;
+		return { ...data, doc_status: is_submittable.value ? doc_status_map[data.doc_status] : 0 };
 	}
 
 	function get_updated_states() {
