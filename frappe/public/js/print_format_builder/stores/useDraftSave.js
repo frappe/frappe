@@ -294,12 +294,14 @@ export function useDraftSave({
 		const data = { ...get_preview_format_doc(), ...make_changes() };
 		autosave_inflight = true;
 		saving_count.value++;
+		let edited;
 		try {
 			const r = await frappe.call({
 				method: "frappe.printing.doctype.print_format.print_format.save_draft",
 				args: { name, data, modified: print_format.value.modified },
 				silent: true,
 			});
+			edited = dirty.value || document.body.classList.contains("pfb-dragging");
 			print_format.value.modified = r.message;
 			has_draft.value = true;
 		} catch (xhr) {
@@ -307,6 +309,13 @@ export function useDraftSave({
 		} finally {
 			autosave_inflight = false;
 			saving_count.value--;
+		}
+		if (edited) {
+			dirty.value = true;
+			autosave();
+			throw new Error(
+				"The user changed the format at the same time, and their change was kept. Read it again, then retry."
+			);
 		}
 	}
 

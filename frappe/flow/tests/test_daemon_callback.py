@@ -392,11 +392,18 @@ class TestToolCallback(IntegrationTestCase):
 	def test_edit_print_format_sends_the_edits_to_the_owners_page(self):
 		edits = [{"path": "margin_top", "value": 10}]
 		with patch("frappe.publish_realtime") as publish:
-			reply = self.call("edit_print_format", {"edits": edits}, result_token="t3")
+			reply = self.call(
+				"edit_print_format", {"print_format": "Example Invoice", "edits": edits}, result_token="t3"
+			)
 		self.assertEqual(reply, {"pending": True, "timeout": SCREEN_TIMEOUT})
 		publish.assert_called_once_with(
 			EDIT_FORMAT_EVENT,
-			{"session": self.session.name, "token": "t3", "edits": edits},
+			{
+				"session": self.session.name,
+				"token": "t3",
+				"print_format": "Example Invoice",
+				"edits": edits,
+			},
 			user=self.owner,
 		)
 

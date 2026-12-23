@@ -1216,20 +1216,20 @@ def read_screen(*, ctx: ToolContext) -> Pending:
 
 
 @tool
-def edit_print_format(edits: list[dict[str, Any]], *, ctx: ToolContext) -> Pending:
+def edit_print_format(print_format: str, edits: list[dict[str, Any]], *, ctx: ToolContext) -> Pending:
 	"""Change the print format open in the Print Format Editor beside this chat. The page shows it at
 	once and the user can undo it; nothing prints differently until they click Save & Apply. Call
 	read_screen first: it gives the layout, the settings and the path of every block. Don't ask for
 	approval before you call this; ask only for a fact you need and cannot find. A block quoted in the
 	message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave
 	every other block and all settings as they are.
-	`edits` run in order, and either all of them apply or none. Each is one of:
+	`print_format` is its name. `edits` run in order, and either all of them apply or none. Each is one of:
 	- {"path": "layout.sections.0.columns.1.fields.2.font_size", "value": 14}: set a key
 	- {"path": "layout.sections.2", "remove": true}: remove a key or a list item
 	- {"path": "layout.sections.1.columns.0.fields.0", "insert": {...}}: put an item before that place
 	- {"path": "layout", "value": {...}}: replace the whole layout, for a new design
 	- {"path": "margin_top", "value": 10}: change a setting"""
-	return _ask_page(EDIT_FORMAT_EVENT, ctx, edits=edits)
+	return _ask_page(EDIT_FORMAT_EVENT, ctx, print_format=print_format, edits=edits)
 
 
 def _ask_page(event: str, ctx: ToolContext, **args: Any) -> Pending:

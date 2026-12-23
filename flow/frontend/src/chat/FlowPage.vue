@@ -305,9 +305,9 @@ socket.on("flow:read_screen", (message) =>
 socket.on("flow:edit_print_format", (message) =>
 	answerFromPage(message, async () => {
 		const editor = printFormatEditor(window);
-		if (!editor) {
+		if (editor?.print_format !== message.print_format) {
 			await lateAnswer();
-			throw new Error("no print format is open in the Print Format Editor.");
+			throw new Error(`${message.print_format} is not open in the Print Format Editor.`);
 		}
 		return editor.edit_for_flow(message.edits);
 	})
