@@ -15,7 +15,6 @@ from frappe.flow.daemon.callback import (
 	run_background_tool,
 )
 from frappe.flow.daemon.client import DaemonClient, DaemonError
-from frappe.flow.lib.page_tools import PAGE_TOOL_EVENT, PAGE_TOOL_TIMEOUT
 from frappe.flow.lib.tool import Pending, ToolContext, tool
 from frappe.flow.memory import store as memory_store
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, turn
@@ -388,21 +387,6 @@ class TestToolCallback(IntegrationTestCase):
 		with patch("frappe.publish_realtime") as publish:
 			self.assertTrue(self.call("read_screen")["is_error"])
 		publish.assert_not_called()
-
-	def test_a_page_tool_is_sent_to_the_owners_page_and_never_asks_first(self):
-		args = {"print_format": "Example Invoice", "edits": [{"path": "margin_top", "value": 10}]}
-		with patch("frappe.publish_realtime") as publish:
-			reply = self.call("page_edit_print_format", args, result_token="t3")
-			confirm = self.call("page_edit_print_format", args, mode="confirm")
-			unknown = self.call("edit_print_format", args, result_token="t4")
-		self.assertEqual(reply, {"pending": True, "timeout": PAGE_TOOL_TIMEOUT})
-		self.assertEqual(confirm, {"requires_confirmation": False})
-		self.assertTrue(unknown["is_error"])
-		publish.assert_called_once_with(
-			PAGE_TOOL_EVENT,
-			{"session": self.session.name, "token": "t3", "tool": "page_edit_print_format", "args": args},
-			user=self.owner,
-		)
 
 	def test_a_job_skips_the_tool_once_its_run_stopped_waiting_or_it_waited_too_long(self):
 		stopped, late = FakeDaemon(), FakeDaemon()

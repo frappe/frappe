@@ -37,7 +37,7 @@
 			</div>
 
 			<div v-if="approval" class="pfb-flow-approval">
-				<div>{{ __("Flow wants to run: {0}", [approval_names]) }}</div>
+				<div>{{ approval_text }}</div>
 				<div class="pfb-flow-approval-actions">
 					<button class="es-button" data-variant="outline" @click="chat.decide('Deny')">
 						{{ __("Deny") }}
@@ -52,7 +52,7 @@
 				</div>
 			</div>
 
-			<div v-if="!busy && suggestions.length" class="pfb-flow-suggestions">
+			<div v-if="!busy && !approval && suggestions.length" class="pfb-flow-suggestions">
 				<button
 					v-for="idea in suggestions"
 					:key="idea"
@@ -123,7 +123,7 @@
 					data-variant="outline"
 					data-icon-button="true"
 					:title="__('Send')"
-					:disabled="!text.trim() || busy"
+					:disabled="!text.trim() || busy || Boolean(approval)"
 					@click="send()"
 					v-html="frappe.utils.icon('arrow-up', 'sm')"
 				></button>
@@ -135,6 +135,7 @@
 <script setup>
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useChat } from "../flow/useChat";
+import { EDIT_METHOD } from "../flow/useFlow";
 import { read_json, sanitize_html, write_json } from "../utils";
 
 const STEP_ICONS = { running: "loader", done: "check", failed: "x" };
@@ -164,19 +165,25 @@ const suggestions = computed(() => {
 	if (attached.value.length) return attached.value[0].ideas;
 	return turns.value.length ? replies.value : page.value.ideas;
 });
-const approval_names = computed(() =>
-	approval.value.calls.map((call) => frappe.unscrub(call.name)).join(", ")
-);
+const approval_text = computed(() => {
+	const { calls } = approval.value;
+	return calls.every((call) => call.args?.method === EDIT_METHOD)
+		? __("Flow wants to change the print format")
+		: __("Flow wants to run: {0}", [
+				calls.map((call) => frappe.unscrub(call.name)).join(", "),
+		  ]);
+});
 
 const to_html = (markdown) => sanitize_html(frappe.markdown(markdown));
 
 async function send(message = text.value) {
 	message = message.trim();
-	if (!message || busy.value) return;
+	if (!message || busy.value || approval.value) return;
 	const sent = { text: text.value, files: files.value };
 	text.value = "";
 	files.value = [];
 	try {
+		await store.draft.flush();
 		await chat.send(message, attached.value, sent.files);
 	} catch {
 		text.value = sent.text || message;

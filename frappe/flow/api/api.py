@@ -15,7 +15,6 @@ from frappe import _
 from frappe.flow.daemon.client import DaemonClient
 from frappe.flow.lib.model import agent_model, default_model_needed
 from frappe.flow.lib.model import is_enabled as flow_is_enabled
-from frappe.flow.lib.page_tools import set_page_tools
 from frappe.flow.lib.session import new_session, sync_with_retry
 from frappe.query_builder.functions import Locate, Lower
 from frappe.utils import cint, escape_html, get_fullname, get_url
@@ -188,22 +187,14 @@ def skills(session: str | None = None, agent: str | None = None) -> dict[str, An
 
 
 @frappe.whitelist(methods=["POST"])
-def run(
-	session: str,
-	message: str,
-	attachments: list[str] | str | None = None,
-	page_tools: list[dict[str, Any]] | str | None = None,
-) -> dict[str, Any]:
+def run(session: str, message: str, attachments: list[str] | str | None = None) -> dict[str, Any]:
 	"""Start a turn and answer at once: "started" with its new run, or "steered" with the
 	active run the message joined. `attachments` are File names staged with attach_file;
-	with them, `message` may be empty. `page_tools` are the tools of the page the chat is open
-	on, which that page runs itself; without them the chat keeps the ones it has."""
+	with them, `message` may be empty."""
 	files = _parse_attachments(attachments)
 	if not isinstance(message, str) or not (message.strip() or files):
 		frappe.throw(_("Message is required."), title=_("Invalid Message"))
 	doc = _load_session(session, "write")
-	if page_tools is not None:
-		set_page_tools(doc.name, page_tools)
 	# a queued message goes out the moment a run ends, racing that run's own syncs
 	sync_with_retry(doc)
 	active = frappe.db.get_value(

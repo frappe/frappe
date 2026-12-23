@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { EDIT_METHOD } from "./useFlow";
 
 const api = (method, args) => frappe.xcall(`frappe.flow.api.${method}`, args);
 
@@ -10,7 +11,6 @@ const APPENDED = [
 ];
 const QUOTE = /\n\n((?:> [^\n]*\n?)+)$/;
 const STEP_LABELS = {
-	page_edit_print_format: [__("Changing the print format"), __("Changed the print format")],
 	read_screen: [__("Reading the print format"), __("Read the print format")],
 	load_skill: [__("Reading the print format guide"), __("Read the print format guide")],
 };
@@ -53,6 +53,7 @@ export function useChat({ page, stored_session, on_session }) {
 	const steps = new Map();
 	let cursor = 0;
 	let catching_up = null;
+	let replaying = false;
 
 	function reset() {
 		turns.value = [];
@@ -66,12 +67,16 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	function add_step(call) {
-		const [doing, done] = STEP_LABELS[call.name] || [];
+		const edits = call.name === "call_api" && call.arguments?.method === EDIT_METHOD;
+		const [doing, done] = edits
+			? [__("Changing the print format"), __("Changed the print format")]
+			: STEP_LABELS[call.name] || [];
 		const step = {
 			role: "step",
 			doing: doing || __("Working"),
 			done: done || frappe.unscrub(call.name),
 			state: "running",
+			edits,
 		};
 		turns.value.push(step);
 		return turns.value[turns.value.length - 1];
@@ -108,6 +113,7 @@ export function useChat({ page, stored_session, on_session }) {
 			case "tool_result": {
 				const step = steps.get(event.tool_call_id);
 				if (step) step.state = event.is_error ? "failed" : "done";
+				if (step?.edits && !event.is_error && !replaying) page.value.adopt_draft();
 				if (approval.value) {
 					const calls = approval.value.calls.filter(
 						(call) => call.id !== event.tool_call_id
@@ -164,7 +170,9 @@ export function useChat({ page, stored_session, on_session }) {
 				});
 				if (id !== session.value) return;
 				const rows = (data.entries || []).sort((a, b) => a.seq - b.seq);
+				replaying = !cursor;
 				rows.forEach(apply);
+				replaying = false;
 				partial.value = "";
 				(data.preview || []).forEach(apply);
 				running.value = Boolean(data.running);
@@ -204,12 +212,6 @@ export function useChat({ page, stored_session, on_session }) {
 			title: document.title,
 			page: page.value.read(),
 		}));
-	const on_page_tool = (message) =>
-		answer(message, () => {
-			const tool = page.value.tools.find((tool) => tool.name === message.tool);
-			if (!tool) throw new Error(`${message.tool} is not a tool of this page.`);
-			return tool.run(message.args ?? {});
-		});
 	const on_connect = () => session.value && subscribe().then(catch_up);
 	const on_resync = (notice) => notice?.session === session.value && catch_up();
 
@@ -217,7 +219,6 @@ export function useChat({ page, stored_session, on_session }) {
 	socket.on("flow:resync", on_resync);
 	socket.on("flow:resubscribe", on_resync);
 	socket.on("flow:read_screen", on_read_screen);
-	socket.on("flow:page_tool", on_page_tool);
 	socket.on("connect", on_connect);
 
 	async function open(id) {
@@ -262,11 +263,6 @@ export function useChat({ page, stored_session, on_session }) {
 				session: session.value,
 				message: `${text}\n\n${quote}`,
 				attachments: files.map((file) => file.id),
-				page_tools: page.value.tools.map(({ name, description, parameters }) => ({
-					name,
-					description,
-					parameters,
-				})),
 			});
 			replies.value = [];
 		} finally {
@@ -312,7 +308,6 @@ export function useChat({ page, stored_session, on_session }) {
 		socket.off("flow:resync", on_resync);
 		socket.off("flow:resubscribe", on_resync);
 		socket.off("flow:read_screen", on_read_screen);
-		socket.off("flow:page_tool", on_page_tool);
 		socket.off("connect", on_connect);
 	}
 

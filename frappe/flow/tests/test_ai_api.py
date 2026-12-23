@@ -590,25 +590,6 @@ class TestSessionEndpoints(ApiCase):
 		self.assertEqual(cleanup_attachments(attachments=[draft.name, other.name]), {"removed": [draft.name]})
 		self.assertTrue(frappe.db.exists("File", other.name))
 
-	def test_run_offers_the_pages_tools_beside_the_sessions_own(self):
-		name = self.create()
-		own = list(self.daemon.configs[name]["client_tools"])
-		tool = {"name": "page_edit", "description": "Edit the page.", "parameters": {"type": "object"}}
-		schema = {"type": "function", "function": tool}
-
-		api.run(name, "hi", page_tools=json.dumps([tool]))
-		self.assertEqual(self.daemon.configs[name]["client_tools"], [*own, schema])
-		patches = [call for call in self.daemon.calls if call[0] == "patch_config" and call[2]]
-		api.run(name, "again", page_tools=[tool])
-		api.run(name, "from another page")
-		self.assertEqual([c for c in self.daemon.calls if c[0] == "patch_config" and c[2]], patches)
-
-		api.run(name, "the page has none now", page_tools=[])
-		self.assertEqual(self.daemon.configs[name]["client_tools"], own)
-		for bad in ([{**tool, "name": "update"}], [{**tool, "parameters": []}], [tool] * 6, "{}"):
-			with self.assertRaises(frappe.ValidationError):
-				api.run(name, "hi", page_tools=bad)
-
 	def test_run_sends_attached_files_and_claims_them_for_the_session(self):
 		notes = self.upload("notes.txt", "the body")
 		name = self.create()

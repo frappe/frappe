@@ -1,6 +1,6 @@
-import { computed, nextTick, ref } from "vue";
+import { computed, ref } from "vue";
 import { clone_plain, serialize_layout } from "../utils";
-import { add_default_columns, apply_edits, unknown_fields } from "./edits";
+import { add_default_columns } from "./edits";
 import { list_blocks } from "./blocks";
 import { block_ideas, format_ideas } from "./ideas";
 
@@ -20,36 +20,24 @@ const SETTINGS = [
 	"pdf_standard",
 ];
 
-const EDIT_TOOL = "page_edit_print_format";
-const EDIT_TOOL_DESCRIPTION = `Change the print format open in the Print Format Editor beside this chat. The page shows it at once and the user can undo it; nothing prints differently until they click Save & Apply. Never update the Print Format record itself while it is open there.
-Before the first call, load the print-formats skill and the files it names, and call read_screen: it gives the layout, the settings and the path of every block.
-Don't ask for approval before you call this; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
-\`print_format\` is its name. \`edits\` run in order, and either all of them apply or none. Each is one of:
+export const EDIT_METHOD = "frappe.printing.doctype.print_format.print_format.edit_draft";
+const HOW_TO_CHANGE = `Load the print-formats skill and the files it names. Then call call_api with method ${EDIT_METHOD} and args {"name": the print format, "edits": [...]}. It changes the draft that the Print Format Editor shows: the user can undo it there, and nothing prints differently until they click Save & Apply. Never change the Print Format record another way while it is open.
+Don't ask before you call it; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
+The edits run in order, and either all of them apply or none. Each is one of:
 - {"path": "layout.sections.0.columns.1.fields.2.font_size", "value": 14}: set a key
 - {"path": "layout.sections.2", "remove": true}: remove a key or a list item
 - {"path": "layout.sections.1.columns.0.fields.0", "insert": {...}}: put an item before that place
 - {"path": "layout", "value": {...}}: replace the whole layout, for a new design
 - {"path": "margin_top", "value": 10}: change a setting`;
-const EDIT_TOOL_PARAMETERS = {
-	type: "object",
-	properties: {
-		print_format: { type: "string" },
-		edits: { type: "array", items: { type: "object" } },
-	},
-	required: ["print_format", "edits"],
-};
-const OTHER_PAGE_DELAY = 1500;
 
 export function useFlow({
 	print_format,
 	meta,
 	layout,
 	needs_setup,
-	viewing_version,
 	preview_doc,
 	preview_doc_name,
 	selection,
-	save_format,
 	adopt_layout,
 	load_letterhead,
 	clear_selection,
@@ -65,9 +53,7 @@ export function useFlow({
 	});
 
 	const page = computed(() => ({
-		context: __("Print format {0}, open in the Print Format Editor", [
-			print_format.value.name,
-		]),
+		context: `Print format ${print_format.value.name}, open in the Print Format Editor. Call read_screen before you change it.`,
 		blocks: selected.value.map(({ node, name, label }) => ({
 			name,
 			label,
@@ -80,7 +66,7 @@ export function useFlow({
 			preview_doc: preview_doc.value,
 		}),
 		read,
-		tools,
+		adopt_draft,
 	}));
 
 	function snapshot() {
@@ -102,57 +88,24 @@ export function useFlow({
 			),
 			settings,
 			layout: saved_layout,
-			to_change_it: `Load the print-formats skill and the files it names, then call ${EDIT_TOOL}.`,
+			to_change_it: HOW_TO_CHANGE,
 		};
 	}
 
-	async function edit({ print_format: name, edits }) {
-		if (name !== print_format.value.name) {
-			await new Promise((resolve) => setTimeout(resolve, OTHER_PAGE_DELAY));
-			throw new Error(`${name} is not open in the Print Format Editor.`);
-		}
-		if (viewing_version.value) {
-			throw new Error(
-				"The user is looking at an old version, where nothing can be changed."
-			);
-		}
-		let changed;
-		await save_format(() => {
-			changed = apply_edits(snapshot(), edits);
-			add_default_columns(changed.layout, meta.value);
-			const { layout: new_layout, ...settings } = changed;
-			return { ...settings, format_data: JSON.stringify(new_layout) };
-		});
-		const { layout: new_layout, ...settings } = changed;
-		Object.assign(print_format.value, settings);
+	async function adopt_draft() {
+		const { message } = await frappe.db.get_value("Print Format", print_format.value.name, [
+			"draft_data",
+			"modified",
+		]);
+		const { format_data, ...settings } = JSON.parse(message.draft_data);
+		const new_layout = JSON.parse(format_data);
+		add_default_columns(new_layout, meta.value);
+		Object.assign(print_format.value, settings, { modified: message.modified });
 		adopt_layout(new_layout);
 		clear_selection();
 		needs_setup.value = false;
 		load_letterhead();
-		await nextTick();
-
-		const reply = {
-			changed: true,
-			blocks: Object.fromEntries(
-				list_blocks(layout.value, meta.value.name).map(({ path, label }) => [path, label])
-			),
-		};
-		const unknown = unknown_fields(new_layout, meta.value);
-		if (unknown.length) reply.unknown_fields = unknown;
-		return reply;
 	}
-
-	const tools = [
-		{
-			name: EDIT_TOOL,
-			description: EDIT_TOOL_DESCRIPTION,
-			parameters: EDIT_TOOL_PARAMETERS,
-			icon: "lucide-printer",
-			label: __("Changing the print format"),
-			done: __("Changed the print format"),
-			run: edit,
-		},
-	];
 
 	function toggle() {
 		open.value = !open.value;

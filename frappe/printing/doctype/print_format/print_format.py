@@ -524,6 +524,150 @@ def save_draft(name: str, data: str | dict, modified: str | datetime):
 	return doc.modified
 
 
+#: What `edit_draft` may change besides the layout.
+DRAFT_SETTINGS = tuple(
+	field
+	for field in BUILDER_DRAFT_FIELDS
+	if field
+	not in (
+		"format_data",
+		"classic_format_data",
+		"print_format_builder",
+		"print_format_builder_beta",
+		"roles",
+	)
+)
+
+UNBOUND_FIELDTYPES = frozenset(
+	(
+		"Barcode",
+		"Divider",
+		"Field Template",
+		"HTML",
+		"Image",
+		"Linked Field",
+		"Spacer",
+		"Static Text",
+		"Typst",
+	)
+)
+
+
+@frappe.whitelist(methods=["POST"])
+def edit_draft(name: str, edits: list | str):
+	"""Change the draft in steps, for a caller that holds no copy of it. Each edit names a
+	`path` such as `layout.sections.0.columns.1.fields.2.font_size` or `margin_top`, with a
+	`value` to set, an `insert` to put before that place in a list, or `remove`. All of them
+	apply or none. Answers with the layout's fields the DocType does not have."""
+	edits = frappe.parse_json(edits)
+	if not isinstance(edits, list) or not edits:
+		frappe.throw(_("Edits must be a list"))
+	doc = frappe.get_doc("Print Format", name)
+	doc.check_permission("write")
+	current = frappe.db.get_value("Print Format", name, "draft_data", for_update=True)
+	draft = _draft_payload(current)
+	layout = frappe.parse_json(draft.get("format_data") or doc.format_data)
+	edited = {field: draft.get(field, doc.get(field)) for field in DRAFT_SETTINGS}
+	edited["layout"] = layout if isinstance(layout, dict) else {}
+	for edit in edits:
+		_apply_edit(edited, edit)
+	layout = edited.pop("layout")
+	_check_layout(layout)
+	payload = {**draft, **edited, "format_data": frappe.as_json(layout)}
+	_check_draft(doc, payload)
+	doc.db_set("draft_data", frappe.as_json(payload))
+	return {"changed": True, "unknown_fields": _unknown_fields(layout, doc.doc_type)}
+
+
+def _apply_edit(edited: dict, edit: dict):
+	path = str(edit.get("path") or "") if isinstance(edit, dict) else ""
+	*keys, last = path.split(".")
+	target = edited
+	for key in keys:
+		if isinstance(target, list):
+			target = target[int(key)] if key.isdigit() and int(key) < len(target) else None
+		else:
+			target = target.get(key)
+		if not isinstance(target, dict | list):
+			frappe.throw(_("{0} does not exist").format(path))
+	if target is edited and last not in edited:
+		frappe.throw(_("{0} can't be changed. Use one of: {1}").format(path, ", ".join(edited)))
+
+	adds = "insert" in edit or "value" in edit
+	if isinstance(target, list):
+		if not last.isdigit() or int(last) >= len(target) + adds:
+			frappe.throw(_("{0} does not exist").format(path))
+		last = int(last)
+
+	if "insert" in edit:
+		if not isinstance(target, list):
+			frappe.throw(_("{0} is not a place in a list, so nothing can go before it").format(path))
+		target.insert(last, frappe.parse_json(edit["insert"]))
+	elif edit.get("remove") or ("value" in edit and edit["value"] is None):
+		if target is edited:
+			frappe.throw(_("{0} can't be removed").format(path))
+		if isinstance(target, list):
+			del target[last]
+		else:
+			target.pop(last, None)
+	elif "value" in edit:
+		value = frappe.parse_json(edit["value"]) if path == "layout" else edit["value"]
+		if isinstance(target, list) and last == len(target):
+			target.append(value)
+		else:
+			target[last] = value
+	else:
+		frappe.throw(_("The edit of {0} needs value, insert or remove").format(path))
+
+
+def _check_layout(layout):
+	if not isinstance(layout, dict) or not isinstance(layout.get("sections"), list):
+		frappe.throw(_("layout.sections must be a list"))
+	for _where, zone in iter_zones(layout):
+		if not zone:
+			continue
+		if not isinstance(zone.get("columns"), list):
+			frappe.throw(_("Every section needs a columns list"))
+		for column in zone["columns"]:
+			if not isinstance(column, dict) or not isinstance(column.get("fields"), list):
+				frappe.throw(_("Every column needs a fields list"))
+			for df in column["fields"]:
+				if not isinstance(df, dict) or not df.get("fieldtype") or not df.get("fieldname"):
+					frappe.throw(_("Every block needs a fieldtype and a fieldname"))
+
+
+def _unknown_fields(layout: dict, doctype: str) -> list[str]:
+	missing = []
+
+	def check(parent, names):
+		meta = frappe.get_meta(parent)
+		for fieldname in names:
+			if fieldname and fieldname not in frappe.model.default_fields and not meta.has_field(fieldname):
+				missing.append(f"{parent}: {fieldname}")
+
+	for _where, zone in iter_zones(layout):
+		for df in iter_fields(zone):
+			if df.get("fieldtype") == "Repeater":
+				check(doctype, [df.get("source")])
+			elif df.get("fieldtype") not in UNBOUND_FIELDTYPES:
+				check(doctype, [df.get("fieldname")])
+			if df.get("fieldtype") != "Table":
+				continue
+			child = df.get("options") or getattr(
+				frappe.get_meta(doctype).get_field(df["fieldname"]), "options", None
+			)
+			if not child:
+				continue
+			cells = [
+				cell
+				for column in df.get("table_columns") or []
+				if isinstance(column, dict) and column.get("fieldtype") != "Blank"
+				for cell in (column, *(column.get("merged_fields") or []))
+			]
+			check(child, [cell.get("fieldname") for cell in cells])
+	return missing
+
+
 def _check_draft(doc, payload):
 	"""The cheap validations, so a bad colour or condition is reported while editing."""
 	for field, value in payload.items():
