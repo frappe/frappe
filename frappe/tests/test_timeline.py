@@ -158,7 +158,7 @@ class TestEmailAttachments(FrappeTestCase):
 
 
 class TestEmailActivityAttachments(IntegrationTestCase):
-	def test_email_rows_carry_file_name_and_size(self):
+	def test_email_rows_carry_direction_and_files(self):
 		user = "timeline.attachments@example.com"
 		if not frappe.db.exists("User", user):
 			frappe.get_doc(doctype="User", email=user, first_name="Timeline", send_welcome_email=0).insert(
@@ -187,6 +187,7 @@ class TestEmailActivityAttachments(IntegrationTestCase):
 
 		row = get_activity_timeline("ToDo", todo.name, ["email"])["activities"][0]
 
+		self.assertEqual(row["data"]["sentOrReceived"], "Received")
 		attachment = row["data"]["attachments"][0]
 		self.assertEqual(attachment["file_name"], "quote.txt")
 		self.assertEqual(attachment["file_size"], 5)
