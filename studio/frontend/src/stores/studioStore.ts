@@ -782,7 +782,7 @@ const useStudioStore = defineStore("store", () => {
 	watch(
 		() => activeApp.value?.data_source_version,
 		(version) => {
-			codeStore.usesDataSourceV2 = version === "v2"
+			codeStore.dataSourceVersion = version
 			if (activePage.value) resetState()
 		},
 		// sync: the value must be set before the app's first page loads its data sources

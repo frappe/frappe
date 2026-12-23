@@ -1,61 +1,48 @@
-import { computed, effectScope, getCurrentScope, toRaw, watch } from "vue"
+import { computed, getCurrentScope, toRaw, watch } from "vue"
 import { useCall, useDoc, useList } from "frappe-ui"
-import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
-import type {
-	Filters,
-	Resource,
-	DocumentResource,
-	DocumentListResource,
-	APIResource,
-} from "@/runtime/types/Studio/StudioResource"
+import type { APIOptions, DocumentOptions, ListOptions } from "@/runtime/pages/dataSources/types"
+import type { Filters } from "@/runtime/types/Studio/StudioResource"
 
 // Data sources of an app that has "Data Source Version" set to v2. They call API v2.
+// Without Auto fetch, a source loads only when a script asks, so `auto` also sets `refetch`.
 
-export function getListResource(resource: DocumentListResource, helpers: DataSourceHelpers) {
-	const fields = getFields(resource)
+export function createListSource(options: ListOptions) {
 	return useList({
-		doctype: resource.document_type,
-		fields: fields.length ? fields : ["*"],
-		filters: () => helpers.getEvaluatedFilters(resource.filters) || {},
-		orderBy: resource.sort_field ? `${resource.sort_field} ${resource.sort_order}` : undefined,
-		limit: resource.limit ?? undefined,
+		doctype: options.doctype,
+		fields: options.fields.length ? options.fields : ["*"],
+		filters: () => options.filters() || {},
+		orderBy: options.orderBy,
+		limit: options.limit,
 		// bindings read `data` before the first response
 		initialData: [],
-		...getFetchTriggers(resource),
-		...getHooks(resource, helpers),
+		immediate: options.auto,
+		refetch: options.auto,
+		transform: options.transform,
+		onSuccess: skipAfterClose(options.onSuccess),
+		onError: skipAfterClose(options.onError),
 	})
 }
 
-export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers) {
+export function createAPISource(options: APIOptions) {
 	// Evaluation returns a new object each time. A request with a body is sent again when
 	// its params object changes, so keep the same object until a value changes.
-	let lastParams: Record<string, any> | undefined
-	const params = computed(() => {
-		const evaluated = helpers.getAPIParams(resource.params) ?? undefined
-		if (JSON.stringify(evaluated) !== JSON.stringify(lastParams)) lastParams = evaluated
-		return lastParams
+	const params = computed<Record<string, any> | undefined>((previous) => {
+		const evaluated = options.params()
+		return JSON.stringify(evaluated) === JSON.stringify(previous) ? previous : evaluated
 	})
 	const call = useCall({
-		url: getAPIv2URL(resource.url),
-		method: resource.method,
+		url: getAPIv2URL(options.url),
+		method: options.method,
 		params: () => params.value,
-		...getFetchTriggers(resource),
-		...getHooks(resource, helpers),
+		immediate: options.auto,
+		refetch: options.auto,
+		transform: options.transform,
+		onSuccess: skipAfterClose(options.onSuccess),
+		onError: skipAfterClose(options.onError),
 	})
 	// Params sent with submit(params) stay in use until reset, and would hide a changed binding.
 	watch(params, () => call.reset())
 	return call
-}
-
-// A request can end after its page closed or its document was replaced. Its scripts must not run then.
-function getHooks(resource: Resource, helpers: DataSourceHelpers) {
-	const scope = getCurrentScope()!
-	const hooks = helpers.getHooks(resource)
-	for (const name of ["onSuccess", "onError"]) {
-		const hook = hooks[name]
-		if (hook) hooks[name] = (value: any) => scope.active && hook(value)
-	}
-	return hooks
 }
 
 // The data layer reads `data` from the response, and only API v2 sends it.
@@ -64,19 +51,14 @@ function getAPIv2URL(url: string) {
 	return url.startsWith("/") || /^https?:\/\//i.test(url) ? url : `/api/v2/method/${url}`
 }
 
-// Without Auto fetch, a resource loads only when a script asks, also after its inputs change.
-function getFetchTriggers(resource: Resource) {
-	return { immediate: Boolean(resource.auto), refetch: Boolean(resource.auto) }
-}
-
-export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
-	const { transform, onSuccess, onError } = getHooks(resource, helpers)
-	const doc = useDoc({
-		doctype: resource.document_type,
+export function createDocumentSource(options: DocumentOptions, name?: string) {
+	const { transform } = options
+	const document = useDoc({
+		doctype: options.doctype,
 		// a filter can give the name as a number, and useDoc accepts only a string
 		name: String(name ?? ""),
-		immediate: Boolean(resource.auto),
-		methods: helpers.getWhitelistedMethods(resource),
+		immediate: options.auto,
+		methods: options.methods,
 		// useDoc transforms the stored document on every read, so a transform that edits it in place
 		// needs a copy. A transform that returns nothing keeps its edits, as on v1.
 		transform:
@@ -86,30 +68,31 @@ export function getDocumentResource(resource: DocumentResource, helpers: DataSou
 				return transform(copy) ?? copy
 			}),
 	})
-	if (onSuccess) doc.onSuccess(onSuccess)
+	const onSuccess = skipAfterClose(options.onSuccess)
+	if (onSuccess) document.onSuccess(onSuccess)
+	const { onError } = options
 	if (onError) {
 		watch(
-			() => doc.error,
+			() => document.error,
 			(error: unknown) => error && onError(error),
 		)
 	}
-	return doc
+	return document
+}
+
+// A request can end after its page closed or its document was replaced. Its scripts must not run then.
+function skipAfterClose(script?: (value: any) => unknown) {
+	const scope = getCurrentScope()!
+	return script && ((value: any) => scope.active && script(value))
 }
 
 export async function findDocumentName(doctype: string, filters: Partial<Filters>) {
-	const scope = effectScope(true)
-	try {
-		const matches = scope.run(() =>
-			useCall({
-				url: `/api/v2/document/${doctype}`,
-				params: { fields: ["name"], filters, limit: 1 },
-				immediate: false,
-			}),
-		)!
-		// submit() rejects when the lookup fails; execute() would look like no match
-		const rows = (await matches.submit()) as { name: string }[] | null
-		return rows?.[0]?.name
-	} finally {
-		scope.stop()
-	}
+	const matches = useCall({
+		url: `/api/v2/document/${doctype}`,
+		params: { fields: ["name"], filters, limit: 1 },
+		immediate: false,
+	})
+	// submit() rejects when the lookup fails; execute() would look like no match
+	const rows = (await matches.submit()) as { name: string }[] | null
+	return rows?.[0]?.name
 }

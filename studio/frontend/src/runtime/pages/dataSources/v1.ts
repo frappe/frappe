@@ -1,51 +1,45 @@
 import { computed, watch } from "vue"
 import { call, createDocumentResource, createListResource, createResource } from "frappe-ui"
-import { getFields, type DataSourceHelpers } from "@/runtime/pages/dataSources"
-import type { Filters, DocumentResource, DocumentListResource, APIResource } from "@/runtime/types/Studio/StudioResource"
+import type { APIOptions, DocumentOptions, ListOptions } from "@/runtime/pages/dataSources/types"
+import type { Filters } from "@/runtime/types/Studio/StudioResource"
 
 // Data sources of an app that has "Data Source Version" set to v1. These resources call the
 // frappe.client methods, which Frappe removes in version 18. Remove this file with that option.
 
-export function getListResource(resource: DocumentListResource, helpers: DataSourceHelpers) {
-	const fields = getFields(resource)
-	const params: any = {
-		doctype: resource.document_type,
-		fields: fields.length ? fields : "*",
-		filters: useDynamicParams(
-			() => helpers.getEvaluatedFilters(resource.filters),
-			(filters) => {
-				listResource.update({ filters })
-				if (listResource.auto) listResource.reload()
-			},
-		),
-		pageLength: resource.limit,
-		auto: resource.auto,
-		...helpers.getHooks(resource),
-	}
-	if (resource.sort_field) {
-		params["orderBy"] = `${resource.sort_field} ${resource.sort_order}`
-	}
-	const listResource = createListResource(params)
+export function createListSource(options: ListOptions) {
+	const list = createListResource({
+		doctype: options.doctype,
+		fields: options.fields.length ? options.fields : "*",
+		filters: useDynamicParams(options.filters, (filters) => {
+			list.update({ filters })
+			if (list.auto) list.reload()
+		}),
+		orderBy: options.orderBy,
+		pageLength: options.limit,
+		auto: options.auto,
+		transform: options.transform,
+		onSuccess: options.onSuccess,
+		onError: options.onError,
+	})
 	// bindings read `data` before the first response, and frappe-ui starts it as null
-	listResource.data = []
-	return listResource
+	list.data = []
+	return list
 }
 
-export function getAPIResource(resource: APIResource, helpers: DataSourceHelpers) {
-	const apiResource = createResource({
-		url: resource.url,
-		method: resource.method,
-		params: useDynamicParams(
-			() => helpers.getAPIParams(resource.params),
-			(params) => {
-				apiResource.update({ params })
-				if (apiResource.auto) apiResource.reload()
-			},
-		),
-		auto: resource.auto,
-		...helpers.getHooks(resource),
+export function createAPISource(options: APIOptions) {
+	const resource = createResource({
+		url: options.url,
+		method: options.method,
+		params: useDynamicParams(options.params, (params) => {
+			resource.update({ params })
+			if (resource.auto) resource.reload()
+		}),
+		auto: options.auto,
+		transform: options.transform,
+		onSuccess: options.onSuccess,
+		onError: options.onError,
 	})
-	return apiResource
+	return resource
 }
 
 // Evaluate a resource's dynamic input ({{ }} filters/params) and return the initial value,
@@ -59,17 +53,22 @@ function useDynamicParams<T>(evaluate: () => T, onChange: (value: T) => void): T
 	return evaluated.value
 }
 
-export function getDocumentResource(resource: DocumentResource, helpers: DataSourceHelpers, name?: string) {
+export function createDocumentSource(options: DocumentOptions, name?: string) {
 	return createDocumentResource({
-		doctype: resource.document_type,
+		doctype: options.doctype,
 		name,
-		auto: resource.auto,
-		whitelistedMethods: helpers.getWhitelistedMethods(resource),
-		...helpers.getHooks(resource),
+		auto: options.auto,
+		whitelistedMethods: options.methods,
+		transform: options.transform,
+		onSuccess: options.onSuccess,
+		onError: options.onError,
 	})
 }
 
-export async function findDocumentName(doctype: string, filters: Partial<Filters>): Promise<string | undefined> {
+export async function findDocumentName(
+	doctype: string,
+	filters: Partial<Filters>,
+): Promise<string | undefined> {
 	const doc = await call("frappe.client.get_value", { doctype, fieldname: "name", filters })
 	return doc?.name
 }

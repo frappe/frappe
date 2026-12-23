@@ -2,9 +2,8 @@ import {
 	ref, computed, reactive, toRefs, unref, isRef, shallowRef, effectScope,
 	type ComputedRef, h,
 } from "vue"
-import { addDataSource } from "@/runtime/pages/dataSources"
-import * as dataSourcesV1 from "@/runtime/pages/dataSources/v1"
-import * as dataSourcesV2 from "@/runtime/pages/dataSources/v2"
+import { createDataSource } from "@/runtime/pages/dataSources"
+import type { DataSourceOptions, DataSourceVersion } from "@/runtime/pages/dataSources/types"
 import { studioPageResources } from "@/runtime/data/studioResources"
 import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
@@ -18,7 +17,6 @@ import { getPathParts, isFunctionExpression, toOptionalChaining } from "@/runtim
 import type {
 	Filters,
 	Resource,
-	DocumentResource,
 	DataResult,
 } from "@/runtime/types/Studio/StudioResource"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
@@ -31,7 +29,7 @@ import type { Router, RouteLocationNormalized } from "vue-router"
 export function createPageScope(
 	routeObject: Ref<ComputedRef | RouteLocationNormalized | undefined>,
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
-	usesDataSourceV2: () => boolean = () => true,
+	dataSourceVersion: Ref<DataSourceVersion | undefined>,
 	registeredComponents: Record<string, any> = {},
 	socket: Socket | null = null,
 	boot?: Record<string, unknown>,
@@ -61,7 +59,6 @@ export function createPageScope(
 	async function setPageResources(page: StudioPage, preloadedResources?: Resource[]) {
 		resourceScope.stop()
 		const scope = (resourceScope = effectScope(true))
-		const pageResources = reactive({}) as Record<string, any>
 
 		let resourceRows = preloadedResources
 		if (!resourceRows) {
@@ -71,14 +68,14 @@ export function createPageScope(
 			resourceRows = studioPageResources.data as Resource[]
 		}
 
-		const builders = usesDataSourceV2() ? dataSourcesV2 : dataSourcesV1
-		const helpers = { getEvaluatedFilters, getAPIParams, getHooks, getWhitelistedMethods }
-		await Promise.all(
-			resourceRows.map((resource: Resource) =>
-				scope.run(() => addDataSource(resource, pageResources, builders, helpers)),
-			),
+		const version = dataSourceVersion.value
+		const sources = await Promise.all(
+			resourceRows.map(async (resource: Resource) => [
+				resource.resource_name,
+				await scope.run(() => createDataSource(getDataSourceOptions(resource), version)),
+			]),
 		)
-		if (scope.active) resources.value = pageResources
+		if (scope.active) resources.value = Object.fromEntries(sources)
 	}
 
 	const getEvaluatedFilters = (filters: Filters | null = null) => {
@@ -135,47 +132,69 @@ export function createPageScope(
 		return evaluated
 	}
 
-	// The transform and the success and error scripts of a data source, as frappe-ui options.
-	const getHooks = (resource: Resource) => {
-		const hooks: Record<string, (value: any) => unknown> = {}
-		if (resource.transform) {
-			hooks.transform = (data: any) => {
-				try {
-					const context = { ...scriptContext.value, data }
-					const transformFn = new Function(
-						"ctx",
-						`with(ctx) {
-							${resource.transform}
-							return transform(data);
-						}`,
-					)
-					return transformFn(context)
-				} catch (error) {
-					console.error(`Error executing transform: ${resource.transform}`, error)
-					return data
+	function getDataSourceOptions(resource: Resource): DataSourceOptions {
+		const scripts = getDataSourceScripts(resource)
+		const auto = Boolean(resource.auto)
+		switch (resource.resource_type) {
+			case "Document List":
+				return {
+					type: resource.resource_type,
+					doctype: resource.document_type,
+					fields: parseList(resource.fields),
+					filters: () => getEvaluatedFilters(resource.filters),
+					orderBy: resource.sort_field ? `${resource.sort_field} ${resource.sort_order}` : undefined,
+					limit: resource.limit ?? undefined,
+					auto,
+					...scripts,
+				}
+			case "Document": {
+				const findsByFilters = resource.fetch_document_using_filters && resource.filters
+				return {
+					type: resource.resource_type,
+					doctype: resource.document_type,
+					name: resource.document_name,
+					filters: findsByFilters ? () => getEvaluatedFilters(resource.filters) : undefined,
+					methods: Object.fromEntries(parseList(resource.whitelisted_methods).map((method) => [method, method])),
+					auto,
+					...scripts,
 				}
 			}
+			case "API Resource":
+				return {
+					type: resource.resource_type,
+					url: resource.url,
+					method: resource.method,
+					params: () => getAPIParams(resource.params) ?? undefined,
+					auto,
+					...scripts,
+				}
 		}
-		if (resource.on_success) {
-			hooks.onSuccess = (data: DataResult) => handleSuccess(resource.on_success!, data)
-		}
-		if (resource.on_error) {
-			hooks.onError = (error: any) => handleError(resource.on_error!, error)
-		}
-		return hooks
 	}
 
-	const getWhitelistedMethods = (resource: DocumentResource) => {
-		if (resource.whitelisted_methods) {
-			let whitelisted_methods = resource.whitelisted_methods
-			if (typeof resource.whitelisted_methods === "string") {
-				whitelisted_methods = JSON.parse(resource.whitelisted_methods)
-			}
-			const methods: Record<string, string> = {}
-			whitelisted_methods.forEach((method: string) => methods[method] = method)
-			return methods
+	function getDataSourceScripts(resource: Resource) {
+		const { transform, on_success, on_error } = resource
+		return {
+			transform: transform ? (data: any) => runTransform(transform, data) : undefined,
+			onSuccess: on_success ? (data: DataResult) => handleSuccess(on_success, data) : undefined,
+			onError: on_error ? (error: any) => handleError(on_error, error) : undefined,
 		}
-		return {}
+	}
+
+	function runTransform(script: string, data: any) {
+		try {
+			const context = { ...scriptContext.value, data }
+			const transformFn = new Function(
+				"ctx",
+				`with(ctx) {
+					${script}
+					return transform(data);
+				}`,
+			)
+			return transformFn(context)
+		} catch (error) {
+			console.error(`Error executing transform: ${script}`, error)
+			return data
+		}
 	}
 
 	function teardownPage() {
@@ -643,6 +662,11 @@ export function createPageScope(
 }
 
 export type PageScope = ReturnType<typeof createPageScope>
+
+// a saved row holds its lists as JSON
+function parseList(value?: string[] | string | null): string[] {
+	return (typeof value === "string" ? JSON.parse(value) : value) || []
+}
 
 // Prefer the first source that owns the name; fall back to Object.prototype
 // for inherited names such as toString, as a plain object would.

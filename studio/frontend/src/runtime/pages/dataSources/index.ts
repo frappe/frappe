@@ -1,84 +1,58 @@
-import { computed, effectScope, getCurrentScope, watch, type EffectScope } from "vue"
-import type {
-	Filters,
-	Resource,
-	DocumentResource,
-	DocumentListResource,
-	APIResource,
-} from "@/runtime/types/Studio/StudioResource"
-
-export type DataSourceHelpers = {
-	getEvaluatedFilters: (filters?: Filters | null) => Partial<Filters> | undefined
-	getAPIParams: (params?: Record<string, any> | string | null) => Record<string, any> | null
-	getHooks: (resource: Resource) => Record<string, (value: any) => unknown>
-	getWhitelistedMethods: (resource: DocumentResource) => Record<string, string>
-}
-
-// v1.ts and v2.ts each export one set, for the app's "Data Source Version".
-export type DataSourceBuilders = {
-	getListResource: (resource: DocumentListResource, helpers: DataSourceHelpers) => Record<string, any>
-	getAPIResource: (resource: APIResource, helpers: DataSourceHelpers) => Record<string, any>
-	getDocumentResource: (resource: DocumentResource, helpers: DataSourceHelpers, name?: string) => Record<string, any>
-	findDocumentName: (doctype: string, filters: Partial<Filters>) => Promise<string | undefined>
-}
+import { computed, effectScope, getCurrentScope, shallowRef, watch, type EffectScope } from "vue"
+import * as v1 from "@/runtime/pages/dataSources/v1"
+import * as v2 from "@/runtime/pages/dataSources/v2"
+import type { DataSourceOptions, DataSourceVersion, DocumentOptions } from "@/runtime/pages/dataSources/types"
+import type { Filters } from "@/runtime/types/Studio/StudioResource"
 
 // Call it inside the page's effect scope, which owns the watchers.
-export async function addDataSource(
-	resource: Resource,
-	pageResources: Record<string, any>,
-	builders: DataSourceBuilders,
-	helpers: DataSourceHelpers,
-) {
-	switch (resource.resource_type) {
-		case "Document":
-			return addDocumentResource(resource, pageResources, builders, helpers)
+// An app without a version was saved before versions existed, so it runs on v1.
+export async function createDataSource(options: DataSourceOptions, version?: DataSourceVersion) {
+	const { createListSource, createAPISource, createDocumentSource } = version === "v2" ? v2 : v1
+	switch (options.type) {
 		case "Document List":
-			pageResources[resource.resource_name] = builders.getListResource(resource, helpers)
-			break
+			return createListSource(options)
 		case "API Resource":
-			pageResources[resource.resource_name] = builders.getAPIResource(resource, helpers)
-			break
+			return createAPISource(options)
+		case "Document":
+			if (options.filters) return createFilteredDocumentSource(options, options.filters, version)
+			return createDocumentSource(options, options.name)
 	}
 }
 
-async function addDocumentResource(
-	resource: DocumentResource,
-	pageResources: Record<string, any>,
-	builders: DataSourceBuilders,
-	helpers: DataSourceHelpers,
+// A filter change means a new docname, so the ref gets a new document source.
+async function createFilteredDocumentSource(
+	options: DocumentOptions,
+	getFilters: NonNullable<DocumentOptions["filters"]>,
+	version?: DataSourceVersion,
 ) {
-	if (!resource.fetch_document_using_filters || !resource.filters) {
-		pageResources[resource.resource_name] = builders.getDocumentResource(resource, helpers, resource.document_name)
-		return
-	}
+	const { createDocumentSource, findDocumentName } = version === "v2" ? v2 : v1
+	const source = shallowRef<Record<string, any>>()
 
-	// A filter change means a new docname, so the entry is replaced with a resource for that document.
 	// Each lookup owns a scope. A newer lookup or the closed page stops it, and then its result is dropped.
 	const pageScope = getCurrentScope()!
-	let docScope: EffectScope | undefined
-	async function loadDoc(currentFilters: Partial<Filters>) {
-		docScope?.stop()
-		const scope = pageScope.run(() => effectScope())
-		docScope = scope
-		const docname = await resolveDocumentName(resource, currentFilters, builders)
-		if (!scope?.active) return
-		pageResources[resource.resource_name] = docname
-			? scope.run(() => builders.getDocumentResource(resource, helpers, docname))
-			: undefined
+	let documentScope: EffectScope | undefined
+	async function loadDocument(filters: Partial<Filters>) {
+		documentScope?.stop()
+		const scope = pageScope.run(() => effectScope())!
+		documentScope = scope
+		const name = await scope.run(() => resolveDocumentName(options.doctype, filters, findDocumentName))
+		if (!scope.active) return
+		source.value = name ? scope.run(() => createDocumentSource(options, name)) : undefined
 	}
 
-	const filters = computed(() => helpers.getEvaluatedFilters(resource.filters) || {})
+	const filters = computed(() => getFilters() || {})
 	watch(
 		() => JSON.stringify(filters.value),
-		() => loadDoc(filters.value),
+		() => loadDocument(filters.value),
 	)
-	await loadDoc(filters.value)
+	await loadDocument(filters.value)
+	return source
 }
 
 async function resolveDocumentName(
-	resource: DocumentResource,
+	doctype: string,
 	filters: Partial<Filters>,
-	builders: DataSourceBuilders,
+	findDocumentName: (doctype: string, filters: Partial<Filters>) => Promise<string | undefined>,
 ) {
 	// A lookup leaves out an empty filter, so it could find a document that the page did not ask for.
 	if (Object.values(filters).includes(undefined)) return
@@ -91,9 +65,5 @@ async function resolveDocumentName(
 		if (Array.isArray(name) && name[0] === "=") return name[1]
 	}
 	// other filters (e.g. category = tech) need a lookup for one matching doc's name
-	return builders.findDocumentName(resource.document_type, filters)
-}
-
-export function getFields(resource: DocumentListResource): string[] {
-	return typeof resource.fields === "string" ? JSON.parse(resource.fields) : []
+	return findDocumentName(doctype, filters)
 }

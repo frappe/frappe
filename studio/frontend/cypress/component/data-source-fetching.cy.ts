@@ -115,7 +115,7 @@ describe("data source fetching", () => {
 		cy.login()
 		cy.intercept(/\/api\/v2\/document\/User(\?|$)/).as("getList")
 		cy.intercept(/\/api\/v2\/document\/User\/[^/?]+$/).as("getDoc")
-		useCodeStore().usesDataSourceV2 = true
+		useCodeStore().dataSourceVersion = "v2"
 	})
 
 	afterEach(() => usePageScope().teardownPage())
@@ -264,7 +264,7 @@ describe("data source fetching", () => {
 	] as const
 	for (const [version, url, body] of failedLookups) {
 		it(`reports a failed document lookup on ${version}`, () => {
-			useCodeStore().usesDataSourceV2 = version === "v2"
+			useCodeStore().dataSourceVersion = version
 			cy.intercept(url, { statusCode: 403, body })
 			cy.then(() =>
 				loadPage([documentByFilters({ first_name: "Administrator" })]).then(
@@ -279,10 +279,10 @@ describe("data source fetching", () => {
 		["the name", { name: "{{ userId }}" }],
 		["one of the filters", { name: ["=", "{{ userId }}"], user_type: "System User" }],
 	] as const
-	for (const version of ["v1", "v2"]) {
+	for (const version of ["v1", "v2"] as const) {
 		for (const [source, filters] of emptyFilters) {
 			it(`loads no document on ${version} until ${source} has a value`, () => {
-				useCodeStore().usesDataSourceV2 = version === "v2"
+				useCodeStore().dataSourceVersion = version
 				cy.intercept(documentURL("Administrator"), { body: { data: ADMINISTRATOR } })
 				cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/, { body: { message: ADMINISTRATOR } })
 				const resource = documentByFilters(filters)
@@ -365,7 +365,7 @@ describe("data source fetching", () => {
 
 	describe("with data source version v1", () => {
 		beforeEach(() => {
-			useCodeStore().usesDataSourceV2 = false
+			useCodeStore().dataSourceVersion = "v1"
 			cy.intercept("/api/method/frappe.client.get_list*").as("getListV1")
 			cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/).as("getDocV1")
 		})

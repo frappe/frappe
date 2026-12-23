@@ -1,4 +1,4 @@
-import { inject, shallowRef, watch, type ShallowRef } from "vue"
+import { inject, ref, shallowRef, watch, type ShallowRef } from "vue"
 import { useRouter, type Router, type RouteLocationNormalized } from "vue-router"
 import { fetchAppPage } from "@/runtime/utils/helpers"
 import { createPageScope, type PageScope } from "@/runtime/pages/pageScope"
@@ -38,7 +38,7 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	const scope = createPageScope(
 		pageRoute,
 		shallowRef(router),
-		() => page.data_source_version === "v2",
+		ref(page.data_source_version),
 		registeredComponents,
 		socket,
 		boot,
