@@ -50,6 +50,9 @@ def get_app_boot(app_name: str) -> dict:
 def get_island_app(app_name: str) -> dict:
 	validate_app_viewer_access(app_name)
 	app = frappe.get_doc("Studio App", app_name)
+	if not app.publish_as_island:
+		frappe.throw(_("This app is not published as an island."), frappe.PermissionError)
+
 	pages = frappe.get_all(
 		"Studio Page", {"studio_app": app.name, "published": 1}, ["name", "page_title", "route"]
 	)

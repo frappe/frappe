@@ -75,7 +75,7 @@ class TestStudioApp(IntegrationTestCase):
 		self.assertNotIn("Could not find app assets", html)
 
 	def test_an_island_routes_between_the_published_pages(self):
-		app = make_studio_app(app_title="Island App", app_name="island-app")
+		app = make_studio_app(app_title="Island App", app_name="island-app", publish_as_island=1)
 		make_studio_page(app.name, page_title="Board", route="/board")
 		make_studio_page(app.name, page_title="Draft", route="/draft", published=0)
 
@@ -85,14 +85,14 @@ class TestStudioApp(IntegrationTestCase):
 		self.assertEqual([page["route"] for page in island_app["pages"]], ["/board"])
 
 	def test_an_island_gets_the_apps_boot_data(self):
-		app = make_studio_app(app_title="Booted Island", app_name="booted-island")
+		app = make_studio_app(app_title="Booted Island", app_name="booted-island", publish_as_island=1)
 		make_studio_page(app.name, page_title="Board", route="/board")
 
 		with patch_boot_hook(app.name, f"{__name__}.boot_contribution"):
 			self.assertEqual(get_island_app(app.name)["boot"], {"roles": ["Customer"]})
 
 	def test_an_island_requires_a_published_page_for_users_without_page_read_permission(self):
-		app = make_studio_app(app_title="Private Island", app_name="private-island")
+		app = make_studio_app(app_title="Private Island", app_name="private-island", publish_as_island=1)
 		page = make_studio_page(app.name, published=0)
 		user = frappe.get_doc(
 			{
@@ -112,6 +112,10 @@ class TestStudioApp(IntegrationTestCase):
 			island_app = get_island_app(app.name)
 			self.assertEqual(island_app["name"], app.name)
 			self.assertEqual([item["name"] for item in island_app["pages"]], [page.name])
+
+			app.db_set("publish_as_island", 0)
+			with self.assertRaises(frappe.PermissionError):
+				get_island_app(app.name)
 
 	def test_an_app_published_as_an_island_resolves_to_its_build(self):
 		app = make_built_island(self, "built-island")
