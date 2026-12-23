@@ -40,9 +40,9 @@ export function rating_of(df, stars) {
 	return Math.round((picked / most) * 100) / 100;
 }
 
-/** A tree record stands for its whole branch. */
+/** A tree record stands for its whole branch; the server can't look under a Dynamic Link's. */
 export function is_tree(df) {
-	return df.fieldtype === "Link" && frappe.boot.treeviews.includes(df.options);
+	return df.fieldtype === "Link" && !df.dynamic && frappe.boot.treeviews.includes(df.options);
 }
 
 /** Conditions apps add through the `filters_config` hook, e.g. Fiscal Year. */

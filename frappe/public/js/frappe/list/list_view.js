@@ -660,23 +660,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	refresh(refresh_header = false) {
 		// a new query starts from the first page, also over a scroll page
 		if (this.shown_query && this.get_query_key() !== this.shown_query) this.start = 0;
-		if (
-			this.grouping &&
-			!this.grouped_rows &&
-			this.view_name === "List" &&
-			!this._grouping_bundle_failed
-		) {
-			return frappe.views.ListView.load_grouping().then(() => {
-				// frappe.require resolves on a failed script too: the list then shows ungrouped
-				if (frappe.views.ListGroupedRows) {
-					this.grouped_rows ??= new frappe.views.ListGroupedRows(this);
-				} else {
-					this._grouping_bundle_failed = true;
-				}
-				// the throttled refresh would hand back the one waiting here
-				return this.refresh_now(refresh_header);
-			});
-		}
+		const grouped_refresh = this.load_grouped_rows(refresh_header);
+		if (grouped_refresh) return grouped_refresh;
 		if (refresh_header) {
 			this._refresh_header_on_render = true;
 		}
@@ -1625,13 +1610,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.grouped_rows?.unselect_all();
 	}
 
-	// a grouped list's rows of closed groups are loaded but not on screen
 	get_selectable_names() {
 		return this.grouped
-			? this.$result
-					.find(".list-row-checkbox:visible")
-					.toArray()
-					.map((el) => this.get_checkbox_docname($(el)))
+			? this.grouped_rows.get_selectable_names()
 			: this.data.map((doc) => cstr(doc.name));
 	}
 
@@ -1681,11 +1662,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		}
 
 		const subject_field = this.columns[0].df;
-		const toggle_all = this.grouped
-			? `<button type="button" class="level-item list-group-toggle-all btn-reset me-1 text-ink-gray-5" aria-label="${__(
-					"Expand all groups"
-			  )}">${frappe.utils.icon("chevrons-right", "sm")}</button>`
-			: "";
+		const toggle_all = this.grouped ? this.grouped_rows.toggle_all_html() : "";
 		let subject_html = `
 			<span class="level-item select-like">
 				<input class="list-header-checkbox list-check-all" type="checkbox" title="${__("Select All")}">
@@ -3008,15 +2985,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		if (!names.length) return;
 
-		// a changed row can move to another group: draw the groups again
-		if (this.grouped) {
-			this.reset_defaults();
-			this.last_args = null;
-			// a page still on its way was asked for before the change
-			this.refresh_id = (this.refresh_id || 0) + 1;
-			// not throttled: a scroll page started in the wait would take its place
-			return this.refresh_now();
-		}
+		if (this.grouped) return this.grouped_rows.on_records_changed();
 
 		// filters to get only the doc with this name
 		const call_args = this.get_call_args();
@@ -3177,6 +3146,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	// the Modern List View's code groups rows
+	load_grouped_rows() {}
+
 	use_grouping() {
 		return false;
 	}
@@ -3429,7 +3400,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	get_view_settings() {
 		return {
-			label: __("List settings", null, "Button in list view menu"),
+			label: __("List Settings", null, "Button in list view menu"),
 			action: () => this.show_list_settings(),
 			standard: true,
 			group: __("List View"),

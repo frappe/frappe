@@ -752,12 +752,43 @@ export default class GroupedRows {
 
 	/** A record that left the list leaves the selection, once every open group has its rows. */
 	prune_selection() {
-		const waiting = (node) => node.loading || (node.open && this.needs_load(node));
-		if ([...this.nodes.values()].some(waiting)) return;
-		this.list.prune_checked_docnames();
+		const { list, nodes } = this;
+		const on_screen = ({ path }) =>
+			path.every((_, i) => nodes.get(this.id_of(path.slice(0, i + 1)))?.open);
+		const all = [...nodes.values()];
+		if (all.some((node) => node.loading || (on_screen(node) && this.needs_load(node)))) return;
+
+		// a closed group still has its rows from before the refresh: ask which ticked ones are left
+		const kept = all.filter((node) => node.stale && node.rows);
+		const is_ticked = (doc) => list.checked_docnames.has(cstr(doc.name));
+		const ticked = kept.flatMap((node) => node.rows.filter(is_ticked));
+		const names = [...new Set(ticked.map((doc) => doc.name))];
+		if (!names.length) return list.prune_checked_docnames();
+
+		const args = list.get_args();
+		Object.assign(args, {
+			filters: [...args.filters, [list.doctype, "name", "in", names]],
+			start: 0,
+			page_length: names.length,
+		});
+		call(this.list_request(args, list.method))
+			.then((r) => {
+				if (this.nodes !== nodes) return;
+				const left = new Set(this.rows_of(r).map((doc) => cstr(doc.name)));
+				const gone = new Set(names.map(cstr).filter((name) => !left.has(name)));
+				if (!gone.size) return list.prune_checked_docnames();
+				kept.forEach((node) => {
+					node.rows = node.rows.filter((doc) => !gone.has(cstr(doc.name)));
+				});
+				this.sync_data();
+				list.prune_checked_docnames();
+				this.sync_checks();
+				list.on_row_checked();
+			})
+			// frappe.call has shown the error: the ticks stay
+			.catch(() => {});
 	}
 
-	/** A refresh shows what a group had loaded until it loads again, so rows don't jump and a selection stays. */
 	keep_loaded(node, old) {
 		if (!old) return;
 		// a group ticked before its rows came still ticks them
@@ -1060,6 +1091,31 @@ export default class GroupedRows {
 
 	child_id(parent, value) {
 		return this.id_of(this.child_path(parent, value));
+	}
+
+	toggle_all_html() {
+		return `<button type="button" class="level-item list-group-toggle-all btn-reset me-1 text-ink-gray-5" aria-label="${__(
+			"Expand all groups"
+		)}">${frappe.utils.icon("chevrons-right", "sm")}</button>`;
+	}
+
+	// the rows of closed groups are loaded but not on screen
+	get_selectable_names() {
+		return this.list.$result
+			.find(".list-row-checkbox:visible")
+			.toArray()
+			.map((el) => this.list.get_checkbox_docname($(el)));
+	}
+
+	/** A changed row can move to another group: draw the groups again. */
+	on_records_changed() {
+		const { list } = this;
+		list.reset_defaults();
+		list.last_args = null;
+		// a page still on its way was asked for before the change
+		list.refresh_id = (list.refresh_id || 0) + 1;
+		// not throttled: a scroll page started in the wait would take its place
+		return list.refresh_now();
 	}
 
 	/** The columns the group rows already show, when the grouping hides them. */

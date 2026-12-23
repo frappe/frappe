@@ -12,6 +12,7 @@ frappe.provide("frappe.ui");
  * @property {string} [icon] Lucide icon name.
  * @property {string} [image] Avatar image URL.
  * @property {boolean} [avatar] Initial-letter avatar without an image.
+ * @property {string} [avatar_label] Name for the avatar's letter, when not the label.
  * @property {{label: string, theme?: string}} [badge] Badge after the label.
  * @property {boolean} [disabled] Inert row.
  */
@@ -60,6 +61,7 @@ frappe.provide("frappe.ui");
  * @property {function} [on_change] Called with (value, option); may return a promise for the field's write, which Ctrl+S waits for.
  * @property {function} [on_reselect] Called with the option when the current value is picked again.
  * @property {function} [on_open]
+ * @property {function} [on_render] Called with the instance after each draw and each loaded page, also one without new rows.
  * @property {function} [on_close] Called with the reason: "select" | "escape" | "outside" | "tab" | "owner" (a click on the trigger, a host's close) | "disabled" | "hidden". An Enter still waiting for rows sends "select" at once, and the real reason again if its pick finds no row. May return a promise that Ctrl+S waits for.
  * @property {function} [target] Returns what the field edits (its document); a pick that waits for rows after the close is dropped when this changes.
  * @property {function} [loading_shape] Returns { avatar, description }: the shape of the rows a load will bring, for the placeholder rows.
@@ -198,7 +200,7 @@ function prefix_html(option, size) {
 	if (option.image || option.avatar) {
 		return frappe.ui.avatar.html({
 			image: option.image,
-			label: option.label,
+			label: option.avatar_label || option.label,
 			size,
 			theme: "shade",
 		});
@@ -827,7 +829,10 @@ frappe.ui.Combobox = class Combobox {
 		this.last_request = null;
 
 		const panel = document.createElement("div");
-		panel.className = "es-menu es-combobox__panel flex flex-col overflow-hidden";
+		const { inline } = this.opts;
+		panel.className = `${
+			inline ? "" : "es-menu "
+		}es-combobox__panel flex flex-col overflow-hidden`;
 		panel.id = this.id;
 		panel.setAttribute("role", "listbox");
 		panel.setAttribute("data-motion", motion);
@@ -911,9 +916,6 @@ frappe.ui.Combobox = class Combobox {
 			this.maybe_load_more();
 		});
 		this.scroll_observer.observe(this.list_el);
-		// close the panel when the field gets hidden
-		this.trigger_observer = new ResizeObserver(() => this.onreposition());
-		this.trigger_observer.observe(this.trigger_el);
 		panel.appendChild(this.list_el);
 
 		this.filters_el = document.createElement("div");
@@ -938,10 +940,17 @@ frappe.ui.Combobox = class Combobox {
 		panel.appendChild(this.footer_el);
 
 		// add to <body> so parents with overflow: hidden don't cut it
-		document.body.appendChild(panel);
+		(inline || document.body).appendChild(panel);
 		this.aria_el.setAttribute("aria-expanded", "true");
 		this.aria_el.setAttribute("aria-controls", panel.id);
 		this.trigger_el.setAttribute("data-state", "open");
+
+		if (inline) {
+			// on the search box: the caller may place it outside the panel
+			this.input.addEventListener("keydown", (e) => this.handle_keydown(e));
+			this.load();
+			return;
+		}
 
 		this.onpanelkeydown = (e) => {
 			if (this.block_unseen_key(e)) return;
@@ -968,6 +977,9 @@ frappe.ui.Combobox = class Combobox {
 				this.reposition();
 			});
 		};
+		// close the panel when the field gets hidden
+		this.trigger_observer = new ResizeObserver(() => this.onreposition());
+		this.trigger_observer.observe(this.trigger_el);
 		// a grid that scrolls sideways can hide the field while the window still shows it
 		this.clip_parents = [];
 		for (
@@ -1039,7 +1051,7 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	reposition(from = null) {
-		if (!this.panel) return;
+		if (!this.panel || this.opts.inline) return;
 		const t = this.trigger_el;
 		const rect = t.getBoundingClientRect();
 		// the field was hidden or removed
@@ -1124,7 +1136,7 @@ frappe.ui.Combobox = class Combobox {
 	 * a promise for its pick (false when dropped) that Ctrl+S waits for.
 	 */
 	close(reason = "owner") {
-		if (!this.panel) return;
+		if (!this.panel || (this.opts.inline && reason !== "destroy")) return;
 		const panel = this.panel;
 		const typeahead = this.opts.hide_search ? this.pending_typeahead : "";
 		const enter_waiting =
@@ -1438,7 +1450,8 @@ frappe.ui.Combobox = class Combobox {
 	}
 
 	maybe_load_more() {
-		if (!this.has_more || !this.list_el) return;
+		// a list out of sight has no height, and would load every page
+		if (!this.has_more || !this.list_el?.clientHeight) return;
 		const list = this.list_el;
 		const remaining = list.scrollHeight - list.scrollTop - list.clientHeight;
 		if (remaining < LOAD_MORE_THRESHOLD) this.load_more();
@@ -1548,6 +1561,7 @@ frappe.ui.Combobox = class Combobox {
 			this.more_el.remove();
 			this.more_el = null;
 		}
+		this.opts.on_render?.(this);
 		if (!this.has_more) return;
 		const more = document.createElement("div");
 		more.className = "es-menu__loading";

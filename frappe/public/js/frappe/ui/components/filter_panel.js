@@ -264,6 +264,12 @@ frappe.ui.FilterPanel = class FilterPanel {
 			// once typing pauses: each field shown loads its values from the server
 			this.follow_search();
 		}
+		if (!query) {
+			const current = this.rows.find(
+				(row) => this.current && same_field(row.df, this.current)
+			);
+			current?.$row[0].scrollIntoView({ block: "nearest" });
+		}
 	}
 
 	// the field on the right is one the search hid: the first one it found takes its place

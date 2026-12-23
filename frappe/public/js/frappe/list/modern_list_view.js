@@ -94,6 +94,22 @@ Object.assign(frappe.views.ListView.prototype, {
 		return levels.length ? { ...grouping, levels, totals } : null;
 	},
 
+	/** Loads the grouping code before the first grouped refresh; nothing when it isn't needed. */
+	load_grouped_rows(refresh_header) {
+		if (!this.grouping || this.grouped_rows || this.view_name !== "List") return;
+		if (this._grouping_bundle_failed) return;
+		return frappe.views.ListView.load_grouping().then(() => {
+			// frappe.require resolves on a failed script too: the list then shows ungrouped
+			if (frappe.views.ListGroupedRows) {
+				this.grouped_rows ??= new frappe.views.ListGroupedRows(this);
+			} else {
+				this._grouping_bundle_failed = true;
+			}
+			// the throttled refresh would hand back the one waiting here
+			return this.refresh_now(refresh_header);
+		});
+	},
+
 	setup_group_button() {
 		if (!this.has_view_settings_gear()) return;
 
@@ -174,16 +190,16 @@ Object.assign(frappe.views.ListView.prototype, {
 	/** The first layouts as tabs that scroll sideways; the rest sit in the menu after them. */
 	draw_layout_tabs(layouts, active) {
 		const { LAYOUT_TABS } = frappe.views.ListView;
-		const list_filter = this.list_filter;
 		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
 		// a layout opened from the menu shows as the last tab
 		const visible = layouts.slice(0, LAYOUT_TABS).concat(open_hidden || []);
 		const as_tab = (l) => ({ label: l.label, icon: l.personal ? "lock" : null });
+		// each visit to the list makes a new list_filter, and the same tabs stay
 		const select = (l) =>
-			list_filter.select_layout(
+			this.list_filter.select_layout(
 				l.name,
-				l.name === "default_layout" ? list_filter.default_layout_label : l.label
+				l.name === "default_layout" ? this.list_filter.default_layout_label : l.label
 			);
 		const active_index = Math.max(
 			visible.findIndex((l) => l.name === active),

@@ -258,6 +258,7 @@
 	flex-direction: column;
 	max-height: calc(var(--spacing) * 90);
 	padding: var(--spacing);
+	scroll-padding-block-start: var(--spacing);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }
@@ -265,6 +266,11 @@
 .es-filter-picker .es-menu__item,
 .es-filter-panel .es-menu__item {
 	flex-shrink: 0;
+}
+
+/* as tall as the rows of the other pickers, not the taller ones of a combobox on touch */
+.es-filter-picker__list .es-menu__item {
+	padding-block: calc(var(--spacing) * 1.5);
 }
 
 .es-filter-picker .es-combobox__radio {
@@ -324,18 +330,20 @@
 	align-items: flex-start;
 }
 
-.es-filter-picker__ghost .es-skeleton {
-	animation: none;
+/* the list lays out its rows itself */
+.es-filter-picker > .es-combobox__panel,
+.es-filter-picker__list > .es-menu__group {
+	display: contents;
 }
 
-.es-filter-picker__ghost > .es-skeleton:last-child {
-	border-radius: var(--radius-2);
+/* only the checkbox or radio marks the picked row */
+.es-filter-picker__list .es-menu__item[data-state="checked"]:not([data-highlighted]) {
+	background: transparent;
+	color: var(--ink-gray-7);
 }
 
-.es-filter-picker__ghost-mark {
-	flex-shrink: 0;
-	width: calc(var(--spacing) * 3.5);
-	height: calc(var(--spacing) * 3.5);
+.es-filter-picker__list .es-menu__item[data-state="checked"][data-highlighted] {
+	background: var(--surface-alpha-gray-2);
 }
 
 .es-filter-picker__list[data-more-below],
@@ -345,18 +353,18 @@
 }
 
 /* stops above the fade */
-.es-filter-picker__list > .es-menu__item,
+.es-filter-picker__list .es-menu__item,
 .es-filter-picker__periods .es-menu__item,
 .es-filter-panel__list .es-menu__item {
 	scroll-margin-block-end: calc(var(--spacing) * 9);
 }
 
 /* as wide as the avatars, so "Not Set" lines up with the names */
-.es-filter-picker__list .es-menu__icon-space[data-size="md"] {
+.es-filter-picker__list .es-menu__icon-space {
 	width: calc(var(--spacing) * 6);
 }
 
-.es-filter-picker__list .es-menu__icon-space[data-size="lg"] {
+.es-filter-picker__list:has(.es-avatar[data-size="lg"]) .es-menu__icon-space {
 	width: calc(var(--spacing) * 7);
 }
 
@@ -370,7 +378,7 @@
 	margin-bottom: var(--spacing);
 }
 
-.es-filter-picker__group:not(:first-child) {
+.es-menu__group + .es-menu__group > .es-filter-picker__group {
 	margin-top: var(--spacing);
 }
 
@@ -1172,11 +1180,6 @@
 .es-filter-panel svg,
 .es-filter-picker svg {
 	margin: 0;
-}
-
-[dir="rtl"] .es-filter-panel__back svg,
-[dir="rtl"] .es-filter-picker__forward svg {
-	transform: scaleX(-1);
 }
 
 .es-filter-picker .es-menu__item,

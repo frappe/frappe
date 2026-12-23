@@ -1629,13 +1629,11 @@ input.list-group-checkbox:focus:not(:focus-visible) {
 	transform: rotate(90deg);
 }
 
-// in a right-to-left language the arrow stays mirrored while it turns, so it turns, not flips
 [dir="rtl"] .list-group-row[aria-expanded="true"] .list-group-toggle .icon {
-	transform: scaleX(-1) rotate(90deg);
+	transform: rotate(-90deg);
 }
 /*!rtl:end:ignore:list-group-toggle*/
 
-[dir="rtl"] .list-group-row:not([aria-expanded="true"]) .list-group-toggle .icon,
 [dir="rtl"] .list-group-toggle-all .icon {
 	transform: scaleX(-1);
 }

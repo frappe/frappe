@@ -987,9 +987,10 @@ class TestQuery(IntegrationTestCase):
 				usr=get_user_by_email("test@example.com" if grp == "A" else "test2@example.com"),
 			).insert()
 
-		self.ensure_system_manager(frappe.get_doc("User", "test2@example.com"), should_have=True)
+		user = frappe.get_doc("User", get_user_by_email("test2@example.com"))
+		self.ensure_system_manager(user, should_have=True)
 		self.addCleanup(frappe.set_user, "Administrator")
-		frappe.set_user("test2@example.com")
+		frappe.set_user(user.name)
 
 		def totals(filters=None, or_filters=None):
 			rows = frappe.get_list(

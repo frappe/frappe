@@ -103,7 +103,7 @@ export function search_box({ placeholder, label = placeholder }) {
 	return { $label, $input };
 }
 
-/** Combobox-style keys: focus stays in `input`. Returns { lit, first, reset, settle }. */
+/** Combobox-style keys: focus stays in `input`. Returns { lit, first, reset }. */
 export function search_keys(list, rows_selector, input) {
 	let lit = null;
 	let keyed = null;
@@ -128,10 +128,6 @@ export function search_keys(list, rows_selector, input) {
 	const reset = () => {
 		keyed = null;
 		light(null);
-	};
-	const settle = () => {
-		if (!shown(keyed)) keyed = null;
-		if (!shown(lit)) light(null);
 	};
 
 	list.addEventListener("pointerdown", (e) => {
@@ -174,7 +170,6 @@ export function search_keys(list, rows_selector, input) {
 			if (all.length) key_light(all[Math.min(n, all.length) - 1]);
 		},
 		reset,
-		settle,
 	};
 }
 
@@ -386,6 +381,7 @@ function range_boxes($from, $to) {
 }
 
 const PAGE = 20;
+const COUNTED = 50;
 
 function matching(rows, query, text = (r) => r.label) {
 	const q = query.toLowerCase();
@@ -471,15 +467,19 @@ export async function load_people(users) {
 	return wanted.some((u) => frappe.boot.user_info[u]);
 }
 const STANDARD_USERS = ["Administrator", "Guest"];
+// a user's ID can be a random name
+const email_of = (user) =>
+	STANDARD_USERS.includes(user) ? user : frappe.user_info(user).email || user;
 
 // sites that don't show titles in links send search fields without the ID
 function person_name({ value, label, description }) {
 	if (label && label !== value) return strip_html(label);
 	const rest = strip_html(description || "")
 		.split(", ")
-		.filter((part) => part && part !== value);
+		.filter((part) => part && part !== value && part !== frappe.user_info(value).email);
 	return rest.join(", ") || value;
 }
+
 export function values(ctx) {
 	const { df } = ctx;
 	const [rule] = ctx.rules;
@@ -490,7 +490,10 @@ export function values(ctx) {
 	const listed = listed_options(df);
 	const counts = typeof df.counts === "function" ? df.counts() : !!df.counts;
 
-	let positive = rule
+	// a tree has no Is not
+	let positive = tree
+		? true
+		: rule
 		? ["=", "in", "descendants of (inclusive)", "like"].includes(rule[0]) ||
 		  (rule[0] === "is" && rule[1] !== "set")
 		: !["!=", "not in", "not like"].includes(ctx.condition);
@@ -498,82 +501,22 @@ export function values(ctx) {
 	if (rule?.[0] === "is") picked = [NOT_SET];
 	else if (["in", "not in"].includes(rule?.[0])) picked = list_of(rule[1]);
 	else if (rule) picked = [like ? strip_like(rule[1]) : rule[1]];
-	// a tick changes a row where it is, as in the MultiCombobox
-	let pinned = picked.slice();
-	let query = "";
-	let answered = "";
-	let enter_waiting = false;
-	let down_waiting = 0;
-	let gone = false;
-	let rows = [];
-	let start = 0;
-	let more = false;
-	let loading = false;
+	let counted = null;
+	let counting = null;
+	let latest = null;
 	let failed = false;
-	let request = 0;
-	const known = new Map(); // value -> row, so a pick keeps its label and picture
+	let drawn_query = "";
+	// values come back from the filter rows as text ("0" for 0), so rows carry text
+	const known = new Map(); // text -> row, so a pick keeps its label and picture
+	const raw = new Map(picked.map((value) => [String(value), value])); // text -> value to save
 	// as in Link fields: only for DocTypes that "Show Image in Link Fields"
 	const pictured = Boolean(frappe.boot.link_settings?.[df.options]?.image_field);
-	// one size for the whole list, larger when rows have a second line, as in the combobox
-	let avatar_size = people ? "lg" : "md";
-	let counting = null;
-	const not_set = { value: NOT_SET, label: __("Not Set") };
-	// values come back from the filter rows as text ("0" for 0), so they compare as text
-	const is_picked = (value) => picked.some((p) => String(p) === String(value));
+	const not_set = { value: NOT_SET, label: __("Not Set"), alone: true };
 
 	const $root = $('<div class="es-filter-picker es-filter-picker--values"></div>');
 	const $tools = $('<div class="es-filter-picker__tools"></div>').appendTo($root);
-	const $list = $('<div class="es-filter-picker__list" role="listbox" tabindex="-1"></div>')
-		.attr({
-			"aria-label": __(df.label, null, df.doctype),
-			"aria-multiselectable": single ? null : "true",
-		})
-		.appendTo($root);
-	frappe.dom.set_unique_id($list);
-	const $end = $('<div class="es-filter-picker__end shrink-0 h-px" aria-hidden="true"></div>');
-	const cue = scroll_cue($list[0]);
-	const $status = $('<span class="sr-only" role="status"></span>');
-
 	// a tree gets the search alone: the server has no "not under"
 	const $field = $('<label class="es-filter-picker__search"></label>');
-	const $search = input_el({
-		placeholder: __("Search {0}", [__(df.label, null, df.doctype)]),
-	}).attr("aria-controls", $list.attr("id"));
-	const $clear = frappe.ui
-		.button({ icon: "x", size: "xs", variant: "ghost", tooltip: __("Clear search") })
-		.prop("hidden", true)
-		.on("click", () => {
-			$search.val("").trigger("input");
-			if (has_soft_keyboard()) $search.trigger("blur");
-			else $search.trigger("focus");
-		});
-	const $spinner = $('<span class="es-spinner" aria-hidden="true" hidden></span>');
-	$field.append(icon("search"), $search, $spinner, $clear);
-	const search = frappe.utils.debounce(() => {
-		start = 0;
-		load();
-	}, 250);
-	$search.on("input", () => {
-		query = $search.val().trim();
-		if (!query) pinned = picked.slice();
-		$clear.prop("hidden", !query);
-		enter_waiting = false;
-		down_waiting = 0;
-		search();
-	});
-	// Enter or Down before the search answers waits for its rows, not old ones
-	$search.on("keydown", (e) => {
-		if (!["Enter", "ArrowDown"].includes(e.key) || !query) return;
-		if (e.originalEvent?.isComposing || e.keyCode === 229) return;
-		const waiting = answered !== query || (loading && !start);
-		if (!waiting && (e.key === "ArrowDown" || keys.lit())) return;
-		e.preventDefault();
-		if (!waiting) return pick_first();
-		if (e.key === "Enter") enter_waiting = true;
-		else down_waiting += 1;
-		search.flush();
-	});
-	const keys = search_keys($list[0], ".es-menu__item", $search[0]);
 	if (tree) {
 		$tools.append($field);
 	} else {
@@ -590,238 +533,109 @@ export function values(ctx) {
 			(value) => {
 				positive = value === "is";
 				if (picked.length) save();
-				render();
+				redraw();
 			}
 		);
 		$tools.append($box.addClass("flex-1").append($field));
 	}
 
+	function to_row(option) {
+		const { value, label } = option;
+		raw.set(String(value), value);
+		const row = { ...option, value: String(value) };
+		if (row.description === label) row.description = "";
+		if (people) {
+			const { fullname, image } = frappe.user_info(value);
+			const name = value === frappe.session.user ? fullname : label;
+			Object.assign(row, { avatar: true, image, avatar_label: name.replace(/^_+/, "") });
+		} else if (pictured) row.avatar = true;
+		return row;
+	}
+
+	function loaded_row(option) {
+		const row = to_row(option);
+		known.set(row.value, row);
+		return row;
+	}
+
 	function option_of(value) {
 		if (value === NOT_SET) return not_set;
-		if (known.has(String(value))) return known.get(String(value));
-		if (people && value === frappe.session.user) return me_option();
-		const label = value_label(df, value);
-		return { value, label, description: people && label !== value ? value : null };
+		if (known.has(value)) return known.get(value);
+		if (people && value === frappe.session.user) return to_row(me_option());
+		const saved = raw.get(value);
+		const description = people ? email_of(value) : "";
+		return to_row({ value: saved, label: value_label(df, saved), description });
+	}
+
+	// a picked record's name can come after the picker opened
+	function rename_picked() {
+		combobox.values.forEach((value) => combobox.picked.set(value, option_of(value)));
 	}
 
 	function save() {
-		if (!picked.length) return ctx.set([]);
-		if (picked[0] === NOT_SET) return ctx.set([["is", positive ? "not set" : "set"]]);
-		if (tree) return ctx.set([["descendants of (inclusive)", picked[0]]]);
-		if (like) return ctx.set([[positive ? "like" : "not like", `%${picked[0]}%`]]);
-		if (picked.length === 1) return ctx.set([[positive ? "=" : "!=", picked[0]]]);
-		ctx.set([[positive ? "in" : "not in", picked.slice()]]);
+		const values = picked.map((value) => raw.get(value) ?? value);
+		if (!values.length) return ctx.set([]);
+		if (values[0] === NOT_SET) return ctx.set([["is", positive ? "not set" : "set"]]);
+		if (tree) return ctx.set([["descendants of (inclusive)", values[0]]]);
+		if (like) return ctx.set([[positive ? "like" : "not like", `%${values[0]}%`]]);
+		if (values.length === 1) return ctx.set([[positive ? "=" : "!=", values[0]]]);
+		ctx.set([[positive ? "in" : "not in", values]]);
 	}
 
-	function toggle(value) {
-		if (single && is_picked(value)) return;
-		if (is_picked(value)) {
-			picked = picked.filter((v) => String(v) !== String(value));
-		} else if (single || value === NOT_SET || picked[0] === NOT_SET) {
-			// a tree has no Is not: a record picked keeps its branch
-			if (tree && value !== NOT_SET) positive = true;
-			// "Not set" is a filter of its own: it can't join values
-			picked = [value];
-			// the new pick replaces the old ones, so Selected shows it
-			pinned = picked.slice();
-		} else {
-			picked = [...picked, value];
+	function heading() {
+		if (!listed) return positive ? __("Selected") : __("Excluded");
+		const count = picked.length;
+		if (!count) {
+			return positive ? __("Select values to filter") : __("Select values to exclude");
 		}
-		save();
-		render();
+		return positive ? __("{0} selected", [count]) : __("{0} excluded", [count]);
 	}
 
-	function shows_not_set() {
-		return (
-			can_be_empty(df) &&
-			not_set.label.toLowerCase().startsWith(query.toLowerCase()) &&
-			!rows.some((r) => r.value === NOT_SET)
-		);
-	}
-
-	function pick_first() {
-		const shown = shows_not_set() ? [not_set, ...rows] : rows;
-		const first = single ? shown[0] : shown.find((r) => !is_picked(r.value));
-		if (first && !is_picked(first.value)) toggle(first.value);
-	}
-
-	function avatar_of(option) {
-		if (!people) return { label: option.label, image: option.image };
-		const label =
-			option.value === frappe.session.user
-				? frappe.user_info(option.value).fullname
-				: option.label;
-		return { label: label.replace(/^_+/, ""), image: frappe.user_info(option.value)?.image };
-	}
-
-	function has_second_line(option) {
-		return Boolean(option.description) && option.description !== option.label;
-	}
-
-	function row_el(option) {
-		const selected = is_picked(option.value);
-		const $row = $(
-			'<button type="button" class="es-menu__item" role="option" tabindex="-1"></button>'
-		).attr("aria-selected", selected ? "true" : "false");
-		const mark = icon(positive ? "check" : "minus");
-		$row.append(
-			single
-				? '<span class="es-combobox__radio" aria-hidden="true"></span>'
-				: `<span class="es-combobox__check" aria-hidden="true">${mark}</span>`
-		);
-		if (pictured || people) {
-			$row.append(
-				option.value === NOT_SET
-					? `<span class="es-menu__icon-space" data-size="${avatar_size}"></span>`
-					: frappe.ui.avatar.html({
-							...avatar_of(option),
-							size: avatar_size,
-							theme: "shade",
-					  })
-			);
+	function options(text, { start }) {
+		const query = text.trim();
+		if (listed) {
+			const rows = with_not_set(matching(listed, query).map(loaded_row), query);
+			const titled = !query && ctx.clear !== false;
+			return {
+				rows: titled ? [{ group: heading(), options: rows }] : rows,
+				has_more: false,
+			};
 		}
-		const $label = $('<span class="es-menu__label"></span>').text(option.label);
-		if (has_second_line(option)) {
-			$label.append(
-				$('<span class="es-menu__description"></span>').text(option.description)
-			);
-		}
-		$row.append($label);
-		$row.on("click", () => toggle(option.value));
-		if (option.count != null) {
-			$row.append($('<span class="es-filter-picker__count"></span>').text(option.count));
-		}
-		return $row;
+		const request = counts ? load_counts(query, start) : load(query, start);
+		latest = request;
+		failed = false;
+		return request.catch((error) => {
+			if (latest === request) failed = true;
+			throw error;
+		});
 	}
 
-	function header_el(title, clear) {
-		const $header = $('<div class="es-filter-picker__group"></div>');
-		$header.append($('<span class="es-menu__group-label"></span>').text(title));
-		if (clear) {
-			$header.append(
-				$('<button type="button" class="es-filter-picker__clear"></button>')
-					.text(__("Clear"))
-					.on("click", () => {
-						picked = [];
-						save();
-						render();
-						// the link is gone: focus stays in the picker, so Escape still closes it
-						if (!has_soft_keyboard()) $search.trigger("focus");
-					})
-			);
-		}
-		return $header;
-	}
-
-	const drawn = new Map();
-	function render() {
-		const top = $list.scrollTop();
-		$list.children().detach();
-		const shown = new Set();
-		if (rows.length) {
-			const described = [...pinned.map(option_of), ...rows].some(has_second_line);
-			avatar_size = described ? "lg" : "md";
-			for (const $row of drawn.values()) {
-				$row.children(".es-avatar, .es-menu__icon-space").attr("data-size", avatar_size);
-			}
-		}
-		const add = (key, make) => {
-			if (!drawn.has(key)) drawn.set(key, make());
-			shown.add(key);
-			return drawn.get(key).appendTo($list);
-		};
-		// a row whose count, name or second line changes is drawn fresh
-		const add_row = (option) =>
-			add(
-				`o:${positive}:${option.value}:${option.count ?? ""}:${option.label}:${
-					option.description || ""
-				}`,
-				() => row_el(option)
-			).attr("aria-selected", is_picked(option.value) ? "true" : "false");
-		const is_pinned = (value) => pinned.some((p) => String(p) === String(value));
-		const show_pinned = !listed && pinned.length && !query;
-		const rest = show_pinned ? rows.filter((r) => !is_pinned(r.value)) : rows;
-		const unpicked =
-			shows_not_set() && !(show_pinned && is_pinned(NOT_SET)) ? [not_set, ...rest] : rest;
-		const own_clear = ctx.clear !== false && picked.length;
-		if (listed && ctx.clear !== false && !query) {
-			const title = !picked.length
-				? positive
-					? __("Select values to filter")
-					: __("Select values to exclude")
-				: positive
-				? __("{0} selected", [picked.length])
-				: __("{0} excluded", [picked.length]);
-			add(`h:count:${title}:${own_clear}`, () => header_el(title, own_clear));
-		} else if (show_pinned) {
-			const title = positive ? __("Selected") : __("Excluded");
-			add(`h:selected:${title}:${own_clear}`, () => header_el(title, own_clear));
-			pinned.forEach((v) => add_row(option_of(v)));
-			if (unpicked.length || loading) add("h:all", () => header_el(__("All")));
-		}
-		unpicked.forEach(add_row);
-		for (const key of [...drawn.keys()]) if (!shown.has(key)) drawn.delete(key);
-		$spinner.prop("hidden", !loading || Boolean(start));
-		if (loading) {
-			const mark = frappe.ui.skeleton.html({
-				css_class: `es-filter-picker__ghost-mark ${
-					single ? "rounded-full" : "rounded-sm"
-				}`,
-			});
-			const avatar =
-				people || pictured
-					? `<span class="es-avatar" data-size="${avatar_size}">${frappe.ui.skeleton.html()}</span>`
-					: "";
-			$list.append(
-				$('<div class="es-filter-picker__loading" aria-hidden="true"></div>').append(
-					["40%", "50%", "60%"].map(
-						(width) =>
-							`<div class="es-filter-picker__ghost flex items-center gap-2 min-h-8 px-2">${mark}${avatar}${frappe.ui.skeleton.html(
-								{ width, height: "10px" }
-							)}</div>`
-					)
-				)
-			);
-		} else {
-			let empty = "";
-			if (failed) empty = __("Couldn't load {0}", [__(df.options)]);
-			else if (!unpicked.length && query) empty = __("No results for {0}", [query]);
-			else if (!rows.length && !picked.length) {
-				empty = listed
-					? __("No options to pick")
-					: counts
-					? __("Nothing to pick yet")
-					: __("There are no {0} records yet", [__(df.options)]);
-			}
-			if (empty) $list.append($('<div class="es-menu__empty"></div>').text(empty));
-		}
-		$list.append($end, $status);
-		$status.text(loading && start ? __("Loading more...") : "");
-		$list.scrollTop(top);
-		keys.settle();
-		cue();
-	}
-
-	let counted;
-	async function load_counts() {
+	async function load_counts(query, start) {
 		if (!counted) {
-			loading = true;
-			render();
 			// one count query while typing goes on; a failed one is asked again on the next key
 			counting = counting || fetch_counts();
-			const found = await counting.catch(() => null);
-			if (gone) return;
-			loading = false;
-			failed = !found;
-			if (!found) counting = null;
-			else {
-				counted = found;
-				counted.forEach((r) => known.set(String(r.value), r));
+			try {
+				const found = await counting;
+				counted = found.map((r) => (r.value === NOT_SET ? r : loaded_row(r)));
+				counted.capped = found.length >= COUNTED;
+			} catch (error) {
+				counting = null;
+				throw error;
 			}
 		}
-		rows = matching(counted || [], query, (r) => r.search || r.label);
-		render();
-		answer(query);
+		// the server counts the top 50 only: a search also reaches the rest
+		if (query && counted.capped && df.fieldtype === "Link") return load(query, start);
+		rename_picked();
+		const rows = matching(counted, query, (r) => r.search || r.label);
+		return { rows: with_not_set(rows, query), has_more: false };
+	}
+
+	function with_not_set(rows, query) {
+		const wanted =
+			can_be_empty(df) &&
+			not_set.label.toLowerCase().startsWith(query.toLowerCase()) &&
+			!rows.some((r) => r.value === NOT_SET);
+		return wanted ? [not_set, ...rows] : rows;
 	}
 
 	async function fetch_counts() {
@@ -846,8 +660,9 @@ export function values(ctx) {
 				Object.keys(GROUP_BY_KEYS).find((key) => GROUP_BY_KEYS[key] === df.fieldname) ||
 				df.fieldname,
 		});
+		if (people) await load_people([...picked, ...counts.map((c) => c.name)]);
 		const me = frappe.session.user;
-		const list = counts
+		return counts
 			.filter((c) => c.count)
 			.sort((a, b) => (b.name === me) - (a.name === me))
 			.map((c) => {
@@ -855,148 +670,209 @@ export function values(ctx) {
 				if (people && c.name === me) return { ...me_option(), count: c.count };
 				const label = c.title || (people ? frappe.user.full_name(c.name) : c.name);
 				const description = people ? undefined : c.description;
-				const search = [label, c.name, description].filter(Boolean).join(" ");
+				const search = [label, people ? email_of(c.name) : c.name, description]
+					.filter(Boolean)
+					.join(" ");
 				return { value: c.name, label, description, count: c.count, search };
 			});
-		if (people) await load_people(list.map((option) => option.value));
-		return list;
 	}
 
-	function standard_users(found) {
+	function standard_users(query, found) {
 		const q = query.toLowerCase();
 		return STANDARD_USERS.filter(
 			(user) =>
 				user !== frappe.session.user &&
 				user.toLowerCase().includes(q) &&
 				!found.some((r) => r.value === user)
-		).map((user) => {
-			const option = { value: user, label: frappe.user.full_name(user), description: user };
-			known.set(user, option);
-			return option;
-		});
+		).map((user) => ({ value: user, label: frappe.user.full_name(user), description: user }));
 	}
 
 	function me_option() {
 		const me = frappe.session.user;
 		const name = frappe.user_info(me).fullname;
 		const label = __("Me");
-		return { value: me, label, description: me, search: `${label} ${name} ${me}` };
+		const email = email_of(me);
+		return { value: me, label, description: email, search: `${label} ${name} ${email}` };
 	}
 
 	function me_first(list, add) {
 		const me = frappe.session.user;
 		const rest = list.filter((o) => o.value !== me);
-		if (!add && rest.length === list.length) return list;
-		const mine = me_option();
-		known.set(me, mine);
-		return [mine, ...rest];
+		return add || rest.length < list.length ? [me_option(), ...rest] : list;
 	}
 
-	function answer(asked) {
-		if (gone) return;
-		if (asked !== answered) keys.reset();
-		answered = asked;
-		if (asked !== query) return;
-		if (down_waiting) keys.first(down_waiting);
-		if (enter_waiting) keys.lit() ? keys.lit().click() : pick_first();
-		else if (asked && !keys.lit()) {
-			// the row Enter picks is lit while typing, as in a combobox
-			const rows = [...$list[0].querySelectorAll(".es-menu__item")];
-			const at = single ? 0 : rows.findIndex((row) => row.ariaSelected !== "true");
-			if (rows[at]) keys.first(at + 1);
-		}
-		down_waiting = 0;
-		enter_waiting = false;
-	}
-
-	async function load() {
-		if (counts) return load_counts();
-		const asked = query;
-		if (listed) {
-			rows = matching(listed, query);
-			rows.forEach((r) => known.set(String(r.value), r));
-			render();
-			return answer(asked);
-		}
-		const id = ++request;
-		loading = true;
-		failed = false;
-		if (!start) rows = [];
-		render();
+	async function load(query, start) {
 		// people filters cover everyone who can own or be assigned a document
 		const { query: method, filters, ...extra } = query_args(ctx.get_query);
-		let page;
-		try {
-			page = await frappe.call({
-				method: "frappe.desk.search.search_link",
-				type: "GET",
-				args: {
-					...extra,
-					doctype: df.options,
-					txt: query,
-					query: method,
-					page_length: PAGE,
-					start,
-					reference_doctype: ctx.doctype,
-					link_fieldname: df.fieldname,
-					filters: search_filters(df, filters, people),
-					include_image: pictured && !people ? 1 : 0,
-				},
-				no_spinner: true,
-				silent: true,
-			});
-		} catch {
-			failed = id === request;
-		}
-		if (gone || id !== request) return;
-		const found = (page?.message || []).map((r) => {
+		const page = await frappe.call({
+			method: "frappe.desk.search.search_link",
+			type: "GET",
+			args: {
+				...extra,
+				doctype: df.options,
+				txt: query,
+				query: method,
+				page_length: PAGE,
+				start,
+				reference_doctype: ctx.doctype,
+				link_fieldname: df.fieldname,
+				filters: search_filters(df, filters, people),
+				include_image: pictured && !people ? 1 : 0,
+			},
+			no_spinner: true,
+			silent: true,
+		});
+		const found = page.message || [];
+		if (people) await load_people([...picked, ...found.map((r) => r.value)]);
+		let rows = found.map((r) => {
 			const option = people
-				? { value: r.value, label: person_name(r), description: r.value }
+				? { value: r.value, label: person_name(r), description: email_of(r.value) }
 				: {
 						value: r.value,
 						label: strip_html(r.label || r.value),
 						description: strip_html(r.description || ""),
 						image: r.image,
 				  };
-			known.set(String(option.value), option);
 			// the chip reads the same name the row showed, for records the desk hasn't seen
 			if (option.label !== option.value) {
 				frappe.utils.add_link_title(df.options, option.value, option.label);
 			}
 			return option;
 		});
+		const has_more = rows.length === PAGE;
 		if (people) {
-			await load_people(found.map((option) => option.value));
-			if (gone || id !== request) return;
+			const own_list = !method && !filters && !start;
+			if (own_list && query) rows.push(...standard_users(query, rows));
+			const asks_me = !query || __("Me").toLowerCase().startsWith(query.toLowerCase());
+			rows = me_first(rows, own_list && asks_me);
 		}
-		more = found.length === PAGE;
-		const asks_me = !query || __("Me").toLowerCase().startsWith(query.toLowerCase());
-		const add_me = !start && asks_me && !method && !filters;
-		const built_in =
-			people && !start && query && !method && !filters ? standard_users(found) : [];
-		rows = start ? [...rows, ...found] : [...found, ...built_in];
-		if (people) rows = me_first(rows, add_me);
-		start += found.length;
-		loading = false;
-		render();
-		answer(asked);
+		rows = rows.map(loaded_row);
+		rename_picked();
+		return { rows: start ? rows : with_not_set(rows, query), has_more };
 	}
 
-	const observer = new IntersectionObserver(
-		(entries) => {
-			if (entries.some((e) => e.isIntersecting) && more && !loading) load();
-		},
-		{ root: $list[0], rootMargin: "48px" }
-	);
-	observer.observe($end[0]);
+	// what the filter adds to the list's rows and headings
+	function decorate(combobox) {
+		const $list = $(combobox.list_el);
+		for (const { el, option } of combobox.rows) {
+			const $check = $(el).find(".es-combobox__check");
+			if (single) $check.attr("class", "es-combobox__radio").empty();
+			else if (!positive) $check.html(icon("minus"));
+			// a later page draws only its own rows
+			if (option.count != null && !el.querySelector(".es-filter-picker__count")) {
+				$('<span class="es-filter-picker__count"></span>').text(option.count).appendTo(el);
+			}
+		}
+		if (people || pictured) {
+			$list
+				.find(":is(.es-combobox__check, .es-combobox__radio) + .es-menu__label")
+				.before('<span class="es-menu__icon-space" aria-hidden="true"></span>');
+		}
+		$list
+			.find(".es-menu__group > .es-menu__group-label")
+			.wrap('<div class="es-filter-picker__group"></div>');
+		if (ctx.clear !== false && !combobox.query) {
+			$list.find(".es-filter-picker__group").first().append($clear_picked);
+		}
+		if (failed) {
+			if (!$list.find(".es-menu__empty").length) {
+				$('<div class="es-menu__empty"></div>').appendTo($list);
+			}
+			$list.find(".es-menu__empty").text(__("Could not load options"));
+		}
+		update_heading(combobox);
+		if (combobox.query !== drawn_query) {
+			drawn_query = combobox.query;
+			combobox.list_el.scrollTop = 0;
+		}
+		cue?.();
+	}
 
-	load();
+	function update_heading({ list_el }) {
+		$clear_picked.prop("hidden", !picked.length);
+		$(list_el)
+			.find(".es-filter-picker__group > .es-menu__group-label")
+			.first()
+			.text(heading());
+	}
+
+	function redraw() {
+		// a failed load leaves its rows pending
+		if (combobox.rows_pending && !failed) return;
+		const top = combobox.list_el.scrollTop;
+		const lit = combobox.highlighted?.option?.value;
+		combobox.render();
+		combobox.list_el.scrollTop = top;
+		const row = combobox.rows.find((r) => r.option.value === lit);
+		if (row) combobox.highlight(row, { scroll: false });
+	}
+
+	function on_change(values, option, { added }) {
+		// one record, or "Not set": a filter of its own that can't join values
+		const alone = single || option?.alone || picked[0] === NOT_SET;
+		const replaces = option && alone && (added || single);
+		if (replaces) {
+			combobox.set_value([option]);
+			if (!added) return;
+			// the new pick replaces the old ones, so Selected shows it
+			combobox.pinned = combobox.get_value();
+		}
+		picked = combobox.get_value();
+		save();
+		replaces ? redraw() : update_heading(combobox);
+	}
+
+	let cue = null;
+	const $clear_picked = $('<button type="button" class="es-filter-picker__clear"></button>')
+		.text(__("Clear"))
+		.on("click", () => {
+			combobox.clear();
+			// the button is gone: focus stays in the picker, so Escape still closes it
+			if (!has_soft_keyboard()) $search.trigger("focus");
+		});
+	const label = __(df.label, null, df.doctype);
+	const combobox = new frappe.ui.MultiCombobox({
+		inline: $root[0],
+		label,
+		search_placeholder: __("Search {0}", [label]),
+		filterable: !!listed,
+		page_size: PAGE,
+		options,
+		value: picked.map((value) => option_of(String(value))),
+		pin_selected: !listed,
+		loading_shape: () => ({ avatar: people || pictured, description: people }),
+		on_change,
+		on_render: decorate,
+	});
+	if (single) combobox.panel.removeAttribute("aria-multiselectable");
+	combobox.list_el.className = "es-filter-picker__list";
+	cue = combobox.update_scroll_cue = scroll_cue(combobox.list_el);
+	cue();
+
+	const search_row = combobox.input.parentElement;
+	const $search = $(combobox.input)
+		.attr({ class: "es-filter-picker__input", "aria-label": __("Search {0}", [label]) })
+		.on("input", () => $clear.prop("hidden", !$search.val().trim()));
+	const $clear = frappe.ui
+		.button({ icon: "x", size: "xs", variant: "ghost", tooltip: __("Clear search") })
+		.prop("hidden", true)
+		.on("click", () => {
+			$search.val("");
+			// the combobox listens without jQuery
+			$search[0].dispatchEvent(new Event("input"));
+			if (has_soft_keyboard()) $search.trigger("blur");
+			else $search.trigger("focus");
+		});
+	$field.append(icon("search"), $search, combobox.spinner, $clear);
+	search_row.remove();
+	if (combobox.rows_pending && picked.length) {
+		// the picks can be seen and removed while the rest loads
+		combobox.render();
+		combobox.spinner.hidden = false;
+	}
+
 	focus_soon($search[0], ctx);
-	$root[0].destroy = () => {
-		gone = true;
-		search.cancel();
-		observer.disconnect();
-	};
+	$root[0].destroy = () => combobox.close("destroy");
 	return $root[0];
 }
 
@@ -1872,18 +1748,19 @@ export function number(ctx) {
 	}
 
 	function draw_ranges() {
-		const cuts = [0, 5, 10, 25, 50, 100];
+		const cuts = [0, 5, 10, 25, 50, null];
 		const $ranges = $('<div class="es-filter-picker__ranges" role="group"></div>')
 			.attr("aria-label", __("Common ranges"))
 			.appendTo($extra);
 		const ranges = cuts.slice(0, -1).map((a, i) => {
 			const b = cuts[i + 1];
 			return {
-				label: b === 100 ? `${a}+` : __("{0} – {1}", [a, b], "a range"),
-				on: () => num($from.raw()) === a && num($to.raw()) === b,
+				label: b ? __("{0} – {1}", [a, b], "a range") : `${a}+`,
+				on: () =>
+					num($from.raw()) === a && (b ? num($to.raw()) === b : is_blank($to.raw())),
 				pick: (on) => {
 					$from.raw(on ? "" : a);
-					$to.raw(on ? "" : b);
+					$to.raw(on ? "" : b ?? "");
 					save();
 					draw();
 					// the redrawn range keeps focus, so the keyboard (and Escape) stays here
@@ -1997,7 +1874,7 @@ const user_today = () => frappe.datetime.str_to_obj(frappe.datetime.now_date());
 
 const one_letter_days = (locale) => ({
 	...locale,
-	daysMin: locale.daysMin.map((day) => [...day][0]),
+	daysMin: locale.daysNarrow || locale.daysMin.map((day) => day[0]),
 });
 
 const DAY_PARTS = () => [
@@ -2434,7 +2311,6 @@ export function advanced_notice(ctx, lines, on_edit) {
 			frappe.ui.button({
 				label: __("Edit in Advanced filters"),
 				icon_right: "arrow-right",
-				css_class: "es-filter-picker__forward",
 				onclick: on_edit,
 			})
 		);

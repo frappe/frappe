@@ -82,15 +82,34 @@ test.describe("List View — Layout tabs", () => {
 		await expect.poll(() => page.evaluate(() => cur_list.filter_area.get().length)).toBe(0);
 	});
 
+	test("a tab leaves the All list alone after a visit to another page", async ({
+		page,
+		desk,
+	}) => {
+		await page.evaluate(() => cur_list.filter_area.add([["ToDo", "priority", "=", "High"]]));
+		const first = await page.evaluateHandle(() => cur_list.list_filter);
+		await page.evaluate(() => frappe.set_route("List", "User"));
+		await expect.poll(() => page.evaluate(() => cur_list.doctype)).toBe("User");
+		await page.evaluate(() => frappe.set_route("List", "ToDo"));
+		await expect
+			.poll(() => page.evaluate((old) => cur_list.list_filter !== old, first))
+			.toBe(true);
+		await desk.ready();
+
+		await tab(page, "_test_layout_open").click();
+		const fields = () => page.evaluate(() => cur_list.filter_area.get().map((f) => f[1]));
+		await expect.poll(fields).toEqual(["status"]);
+		await tab(page, "All").click();
+		await expect.poll(fields).toEqual(["priority"]);
+	});
+
 	test("Manage layouts keeps the user's own order", async ({ page, desk }) => {
 		const mine = (await tab_labels(page)).filter((l) => l.startsWith("_test_layout_"));
 		expect(mine).toHaveLength(2);
 		await page.evaluate(() => cur_list.list_filter.open_manage_layouts_dialog());
 		const dialog = page.locator(".modal.show");
-		await expect(dialog.locator(".list-tab-order")).toBeVisible();
-		// a System Manager starts on the order for everyone
-		const my_tabs = dialog.locator(".es-pill", { hasText: "My tabs" });
-		if (await my_tabs.count()) await my_tabs.click();
+		// it takes focus once it has faded in
+		await expect(dialog).toBeFocused();
 
 		const grip = dialog.locator(
 			`.list-tab-order-grip[data-name="${await page.evaluate(

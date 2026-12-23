@@ -118,16 +118,18 @@ const is_contains = (value) => /^%.*%$/.test(String(value));
 const like_value = (text) => (String(text).includes("%") ? String(text) : `%${text}%`);
 const typed_text = (pattern) => (is_contains(pattern) ? strip_like(pattern) : String(pattern));
 
-const box_holds = (rules) =>
-	rules.length === 1 &&
-	(rules[0][0] === "=" || (rules[0][0] === "like" && is_contains(rules[0][1])));
+const box_holds = (rules) => rules.length === 1 && ["=", "like"].includes(rules[0][0]);
 
 // the date picker holds whole days; a time of day is shown as it is and edited in Advanced
+const is_day = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value));
+// the server reads a plain day as its midnight, so these leave out hours the picker would show
+const midnight_only = ([condition, value]) =>
+	["=", ">", "<="].includes(condition) && is_day(value);
 function whole_days([condition, value]) {
 	if (["Timespan", "is"].includes(condition)) return true;
 	if (frappe.boot.additional_filters_config?.[condition]) return true;
 	const values = condition === "Between" ? list_of(value) : [value];
-	return values.every((v) => is_blank(v) || /^\d{4}-\d{2}-\d{2}$/.test(String(v)));
+	return values.every((v) => is_blank(v) || is_day(v));
 }
 
 // a Datetime day starts at the user's midnight, sent in the system time zone as stored
@@ -655,7 +657,9 @@ frappe.ui.FilterChips = class FilterChips {
 	resolved(df) {
 		if (df.fieldtype !== "Dynamic Link") return df;
 		const [rule] = this.rules_of(df.doctype, df.options);
-		if (rule?.[0] === "=" && rule[1]) return { ...df, fieldtype: "Link", options: rule[1] };
+		if (rule?.[0] === "=" && rule[1]) {
+			return { ...df, fieldtype: "Link", options: rule[1], dynamic: true };
+		}
 		return { ...df, fieldtype: "Data" };
 	}
 
@@ -841,7 +845,7 @@ frappe.ui.FilterChips = class FilterChips {
 				const typed = !rule
 					? ""
 					: rule[0].includes("like")
-					? strip_like(rule[1])
+					? typed_text(rule[1])
 					: rule[1];
 				const words = fill(template || PLAIN(), ["", value]).trim();
 				frappe.ui.FilterChip.prototype.set.call(chip, {
@@ -865,7 +869,12 @@ frappe.ui.FilterChips = class FilterChips {
 		if (!field) return false;
 		const df = this.resolved(field);
 		const rules = this.rules_for(df);
-		if (df.fieldtype === "Datetime" && !rules.every(whole_days)) return false;
+		if (df.fieldtype === "Datetime") {
+			if (!rules.every(whole_days)) return false;
+			if (this.rules_of(field.doctype, field.fieldname).some(midnight_only)) return false;
+		}
+		// a tree has no Is not to turn "is set" into a pick
+		if (is_tree(df) && rules.some(([c, v]) => c === "is" && v === "set")) return false;
 		if (df.fieldtype === "Time" && !rules.every(in_minutes)) return false;
 		if (df.fieldtype === "Duration" && !rules.every(in_whole_minutes)) return false;
 		// the pickers write "contains" as "%text%"; "Echo%" would be rewritten on the first edit
