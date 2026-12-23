@@ -853,6 +853,10 @@ class TestSessionEndpoints(ApiCase):
 		):
 			with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
 				share()
+		# nor after its owner clears the files the check reads
+		doc = frappe.get_doc("Flow Session", holding)
+		doc.attachments = []
+		self.assertRaisesRegex(frappe.ValidationError, "cannot be removed", doc.save)
 		# nor is such a file sent to a chat already shared
 		api.set_general_access(shared, "Everyone")
 		with self.assertRaisesRegex(frappe.PermissionError, "shared chat"):
