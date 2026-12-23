@@ -6,23 +6,22 @@ on:
         required: false
         type: boolean
         default: false
-      python-version:
-        required: false
-        type: string
-        default: '3.14'
-      node-version:
-        required: false
-        type: number
-        default: 24
       parallel-runs:
         required: false
         type: number
         default: 2
-      enable-coverage:
+      studio:
         required: false
         type: boolean
         default: false
 
+env:
+  DB_ROOT_PASSWORD: db_root
+  PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
+  PILOT_HOME: /home/runner/pilot
+  BENCH: /home/runner/pilot/benches/ci
+  # The uv cache and the bench are on different file systems.
+  UV_LINK_MODE: copy
 
 jobs:
   gen-idx-integration:
@@ -46,56 +45,219 @@ jobs:
       NODE_ENV: "production"
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "ignore"
-      DB_ROOT_PASSWORD: db_root
 
     strategy:
       fail-fast: false
       matrix:
         db: ["mariadb"]
         index: ${{ fromJson(needs.gen-idx-integration.outputs.indices) }}
-    services:
-      mariadb:
-        image: mariadb:11.8
-        ports:
-          - 3306:3306
-        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup
-        name: Environment Setup
+      # The same setup as the MariaDB job in _base-server-tests.yml: steps that need
+      # nothing from each other start together, the longest in the background.
+
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - &mount
+        name: Mount the bench folder in memory
+        run: |
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
+      - &containers
+        id: containers
+        name: Start MariaDB
+        background: true
+        run: |
+          # See the same step in _base-server-tests.yml for these settings.
+          sudo sysctl -q vm.dirty_background_bytes=16777216
+          docker run --detach --name mariadb --publish 3306:3306 \
+            --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=2g \
+            --env MARIADB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
+            mariadb:11.8 \
+            --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0
+
+      # The newest site that a merge queue run of _base-server-tests.yml installed and that this
+      # commit contains. It is restored and migrated.
+      - &snapshot
+        id: snapshot
+        name: Download site snapshot
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-snapshot-v16&per_page=20" --jq '
+            .artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)
+            | "\(.workflow_run.id) \(.workflow_run.head_sha)"' |
+          while read -r run_id sha; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
+            [[ "$status" =~ ^(ahead|identical)$ ]] || continue
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot-v16 --dir "$RUNNER_TEMP/site-snapshot" && break
+          done || true
+
+      # The push runs of version-16-hotfix save this bench. An artifact, because merge
+      # queue runs cannot read the caches of this branch. A fork can upload any name,
+      # so only the runs of this repository count.
+      - &bench-download
+        id: bench-download
+        name: Restore the Pilot bench
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # In pieces, as one connection can take over a minute.
+          artifacts="repos/$GITHUB_REPOSITORY/actions/artifacts"
+          if id=$(gh api "$artifacts?name=pilot-bench-$PILOT_SHA.tar.zst&per_page=100" --jq '
+              [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty') && [ -n "$id" ] &&
+            url=$(curl -fsS --output /dev/null --write-out '%{redirect_url}' \
+              --header "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$artifacts/$id/zip") &&
+            aria2c --quiet --split=16 --max-connection-per-server=16 --min-split-size=8M \
+              --dir=/dev/shm --out=bench.tar.zst "$url" &&
+            tar -C "$PILOT_HOME" --use-compress-program=unzstd -xf /dev/shm/bench.tar.zst; then
+            echo "Restored the bench"
+          else
+            find "$PILOT_HOME" -mindepth 1 -delete
+          fi
+          rm -f /dev/shm/bench.tar.zst
+
+      # The apt cache step below resolves package versions from these lists.
+      - &apt-update
+        id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
+      - &tools
+        parallel:
+          - name: Check out the code
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
+          - name: Set up Node
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+
+      - &wait-apt
+        name: Wait for apt-get update
+        wait: apt-update
+
+      - &system
+        id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
         with:
-          python-version: ${{ inputs.python-version }}
-          node-version: ${{ inputs.node-version }}
-          build-assets: true
-          enable-coverage: ${{ inputs.enable-coverage }}
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: ${{ matrix.db }}
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - &wkhtmltopdf
+        id: wkhtmltopdf
+        name: Install wkhtmltopdf
+        background: true
+        run: bash .github/helper/server_tests.sh wkhtmltopdf
+
+      - &wait-bench
+        name: Wait for the Pilot bench and the system packages
+        wait: [bench-download, system]
+
+      # The script holds the longer steps of this job.
+      - &bench
+        id: bench
+        name: Update the Pilot bench
+        env:
+          PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
+        run: bash .github/helper/server_tests.sh bench
+
+      - &wait-snapshot
+        name: Wait for the site snapshot
+        wait: snapshot
+
+      # Created in the background while the assets are prepared.
+      - &site
+        id: site
+        name: Create Site
+        background: true
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: bash .github/helper/server_tests.sh site
+
+      # A current bench has Chromium, unless frappe now needs another version.
+      - &chrome
+        id: chrome
+        name: Set up Chromium
+        background: true
+        run: pilot -b ci frappe setup-chrome
+
+      # Saved on develop, which uses the same Playwright version. A UI run of this
+      # branch has no cache that later runs can read.
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        background: true
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-packages
+          key: ${{ runner.os }}-playwright-${{ hashFiles('frappe/commands/testing.py') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
+      - &assets
+        name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          GH_TOKEN: ${{ github.token }}
+          BENCH_STATE: ${{ steps.bench.outputs.state }}
+        run: bash .github/helper/server_tests.sh assets
+
+      - name: Wait for the Playwright cache
+        wait: playwright-cache
+
+      # After the assets, whose build can change node_modules too.
+      - name: Install Playwright
+        id: playwright
+        background: true
+        run: bash .github/helper/server_tests.sh playwright
+
+      - &wait-site
+        name: Wait for the site, Chromium and wkhtmltopdf
+        wait: [site, chrome, wkhtmltopdf]
+
+      - name: Wait for Playwright
+        wait: playwright
+
+      - name: Start the web server, socketio and a worker
+        run: bash .github/helper/server_tests.sh services
 
       - name: Verify yarn.lock
-        run: |
-          cd ${GITHUB_WORKSPACE}/apps/${{ github.event.repository.name }}
-          git diff --exit-code yarn.lock studio/frontend/yarn.lock flow/yarn.lock
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('frappe/commands/testing.py') }}
+        run: git -C "$BENCH/apps/frappe" diff --exit-code yarn.lock studio/frontend/yarn.lock flow/yarn.lock
 
       - name: Site Setup
+        working-directory: ${{ env.BENCH }}
         run: |
           # a second site, so the shard can run two workers without sharing data
           echo "127.0.0.1 test_site_2" | sudo tee -a /etc/hosts
-          bench new-site test_site_2 \
-            --db-type ${{ matrix.db }} \
-            --db-host 127.0.0.1 \
-            --db-name test_frappe_2 \
-            --db-password test_frappe
-          jq -s '.[1] + .[0] + {host_name: "http://test_site_2:8000"}' \
-            sites/test_site_2/site_config.json sites/test_site/site_config.json > site_config.json
-          mv site_config.json sites/test_site_2/site_config.json
+          bash "$GITHUB_WORKSPACE/.github/helper/server_tests.sh" copy-site
 
           for site in test_site test_site_2; do
             bench --site $site execute frappe.utils.install.complete_setup_wizard
@@ -111,28 +273,14 @@ jobs:
               --parallel-site test_site_2 \
               --shard=${{ matrix.index }}/${{ inputs.parallel-runs }}
 
-      - name: Stop server and wait for coverage file
-        if: inputs.enable-coverage
-        run: |
-          ps -ef | grep "[f]rappe serve" | awk '{print $2}' | xargs kill -s SIGINT
-          sleep 5
-          ( tail -f ${GITHUB_WORKSPACE}/sites/*-coverage*.xml & ) | grep -q "\/coverage"
-
       - name: Upload Playwright Report
         if: always() && steps.ui-tests.outcome == 'failure'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.index }}
           path: |
-            apps/${{ github.event.repository.name }}/playwright-report
-            apps/${{ github.event.repository.name }}/test-results
-
-      - name: Upload coverage data
-        uses: actions/upload-artifact@v6
-        if: inputs.enable-coverage
-        with:
-          name: coverage-py-${{ matrix.index }}
-          path: ./sites/*-coverage*.xml
+            ${{ env.BENCH }}/apps/frappe/playwright-report
+            ${{ env.BENCH }}/apps/frappe/test-results
 
       - name: Setup tmate session
         uses: mxschmitt/action-tmate@v3
@@ -141,12 +289,82 @@ jobs:
       - name: Show bench output
         if: ${{ always() }}
         run: |
-          cat bench_start.log || true
-          cd logs
-          for f in ${GITHUB_WORKSPACE}/*.log*; do
+          for f in "$GITHUB_WORKSPACE"/*.log* "$BENCH"/logs/*.log*; do
+            [ -f "$f" ] || continue
             echo "Printing log: $f";
-            cat $f
+            cat "$f"
           done
+
+  studio:
+    name: Studio Component Tests
+    if: ${{ inputs.studio }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # the shared bench and the built assets are production ones
+      NODE_ENV: "production"
+      PYTHONWARNINGS: "ignore"
+    steps:
+      # The same setup steps as the job above.
+      - *mount
+      - *containers
+      - *snapshot
+      - *bench-download
+      - *apt-update
+      - *tools
+      - *wait-apt
+      - *system
+      - *wkhtmltopdf
+      - *wait-bench
+      - *bench
+      - *wait-snapshot
+      - *site
+      - *chrome
+      - *assets
+      - *wait-site
+
+      - name: Start the web server
+        run: bash .github/helper/server_tests.sh web
+
+      # Saved on develop, like the Playwright browsers above.
+      - name: Restore Cypress binary
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/Cypress
+          key: ${{ runner.os }}-cypress-${{ hashFiles('studio/frontend/yarn.lock') }}
+          restore-keys: ${{ runner.os }}-cypress-
+
+      # without NODE_ENV=production, which skips the editor's devDependencies, cypress included
+      - name: Install Cypress
+        env:
+          CYPRESS_INSTALL_BINARY: ""
+        working-directory: ${{ env.BENCH }}/apps/frappe/studio/frontend
+        run: |
+          unset NODE_ENV
+          yarn install --frozen-lockfile
+          yarn cypress install
+
+      # node --test alone: the vite plugins run in node and need no site
+      - name: Run Vite Plugin Tests
+        working-directory: ${{ env.BENCH }}/apps/frappe/studio/frontend
+        run: env -u NODE_ENV yarn test:node
+
+      # the data-source specs call the test site through the dev server's proxy
+      - name: Run Component Tests
+        working-directory: ${{ env.BENCH }}/apps/frappe/studio/frontend
+        run: env -u NODE_ENV yarn test:cypress
+
+      - name: Upload Cypress screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cypress-screenshots
+          path: ${{ env.BENCH }}/apps/frappe/studio/frontend/cypress/screenshots
+
+      - name: Show bench output
+        if: ${{ always() }}
+        run: |
+          cat bench_web.log || true
 
   # TIP: Use these for checks, e.g. UI / Tests (Cypress) / Success
   success:
