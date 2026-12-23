@@ -7,7 +7,6 @@
 // so it has to be the containing block the offsets are resolved against
 .grid-field {
 	position: relative;
-	scroll-margin-top: var(--page-head-height);
 }
 
 .form-grid {
@@ -830,7 +829,6 @@
 
 .grid-selection-summary {
 	grid-column: 1;
-	gap: calc(var(--spacing) * 2);
 }
 
 .grid-selection-actions {

@@ -59,6 +59,23 @@ test.describe("Grid Selection Bar", () => {
 		await expect(get_table(page).locator(".grid-add-row")).toBeVisible();
 	});
 
+	test("clear keeps row checks enabled on a read only grid", async ({ page }) => {
+		const table = get_table(page);
+
+		await page.waitForFunction(() => window.cur_frm?.get_field("phone_nos"));
+		await page.evaluate(() => {
+			cur_frm.set_df_property("phone_nos", "read_only", 1);
+			cur_frm.get_field("phone_nos").grid.toggle_checkboxes(true);
+		});
+
+		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
+		await get_bar(page).getByRole("button", { name: "Clear selection" }).click();
+		await expect(get_bar(page)).toBeHidden();
+
+		await table.locator('.grid-row[data-idx="2"] .grid-row-check').click();
+		await expect(get_bar(page)).toContainText("1 row selected");
+	});
+
 	test("deletes some selected rows without asking", async ({ page }) => {
 		const table = get_table(page);
 

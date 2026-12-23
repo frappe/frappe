@@ -53,8 +53,10 @@ export default class GridSelectionBar {
 
 	select_all(checked) {
 		this.grid.data.forEach((doc) => (doc.__checked = checked ? 1 : 0));
-		this.grid.refresh();
+		this.grid.grid_rows.forEach((row) => row.refresh_check());
 		this.grid.grid_pagination.update_select_all_checkbox();
+		this.grid.setup_toolbar();
+		this.refresh();
 	}
 
 	go_to_page(step) {
