@@ -850,7 +850,7 @@ export function getSpecs(): Record<string, Spec> {
 					type: "int",
 					placeholder: __("Default"),
 					description: __(
-						"Messages one address may send to public agents in an hour. Leave empty to use the default of 30.",
+						"Messages one address may send through the guest API in an hour. Leave empty to use the default of 30.",
 					),
 					zeroMessage: __("Cannot be 0. Using the default."),
 				},

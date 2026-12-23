@@ -23,7 +23,7 @@ from frappe.flow.lib.session import (
 	call_on_complete,
 	fail_running,
 	flow_server,
-	is_guest_chat,
+	is_open_to_caller,
 	sync_with_retry,
 	throw_server_error,
 )
@@ -53,7 +53,12 @@ class FlowSession(Document):
 
 		agent: DF.Link
 		attachments: DF.Table[FlowSessionAttachment]
+<<<<<<< HEAD
 		approval_mode: DF.Literal["Ask", "Auto", "Auto-approve"]
+=======
+		chat_token: DF.Data | None
+		general_access: DF.Literal["Restricted", "Everyone"]
+>>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 		last_synced_seq: DF.Int
 		messages: DF.Table[FlowSessionMessage]
 		model: DF.Link | None
@@ -156,7 +161,13 @@ class FlowSession(Document):
 		config = {
 			"session_id": self.name,
 			"title": self.title,
+<<<<<<< HEAD
 			**model_config(self.model or agent.model, check_permission=not is_guest_chat(agent)),
+=======
+			**model_config(
+				self.current_model(), check_permission=not is_open_to_caller(agent, self.chat_token)
+			),
+>>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 			**agent.session_tool_config(self.name),
 			"subagents": agent.subagent_configs(self.name, context),
 			"skills_enabled": False,
@@ -330,14 +341,18 @@ class FlowSession(Document):
 		from frappe.flow.lib.model import model_config
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
-		guest = is_guest_chat(agent)
-		if not guest:
+		is_open = is_open_to_caller(agent, self.chat_token)
+		if not is_open:
 			frappe.has_permission("Flow Agent", "read", agent.name, throw=True)
 		if not agent.enabled:
 			frappe.throw(_("Flow Agent {0} is disabled.").format(agent.name), title=_("Disabled Agent"))
 		if self.model and not frappe.db.exists("Flow Model", self.model):
 			frappe.throw(_("This chat's model was deleted. Pick another model."), title=_("Model Deleted"))
+<<<<<<< HEAD
 		model_config(self.model or agent.model, check_permission=not guest)
+=======
+		model_config(self.current_model(), check_permission=not is_open)
+>>>>>>> 070842b (feat(flow): let website users chat with an agent as themselves)
 
 	def set_model(self, model: str) -> None:
 		self._send_model(model)
