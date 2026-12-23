@@ -2899,11 +2899,11 @@ def format_timedelta(o: datetime.timedelta | str) -> str:
 	int_seconds = int(seconds)
 
 	if rounded_seconds == int_seconds:
-		seconds = int_seconds
+		seconds = f"{int_seconds:02}"
 	else:
-		seconds = rounded_seconds
+		seconds = f"{rounded_seconds:09.6f}".rstrip("0")
 
-	return f"{sign}{int(hours):01}:{int(minutes):02}:{seconds:02}"
+	return f"{sign}{int(hours):01}:{int(minutes):02}:{seconds}"
 
 
 def parse_timedelta(s: str) -> datetime.timedelta:
