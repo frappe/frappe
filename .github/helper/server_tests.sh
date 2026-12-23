@@ -1,6 +1,6 @@
 #!/bin/bash
 # Steps of the test jobs that use a Pilot bench. $DB is their database.
-# Usage: server_tests.sh <bench|site|assets|tests|web-tests>
+# Usage: server_tests.sh <bench|site|assets|tests|web-tests|web|copy-site|services|playwright>
 set -eo pipefail
 
 DB="${DB:-mariadb}"
@@ -268,6 +268,49 @@ start_worker() {
 	fi
 }
 
+# A second site for the UI tests, copied like the parallel server tests copy theirs.
+copy_site() {
+	docker exec mariadb bash -eo pipefail -c '
+		export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
+		mariadb --user=root --execute="
+			CREATE DATABASE test_frappe_2;
+			CREATE USER test_frappe_2 IDENTIFIED BY \"test_frappe\";
+			GRANT ALL PRIVILEGES ON test_frappe_2.* TO test_frappe_2"
+		mariadb-dump --user=root --single-transaction test_frappe | mariadb --user=root test_frappe_2'
+	cp -a sites/test_site sites/test_site_2
+	update_json sites/test_site_2/site_config.json \
+		'{db_name: "test_frappe_2", db_user: "test_frappe_2", host_name: "http://test_site_2:8000"}'
+}
+
+# What the UI tests need: the web server, socketio and a worker.
+start_services() {
+	# As `bench start` does: the browser then finds socketio on its own port.
+	export DEV_SERVER=1
+	start_web_server
+	node apps/frappe/socketio.js &> "$GITHUB_WORKSPACE/bench_socketio.log" &
+	start_worker
+}
+
+# run-ui-tests skips its own install when Playwright is there. That one runs
+# `yarn add`, which downloads every package of frappe, as there is no yarn cache.
+install_playwright() {
+	local version
+	version=$(sed -n 's/^PLAYWRIGHT_VERSION = "\(.*\)"$/\1/p' apps/frappe/frappe/commands/testing.py)
+	mkdir -p "$RUNNER_TEMP/playwright"
+	npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" "@playwright/test@${version:?}"
+	cp -a "$RUNNER_TEMP/playwright/node_modules/." apps/frappe/node_modules/
+
+	# The system packages of Chromium, mostly fonts, are cached with the browser.
+	# apt downloads only the ones that are missing or outdated.
+	local packages="$HOME/.cache/playwright-packages" archives=/var/cache/apt/archives
+	mkdir -p "$packages"
+	echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-packages > /dev/null
+	sudo apt-get clean
+	sudo find "$packages" -name '*.deb' -exec cp -t "$archives" {} +
+	apps/frappe/node_modules/.bin/playwright install-deps chromium
+	find "$archives" -maxdepth 1 -name '*.deb' -exec cp -t "$packages" {} +
+}
+
 # Run one phase of the tests: <phase> [run-tests arguments]
 run_phase() {
 	# Only the MariaDB job uploads coverage.
@@ -345,6 +388,10 @@ case "$1" in
 	assets) prepare_assets ;;
 	tests) run_tests ;;
 	web-tests) cd "$BENCH" && run_web_tests ;;
+	web) cd "$BENCH" && start_web_server ;;
+	copy-site) cd "$BENCH" && copy_site ;;
+	services) cd "$BENCH" && start_services ;;
+	playwright) cd "$BENCH" && install_playwright ;;
 	*) echo "Unknown step: $1"; exit 1 ;;
 esac
 exit "$status"
