@@ -1,19 +1,20 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
-"""Chats for people who are not signed in, with an agent marked Public.
+"""Chats for people without a Flow role, with an agent whose Chat Access lets them in.
 
-A guest chat belongs to Guest and its tools run as Guest. It starts in Auto-approve, like a
-trigger's chat, so a tool that asks for approval runs without it. They are all Guest, so the
-chat is opened by the token `start` returns and by nothing else. Replies come live from the
-realtime relay (`flow:subscribe` with the session and the token), or from `entries`."""
+With a Guests agent the chat belongs to Guest and its tools run as Guest, whoever calls. With a
+Website Users agent both are the signed-in caller's. A chat starts in Auto-approve, like a
+trigger's, so a tool that asks for approval runs without it. The token `start` returns opens the
+chat, and a signed-in user's chat opens for that user only. Replies come live from the realtime
+relay (`flow:subscribe` with the session and the token), or from `entries`."""
 
 from __future__ import annotations
 
 import hashlib
 import secrets
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from hmac import compare_digest
 from typing import TYPE_CHECKING, Any
 
@@ -36,20 +37,21 @@ MESSAGES_AN_HOUR = 30
 # a chat is of no use without a message, so no more chats than messages
 @rate_limit(limit=lambda: _messages_an_hour(), seconds=HOUR)
 def start(agent: str) -> dict[str, str]:
-	"""Start a chat with a public agent. `token` is given only here; every other call needs it."""
+	"""Start a chat with an agent. `token` is given only here; every other call needs it."""
 	token = secrets.token_urlsafe(32)
-	with _as_guest():
+	is_for_website_users = frappe.db.get_value("Flow Agent", agent, "chat_access") == "Website Users"
+	with nullcontext() if is_for_website_users else _as_guest():
 		# like a trigger's chat: nobody is there to approve a call
-		doc = new_session(agent, approval_mode="Auto-approve", guest_token=_hash_token(token))
+		doc = new_session(agent, approval_mode="Auto-approve", chat_token=_hash_token(token))
 	return {"session": doc.name, "token": token}
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], xss_safe=True)  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=lambda: _messages_an_hour(), seconds=HOUR)
 def send(session: str, token: str, message: str) -> dict[str, str]:
-	"""Send the guest's message and answer at once, without waiting for the reply."""
+	"""Send a message and answer at once, without waiting for the reply."""
 	doc = _load_session(session, token)
-	with _as_guest():
+	with _as_guest() if doc.owner == "Guest" else nullcontext():
 		# a message sent the moment a run ends races that run's own syncs
 		sync_with_retry(doc)
 		run = doc.chat(message)
@@ -58,7 +60,7 @@ def send(session: str, token: str, message: str) -> dict[str, str]:
 
 @frappe.whitelist(allow_guest=True, methods=["POST"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def entries(session: str, token: str, since: int | str = 0) -> dict[str, Any]:
-	"""The chat's log after entry `since`, for a guest who is not listening live."""
+	"""The chat's log after entry `since`, for someone who is not listening live."""
 	since = cint(since)
 	return _load_session(session, token).entries(since=since, path="all" if since else "active")
 
@@ -86,7 +88,8 @@ def _is_valid_token(session: str, token: str) -> bool:
 
 
 def _is_valid_hash(session: str, token_hash: str) -> bool:
-	saved = frappe.db.get_value("Flow Session", {"name": session, "owner": "Guest"}, "guest_token")
+	owner = ("in", ("Guest", frappe.session.user))
+	saved = frappe.db.get_value("Flow Session", {"name": session, "owner": owner}, "chat_token")
 	return bool(saved) and compare_digest(saved.encode(), token_hash.encode())
 
 
