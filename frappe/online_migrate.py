@@ -15,7 +15,6 @@ when old code does not read its metadata; the app then lists it in the `online_d
 """
 
 import os
-import time
 from dataclasses import dataclass, field
 
 import frappe
@@ -237,7 +236,8 @@ class OnlineMigration:
 		"""Add what the new code needs. Only additions, so running it twice changes nothing."""
 		if reasons := self.plan():
 			raise RequiresMaintenance("\n".join(reasons))
-		frappe.db.sql("SET SESSION lock_wait_timeout = 1, SESSION innodb_lock_wait_timeout = 5")
+		frappe.db.yield_ddl_to_transactions(LOCK_BUDGET_SECONDS)
+		frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 5")
 		changes = self.changed_doctypes
 		for path, old, _new in changes:
 			if not old:
@@ -272,28 +272,20 @@ class OnlineMigration:
 
 	@staticmethod
 	def _alter(table: str, parts: list[str], algorithm: str) -> None:
-		"""Alter without queueing behind a transaction, which would block every later query on the table."""
+		"""Alter in place, or refuse when MariaDB would have to copy the table."""
 		if not parts:
 			return
-		query = f"ALTER TABLE `{table}` NOWAIT {', '.join(parts)}, ALGORITHM={algorithm}, LOCK=NONE"
-		deadline = time.monotonic() + LOCK_BUDGET_SECONDS
-		while True:
-			try:
-				print(query)
-				frappe.db.sql_ddl(query)
-				frappe.client_cache.delete_value(f"table_columns::{table}")
-				return
-			except frappe.QueryTimeoutError:
-				if time.monotonic() > deadline:
-					raise SiteBusy(table) from None
-				time.sleep(0.1)
-			except frappe.db.OperationalError as error:
-				if error.args[0] not in (
-					1845,
-					1846,
-				):  # ALTER_OPERATION_NOT_SUPPORTED, with and without a reason
-					raise
-				raise RequiresMaintenance(f"{table}: {error.args[1]}") from error
+		query = f"ALTER TABLE `{table}` {', '.join(parts)}, ALGORITHM={algorithm}, LOCK=NONE"
+		print(query)
+		try:
+			frappe.db.sql_ddl(query)
+		except frappe.QueryTimeoutError:
+			raise SiteBusy(table) from None
+		except frappe.db.OperationalError as error:
+			if error.args[0] not in (1845, 1846):  # ALTER_OPERATION_NOT_SUPPORTED, with and without a reason
+				raise
+			raise RequiresMaintenance(f"{table}: {error.args[1]}") from error
+		frappe.client_cache.delete_value(f"table_columns::{table}")
 
 	@staticmethod
 	def _publish(path: str, change: DocTypeChange) -> None:
