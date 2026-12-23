@@ -224,7 +224,9 @@ jobs:
         background: true
         uses: actions/cache/restore@v6
         with:
-          path: ~/.cache/ms-playwright
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-packages
           key: ${{ runner.os }}-playwright-${{ hashFiles('frappe/commands/testing.py') }}
 
       # Same paths as the Save Built Assets workflow, so its cache restores here.
@@ -251,6 +253,9 @@ jobs:
           BENCH_STATE: ${{ steps.bench.outputs.state }}
         run: bash .github/helper/server_tests.sh assets
 
+      - name: Wait for the Playwright cache
+        wait: playwright-cache
+
       # After the assets, whose build can change node_modules too.
       - name: Install Playwright
         id: playwright
@@ -262,7 +267,7 @@ jobs:
         wait: [site, chrome]
 
       - name: Wait for Playwright
-        wait: [playwright, playwright-cache]
+        wait: playwright
 
       - name: Start the web server, socketio and a worker
         run: bash .github/helper/server_tests.sh services
@@ -299,7 +304,9 @@ jobs:
         if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.playwright-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
-          path: ~/.cache/ms-playwright
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-packages
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       - name: Upload UI test impact map

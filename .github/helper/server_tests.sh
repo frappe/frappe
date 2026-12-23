@@ -285,6 +285,16 @@ install_playwright() {
 	mkdir -p "$RUNNER_TEMP/playwright"
 	npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" "@playwright/test@${version:?}"
 	cp -a "$RUNNER_TEMP/playwright/node_modules/." apps/frappe/node_modules/
+
+	# The system packages of Chromium, mostly fonts, are cached with the browser.
+	# apt downloads only the ones that are missing or outdated.
+	local packages="$HOME/.cache/playwright-packages" archives=/var/cache/apt/archives
+	mkdir -p "$packages"
+	echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-packages > /dev/null
+	sudo apt-get clean
+	sudo find "$packages" -name '*.deb' -exec cp -t "$archives" {} +
+	apps/frappe/node_modules/.bin/playwright install-deps chromium
+	find "$archives" -maxdepth 1 -name '*.deb' -exec cp -t "$packages" {} +
 }
 
 # Run one phase of the tests: <phase> [run-tests arguments]
