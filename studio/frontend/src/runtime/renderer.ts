@@ -1,7 +1,7 @@
 import "@/runtime/index.css"
 import type { App } from "vue"
 
-import { getWindowApp, type RouterConfig } from "@/runtime/router/app_router"
+import { getAppConfig, type RouterConfig } from "@/runtime/router/app_router"
 import { mountApp } from "@/runtime/mountApp"
 import { registerGlobalComponents } from "@/runtime/globals"
 import { registerCustomVueComponents } from "@/runtime/utils/customVueComponents"
@@ -40,4 +40,4 @@ async function prepareApp(vueApp: App): Promise<RouterConfig | undefined> {
 	return undefined
 }
 
-mountApp("#app", { app: getWindowApp(), setup: registerGlobalComponents, prepare: prepareApp })
+mountApp("#app", { app: getAppConfig(), setup: registerGlobalComponents, prepare: prepareApp })

@@ -47,7 +47,7 @@ declare global {
 	}
 }
 
-export function getWindowApp(): RendererApp {
+export function getAppConfig(): RendererApp {
 	return {
 		name: window.app_name,
 		route: window.app_route,

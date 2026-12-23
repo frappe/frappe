@@ -207,9 +207,9 @@ mountAppStyles(document.head)
 		: ""
 	return `import { setup, routerConfig } from "./app-${appName}.js"
 import { mountApp } from "@/runtime/mountApp"
-import { getWindowApp } from "@/runtime/router/app_router"
+import { getAppConfig } from "@/runtime/router/app_router"
 ${mountStyles}
-mountApp("#app", { app: getWindowApp(), setup, prepare: async () => routerConfig })`
+mountApp("#app", { app: getAppConfig(), setup, prepare: async () => routerConfig })`
 }
 
 function getIslandContent(appName) {
