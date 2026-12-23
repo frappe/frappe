@@ -128,6 +128,22 @@ test.describe("Grid Selection Bar", () => {
 		await expect(get_action_buttons(page)).toHaveCount(0);
 	});
 
+	test("hides edit when the grid becomes read only", async ({ page }) => {
+		const table = get_table(page);
+
+		await page.waitForFunction(() => window.cur_frm?.get_field("phone_nos"));
+		await page.evaluate(() => {
+			cur_frm.get_field("phone_nos").grid.meta.allow_bulk_edit = true;
+		});
+
+		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
+		await expect(get_action(page, "Edit")).toBeVisible();
+
+		await page.evaluate(() => cur_frm.set_df_property("phone_nos", "read_only", 1));
+		await expect(get_bar(page)).toContainText("1 row selected");
+		await expect(get_action_buttons(page)).toHaveCount(0);
+	});
+
 	test("runs row remove events when every row is deleted", async ({ page }) => {
 		const table = page.locator('.frappe-control[data-fieldname="email_ids"]');
 
@@ -270,5 +286,21 @@ test.describe("Grid Selection Bar on web forms", () => {
 			page.locator(".grid-selection-bar").getByRole("button", { name: "Delete" })
 		).toBeVisible();
 		expect(errors).toEqual([]);
+	});
+
+	test("shows the actions menu only on phones", async ({ page }) => {
+		const bar = page.locator(".grid-selection-bar");
+		const menu = bar.locator(".grid-selection-menu");
+		const select_all = bar.locator(".grid-selection-select-all");
+
+		await page.goto("/test-grid-dropdown/new");
+		await page.locator(".grid-add-row").click();
+		await page.locator(".grid-body .grid-row .grid-row-check").first().click();
+		await expect(select_all).toBeVisible();
+		await expect(menu).toBeHidden();
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(menu).toBeVisible();
+		await expect(select_all).toBeHidden();
 	});
 });

@@ -82,7 +82,8 @@ export default class GridSelectionBar {
 		const can_add_rows = editable && !(grid.cannot_add_rows || grid.df.cannot_add_rows);
 
 		const built_in = {
-			edit: grid.frm &&
+			edit: editable &&
+				grid.frm &&
 				grid.meta?.allow_bulk_edit && {
 					label: __("Edit"),
 					icon: "pen",

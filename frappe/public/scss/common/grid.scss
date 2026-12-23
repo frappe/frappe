@@ -849,7 +849,7 @@
 }
 
 @include media-breakpoint-up(md) {
-	.grid-selection-menu {
+	.grid-selection-bar .grid-selection-menu {
 		display: none;
 	}
 }
@@ -862,7 +862,7 @@
 
 	.grid-selection-buttons,
 	.grid-selection-divider,
-	.grid-selection-select-all {
+	.grid-selection-bar .grid-selection-select-all {
 		display: none;
 	}
 }
