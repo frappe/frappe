@@ -197,7 +197,7 @@
   },
   {
    "default": "Flow Users",
-   "description": "Who can chat with this agent. Website Users means anyone signed in; Guests means anyone, and tools run as Guest. Both use the guest API, where tools run without asking for approval.",
+   "description": "Who can chat with this agent. Website Users means anyone signed in, or only those with one of the Roles if set; Guests means anyone, and tools run as Guest. Both use the guest API, where tools run without asking for approval.",
    "fieldname": "chat_access",
    "fieldtype": "Select",
    "label": "Chat Access",

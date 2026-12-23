@@ -95,6 +95,31 @@ class TestGuestApi(ApiCase):
 		with self.assertRaises(frappe.PermissionError):
 			self.start()
 
+	def test_an_agents_roles_apply_to_website_users(self):
+		customer = _portal_user(CUSTOMER)
+		frappe.set_user("Administrator")
+		role = frappe.get_doc(
+			{"doctype": "Role", "role_name": "Guest API Customer", "desk_access": 0}
+		).insert()
+		self.agent.reload()
+		self.agent.update({"chat_access": "Website Users", "roles": [{"role": role.name}]})
+		self.agent.save()
+
+		frappe.set_user(customer)
+		with self.assertRaises(frappe.PermissionError):
+			self.start()
+
+		with self.set_user("Administrator"):
+			frappe.get_doc("User", customer).add_roles(role.name)
+		session, token = self.start()
+		guest.send(session, token, "hi")
+
+		# checked on every message
+		with self.set_user("Administrator"):
+			frappe.get_doc("User", customer).remove_roles(role.name)
+		with self.assertRaises(frappe.PermissionError):
+			guest.send(session, token, "hi")
+
 	def test_a_guests_message_arrives_as_written(self):
 		frappe.local.form_dict = frappe._dict(message="mail <me@example.com>, use List<String>")
 		frappe.is_whitelisted(guest.send)

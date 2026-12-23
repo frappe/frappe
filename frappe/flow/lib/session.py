@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import frappe
 from frappe import _
 from frappe.flow.daemon.client import DaemonClient, DaemonDown, DaemonError
+from frappe.flow.permissions import has_role_permission
 
 if TYPE_CHECKING:
 	from frappe.flow.doctype.flow_agent.flow_agent import FlowAgent
@@ -91,10 +92,12 @@ def new_session(
 
 def is_open_to_caller(agent: FlowAgent, chat_token: str | None) -> bool:
 	"""Whether Chat Access lets the caller use the agent without a Flow role. Signed-in users
-	need a `chat_token`, which only guest API chats have."""
+	need a `chat_token`, which only guest API chats have, and one of the agent's roles, if set."""
 	if frappe.session.user == "Guest":
 		return agent.chat_access == "Guests"
-	return bool(chat_token) and agent.chat_access == "Website Users"
+	if not chat_token or agent.chat_access != "Website Users":
+		return False
+	return has_role_permission(agent, frappe.session.user)
 
 
 def load_session(name: str, *, agent: str | None = None, model: str | None = None) -> FlowSession:
