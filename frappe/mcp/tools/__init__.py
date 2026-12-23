@@ -13,7 +13,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 from pydantic.json_schema import GenerateJsonSchema
 
 import frappe
-from frappe.mcp.protocol import INVALID_PARAMS, METHOD_NOT_FOUND, McpError
+from frappe.mcp.protocol import INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, McpError
 from frappe.monitor import add_data_to_monitor
 from frappe.permissions import SYSTEM_USER_ROLE
 from frappe.utils import strip_html
@@ -154,11 +154,28 @@ def call(params: dict) -> dict:
 	except ValidationError as error:
 		return error_result(validation_message(error))
 
+	handler = resolve_handler(tool)
 	with form_dict(arguments.model_dump()):
-		result = tool.handler(**frappe.form_dict)
+		result = handler(**frappe.form_dict)
 		if isinstance(result, ToolResult):
 			return success_result(result.value, result.content)
 		return success_result(result)
+
+
+def resolve_handler(tool: Tool) -> Callable[..., Any]:
+	overrides = frappe.get_hooks("override_mcp_tools", {}).get(tool.name)
+	if not overrides:
+		return tool.handler
+
+	target = overrides[-1]
+	try:
+		handler = frappe.get_attr(target)
+		if not callable(handler):
+			raise TypeError(f"{target} is not callable")
+	except (AttributeError, ImportError, TypeError, ValueError, frappe.AppNotInstalledError):
+		frappe.logger("mcp").exception("Invalid override_mcp_tools target %r for %s", target, tool.name)
+		raise McpError(INTERNAL_ERROR, "Internal error", status=500) from None
+	return handler
 
 
 @contextmanager
