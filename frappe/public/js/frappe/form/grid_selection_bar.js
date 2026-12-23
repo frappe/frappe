@@ -179,15 +179,14 @@ export default class GridSelectionBar {
 	}
 
 	make_pager() {
-		const rtl = frappe.utils.is_rtl();
-		this.$page = $(`<span class="grid-selection-page"></span>`);
+		this.$page = $(`<span class="grid-selection-page" dir="auto"></span>`);
 		this.$prev = this.make_button({
-			icon: rtl ? "chevron-right" : "chevron-left",
+			icon: "chevron-left",
 			tooltip: __("Previous page"),
 			onclick: () => this.go_to_page(-1),
 		});
 		this.$next = this.make_button({
-			icon: rtl ? "chevron-left" : "chevron-right",
+			icon: "chevron-right",
 			tooltip: __("Next page"),
 			onclick: () => this.go_to_page(1),
 		});

@@ -269,6 +269,30 @@ test.describe("Grid Selection Bar on phones", () => {
 	});
 });
 
+test.describe("Grid Selection Bar in right-to-left languages", () => {
+	test("mirrors the page arrows", async ({ page }) => {
+		await page.goto("/desk/contact");
+		await page.waitForFunction(() => window.cur_list);
+		await page.evaluate(() => {
+			frappe.boot.lang = "ar";
+			frappe.set_route("Form", "Contact", "Test Contact");
+		});
+		const table = page.locator('.frappe-control[data-fieldname="phone_nos"]');
+		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
+
+		const pager = table.locator(".grid-selection-pager");
+		await expect(pager.locator(".grid-selection-page")).toHaveAttribute("dir", "auto");
+		await expect(pager.locator("button use").first()).toHaveAttribute(
+			"href",
+			"#icon-chevron-right"
+		);
+		await expect(pager.locator("button use").last()).toHaveAttribute(
+			"href",
+			"#icon-chevron-left"
+		);
+	});
+});
+
 test.describe("Grid Selection Bar on web forms", () => {
 	test.beforeAll(async ({ admin }) => {
 		await admin.call("frappe.tests.ui_test_helpers.create_webform_with_child_table_dropdown");
