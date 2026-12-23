@@ -142,7 +142,6 @@
 	flex-direction: column;
 	padding-inline: var(--padding-sm);
 	border-radius: var(--radius);
-	transition: background-color 150ms;
 	// the :active highlight below replaces the tap flash
 	-webkit-tap-highlight-color: transparent;
 
@@ -152,6 +151,23 @@
 		.list-row,
 		.level-right {
 			background-color: var(--highlight-color);
+		}
+	}
+
+	// drawn over the row, so its sticky end doesn't break the ring
+	&:focus-visible {
+		position: relative;
+		outline: none;
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+			z-index: 2;
+			border-radius: inherit;
+			outline: var(--focus-outline-default);
+			outline-offset: -2px;
+			pointer-events: none;
 		}
 	}
 
@@ -179,19 +195,14 @@
 	// a touch screen keeps :hover on the row a scroll started from
 	@include hover-only-with-pointer {
 		background-color: var(--highlight-color);
+		// covers the line of the row before; a :has() for it slows every hover
+		box-shadow: 0 -1px var(--highlight-color);
 
 		.level-right {
 			background-color: var(--highlight-color);
 		}
 
 		> .list-row:not(.list-row-head) {
-			border-bottom-color: transparent;
-		}
-	}
-
-	// the line above a lit row is the row before's; the header's line stays
-	@media (hover: hover) {
-		&:not(:has(.list-row-head)):has(+ .list-row-container:hover) > .list-row {
 			border-bottom-color: transparent;
 		}
 	}
@@ -290,7 +301,6 @@
 		background-color: var(--bg-color);
 		border-left: 2px solid var(--highlight-color);
 		padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5);
-		transition: background-color 150ms;
 
 		// rows fit the screen here; a sticky part makes Safari paint a layer on every row
 		@media (max-width: map-get($grid-breakpoints, "sm")) {
@@ -380,6 +390,10 @@
 .select-like {
 	padding: var(--list-checkbox-padding);
 	cursor: default;
+
+	@include media-breakpoint-down(sm) {
+		margin-inline-start: calc(var(--list-checkbox-padding) * -1);
+	}
 
 	// frappe-ui lists leave twice the room after the checkbox, which a click on still ticks
 	@include media-breakpoint-up(md) {
@@ -833,6 +847,10 @@ input.list-group-checkbox {
 		margin: var(--margin-xs) 0 var(--margin-xs) var(--margin-xs);
 	}
 
+	.list-group-selector {
+		margin-inline-end: var(--margin-xs);
+	}
+
 	&.list-page-form {
 		@include media-breakpoint-between(xs, sm) {
 			flex-direction: column-reverse;
@@ -846,10 +864,17 @@ input.list-group-checkbox {
 			// the ID box and the buttons carry different margins; centre them on one line
 			.filter-section {
 				align-items: center;
+				gap: calc(var(--spacing) * 2.5);
 			}
 
-			.list-group-selector {
-				margin: var(--margin-xs) var(--spacing);
+			.filter-selector {
+				gap: calc(var(--spacing) * 2.5);
+			}
+
+			.mobile-id-filter,
+			.list-group-selector,
+			.sort-selector > .es-button {
+				margin-inline: 0;
 			}
 		}
 	}
@@ -862,16 +887,41 @@ input.list-group-checkbox {
 	padding-bottom: 0;
 	border-bottom: 1px solid var(--outline-gray-1);
 
+	// the first row sits at one height with and without tabs
+	.filter-section {
+		margin-top: 0;
+	}
+
 	.list-layout-tabs {
 		flex: 1;
 		min-width: 0;
 		gap: calc(var(--spacing) * 2);
 		align-self: flex-end;
+		margin-inline-end: var(--margin-xs);
 	}
 
 	// the tabs' own line lies on the row's
 	.list-layout-tabs-bar {
-		margin-bottom: -1px;
+		margin-block: -1px;
+		// the list's room for a focus ring
+		margin-inline-start: calc(var(--spacing) * -0.5);
+
+		.es-tabs__list {
+			padding-block: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
+		}
+
+		.es-tabs__tab {
+			transition: none;
+
+			// the names have no room beside them for a ring drawn inside
+			&:focus-visible {
+				outline-offset: 0;
+			}
+		}
+	}
+
+	.list-layout-tabs > .es-button {
+		margin-top: var(--margin-xs);
 	}
 
 	// tablets: the sort field shows in its menu, leaving the row to the tabs
@@ -884,11 +934,6 @@ input.list-group-checkbox {
 			clip: rect(0, 0, 0, 0);
 			white-space: nowrap;
 		}
-	}
-
-	// no filter chips in this row, so filter_chips.css's Sort gap is set here
-	.sort-selector-group {
-		margin-inline-start: calc(var(--spacing) * 2 - var(--margin-xs));
 	}
 
 	.filter-section {
@@ -912,16 +957,13 @@ input.list-group-checkbox {
 	align-items: center;
 	gap: calc(var(--spacing) * 2);
 	height: calc(var(--spacing) * 9);
+	// names and icons keep the dialog's edges; only the hover goes past them
+	margin: 0 calc(var(--spacing) * -2);
 	padding: 0 calc(var(--spacing) * 2);
 	border-radius: var(--radius);
 	color: var(--ink-gray-8);
 
-	// Default's pin sits in the grips' column
-	> .icon:first-child {
-		margin-inline: var(--spacing);
-	}
-
-	&.sortable:hover {
+	&[data-name]:hover {
 		background: var(--surface-gray-2);
 	}
 
@@ -931,8 +973,17 @@ input.list-group-checkbox {
 }
 
 .es-button.list-tab-order-grip {
+	margin-inline: calc(var(--spacing) * -1);
 	cursor: grab;
 	touch-action: none;
+}
+
+.list-tab-order > .es-button {
+	margin-inline-start: calc(var(--spacing) * -2);
+}
+
+.es-button.list-tab-order-menu {
+	margin-inline-end: calc(var(--spacing) * -1.5);
 }
 
 // the rows past this line go in the menu after the tabs
@@ -940,7 +991,7 @@ input.list-group-checkbox {
 	display: flex;
 	align-items: center;
 	gap: calc(var(--spacing) * 2);
-	padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+	padding: calc(var(--spacing) * 1.5) 0;
 	font-size: var(--text-sm);
 	color: var(--ink-gray-5);
 
@@ -1046,13 +1097,98 @@ input.list-group-checkbox {
 
 .list-view {
 	.frappe-list {
+		// rows start on the page's edge; only their hover goes past it
 		.result-container {
+			--list-edge: var(--padding-sm);
+			// room for the checkbox's focus ring, or to tap it, before the page's edge
+			--list-room: var(--list-checkbox-padding);
+			margin-inline: calc(var(--list-edge) * -1);
 			overflow-x: auto;
+
+			@include media-breakpoint-up(md) {
+				--list-edge: calc(var(--spacing) * 2);
+				--list-room: var(--spacing);
+			}
+
+			&.is-cut-start {
+				clip-path: inset(0 0 0 var(--list-edge));
+
+				[dir="rtl"] & {
+					clip-path: inset(0 var(--list-edge) 0 0);
+				}
+			}
+
+			// not a clip: the scrollbar is on this side
+			&.is-cut-end .level-right {
+				overflow: visible;
+
+				&::after {
+					content: "";
+					position: absolute;
+					inset-block: -2px;
+					inset-inline-start: 100%;
+					width: var(--list-edge);
+					background-color: var(--bg-color);
+				}
+			}
+
+			// over the header's line, which goes on past the page, with its own up to the edge
+			&.is-cut-end .list-row-head .level-right {
+				z-index: 1;
+				box-shadow: inset 0 -1px var(--border-color);
+			}
+
+			.level-right {
+				right: var(--list-edge);
+
+				padding-inline-end: 0;
+			}
 
 			.result {
 				overflow-y: hidden;
 				display: table;
 				width: 100%;
+			}
+		}
+
+		// both cut what goes past them
+		.list-row > .level-left,
+		.list-row-head > .level-left,
+		.list-row-col.list-subject {
+			margin-inline-start: calc(var(--list-room) * -1);
+			padding-inline-start: var(--list-room);
+		}
+
+		// a group's name and the selected count stay in view when the columns scroll sideways
+		@include media-breakpoint-up(md) {
+			.list-group-row .level-left {
+				overflow: visible;
+			}
+
+			.list-group-row .list-subject,
+			.checkbox-actions .list-subject {
+				position: sticky;
+				inset-inline-start: calc(var(--list-edge) - var(--list-room));
+				z-index: 1;
+			}
+
+			.checkbox-actions .list-subject {
+				inset-inline-start: var(--list-edge);
+				width: max-content;
+			}
+
+			.list-group-row {
+				--group-row-bg: var(--bg-color);
+
+				&:focus-visible,
+				&:active,
+				&:hover {
+					--group-row-bg: var(--highlight-color);
+				}
+
+				.list-subject {
+					background-color: var(--group-row-bg);
+				}
 			}
 		}
 	}
@@ -1172,7 +1308,7 @@ input.list-group-checkbox {
 
 					.mobile-layout-seperator:not(.mobile-layout-seperator
 							~ .mobile-layout-seperator) {
-						padding-left: 27px;
+						padding-left: 21px;
 						margin-right: 6px;
 
 						&:not(.no-seperator)::after {
@@ -1235,6 +1371,12 @@ input.list-group-checkbox {
 	}
 }
 
+.list-view-settings-popover .es-menu__group .es-menu__item {
+	@include hover-only-with-pointer {
+		background: var(--surface-alpha-gray-2);
+	}
+}
+
 .list-view-settings-value {
 	display: block;
 	min-width: 0;
@@ -1260,6 +1402,20 @@ input.list-group-checkbox {
 	max-height: calc(var(--spacing) * 80);
 	overflow-y: auto;
 	padding: calc(var(--spacing) * 1.5);
+
+	.es-menu__item:disabled > .es-combobox__check {
+		border-color: var(--surface-gray-5);
+		background: var(--surface-gray-5);
+	}
+}
+
+.list-quick-filters-scope {
+	padding: calc(var(--spacing) * 2) calc(var(--spacing) * 2) 0;
+}
+
+.list-quick-filters-footer {
+	padding: calc(var(--spacing) * 2);
+	border-top: 1px solid var(--outline-elevation-2);
 }
 
 .es-popover.group-editor-popover {

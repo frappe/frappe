@@ -70,22 +70,22 @@ test.describe("List View — Layout tabs", () => {
 		});
 	});
 
-	test("a tab applies its layout and Default goes back", async ({ page }) => {
+	test("a tab applies its layout and All goes back", async ({ page }) => {
 		await tab(page, "_test_layout_open").click();
 		await expect(tab(page, "_test_layout_open")).toHaveAttribute("aria-selected", "true");
 		await expect
 			.poll(() => page.evaluate(() => cur_list.filter_area.get().map((f) => f.slice(1))))
 			.toEqual([["status", "=", "Open"]]);
 
-		await tab(page, "Default").click();
-		await expect(tab(page, "Default")).toHaveAttribute("aria-selected", "true");
+		await tab(page, "All").click();
+		await expect(tab(page, "All")).toHaveAttribute("aria-selected", "true");
 		await expect.poll(() => page.evaluate(() => cur_list.filter_area.get().length)).toBe(0);
 	});
 
-	test("Reorder tabs keeps the user's own order", async ({ page, desk }) => {
+	test("Manage layouts keeps the user's own order", async ({ page, desk }) => {
 		const mine = (await tab_labels(page)).filter((l) => l.startsWith("_test_layout_"));
 		expect(mine).toHaveLength(2);
-		await page.evaluate(() => cur_list.open_tab_order_dialog());
+		await page.evaluate(() => cur_list.list_filter.open_manage_layouts_dialog());
 		const dialog = page.locator(".modal.show");
 		await expect(dialog.locator(".list-tab-order")).toBeVisible();
 		// a System Manager starts on the order for everyone
@@ -110,7 +110,6 @@ test.describe("List View — Layout tabs", () => {
 			.poll(async () => (await tab_labels(page)).filter((l) => mine.includes(l)))
 			.toEqual(moved);
 
-		await dialog.getByRole("button", { name: "Done" }).click();
 		await page.reload();
 		await desk.ready();
 		await expect

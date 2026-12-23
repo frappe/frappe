@@ -97,11 +97,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				// Dropped before the count is checked, so a queue that has been worked
 				// through loses the notice the last visit left behind.
 				this.page.main.find(".attachment-queue-notice").remove();
-				if (!count) return;
+				if (!count) {
+					this.set_result_height();
+					return;
+				}
 
 				const $notice = frappe.ui.alert({
 					icon: "file-text",
-					css_class: "attachment-queue-notice mx-4 mt-4",
+					css_class: "attachment-queue-notice",
 					title:
 						count === 1
 							? __("1 uploaded file is waiting for review.")
@@ -120,10 +123,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					// Only the notice goes away; no queue entry is touched.
 					on_dismiss: () => {
 						this._attachment_notice_dismissed = true;
+						this.set_result_height();
 					},
 				});
 
 				this.page.main.prepend($notice);
+				this.set_result_height();
 			});
 	}
 
@@ -485,7 +490,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		// throttle refresh for 1s
 		this.refresh = this.refresh.bind(this);
 		// a scroll load skips the throttle: loading_more already keeps it to one at a time,
-		// and inside the window the throttle hands back the last refresh's settled promise
+		// and inside the window the throttle hands back the last refresh's settled promise.
+		// so do a layout and a grouping the user picks, or they wait out the second
 		this.refresh_now = this.refresh;
 		this.refresh = frappe.utils.throttle(this.refresh, 1000);
 		this.load_lib = new Promise((resolve) => {
@@ -2125,11 +2131,24 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.sync_right_width();
 	}
 
+	/** How far the list goes past the page's end. */
 	toggle_right_border() {
-		const result_container = this.$result.parent()[0];
+		const container = this.$result.parent()[0];
+		// the end's cover would count in scrollWidth
+		container.classList.remove("is-cut-end");
+		this.cut_width = container.scrollWidth - container.clientWidth;
 		this.$result
 			.find(".list-row-container .list-row .level-right")
-			.toggleClass("border-0", result_container.scrollWidth <= result_container.clientWidth);
+			.toggleClass("border-0", this.cut_width <= 0);
+		this.mark_cut_edges();
+	}
+
+	/** Mark the sides where the list is cut, so its rows end on the page's edges there. */
+	mark_cut_edges() {
+		const container = this.$result.parent()[0];
+		const scrolled = Math.abs(container.scrollLeft);
+		container.classList.toggle("is-cut-start", scrolled > 1);
+		container.classList.toggle("is-cut-end", this.cut_width - scrolled > 1);
 	}
 
 	// The header's right side holds the count, each row's the timestamp and comment
@@ -2479,7 +2498,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.setup_realtime_updates();
 		this.setup_action_handler();
 		this.setup_keyboard_navigation();
-		new ResizeObserver(() => this.toggle_right_border()).observe(this.$result.parent()[0]);
+		const container = this.$result.parent()[0];
+		const observer = new ResizeObserver(() => this.toggle_right_border());
+		observer.observe(container);
+		observer.observe(this.$result[0]);
+		container.addEventListener("scroll", () => this.mark_cut_edges(), { passive: true });
 	}
 
 	setup_keyboard_navigation() {
@@ -3113,7 +3136,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		} else {
 			this.$checkbox_actions
 				.find(".list-header-meta")
-				.html(__("{0} items selected", [checked_count]));
+				.html(
+					checked_count === 1
+						? __("1 item selected")
+						: __("{0} items selected", [checked_count])
+				);
 			this.$checkbox_actions.show();
 			this.$list_head_subject.hide();
 		}
@@ -3402,7 +3429,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	get_view_settings() {
 		return {
-			label: __("List Settings", null, "Button in list view menu"),
+			label: __("List settings", null, "Button in list view menu"),
 			action: () => this.show_list_settings(),
 			standard: true,
 			group: __("List View"),

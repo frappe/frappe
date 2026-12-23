@@ -397,7 +397,7 @@ export const ListFilterMenu = {
 			lv.filters = filters || [];
 			return apply_columns().then(() => {
 				if (refresh) {
-					return lv.refresh(true).then(finish, finish);
+					return lv.refresh_now(true).then(finish, finish);
 				}
 				finish();
 			}, finish);
@@ -412,7 +412,7 @@ export const ListFilterMenu = {
 				lv.filters = filters || [];
 				lv._applied_layout_state = layout && this.get_layout_state(layout);
 				return apply_columns().then(() => {
-					if (refresh) return lv.refresh(true);
+					if (refresh) return lv.refresh_now(true);
 				});
 			})
 			.then(finish, finish);
@@ -444,8 +444,8 @@ export const ListFilterMenu = {
 			.filter(Boolean);
 	},
 
-	open_manage_layouts_dialog() {
-		new ManageLayoutsDialog({ list_filter: this });
+	open_manage_layouts_dialog({ scope } = {}) {
+		new ManageLayoutsDialog({ list_filter: this, scope });
 	},
 
 	/** Open shared create/edit/duplicate layout dialog. */

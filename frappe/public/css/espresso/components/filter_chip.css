@@ -24,10 +24,6 @@
 	.es-filter-chip[data-state="empty"]:hover {
 		border-color: var(--outline-gray-3);
 	}
-
-	.es-filter-chip[data-state="empty"]:has(.es-filter-chip__input):hover {
-		box-shadow: var(--shadow-sm);
-	}
 }
 
 .es-filter-chip > [hidden] {
@@ -267,5 +263,4 @@
 .es-filter-chip:has(.es-filter-chip__input:focus) {
 	border-color: var(--outline-gray-4);
 	background: var(--surface-base);
-	box-shadow: var(--shadow-sm);
 }

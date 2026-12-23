@@ -512,7 +512,10 @@ export function values(ctx) {
 	let failed = false;
 	let request = 0;
 	const known = new Map(); // value -> row, so a pick keeps its label and picture
-	let pictured = false;
+	// as in Link fields: only for DocTypes that "Show Image in Link Fields"
+	const pictured = Boolean(frappe.boot.link_settings?.[df.options]?.image_field);
+	// one size for the whole list, larger when rows have a second line, as in the combobox
+	let avatar_size = people ? "lg" : "md";
 	let counting = null;
 	const not_set = { value: NOT_SET, label: __("Not Set") };
 	// values come back from the filter rows as text ("0" for 0), so they compare as text
@@ -643,12 +646,16 @@ export function values(ctx) {
 	}
 
 	function avatar_of(option) {
-		if (!people) return { label: option.label, image: option.image, shape: "square" };
+		if (!people) return { label: option.label, image: option.image };
 		const label =
 			option.value === frappe.session.user
 				? frappe.user_info(option.value).fullname
 				: option.label;
 		return { label: label.replace(/^_+/, ""), image: frappe.user_info(option.value)?.image };
+	}
+
+	function has_second_line(option) {
+		return Boolean(option.description) && option.description !== option.label;
 	}
 
 	function row_el(option) {
@@ -663,14 +670,18 @@ export function values(ctx) {
 				: `<span class="es-combobox__check" aria-hidden="true">${mark}</span>`
 		);
 		if (pictured || people) {
-			$row.addClass("es-filter-picker__person").append(
+			$row.append(
 				option.value === NOT_SET
-					? '<span class="es-menu__icon-space"></span>'
-					: frappe.ui.avatar.html({ ...avatar_of(option), size: "sm" })
+					? `<span class="es-menu__icon-space" data-size="${avatar_size}"></span>`
+					: frappe.ui.avatar.html({
+							...avatar_of(option),
+							size: avatar_size,
+							theme: "shade",
+					  })
 			);
 		}
 		const $label = $('<span class="es-menu__label"></span>').text(option.label);
-		if (option.description && option.description !== option.label) {
+		if (has_second_line(option)) {
 			$label.append(
 				$('<span class="es-menu__description"></span>').text(option.description)
 			);
@@ -707,6 +718,13 @@ export function values(ctx) {
 		const top = $list.scrollTop();
 		$list.children().detach();
 		const shown = new Set();
+		if (rows.length) {
+			const described = [...pinned.map(option_of), ...rows].some(has_second_line);
+			avatar_size = described ? "lg" : "md";
+			for (const $row of drawn.values()) {
+				$row.children(".es-avatar, .es-menu__icon-space").attr("data-size", avatar_size);
+			}
+		}
 		const add = (key, make) => {
 			if (!drawn.has(key)) drawn.set(key, make());
 			shown.add(key);
@@ -715,7 +733,7 @@ export function values(ctx) {
 		// a row whose count, name or second line changes is drawn fresh
 		const add_row = (option) =>
 			add(
-				`o:${positive}:${pictured}:${option.value}:${option.count ?? ""}:${option.label}:${
+				`o:${positive}:${option.value}:${option.count ?? ""}:${option.label}:${
 					option.description || ""
 				}`,
 				() => row_el(option)
@@ -750,9 +768,10 @@ export function values(ctx) {
 					single ? "rounded-full" : "rounded-sm"
 				}`,
 			});
-			const avatar = people
-				? frappe.ui.skeleton.html({ css_class: "size-5 shrink-0 rounded-full" })
-				: "";
+			const avatar =
+				people || pictured
+					? `<span class="es-avatar" data-size="${avatar_size}">${frappe.ui.skeleton.html()}</span>`
+					: "";
 			$list.append(
 				$('<div class="es-filter-picker__loading" aria-hidden="true"></div>').append(
 					["40%", "50%", "60%"].map(
@@ -921,7 +940,7 @@ export function values(ctx) {
 					reference_doctype: ctx.doctype,
 					link_fieldname: df.fieldname,
 					filters: search_filters(df, filters, people),
-					include_image: people ? 0 : 1,
+					include_image: pictured && !people ? 1 : 0,
 				},
 				no_spinner: true,
 				silent: true,
@@ -950,7 +969,6 @@ export function values(ctx) {
 			await load_people(found.map((option) => option.value));
 			if (gone || id !== request) return;
 		}
-		pictured = pictured || found.some((option) => option.image);
 		more = found.length === PAGE;
 		const asks_me = !query || __("Me").toLowerCase().startsWith(query.toLowerCase());
 		const add_me = !start && asks_me && !method && !filters;

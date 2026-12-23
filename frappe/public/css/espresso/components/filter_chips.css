@@ -74,11 +74,11 @@
 }
 
 .page-form .standard-filter-section > .es-filter-chips {
-	margin-block: calc(3px + var(--margin-xs)) var(--margin-xs);
+	margin-block: var(--margin-xs);
 }
 
-.page-form:has(.es-filter-chips) .sort-selector-group {
-	margin-inline-start: calc(var(--spacing) * 2 - var(--margin-xs));
+.page-form:has(> .standard-filter-section > .es-filter-chips) > .filter-section {
+	margin-top: 0;
 }
 
 @media (min-width: 768px) and (min-height: 500.02px) {
@@ -324,11 +324,6 @@
 	align-items: flex-start;
 }
 
-.es-filter-picker__person:has(.es-menu__description) > .es-avatar,
-.es-filter-picker__person:has(.es-menu__description) > .es-menu__icon-space {
-	margin-top: -2px;
-}
-
 .es-filter-picker__ghost .es-skeleton {
 	animation: none;
 }
@@ -356,8 +351,13 @@
 	scroll-margin-block-end: calc(var(--spacing) * 9);
 }
 
-.es-filter-picker__list .es-menu__icon-space {
-	width: calc(var(--spacing) * 5);
+/* as wide as the avatars, so "Not Set" lines up with the names */
+.es-filter-picker__list .es-menu__icon-space[data-size="md"] {
+	width: calc(var(--spacing) * 6);
+}
+
+.es-filter-picker__list .es-menu__icon-space[data-size="lg"] {
+	width: calc(var(--spacing) * 7);
 }
 
 .es-filter-picker__group {

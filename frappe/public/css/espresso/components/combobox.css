@@ -462,7 +462,7 @@ input.es-combobox__value:disabled {
     margin-top: calc(var(--spacing) * 0.75);
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description) > :is(.es-avatar, .icon:has(+ .es-menu__label)) {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description) > :is(.es-avatar, .icon:has(+ .es-menu__label)) {
     align-self: flex-start;
 }
 
@@ -470,11 +470,11 @@ input.es-combobox__value:disabled {
     margin-top: calc(var(--spacing) * 0.5);
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-menu__label {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-menu__label {
     text-box: trim-start cap alphabetic;
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-combobox__check {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description):has(> .es-avatar) > :is(.es-combobox__check, .es-combobox__radio) {
     margin-top: calc((var(--spacing) * 7 - var(--spacing) * 3.5) / 2);
 }
 
@@ -485,7 +485,7 @@ input.es-combobox__value:disabled {
     vertical-align: baseline;
 }
 
-.es-combobox__panel .es-avatar > .es-skeleton {
+:is(.es-combobox__panel, .es-filter-picker) .es-avatar > .es-skeleton {
     width: 100%;
     height: 100%;
     border-radius: var(--es-av-round);

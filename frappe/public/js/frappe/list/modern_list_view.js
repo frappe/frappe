@@ -6,11 +6,12 @@ import {
 	search_keys,
 } from "../ui/components/filter_pickers.js";
 
-const LAYOUT_TABS = 6;
 // px the row fades at a cut edge (list.scss): the open tab stays clear of it
 const TAB_FADE = 32;
 
 Object.assign(frappe.views.ListView, {
+	LAYOUT_TABS: 6,
+
 	/** Select and Link fields (less hidden, masked and virtual ones), Assigned To and Created By. */
 	get_groupable_fields(doctype) {
 		const meta = frappe.get_meta(doctype);
@@ -133,7 +134,7 @@ Object.assign(frappe.views.ListView.prototype, {
 
 	setup_layout_tabs() {
 		if (!this.shows_layout_tabs()) return;
-		this.$layout_tabs = $('<div class="list-layout-tabs flex items-center"></div>');
+		this.$layout_tabs = $('<div class="list-layout-tabs flex items-start"></div>');
 		this.$layout_tabs_row = $('<div class="page-form list-layout-tabs-row"></div>')
 			.append(this.$layout_tabs)
 			.insertBefore(this.page.page_form);
@@ -155,7 +156,7 @@ Object.assign(frappe.views.ListView.prototype, {
 		const list_filter = this.list_filter;
 		if (!this.$layout_tabs || !list_filter) return;
 		const layouts = [
-			{ name: "default_layout", label: __("Default") },
+			{ name: "default_layout", label: __("All") },
 			...this.get_tab_layouts().map((layout) => ({
 				name: layout.name,
 				label: list_filter.get_layout_label(layout),
@@ -172,6 +173,7 @@ Object.assign(frappe.views.ListView.prototype, {
 
 	/** The first layouts as tabs that scroll sideways; the rest sit in the menu after them. */
 	draw_layout_tabs(layouts, active) {
+		const { LAYOUT_TABS } = frappe.views.ListView;
 		const list_filter = this.list_filter;
 		const hidden = layouts.slice(LAYOUT_TABS);
 		const open_hidden = hidden.find((l) => l.name === active);
@@ -294,150 +296,6 @@ Object.assign(frappe.views.ListView.prototype, {
 		});
 	}, 300),
 
-	/** Drag the tabs into order; a System Manager also sets the order everyone starts from. */
-	open_tab_order_dialog() {
-		const is_admin = frappe.user.has_role("System Manager");
-		let scope = is_admin ? "team" : "mine";
-		const shown = LAYOUT_TABS - 1;
-		const dialog = new frappe.ui.Dialog({
-			title: __("Tab order"),
-			primary_action_label: __("Done"),
-			primary_action: () => dialog.hide(),
-		});
-		const $body = $('<div class="list-tab-order flex flex-col gap-3"></div>').appendTo(
-			dialog.$body
-		);
-		const $help = $('<p class="text-p-sm text-ink-gray-5"></p>');
-		const $pinned = $('<div class="list-tab-order-row text-ink-gray-5"></div>').append(
-			frappe.utils.icon("pin", "sm"),
-			$('<span class="flex-1 truncate"></span>').text(__("Default")),
-			$('<span class="text-sm"></span>').text(__("Always first"))
-		);
-		const $list = $('<ol class="list-tab-order-list"></ol>');
-		const $reset = frappe.ui.button({
-			icon_left: "rotate-ccw",
-			label: __("Use the team order"),
-			variant: "ghost",
-			onclick: () => {
-				this.set_layout_order("mine", []);
-				draw(layouts()[0]?.name);
-			},
-		});
-		$reset.addClass("self-start");
-
-		const layouts = () => this.get_tab_layouts({ team: scope === "team" });
-		const move = (names, name, to) => {
-			to = Math.max(0, Math.min(to, names.length - 1));
-			if (names[to] === name) return;
-			names = names.filter((n) => n !== name);
-			names.splice(to, 0, name);
-			this.set_layout_order(scope, names);
-			draw(name);
-		};
-		const draw = (focus) => {
-			$help.text(
-				scope === "team"
-					? __(
-							"Order of shared layouts for everyone. A person's own order comes first; new layouts go last."
-					  )
-					: __(
-							"Drag to put your tabs in order. Default and the next {0} show as tabs.",
-							[shown]
-					  )
-			);
-			const list = layouts();
-			const names = list.map((l) => l.name);
-			const more = list.length - shown;
-			$list.empty();
-			if (!list.length) {
-				$list.append(
-					$('<li class="list-tab-order-row text-ink-gray-5"></li>').text(
-						scope === "team" ? __("No shared layouts yet") : __("No layouts yet")
-					)
-				);
-			}
-			list.forEach((layout, i) => {
-				if (i === shown && more > 0) {
-					$list.append(
-						$('<li class="list-tab-order-cut" aria-hidden="true"></li>').append(
-							$("<span></span>").text(__("{0} more in the menu", [more]))
-						)
-					);
-				}
-				const label = this.list_filter.get_layout_label(layout);
-				const $grip = frappe.ui
-					.button({
-						icon: "grip-vertical",
-						variant: "ghost",
-						size: "xs",
-						css_class: "list-tab-order-grip",
-						attrs: {
-							"data-name": layout.name,
-							"aria-label": __(
-								"Move {0}, position {1} of {2}. Use the up and down arrow keys.",
-								[label, i + 1, list.length]
-							),
-						},
-					})
-					.on("keydown", (e) => {
-						const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-						if (!step) return;
-						e.preventDefault();
-						move(names, layout.name, i + step);
-					});
-				$list.append(
-					$('<li class="list-tab-order-row sortable"></li>')
-						.attr("data-name", layout.name)
-						.append(
-							$grip,
-							$('<span class="flex-1 truncate"></span>').text(label),
-							layout.for_user
-								? frappe.ui.badge({ label: __("Personal"), icon: "lock" })
-								: null
-						)
-				);
-			});
-			$reset.toggle(scope === "mine" && this.get_layout_order("mine").length > 0);
-			if (focus)
-				$list
-					.find(`.list-tab-order-grip[data-name="${CSS.escape(focus)}"]`)
-					.trigger("focus");
-		};
-
-		new Sortable($list[0], {
-			handle: ".list-tab-order-grip",
-			draggable: ".sortable",
-			animation: 150,
-			onUpdate: () => {
-				const names = $list
-					.children(".sortable")
-					.map((_, row) => row.dataset.name)
-					.get();
-				this.set_layout_order(scope, names);
-				draw();
-			},
-		});
-		if (is_admin) {
-			$body.append(
-				frappe.ui.tab_buttons({
-					options: [
-						{ label: __("For everyone"), value: "team", icon_left: "users" },
-						{ label: __("My tabs"), value: "mine", icon_left: "user" },
-					],
-					value: scope,
-					on_change: (value) => {
-						scope = value;
-						draw();
-					},
-					type: "underline",
-				})
-			);
-		}
-		$body.append($help, $pinned, $list, $reset);
-		draw();
-		dialog.show();
-	},
-
 	get_more_layouts_menu(hidden, open_hidden) {
 		const list_filter = this.list_filter;
 		const items = [
@@ -484,11 +342,6 @@ Object.assign(frappe.views.ListView.prototype, {
 					onclick: from_menu(() => list_filter.open_layout_dialog()),
 				},
 				{
-					label: __("Reorder tabs"),
-					icon: "arrow-up-down",
-					onclick: from_menu(() => this.open_tab_order_dialog()),
-				},
-				{
 					label: __("Manage layouts"),
 					icon: "settings-2",
 					onclick: from_menu(() => list_filter.open_manage_layouts_dialog()),
@@ -511,10 +364,10 @@ Object.assign(frappe.views.ListView.prototype, {
 
 	make_view_settings_menu(popover) {
 		const $panel = $("<div></div>");
-		const show = (page) => {
+		const show = (page, scope) => {
 			const pages = {
 				group: () => this.make_group_page(popover, show),
-				quick: () => this.make_quick_filters_page(show),
+				quick: () => this.make_quick_filters_page(show, scope),
 			};
 			$panel.empty().append(pages[page]?.() || menu());
 			$(popover.panel).toggleClass("group-editor-popover", page === "group");
@@ -597,12 +450,16 @@ Object.assign(frappe.views.ListView.prototype, {
 		);
 	},
 
-	/** The DocType's own quick filters are fixed; the user adds more for themselves. */
-	make_quick_filters_page(show) {
+	/** Each user adds quick filters to the DocType's own; a System Manager also picks the DocType's. */
+	make_quick_filters_page(show, scope = this.unsaved_quick_filters ? "everyone" : "me") {
+		const title_field = this.meta.title_field;
+		const fields = this.meta.fields.filter(
+			(df) => frappe.model.is_value_type(df.fieldtype) && can_have_chip(this, df)
+		);
 		const standard = this.meta.fields
 			.filter(
 				(df) =>
-					(df.fieldname === this.meta.title_field ||
+					(df.fieldname === title_field ||
 						(df.in_standard_filter && frappe.model.is_value_type(df.fieldtype))) &&
 					can_have_chip(this, df)
 			)
@@ -615,83 +472,193 @@ Object.assign(frappe.views.ListView.prototype, {
 			options.find((o) => o.value === fieldname)?.label ||
 			__(frappe.meta.get_label(this.doctype, fieldname));
 		const allowed = new Set(options.map((o) => o.value));
-		const saved = (frappe.get_user_settings(this.doctype)?.group_by_fields || []).filter(
-			(f) => !standard.includes(f)
-		);
-		// fields that get no chip (permlevel, deleted) stay saved but are not listed
-		const kept = saved.filter((f) => !allowed.has(f));
-		let mine = saved.filter((f) => allowed.has(f));
+		const saved = frappe.get_user_settings(this.doctype)?.group_by_fields || [];
+		const listed = (f) => allowed.has(f) && !standard.includes(f);
+		// fields that get no chip (permlevel, deleted) or show for everyone stay saved but are not listed
+		const kept = saved.filter((f) => !listed(f));
+		let mine = saved.filter(listed);
+		let shared = this.unsaved_quick_filters || [...standard];
+		let for_everyone = scope === "everyone";
+		// a ticked field keeps its place, and the list its scroll, until the page is drawn anew
+		let placed;
+		const place = () => (placed = for_everyone ? [...shared] : [...mine]);
+		place();
 
 		const { $label, $input: $search } = search_box({ placeholder: __("Search fields") });
 		const $list = $(
 			'<div class="list-quick-filters" role="listbox" aria-multiselectable="true"></div>'
 		).attr("aria-label", __("Quick filters"));
 		const heading = (text) => $('<div class="es-menu__group-label"></div>').text(text);
-		const item = (fieldname, picked, locked) =>
-			$('<button type="button" class="es-menu__item" role="option"></button>')
-				.attr({
-					"aria-selected": String(picked),
-					"data-state": picked ? "checked" : null,
-					"aria-disabled": locked || null,
-					"data-fieldname": fieldname,
-				})
+		const is_picked = (fieldname) =>
+			for_everyone
+				? shared.includes(fieldname)
+				: standard.includes(fieldname) || mine.includes(fieldname);
+		const toggle = (fieldname) => {
+			const change = (list) =>
+				list.includes(fieldname)
+					? list.filter((f) => f !== fieldname)
+					: [...list, fieldname];
+			if (!for_everyone) {
+				mine = change(mine);
+				return;
+			}
+			shared = change(shared);
+			// kept until saved: Back, a closed popover or a failed save must not lose them
+			this.unsaved_quick_filters = has_changes() ? shared : null;
+		};
+		const show_picked = ($row, picked) =>
+			$row.attr({
+				"aria-selected": String(picked),
+				"data-state": picked ? "checked" : null,
+			});
+		const item = (fieldname, fixed) =>
+			show_picked(
+				$('<button type="button" class="es-menu__item" role="option"></button>'),
+				is_picked(fieldname)
+			)
+				.attr("data-fieldname", fieldname)
+				.prop("disabled", fixed)
 				.append(
 					`<span class="es-combobox__check" aria-hidden="true">${frappe.utils.icon(
 						"check",
 						"xs"
 					)}</span>`,
-					$('<span class="es-menu__label"></span>').text(label_of(fieldname)),
-					locked ? frappe.utils.icon("lock", "xs", "", "", "es-menu__icon-right") : ""
+					$('<span class="es-menu__label"></span>').text(label_of(fieldname))
 				)
-				.attr("title", locked ? __("Set on the DocType") : null)
 				.on("click", (e) => {
-					if (locked) return;
-					const keyed = !e.detail && keys.lit() === e.currentTarget;
-					mine = picked ? mine.filter((f) => f !== fieldname) : [...mine, fieldname];
-					draw();
-					// the row moved to another section: keep focus on it, so Escape still closes
-					const $row = $list.find(`[data-fieldname="${CSS.escape(fieldname)}"]`);
-					if (document.activeElement !== $search[0]) $row.trigger("focus");
-					else if (keyed) keys.first(rows().indexOf($row[0]) + 1);
-					this.set_quick_filter_fields([...mine, ...kept]);
+					toggle(fieldname);
+					show_picked($(e.currentTarget), is_picked(fieldname));
+					update_save();
+					if (!for_everyone) this.set_quick_filter_fields([...mine, ...kept]);
 				});
+		const get_sections = () => {
+			const more = (names, ...shown) => names.filter((f) => !shown.flat().includes(f));
+			if (for_everyone) {
+				const names = fields.map((df) => df.fieldname);
+				return [
+					[__("Shown to everyone"), placed, (f) => saving() || f === title_field],
+					[__("More fields"), more(names, placed), saving],
+				];
+			}
+			const names = options.map((o) => o.value);
+			return [
+				[__("For everyone"), standard, () => true],
+				[__("Added by you"), placed],
+				[__("More fields"), more(names, standard, placed)],
+			];
+		};
 		const draw = () => {
 			const q = $search.val().trim().toLowerCase();
-			const match = (f) => !q || label_of(f).toLowerCase().includes(q);
-			const rest = options
-				.map((o) => o.value)
-				.filter((f) => !standard.includes(f) && !mine.includes(f));
-			const sections = [
-				[__("For everyone"), standard.filter(match), true, true],
-				[__("Added by you"), mine.filter(match), true, false],
-				[__("More fields"), rest.filter(match), false, false],
-			];
+			const top = $list.scrollTop();
 			$list.empty();
-			for (const [title, fields, picked, locked] of sections) {
-				if (!fields.length) continue;
+			for (const [title, names, is_fixed] of get_sections()) {
+				const matches = names.filter((f) => !q || label_of(f).toLowerCase().includes(q));
+				if (!matches.length) continue;
 				$list.append(
 					$('<div class="es-menu__group"></div>').append(
 						heading(title),
-						fields.map((f) => item(f, picked, locked))
+						matches.map((f) => item(f, Boolean(is_fixed?.(f))))
 					)
 				);
 			}
 			if (!$list.children().length)
 				$list.append($('<div class="es-menu__empty"></div>').text(__("No fields match")));
+			$list.scrollTop(top);
+			update_save();
 		};
-		const toggleable = ".es-menu__item:not([aria-disabled])";
-		const rows = () => [...$list[0].querySelectorAll(toggleable)];
-		const keys = search_keys($list[0], toggleable, $search[0]);
-		$search.on("input", () => {
-			draw();
-			keys.reset();
+		const update_save = () =>
+			$save.prop("disabled", !has_changes()).attr("aria-busy", saving() ? "true" : null);
+		const saving = () => Boolean(this.saving_quick_filters);
+		const changes = () => ({
+			added: shared.filter((f) => !standard.includes(f)),
+			removed: standard.filter((f) => !shared.includes(f)),
 		});
+		const has_changes = () => Object.values(changes()).some((names) => names.length);
+		const $save = frappe.ui.button({
+			label: __("Save for everyone"),
+			variant: "solid",
+			css_class: "w-full",
+			onclick: async () => {
+				this.saving_quick_filters = true;
+				draw();
+				try {
+					await this.set_standard_quick_filters(changes());
+				} finally {
+					this.saving_quick_filters = false;
+					this.refresh_quick_filters_page();
+				}
+			},
+		});
+		const $footer = $('<div class="list-quick-filters-footer"></div>')
+			.toggleClass("hidden", !for_everyone)
+			.append($save);
+		const toggleable = ".es-menu__item:not(:disabled)";
+		const keys = search_keys($list[0], toggleable, $search[0]);
+		const restart = () => {
+			draw();
+			$list.scrollTop(0);
+			keys.reset();
+		};
+		$search.on("input", restart);
 		draw();
-		return $("<div></div>").append(
+		const can_set_shared =
+			frappe.user.has_role("System Manager") &&
+			!frappe.model.core_doctypes_list.includes(this.doctype);
+		const $scope = can_set_shared
+			? $('<div class="list-quick-filters-scope"></div>').append(
+					frappe.ui.tab_buttons({
+						label: __("Quick filters"),
+						options: [
+							{ label: __("For me"), value: "me" },
+							{ label: __("For everyone"), value: "everyone" },
+						],
+						value: scope,
+						on_change: (value) => {
+							for_everyone = value === "everyone";
+							$footer.toggleClass("hidden", !for_everyone);
+							place();
+							restart();
+						},
+					})
+			  )
+			: null;
+		const $page = $("<div></div>").append(
 			this.make_view_settings_header(__("Quick filters"), show),
+			$scope,
 			$label,
-			$list
+			$list,
+			$footer
 		);
+		// a save can end after the popover closed, went back or opened again
+		this.refresh_quick_filters_page = () => {
+			if ($page[0].isConnected) show("quick", for_everyone ? "everyone" : "me");
+		};
+		return $page;
+	},
+
+	async set_standard_quick_filters({ added, removed }) {
+		try {
+			// silent: an error dialog would close the popover
+			await frappe.xcall(
+				"frappe.desk.doctype.list_view_settings.list_view_settings.update_quick_filters",
+				{ doctype: this.doctype, added, removed },
+				"POST",
+				{ silent: true }
+			);
+		} catch {
+			frappe.ui.toast({
+				message: __("Couldn't save the quick filters. Try again."),
+				type: "error",
+			});
+			return;
+		}
+		this.unsaved_quick_filters = null;
+		for (const df of [...this.meta.fields, ...frappe.get_meta(this.doctype).fields]) {
+			if (added.includes(df.fieldname)) df.in_standard_filter = 1;
+			else if (removed.includes(df.fieldname)) df.in_standard_filter = 0;
+		}
+		await this.redraw_quick_filters();
+		frappe.ui.toast({ message: __("Quick filters saved for everyone"), type: "success" });
 	},
 
 	async set_quick_filter_fields(fields) {
@@ -700,6 +667,10 @@ Object.assign(frappe.views.ListView.prototype, {
 			"group_by_fields",
 			fields.length ? fields : null
 		);
+		await this.redraw_quick_filters();
+	},
+
+	async redraw_quick_filters() {
 		const area = this.filter_area;
 		this.filters = area.get();
 		// list scripts set queries and options on the boxes in onload; the new boxes need them too
@@ -989,9 +960,7 @@ Object.assign(frappe.views.ListView.prototype, {
 	set_grouping(grouping) {
 		if (!this.use_grouping(grouping)) return Promise.resolve();
 		this.last_args = null;
-		// the throttled refresh can start up to a second later: show it is loading now
-		this.freeze(true);
-		return this.refresh();
+		return this.refresh_now();
 	},
 
 	has_view_settings_gear() {

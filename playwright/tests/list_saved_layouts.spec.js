@@ -127,8 +127,8 @@ test.describe("List View — Saved Layouts", () => {
 		await open_layout_submenu(page);
 		await menu_item(page, "Manage Layouts").click();
 
-		await expect(page.locator(".modal-dialog:visible")).toContainText("Manage Layouts");
-		const layout_row = page.locator(".layout-manage-row");
+		await expect(page.locator(".modal-dialog:visible")).toContainText("Manage layouts");
+		const layout_row = page.locator(".list-tab-order-row");
 		await expect(layout_row.filter({ hasText: "_test_layout_manage" }).first()).toBeVisible();
 		await expect(layout_row.filter({ hasText: "Personal" }).first()).toBeVisible();
 	});
