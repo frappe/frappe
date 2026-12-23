@@ -23,7 +23,7 @@ class TestListViewSettings(IntegrationTestCase):
 				pluck="is_system_generated",
 			)
 
-		with self.set_user("test@example.com"):
+		with self.set_user("test4@example.com"):
 			self.assertRaises(frappe.PermissionError, update_quick_filters, "ToDo", ["color"], [])
 
 		fields = ["color", "test_quick_filter"]
