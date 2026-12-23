@@ -526,9 +526,11 @@ class Database:
 		autocommit in MariaDB."""
 		transaction_control = self._disable_transaction_control
 		self._disable_transaction_control = 0
-		self.commit()
-		self.sql(query, debug=debug)
-		self._disable_transaction_control = transaction_control
+		try:
+			self.commit()
+			self.sql(query, debug=debug)
+		finally:
+			self._disable_transaction_control = transaction_control
 
 	def check_transaction_status(self, query: str, query_type: str | None = None):
 		"""Raises exception if more than 200,000 `INSERT`, `UPDATE` queries are
