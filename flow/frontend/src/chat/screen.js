@@ -27,8 +27,7 @@ const RUN = 5;
 // `chat` is the chat's own element when it shares the page's document: the launcher's island,
 // whose text sits in a shadow root, or a chat on an app's page, which the walk below skips. A
 // selection in it would read as the page's otherwise
-// `shown` is what the page says of itself, sent in place of its text
-export function readScreen(page, chat = null, shown = undefined) {
+export function readScreen(page, chat = null) {
 	const screen = {
 		url: page.location.pathname + page.location.search,
 		title: page.document.title,
@@ -39,8 +38,7 @@ export function readScreen(page, chat = null, shown = undefined) {
 	const onDesk = typeof page.frappe?.get_route === "function";
 	const desk = onDesk ? readDesk(page) : {};
 	Object.assign(screen, desk);
-	if (shown !== undefined) screen.page = shown;
-	else if (!desk.list && !desk.report) screen.text = clip(readPage(page.document, onDesk), TEXT);
+	if (!desk.list && !desk.report) screen.text = clip(readPage(page.document, onDesk), TEXT);
 	return screen;
 }
 

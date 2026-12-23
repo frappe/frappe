@@ -115,7 +115,6 @@
 				</div>
 			</div>
 
-			<slot name="above" />
 			<!-- a fieldset: disabling it disables every control inside, a host's pickers included -->
 			<fieldset
 				:disabled="disabled"
@@ -1256,5 +1255,5 @@ function addFiles(files) {
 	nextTick(() => box.value?.focus())
 }
 
-defineExpose({ text, prefill, submit, addFiles, canAttach: () => !locked.value && !props.disabled })
+defineExpose({ text, prefill, addFiles, canAttach: () => !locked.value && !props.disabled })
 </script>

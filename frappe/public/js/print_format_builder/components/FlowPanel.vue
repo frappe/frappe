@@ -1,55 +1,359 @@
 <template>
-	<div
-		ref="panel_ref"
-		class="pfb-flow"
-		:data-flow-embedded="open ? '' : null"
-		@flow-open="open_session($event.detail.session)"
-	></div>
+	<div class="pfb-flow">
+		<div ref="log_ref" class="pfb-flow-log">
+			<div v-if="!turns.length && !busy" class="pfb-flow-empty">
+				{{ __("What should this print format look like?") }}
+			</div>
+			<template v-for="(turn, i) in turns" :key="i">
+				<div v-if="turn.role === 'user'" class="pfb-flow-user">
+					<div v-if="turn.blocks.length || turn.files" class="pfb-flow-chips">
+						<span v-for="label in turn.blocks" :key="label" class="es-badge">
+							{{ label }}
+						</span>
+						<span v-if="turn.files" class="es-badge">
+							{{ turn.files === 1 ? __("1 file") : __("{0} files", [turn.files]) }}
+						</span>
+					</div>
+					<div class="pfb-flow-user-text">{{ turn.text }}</div>
+				</div>
+				<div
+					v-else-if="turn.role === 'step'"
+					class="pfb-flow-step"
+					:data-state="turn.state"
+				>
+					<span v-html="frappe.utils.icon(STEP_ICONS[turn.state], 'xs')"></span>
+					{{ turn.state === "done" ? turn.done : turn.doing }}
+				</div>
+				<div
+					v-else-if="turn.role === 'flow'"
+					class="pfb-flow-reply"
+					v-html="to_html(turn.text)"
+				></div>
+				<div v-else class="pfb-flow-note" :data-role="turn.role">{{ turn.text }}</div>
+			</template>
+			<div v-if="partial" class="pfb-flow-reply" v-html="to_html(partial)"></div>
+			<div v-else-if="busy && !approval" class="pfb-flow-note">
+				{{ status || __("Working") }}…
+			</div>
+
+			<div v-if="approval" class="pfb-flow-approval">
+				<div>{{ __("Flow wants to run: {0}", [approval_names]) }}</div>
+				<div class="pfb-flow-approval-actions">
+					<button class="es-button" data-variant="outline" @click="chat.decide('Deny')">
+						{{ __("Deny") }}
+					</button>
+					<button
+						class="es-button"
+						data-variant="outline"
+						@click="chat.decide('Approve')"
+					>
+						{{ __("Allow") }}
+					</button>
+				</div>
+			</div>
+
+			<div v-if="!busy && suggestions.length" class="pfb-flow-suggestions">
+				<button
+					v-for="idea in suggestions"
+					:key="idea"
+					class="es-button pfb-flow-idea"
+					data-variant="outline"
+					@click="send(idea)"
+				>
+					{{ idea }}
+				</button>
+			</div>
+		</div>
+
+		<div class="pfb-flow-composer" @paste="on_paste">
+			<div v-if="attached.length || files.length" class="pfb-flow-chips">
+				<span v-for="block in attached" :key="block.label" class="es-badge">
+					{{ block.name }}
+					<button
+						class="pfb-flow-chip-remove"
+						:title="__('Do not send this block')"
+						@click="dropped.push(block.label)"
+						v-html="frappe.utils.icon('x', 'xs')"
+					></button>
+				</span>
+				<span v-for="(file, i) in files" :key="file.id" class="es-badge">
+					{{ file.name }}
+					<button
+						class="pfb-flow-chip-remove"
+						:title="__('Remove')"
+						@click="files.splice(i, 1)"
+						v-html="frappe.utils.icon('x', 'xs')"
+					></button>
+				</span>
+			</div>
+			<textarea
+				ref="input_ref"
+				v-model="text"
+				class="form-control pfb-flow-input"
+				rows="2"
+				:placeholder="
+					attached.length ? __('What should change here?') : __('Describe the change')
+				"
+				@keydown.enter.exact.prevent="send()"
+			></textarea>
+			<div class="pfb-flow-composer-foot">
+				<select
+					v-if="models.length > 1"
+					class="form-control form-control-sm pfb-flow-model"
+					:value="model"
+					:title="__('Model')"
+					@change="chat.set_model($event.target.value)"
+				>
+					<option v-for="m in models" :key="m.name" :value="m.name">
+						{{ m.title }}
+					</option>
+				</select>
+				<button
+					v-if="running"
+					class="es-button pfb-flow-send"
+					data-variant="outline"
+					data-icon-button="true"
+					:title="__('Stop')"
+					@click="chat.stop()"
+					v-html="frappe.utils.icon('square', 'sm')"
+				></button>
+				<button
+					v-else
+					class="es-button pfb-flow-send"
+					data-variant="outline"
+					data-icon-button="true"
+					:title="__('Send')"
+					:disabled="!text.trim() || busy"
+					@click="send()"
+					v-html="frappe.utils.icon('arrow-up', 'sm')"
+				></button>
+			</div>
+		</div>
+	</div>
 </template>
 
 <script setup>
-import { inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { read_json, write_json } from "../utils";
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useChat } from "../flow/useChat";
+import { read_json, sanitize_html, write_json } from "../utils";
+
+const STEP_ICONS = { running: "loader", done: "check", failed: "x" };
 
 const store = inject("$store");
 const { open, page, first_message, close } = store.flow;
 
-const panel_ref = ref(null);
 const chat_key = `pfb:flow_chat:${store.print_format.value.name}`;
-let island = null;
+const chat = useChat({
+	page,
+	stored_session: first_message.value ? null : read_json(chat_key),
+	on_session: (session) => write_json(chat_key, session),
+});
+const { turns, partial, running, starting, status, replies, approval, models, model } = chat;
 
-function open_session(session) {
-	island.update({ path: `/s/${session}`, asked: session });
+const text = ref("");
+const files = ref([]);
+const dropped = ref([]);
+const log_ref = ref(null);
+const input_ref = ref(null);
+
+const busy = computed(() => running.value || starting.value);
+const attached = computed(() =>
+	page.value.blocks.filter((block) => !dropped.value.includes(block.label))
+);
+const suggestions = computed(() => {
+	if (attached.value.length) return attached.value[0].ideas;
+	return turns.value.length ? replies.value : page.value.ideas;
+});
+const approval_names = computed(() =>
+	approval.value.calls.map((call) => frappe.unscrub(call.name)).join(", ")
+);
+
+const to_html = (markdown) => sanitize_html(frappe.markdown(markdown));
+
+async function send(message = text.value) {
+	message = message.trim();
+	if (!message || busy.value) return;
+	const sent = { text: text.value, files: files.value };
+	text.value = "";
+	files.value = [];
+	try {
+		await chat.send(message, attached.value, sent.files);
+	} catch {
+		text.value = sent.text || message;
+		files.value = sent.files;
+		frappe.show_alert({ message: __("Flow could not take the message"), indicator: "red" });
+	}
 }
 
-const take_panel_place = () => window.dispatchEvent(new CustomEvent("flow-embedded"));
+async function on_paste(event) {
+	const pasted = [...(event.clipboardData?.files || [])];
+	if (!pasted.length) return;
+	event.preventDefault();
+	for (const file of pasted) {
+		try {
+			files.value.push(await chat.attach(file));
+		} catch (error) {
+			frappe.show_alert({ message: error.message, indicator: "red" });
+		}
+	}
+}
 
-onMounted(() => {
-	take_panel_place();
-	island = frappe.ui.mount_island("frappe.flow.chat", panel_ref.value, {
-		panel: "desk",
-		path: first_message.value ? "/" : read_json(chat_key, "/"),
-		page: page.value,
-		message: first_message.value,
-		onClose: close,
-		onNavigate: (path) => write_json(chat_key, path),
-	});
+function new_chat() {
+	chat.open(null);
+	input_ref.value?.focus();
+}
+
+watch(
+	() => page.value.blocks.map((block) => block.label).join("\n"),
+	() => (dropped.value = [])
+);
+watch(
+	[() => turns.value.length, partial, busy, approval],
+	() => nextTick(() => log_ref.value?.scrollTo({ top: log_ref.value.scrollHeight })),
+	{ flush: "post" }
+);
+watch(open, (is_open) => is_open && nextTick(() => input_ref.value?.focus()));
+
+onMounted(async () => {
+	input_ref.value?.focus();
+	const message = first_message.value;
 	first_message.value = "";
-	island.ready.catch(() => {
+	try {
+		await chat.load();
+	} catch {
 		close();
 		frappe.show_alert({ message: __("Flow could not start"), indicator: "red" });
-	});
+		return;
+	}
+	if (message) send(message);
 });
 
-watch(open, (is_open) => is_open && nextTick(take_panel_place));
-watch(page, (value) => island.update({ page: value }));
+onUnmounted(chat.close);
 
-onUnmounted(() => island.unmount());
+defineExpose({ new_chat });
 </script>
 
 <style scoped>
 .pfb-flow {
-	height: 100%;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
 	min-height: 0;
+}
+.pfb-flow-log {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--padding-md);
+	display: flex;
+	flex-direction: column;
+	gap: var(--margin-sm);
+	font-size: var(--text-sm);
+	color: var(--ink-gray-8);
+}
+.pfb-flow-suggestions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--margin-xs);
+}
+.pfb-flow-empty {
+	margin-top: auto;
+	font-weight: var(--weight-medium);
+}
+.pfb-flow-idea {
+	height: auto;
+	max-width: 100%;
+	padding-block: var(--padding-xs);
+	white-space: normal;
+	text-align: start;
+}
+.pfb-flow-user {
+	align-self: flex-end;
+	max-width: 90%;
+	padding: var(--padding-sm) var(--padding-md);
+	border-radius: var(--border-radius-lg);
+	background: var(--surface-gray-2);
+}
+.pfb-flow-user-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.pfb-flow-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--margin-xs);
+	margin-bottom: var(--margin-xs);
+}
+.pfb-flow-chips .es-badge {
+	max-width: 100%;
+}
+.pfb-flow-chip-remove {
+	display: inline-flex;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+}
+.pfb-flow-reply {
+	overflow-wrap: anywhere;
+}
+.pfb-flow-reply :deep(p:last-child),
+.pfb-flow-reply :deep(ul:last-child),
+.pfb-flow-reply :deep(ol:last-child) {
+	margin-bottom: 0;
+}
+.pfb-flow-reply :deep(ul),
+.pfb-flow-reply :deep(ol) {
+	padding-inline-start: var(--padding-lg);
+}
+.pfb-flow-step,
+.pfb-flow-note {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-xs);
+	font-size: var(--text-xs);
+	color: var(--ink-gray-6);
+}
+.pfb-flow-step[data-state="failed"],
+.pfb-flow-note[data-role="error"] {
+	color: var(--ink-red-4);
+}
+.pfb-flow-approval {
+	display: flex;
+	flex-direction: column;
+	gap: var(--margin-sm);
+	padding: var(--padding-sm) var(--padding-md);
+	border: 1px solid var(--outline-gray-1);
+	border-radius: var(--border-radius-lg);
+}
+.pfb-flow-approval-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--margin-xs);
+}
+.pfb-flow-composer {
+	padding: var(--padding-sm) var(--padding-md) var(--padding-md);
+	border-top: 1px solid var(--outline-gray-1);
+}
+.pfb-flow-input {
+	resize: none;
+	field-sizing: content;
+	height: auto;
+	min-height: 4em;
+	max-height: 12em;
+}
+.pfb-flow-composer-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--margin-xs);
+	margin-top: var(--margin-xs);
+}
+.pfb-flow-model {
+	width: auto;
+	max-width: 60%;
+}
+.pfb-flow-send {
+	margin-inline-start: auto;
 }
 </style>

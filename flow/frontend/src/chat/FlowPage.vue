@@ -74,7 +74,6 @@
 							<h2 class="text-balance text-[22px] text-ink-gray-8">
 								{{ __("What would you like to do?") }}
 							</h2>
-							<PageOffers class="justify-center px-5" :ideas="pageIdeas" @pick="pick" />
 						</template>
 					</template>
 					<template #error="{ error }">
@@ -100,9 +99,6 @@
 					:plus-lists="plusLists"
 					new-chat-mode-right
 				>
-					<template #above>
-						<PageOffers :offers="offers" :ideas="blockIdeas" @attach="attach" @pick="pick" />
-					</template>
 					<template #below="{ starting }">
 						<p v-if="starting && !inPanel" class="mt-2 px-3 text-center text-sm text-ink-gray-5">
 							{{ __("Flow is in beta and can make mistakes") }}
@@ -196,11 +192,9 @@ import { defaultModelProblem, FLOW_SETTINGS_HOST, getSpecs } from "@framework/ui
 import AgentPalette from "./AgentPalette.vue";
 import ChatPickers from "./ChatPickers.vue";
 import FeedbackBar from "./FeedbackBar.vue";
-import PageOffers from "./PageOffers.vue";
 import ShareChat from "./ShareChat.vue";
 import SkillPicker from "./SkillPicker.vue";
 import { useAgent } from "./agent.js";
-import { usePageOffers } from "./pageOffers.js";
 import { readScreen } from "./screen.js";
 import { presentTool } from "./toolMeta.js";
 
@@ -247,18 +241,12 @@ const client = new FrappeClient({
 		onBoot: page.onBoot,
 		onSession: page.onSession,
 		onRows: page.onRows,
-		pageTools: () =>
-			host?.page?.value?.tools?.map(({ name, description, parameters }) => ({
-				name,
-				description,
-				parameters,
-			})),
 	},
 });
 const store = createFlowStore(client, {
 	requireCwd: false,
 	storageKey,
-	presentTool: (name, args, result) => pageToolCard(name) ?? presentTool(name, args, result),
+	presentTool,
 	turnActions: FeedbackBar,
 	listedModel: true, // list_sessions names each chat's model in force
 	onlyListedModels: true, // boot lists the models this user may use
@@ -282,18 +270,19 @@ provide("flowBesidePage", !ownsWindow);
 // answers for the chat it shows. A tab of its own has no page; it answers late, so a panel on the
 // same chat is heard first
 const STANDALONE_DELAY = 1500;
-const lateAnswer = () => new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
-async function answerFromPage(message, answerWith) {
+socket.on("flow:read_screen", async (message) => {
 	if (!message?.token || message.session !== store.state.sessionId) return;
 	const answer = { session: message.session, token: message.token };
 	if (ownsWindow) {
-		await lateAnswer();
+		await new Promise((resolve) => setTimeout(resolve, STANDALONE_DELAY));
 		answer.error = "Flow is open in a tab of its own, with no page beside it.";
 	} else {
 		try {
-			answer.screen = await answerWith();
+			// the panel's chat is the island's host; on an app's page it is the root itself
+			const chat = inPanel ? root.value?.getRootNode().host : root.value;
+			answer.screen = readScreen(window, chat);
 		} catch (error) {
-			answer.error = `The page beside the chat could not answer: ${error?.message ?? error}`;
+			answer.error = `The page beside the chat could not be read: ${error?.message ?? error}`;
 		}
 	}
 	try {
@@ -301,36 +290,7 @@ async function answerFromPage(message, answerWith) {
 	} catch {
 		// another panel on the chat answered first, or the call stopped waiting
 	}
-}
-socket.on("flow:read_screen", (message) =>
-	answerFromPage(message, () =>
-		// the panel's chat is the island's host; on an app's page it is the root itself
-		readScreen(
-			window,
-			inPanel ? root.value?.getRootNode().host : root.value,
-			host?.page?.value?.read?.()
-		)
-	)
-);
-// a tool the page around the chat brought: that page runs it. One without it answers late, so
-// the page that has it is heard first
-const pageTool = (name) => host?.page?.value?.tools?.find((tool) => tool.name === name);
-socket.on("flow:page_tool", (message) =>
-	answerFromPage(message, async () => {
-		const tool = pageTool(message.tool);
-		if (!tool) {
-			await lateAnswer();
-			throw new Error("The page that brought this tool is not open beside the chat.");
-		}
-		return tool.run(message.args ?? {});
-	})
-);
-function pageToolCard(name) {
-	const tool = pageTool(name);
-	return tool?.label
-		? { icon: tool.icon, label: tool.label, done: tool.done ?? tool.label, expandable: false }
-		: null;
-}
+});
 // the app around the chat owns the theme, which the island follows
 if (ownsWindow) useColorScheme();
 // the store keys a new chat's skills by folder; here they follow the chosen agent
@@ -491,13 +451,6 @@ if (embedded) watch(hostActions, (actions) => host.actions(actions), { immediate
 const composer = ref(null);
 const chat = ref(null);
 const root = ref(null);
-const { offers, blockIdeas, pageIdeas, attach, pick } = usePageOffers({
-	store,
-	page: computed(() => host?.page?.value),
-	message: host?.message,
-	composer,
-	ready: computed(() => !needsSetup.value),
-});
 provideComposerHeight(composer);
 provideFileDrop(chat, composer, root);
 

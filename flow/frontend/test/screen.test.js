@@ -483,10 +483,3 @@ test("a chat on an app's page reads as the page around it, without the chat", ()
 	);
 	assert.equal(screen.text, "# John Doe\nStatus: Open");
 });
-
-test("what a page says of itself is sent in place of its text", () => {
-	const shown = { name: "Example Invoice", layout: { sections: [] } };
-	const screen = readScreen(page({ title: "Example Invoice", body: el("Save & Apply") }), null, shown);
-	assert.deepEqual(screen.page, shown);
-	assert.equal(screen.text, undefined);
-});

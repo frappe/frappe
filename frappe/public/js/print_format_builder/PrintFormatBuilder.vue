@@ -123,7 +123,7 @@ import PrintFormatControls from "./components/PrintFormatControls.vue";
 import FieldInspector from "./components/inspector/FieldInspector.vue";
 import DeskControl from "./components/DeskControl.vue";
 import { getStore } from "./stores";
-import { field_uid, is_in_flow_chat } from "./utils";
+import { field_uid } from "./utils";
 import { section_of } from "./layout";
 import { computed, nextTick, ref, onMounted, onUnmounted, provide, watch } from "vue";
 
@@ -372,7 +372,6 @@ function is_typing_context() {
 }
 
 function handle_keydown(e) {
-	if (is_in_flow_chat(e)) return;
 	if (show_preview.value || $store.versions.viewing.value) return;
 	// Zoom shortcuts: Ctrl+= / Ctrl+- / Ctrl+0
 	if (e.ctrlKey || e.metaKey) {

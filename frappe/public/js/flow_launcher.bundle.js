@@ -82,10 +82,7 @@ class FlowLauncher {
 	open({ focus = true, slide = true } = {}) {
 		// the chat on an app's page is the one to use while it is there
 		const embedded = embedded_chat();
-		if (embedded) {
-			const chat = embedded.querySelector(".frappe-island")?.shadowRoot ?? embedded;
-			return composer_in(chat)?.focus({ preventScroll: true });
-		}
+		if (embedded) return composer_in(embedded)?.focus({ preventScroll: true });
 		if (slide) this.slide();
 		this.state.open = true;
 		if (!this.island) this.make_island();

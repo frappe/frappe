@@ -1,6 +1,31 @@
 <template>
 	<div class="pfb-inspector" :class="{ 'pfb-inspector--flow': show_flow }" @click.stop>
-		<FlowPanel v-if="flow_opened" v-show="show_flow" />
+		<div v-if="show_flow" class="pfb-inspector-head">
+			<div class="pfb-inspector-title">
+				<span class="pfb-inspector-kind">{{ __("Flow") }}</span>
+			</div>
+			<div class="pfb-inspector-actions">
+				<button
+					class="es-button"
+					data-size="xs"
+					data-variant="ghost"
+					data-icon-button="true"
+					:title="__('New chat')"
+					@click="flow_ref.new_chat()"
+					v-html="frappe.utils.icon('plus', 'sm')"
+				></button>
+				<button
+					class="es-button"
+					data-size="xs"
+					data-variant="ghost"
+					data-icon-button="true"
+					:title="__('Close')"
+					@click="store.flow.close()"
+					v-html="frappe.utils.icon('x', 'sm')"
+				></button>
+			</div>
+		</div>
+		<FlowPanel v-if="flow_opened" v-show="show_flow" ref="flow_ref" />
 		<template v-if="show_history && !show_flow">
 			<div class="pfb-inspector-head">
 				<div class="pfb-inspector-title">
@@ -99,6 +124,7 @@ let { open: show_history } = store.versions;
 let { open: show_flow } = store.flow;
 
 const flow_opened = ref(false);
+const flow_ref = ref(null);
 watch(show_flow, (open) => open && (flow_opened.value = true), { immediate: true });
 
 function save_named_version() {

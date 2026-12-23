@@ -27,11 +27,6 @@ export function canvas_zoom(el) {
 	return parseFloat(c && getComputedStyle(c).getPropertyValue("--pfb-zoom")) || 1;
 }
 
-// the chat types in a shadow root, so its keys look like they come from its host
-export function is_in_flow_chat(event) {
-	return Boolean(event.target.closest?.("[data-flow-embedded], flow-launcher"));
-}
-
 export function read_json(key, fallback = null) {
 	try {
 		const raw = localStorage.getItem(key);
