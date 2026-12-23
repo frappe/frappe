@@ -36,12 +36,7 @@ class LinkSearchResults(TypedDict):
 
 
 # this is called by the Link Field
-<<<<<<< HEAD
 @frappe.whitelist()
-@http_cache(max_age=60, stale_while_revalidate=5 * 60)
-=======
-@frappe.whitelist(methods=["GET", "POST"], allow_website_user=True)
->>>>>>> f9ff816 (fix(link): don't HTTP-cache empty link searches)
 def search_link(
 	doctype: str,
 	txt: str,
