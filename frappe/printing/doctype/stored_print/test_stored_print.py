@@ -55,6 +55,7 @@ class TestStoredPrint(IntegrationTestCase):
 		self.rendered = self.enterContext(patch("frappe.get_print", return_value=self.make_pdf(1)))
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user(USER)
+		self.user = frappe.session.user
 
 	@staticmethod
 	def make_pdf(pages):
@@ -103,8 +104,10 @@ class TestStoredPrint(IntegrationTestCase):
 		if method in (store, MAKE_NOTIFICATION_LOGS):
 			frappe.throw(_("Queue Overloaded"), frappe.QueueOverloaded)
 
-	def store(self, doc, submitted_by=USER, stored_print=None):
-		store(stored_print or self.get_stored_print(doc).name, doc.doctype, doc.name, submitted_by)
+	def store(self, doc, submitted_by=None, stored_print=None):
+		store(
+			stored_print or self.get_stored_print(doc).name, doc.doctype, doc.name, submitted_by or self.user
+		)
 
 	def submit_and_store(self, **values):
 		doc = frappe.get_doc({"doctype": DOCTYPE, "some_fieldname": "_Test", **values}).insert()
@@ -134,7 +137,7 @@ class TestStoredPrint(IntegrationTestCase):
 			"stored_print": self.get_stored_print(doc).name,
 			"doctype": DOCTYPE,
 			"name": doc.name,
-			"submitted_by": USER,
+			"submitted_by": self.user,
 		}
 		self.assertEqual(jobs, [expected])
 
@@ -163,7 +166,7 @@ class TestStoredPrint(IntegrationTestCase):
 			{"doctype": "File", "file_name": "_Test Stored Print.txt", "content": "x"}
 		).insert()
 		frappe.defaults.set_user_default("file", file.name)
-		self.addCleanup(frappe.defaults.clear_user_default, "file", USER)
+		self.addCleanup(frappe.defaults.clear_user_default, "file", self.user)
 		doc, _jobs = self.submit()
 		self.assertFalse(self.get_stored_print(doc).file)
 
@@ -172,7 +175,7 @@ class TestStoredPrint(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		self.store(doc)
 		files = self.get_files(doc)
-		self.assertEqual([(f.is_private, f.owner) for f in files], [(1, USER)])
+		self.assertEqual([(f.is_private, f.owner) for f in files], [(1, self.user)])
 		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_stores_without_print_permission(self):
@@ -260,7 +263,7 @@ class TestStoredPrint(IntegrationTestCase):
 		self.assertTrue(
 			frappe.get_all("Error Log", {"reference_doctype": DOCTYPE, "reference_name": doc.name})
 		)
-		self.assertEqual(notify.call_args.args[0], [USER])
+		self.assertEqual(notify.call_args.args[0], [self.user])
 
 	def test_retryable_errors_are_left_to_the_job(self):
 		doc, _jobs = self.submit()
@@ -287,7 +290,7 @@ class TestStoredPrint(IntegrationTestCase):
 		self.assertEqual(
 			(log["reference_doctype"], log["reference_name"], log["defer_insert"]), (DOCTYPE, doc.name, True)
 		)
-		self.assertEqual(notify.call_args.args[0], [USER])
+		self.assertEqual(notify.call_args.args[0], [self.user])
 
 	def test_refused_formats(self):
 		refused = {
