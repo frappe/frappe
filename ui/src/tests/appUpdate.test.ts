@@ -163,6 +163,16 @@ describe("watchForAppUpdate", () => {
     expect(requestMock).not.toHaveBeenCalled();
   });
 
+  it("asks the server when the first connect needed another try", async () => {
+    requestMock.mockResolvedValue("2.0");
+    watch();
+    socket.fire("connect_error");
+    socket.fire("connect");
+    await flush();
+
+    expect(toastMock).toHaveBeenCalledOnce();
+  });
+
   it("takes the app's own way to read the version", async () => {
     const fetchVersion = vi.fn().mockResolvedValue("2.0");
     watch({ fetchVersion });
@@ -199,7 +209,7 @@ describe("watchForAppUpdate", () => {
 
   it("removes every listener when stopped", () => {
     watch();
-    expect(socket.listeners()).toBe(3);
+    expect(socket.listeners()).toBe(4);
     stop();
     failToLoadChunk();
 

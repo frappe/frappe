@@ -30,20 +30,20 @@ export function watchForAppUpdate(
   if (import.meta.env?.DEV) return () => {};
 
   let knownVersion = bootVersion;
-  let disconnected = false;
+  let wasOffline = false;
   let stopped = false;
 
   const askToReload = () => showReloadToast(title);
 
-  const onDisconnect = () => {
-    disconnected = true;
+  const onOffline = () => {
+    wasOffline = true;
   };
 
   // `version-update` is sent once, while the bench restarts, so a page that was offline then
   // never gets it.
   const onConnect = async () => {
-    if (!disconnected) return;
-    disconnected = false;
+    if (!wasOffline) return;
+    wasOffline = false;
     if (!knownVersion) return;
 
     const version = await fetchVersion().catch(() => null);
@@ -54,7 +54,8 @@ export function watchForAppUpdate(
   };
 
   socket?.on("version-update", askToReload);
-  socket?.on("disconnect", onDisconnect);
+  socket?.on("disconnect", onOffline);
+  socket?.on("connect_error", onOffline);
   socket?.on("connect", onConnect);
   // The update deleted the chunk this page asked for.
   window.addEventListener("vite:preloadError", askToReload);
@@ -62,7 +63,8 @@ export function watchForAppUpdate(
   return () => {
     stopped = true;
     socket?.off("version-update", askToReload);
-    socket?.off("disconnect", onDisconnect);
+    socket?.off("disconnect", onOffline);
+    socket?.off("connect_error", onOffline);
     socket?.off("connect", onConnect);
     window.removeEventListener("vite:preloadError", askToReload);
   };
