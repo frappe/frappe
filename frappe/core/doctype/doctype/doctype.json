@@ -647,7 +647,7 @@
   {
    "default": "0",
    "depends_on": "eval: doc.is_submittable",
-   "description": "Enabling this will submit documents in background",
+   "description": "Submits and cancels documents in a background job, and notifies the user when the job is done",
    "fieldname": "queue_in_background",
    "fieldtype": "Check",
    "label": "Queue in Background (BETA)"
@@ -841,7 +841,7 @@
    "link_fieldname": "document_type"
   }
  ],
- "modified": "2026-12-10 17:18:53.644015",
+ "modified": "2026-12-23 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "DocType",
