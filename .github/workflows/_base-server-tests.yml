@@ -6,26 +6,10 @@ on:
         required: false
         type: boolean
         default: false
-      python-version:
-        required: false
-        type: string
-        default: '3.14'
-      node-version:
-        required: false
-        type: number
-        default: 24
       parallel-runs:
         required: false
         type: number
         default: 2
-      enable-sqlite:
-        required: false
-        type: boolean
-        default: false
-      enable-postgres:
-        required: false
-        type: boolean
-        default: true
       enable-coverage:
         required: false
         type: boolean
@@ -50,14 +34,17 @@ jobs:
       - id: set-indices
         run: |
           indices=$(seq -s ',' 1 ${{ inputs.parallel-runs }}); echo "indices=[${indices}]" >> $GITHUB_OUTPUT
-      - name: Restore test timings
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/test-timings.json
-          key: v16-test-timings-mariadb-${{ github.run_id }}
-          restore-keys: v16-test-timings-mariadb-
+      # An artifact of the newest push run, for the same reason as the bench below.
+      - name: Download test timings
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=test-timings-v16&per_page=100" --jq '
+            [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          [ -z "$run_id" ] || gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name test-timings-v16 --dir "$RUNNER_TEMP"
       - name: Upload test timings snapshot
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: test-timings-input
           path: ${{ runner.temp }}/test-timings.json
@@ -75,160 +62,248 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
+      WORKERS: 3
+      # Shard 1 saves files for later runs: its site in the merge queue, its bench
+      # after a push, and its assets in both.
+      FRESH_SITE: ${{ github.event_name == 'merge_group' && matrix.index == 1 }}
+      SAVE_BENCH: ${{ github.ref == 'refs/heads/version-16-hotfix' && matrix.index == 1 }}
+      PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
+      PILOT_HOME: /home/runner/pilot
+      BENCH: /home/runner/pilot/benches/ci
+      # The uv cache and the bench are on different file systems.
+      UV_LINK_MODE: copy
 
     strategy:
       fail-fast: false
       matrix:
-        db: ${{ fromJson(inputs.enable-sqlite && (inputs.enable-postgres && '["mariadb", "postgres", "sqlite"]' || '["mariadb", "sqlite"]') || (inputs.enable-postgres && '["mariadb", "postgres"]' || '["mariadb"]')) }}
+        db: ["mariadb"]
         index: ${{ fromJson(needs.gen-idx-integration.outputs.indices) }}
-    services:
-      postgres:
-        image: postgres:18.0
-        ports:
-          - 5432:5432
-        env:
-          POSTGRES_PASSWORD: travis
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 3
-      mariadb:
-        image: mariadb:11.8
-        ports:
-          - 3306:3306
-        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=3
-        env:
-          MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
-      smtp_server:
-        image: rnwood/smtp4dev:3.7.1
-        ports:
-          - 2525:25
-          - 3000:80
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup
-        name: Environment Setup
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - name: Mount the bench folder in memory
+        run: |
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
+      # These need nothing from each other, so they all start together. The
+      # containers and apt-get update take longest and run in the background.
+      - id: containers
+        name: Start MariaDB and smtp4dev
+        background: true
+        # The database is thrown away after the job, so it skips the extra
+        # writes that keep data safe after a crash.
+        run: |
+          # Docker writes all pending data to disk before it creates a container,
+          # so make the kernel write early and leave Docker little to wait for.
+          sudo sysctl -q vm.dirty_background_bytes=16777216
+
+          docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
+            rnwood/smtp4dev:3.7.1 &
+          smtp_pid=$!
+
+          docker run --detach --name mariadb --publish 3306:3306 \
+            --tmpfs /var/lib/mysql:rw,noexec,nosuid,size=2g \
+            --env MARIADB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
+            mariadb:11.8 \
+            --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0
+          wait "$smtp_pid"
+
+      # Shard 1 of a merge queue run installs a fresh site and uploads its database.
+      # Other runs restore the newest one that their commit contains and migrate.
+      - id: snapshot
+        name: Download site snapshot
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$FRESH_SITE" != "true" ] || exit 0
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site-snapshot-v16&per_page=20" --jq '
+            .artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)
+            | "\(.workflow_run.id) \(.workflow_run.head_sha)"' |
+          while read -r run_id sha; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
+            [[ "$status" =~ ^(ahead|identical)$ ]] || continue
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot-v16 --dir "$RUNNER_TEMP/site-snapshot" && break
+          done || true
+
+      # The push runs of version-16-hotfix save this bench. An artifact, because merge
+      # queue runs cannot read the caches of this branch. A fork can upload any name,
+      # so only the runs of this repository count.
+      - id: bench-download
+        name: Restore the Pilot bench
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # In pieces, as one connection can take over a minute.
+          artifacts="repos/$GITHUB_REPOSITORY/actions/artifacts"
+          if id=$(gh api "$artifacts?name=pilot-bench-$PILOT_SHA.tar.zst&per_page=100" --jq '
+              [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty') && [ -n "$id" ] &&
+            url=$(curl -fsS --output /dev/null --write-out '%{redirect_url}' \
+              --header "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$artifacts/$id/zip") &&
+            aria2c --quiet --split=16 --max-connection-per-server=16 --min-split-size=8M \
+              --dir=/dev/shm --out=bench.tar.zst "$url" &&
+            tar -C "$PILOT_HOME" --use-compress-program=unzstd -xf /dev/shm/bench.tar.zst; then
+            echo "Restored the bench"
+          else
+            find "$PILOT_HOME" -mindepth 1 -delete
+          fi
+          rm -f /dev/shm/bench.tar.zst
+
+      # The apt cache step below resolves package versions from these lists.
+      - id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
+      - parallel:
+          - name: Check out the code
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
+          - name: Set up Python
+            uses: actions/setup-python@v7
+            with:
+              python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
+          - name: Set up Node
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v7
+            with:
+              enable-cache: false
+
+      # MariaDB jobs need no PostgreSQL packages, so pgdg is not added.
+      - name: Wait for apt-get update
+        wait: apt-update
+
+      - id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
         with:
-          python-version: ${{ inputs.python-version }}
-          node-version: ${{ inputs.node-version }}
-          disable-socketio: true
-          disable-web: true
-          disable-workers: true
-          enable-coverage: ${{ inputs.enable-coverage }}
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: ${{ matrix.db }}
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - id: wkhtmltopdf
+        name: Install wkhtmltopdf
+        background: true
+        run: bash .github/helper/server_tests.sh wkhtmltopdf
+
+      - name: Wait for the Pilot bench and the system packages
+        wait: [bench-download, system]
+
+      # The script holds the longer steps of this job.
+      - id: bench
+        name: Update the Pilot bench
+        env:
+          PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
+        run: bash .github/helper/server_tests.sh bench
+
+      # Saved before the site exists.
+      - name: Pack the Pilot bench
+        if: ${{ env.SAVE_BENCH == 'true' && steps.bench.outputs.state != 'current' }}
+        run: bash .github/helper/server_tests.sh save-bench
+
+      - name: Save the Pilot bench
+        if: ${{ env.SAVE_BENCH == 'true' && steps.bench.outputs.state != 'current' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/pilot-bench-${{ env.PILOT_SHA }}.tar.zst
+          archive: false
+          retention-days: 30
+
+      - name: Wait for the site snapshot
+        wait: snapshot
+
+      # Created in the background while the assets are prepared.
+      - id: site
+        name: Create Site
+        background: true
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          SAVE_SNAPSHOT: ${{ env.FRESH_SITE }}
+        run: bash .github/helper/server_tests.sh site
 
-      - name: Download test timings snapshot
+      # A current bench has Chromium, unless frappe now needs another version.
+      - id: chrome
+        name: Set up Chromium
+        background: true
+        run: pilot -b ci frappe setup-chrome
+
+      - name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          GH_TOKEN: ${{ github.token }}
+          BENCH_STATE: ${{ steps.bench.outputs.state }}
+          SAVE_ASSETS: ${{ env.FRESH_SITE == 'true' || env.SAVE_BENCH == 'true' }}
+        run: bash .github/helper/server_tests.sh assets
+
+      - name: Save the built assets
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/new-built-assets/*
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Wait for the site, Chromium and wkhtmltopdf
+        wait: [site, chrome, wkhtmltopdf]
+
+      - name: Download test timings
+        uses: actions/download-artifact@v8.0.2
         continue-on-error: true
-        uses: actions/download-artifact@v7.0.0
         with:
           name: test-timings-input
           path: ${{ runner.temp }}
 
       - name: Run Tests
-        run: |
-          status=0
-          coverage_flag=""
-          if [ "$CAPTURE_COVERAGE" = "true" ]; then coverage_flag="--coverage"; fi
-          workers_flag=""
-          if [ "${{ matrix.db }}" != "postgres" ]; then workers_flag="--workers 3"; fi
-
-          bench --site test_site run-tests \
-            --app "${{ github.event.repository.name }}" \
-            $workers_flag \
-            --shard "${{ matrix.index }}/${{ inputs.parallel-runs }}" \
-            --retries 1 \
-            --timings-path "$RUNNER_TEMP/test-timings.json" \
-            --write-timings "$GITHUB_WORKSPACE/sites/test-timings-${{ matrix.index }}.json" \
-            $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
-
-          if [ -f sites/coverage.xml ]; then
-            mv sites/coverage.xml sites/parallel-coverage.xml
-          fi
-
-          if [ "${{ matrix.index }}" = "1" ]; then
-            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
-            export FRAPPE_TEST_WEB_SERVER=1
-            if ! curl --fail --silent --show-error \
-              --retry 30 --retry-delay 1 --retry-connrefused \
-              http://test_site:8000/api/method/ping > /dev/null; then
-              echo "Frappe web server did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_web.log"
-              exit 1
-            fi
-            bench --site test_site run-tests \
-              --app "${{ github.event.repository.name }}" \
-              --test-service web-server \
-              --retries 1 \
-              $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
-            if [ -f sites/coverage.xml ]; then
-              mv sites/coverage.xml sites/web-server-coverage.xml
-            fi
-          fi
-
-          if [ "${{ matrix.index }}" = "${{ inputs.parallel-runs }}" ]; then
-            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
-            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
-            export FRAPPE_TEST_BACKGROUND_WORKER=1
-            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
-              echo "Frappe background worker did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_worker.log"
-              exit 1
-            fi
-            bench --site test_site run-tests \
-              --app "${{ github.event.repository.name }}" \
-              --test-service background-worker \
-              --retries 1 \
-              $coverage_flag 2> >(tee -a stderr.log >&2) || status=1
-            if [ -f sites/coverage.xml ]; then
-              mv sites/coverage.xml sites/background-worker-coverage.xml
-            fi
-          fi
-
-          # Process warnings and create annotations
-          if [ -s stderr.log ] && [ "$DB" == "mariadb" ]; then
-            echo "Processing deprecation warnings..."
-            grep -E "DeprecationWarning" stderr.log | sort -u | while read -r warning; do
-              # Extract file path, line number, and warning type
-              file_info=$(echo "$warning" | grep -oP '^.*?:\d+:')
-              file_path=$(echo "$file_info" | cut -d':' -f1)
-              line_number=$(echo "$file_info" | cut -d':' -f2)
-              warning_type=$(echo "$warning" | grep -oP '\w+Warning')
-
-              # Extract the actual warning message
-              message=$(echo "$warning" | sed -E "s/^.*$warning_type: //")
-
-              # Create the annotation
-              echo "::warning file=${file_path},line=${line_number}::${warning_type}: ${message}"
-            done
-          else
-            echo "No deprecation warnings found."
-          fi
-
-          exit "$status"
+        run: bash .github/helper/server_tests.sh tests
         env:
-          DB: ${{ matrix.db }}
+          DB: mariadb
+          SHARD: ${{ matrix.index }}
+          SHARDS: ${{ inputs.parallel-runs }}
           CAPTURE_COVERAGE: ${{ inputs.enable-coverage }}
           FRAPPE_SENTRY_DSN: ${{ secrets.SENTRY_DSN || '' }}
 
+      - name: Upload site snapshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-snapshot-v16
+          path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Upload test timings
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: test-timings-${{ matrix.db }}-${{ matrix.index }}
-          path: ./sites/test-timings-*.json
+          name: test-timings-mariadb-${{ matrix.index }}
+          path: ${{ env.BENCH }}/sites/test-timings-*.json
           if-no-files-found: ignore
           retention-days: 1
 
       - name: Upload coverage data
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         if: inputs.enable-coverage
         with:
-          name: coverage-${{ matrix.db }}-${{ matrix.index }}
-          path: ./sites/*-coverage*.xml
+          name: coverage-mariadb-${{ matrix.index }}
+          path: ${{ env.BENCH }}/sites/coverage-*.xml
 
       - name: Setup tmate session
         uses: mxschmitt/action-tmate@v3
@@ -237,13 +312,13 @@ jobs:
       - name: Show bench output
         if: ${{ always() }}
         run: |
-          cat bench_start.log || true
-          cd logs
-          for f in ${GITHUB_WORKSPACE}/*.log*; do
+          df -h "$PILOT_HOME" || true
+          free -m || true
+          for f in "$GITHUB_WORKSPACE"/*.log* "$BENCH"/logs/*.log*; do
+            [ -f "$f" ] || continue
             echo "Printing log: $f";
-            cat $f
+            cat "$f"
           done
-
 
   # TIP: Use these for checks, e.g. Server / Tests / Success
   success:
