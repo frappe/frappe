@@ -80,6 +80,9 @@ async function resolveDocumentName(
 	filters: Partial<Filters>,
 	builders: DataSourceBuilders,
 ) {
+	// A lookup leaves out an empty filter, so it could find a document that the page did not ask for.
+	if (Object.values(filters).includes(undefined)) return
+
 	// the common `name = {{ route.params.id }}` case resolves to the docname itself — no server lookup needed
 	const keys = Object.keys(filters)
 	if (keys.length === 1 && keys[0] === "name") {

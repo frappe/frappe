@@ -270,6 +270,24 @@ describe("data source fetching", () => {
 		})
 	}
 
+	const emptyFilters = [
+		["the name", { name: "{{ userId }}" }],
+		["one of the filters", { name: ["=", "{{ userId }}"], user_type: "System User" }],
+	] as const
+	for (const version of ["v1", "v2"]) {
+		for (const [source, filters] of emptyFilters) {
+			it(`loads no document on ${version} until ${source} has a value`, () => {
+				useCodeStore().usesDataSourceV2 = version === "v2"
+				const resource = documentByFilters(filters)
+				cy.wrap(loadPage([resource], [variable("userId", "Object", "null")])).then((pageScope: any) => {
+					expect(pageScope.resources.user).to.equal(undefined)
+					cy.then(() => pageScope.setValueInVariable("userId", "Administrator"))
+					cy.wrap(pageScope.resources).its("user.doc.name").should("equal", "Administrator")
+				})
+			})
+		}
+	}
+
 	describe("Document", () => {
 		it("fetches the saved document", () => {
 			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
