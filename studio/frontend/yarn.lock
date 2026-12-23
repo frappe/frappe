@@ -3794,10 +3794,10 @@ readdirp@~3.6.0:
   dependencies:
     picomatch "^2.2.1"
 
-reka-ui@2.10.1, reka-ui@^2.9.9:
-  version "2.10.1"
-  resolved "https://registry.yarnpkg.com/reka-ui/-/reka-ui-2.10.1.tgz#af51db13cf753668385639900f0e01e99c386f44"
-  integrity sha512-drcOQ4rQtDYAcGCsyQBqQg8QQ+H3B+zDaMJU0h8KPEPMa7g9BHu3zcOi4OB39XJSWizceFoNO0Z9tctSGLOXqg==
+reka-ui@2.10.3, reka-ui@^2.9.9:
+  version "2.10.3"
+  resolved "https://registry.yarnpkg.com/reka-ui/-/reka-ui-2.10.3.tgz#29cc4e836c04f9874f4894306f0e9d3bbc7e2a5a"
+  integrity sha512-nJGZbwcha8AcP2wbnjodfzsciTKBqp1mIzepC9Pi2xDI/YK3++ej3vpJOSPyxqrkq1Oorj4K+BdJkbVCV6x6ag==
   dependencies:
     "@floating-ui/dom" "^1.6.13"
     "@floating-ui/vue" "^1.1.6"

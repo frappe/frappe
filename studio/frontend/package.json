@@ -36,7 +36,7 @@
 		"json5": "^2.2.3",
 		"pinia": "^2.2.1",
 		"patch-package": "^8.0.0",
-		"reka-ui": "2.10.1",
+		"reka-ui": "2.10.3",
 		"sucrase": "^3.35.0",
 		"thememirror": "^2.0.1",
 		"typescript": "^5.8.3",
@@ -60,6 +60,6 @@
 		"web-features": "3.34.1"
 	},
 	"resolutions": {
-		"reka-ui": "2.10.1"
+		"reka-ui": "2.10.3"
 	}
 }
