@@ -696,8 +696,6 @@ expose_discovery_source = True
 # 	if doc.someapp_dashboard:
 # 		doc.set_onload("island", {"name": "someapp.dashboard", "props": {...}})
 
-island_assets = ["frappe.studio.islands.get_island_assets"]
-
 after_app_build = [
 	# exported studio apps of the built apps; the editor itself is built by esbuild
 	"frappe.studio.build.after_app_build",

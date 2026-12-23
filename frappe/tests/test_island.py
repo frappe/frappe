@@ -63,38 +63,12 @@ class TestUiIslandsRegistry(IntegrationTestCase):
 
 	def test_the_registry_reaches_the_browser_through_boot(self):
 		# The desk loader resolves island names on the client, so boot must carry them.
-		with patch.object(frappe.local, "request", None, create=True):
-			self.assertIn("ui_islands", frappe.sessions.get())
-
-
-def resolves_a_site_island(name):
-	if name == "site.report":
-		return {"js": "/files/islands/report.js", "css": "/files/islands/report.css"}
-
-
-class TestHookedIslands(IntegrationTestCase):
-	def setUp(self):
-		self.enterContext(patch("frappe.utils.island.get_assets_json", return_value={}))
-		self.enterContext(self.patch_hooks({"island_assets": [f"{HERE}.resolves_a_site_island"]}))
-
-	def test_a_hooked_island_resolves_to_its_js_and_css(self):
-		self.assertEqual(
-			get_island_assets("site.report"),
-			{"js": "/files/islands/report.js", "css": "/files/islands/report.css"},
-		)
-
-	def test_an_island_no_hook_knows_throws(self):
-		with self.assertRaises(frappe.ValidationError):
-			get_island_assets("site.unknown")
-
-	def test_boot_neither_lists_hooked_islands_nor_calls_the_hook(self):
 		with (
-			patch(f"{HERE}.resolves_a_site_island") as hook,
+			patch("frappe.studio.islands.get_island_assets") as resolve_studio,
 			patch.object(frappe.local, "request", None, create=True),
 		):
-			boot = frappe.sessions.get()
-		hook.assert_not_called()
-		self.assertNotIn("site.report", boot.ui_islands)
+			self.assertIn("ui_islands", frappe.sessions.get())
+		resolve_studio.assert_not_called()
 
 
 class TestPageIslandName(IntegrationTestCase):

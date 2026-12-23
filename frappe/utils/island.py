@@ -11,14 +11,10 @@ assets.json is bench-wide, so the registry keeps only the islands of the apps
 installed on the site. An island's app is the one its URL is served from,
 `/assets/<app>/dist/...`.
 
-An app that builds islands at runtime, outside the bench build, resolves them with
-an `island_assets` hook: a method that takes an island's name and returns its
-assets, or `None` for a name it does not know. These islands are not in the
-registry, so boot and desk do not list them.
-
 Two hosts resolve a name against the registry. The desk loader,
 `frappe.ui.mount_island`, reads it from boot on the client. A page without desk
-boot calls `get_island_assets`, which does the same lookup on the server.
+boot calls `get_island_assets`, which checks the registry first, then asks
+Studio for the named app's island. Desk boot skips this second lookup.
 
 The `.island.js` and `.island.css` key forms differ from the legacy `.bundle.js`
 one, so the module loader and the classic loader never claim the same asset.
@@ -46,7 +42,7 @@ def page_island_name(app: str, page: str) -> str:
 
 
 def get_ui_islands() -> list[str]:
-	"""Every island on this site, by name."""
+	"""Islands registered in assets.json for apps installed on this site."""
 	installed = set(frappe.get_installed_apps())
 
 	return sorted(
@@ -80,12 +76,9 @@ def get_island_assets(name: str) -> dict:
 			"js": assets_json[name + ISLAND_JS_SUFFIX],
 			"css": assets_json.get(name + ISLAND_CSS_SUFFIX) or None,
 		}
-	if assets := get_hooked_island_assets(name):
+
+	from frappe.studio.islands import get_island_assets as get_studio_island_assets
+
+	if assets := get_studio_island_assets(name):
 		return assets
 	frappe.throw(_('Island "{0}" is not on this site. Build the app that ships it.').format(name))
-
-
-def get_hooked_island_assets(name: str) -> dict | None:
-	for method in frappe.get_hooks("island_assets"):
-		if assets := frappe.get_attr(method)(name):
-			return assets

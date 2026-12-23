@@ -7,6 +7,7 @@ import frappe
 from frappe.studio.doctype.studio_app.test_studio_app import make_studio_app, make_studio_page, write_file
 from frappe.studio.islands import get_island_assets
 from frappe.tests import IntegrationTestCase
+from frappe.utils.island import get_island_assets as resolve_island
 
 
 class TestIslands(IntegrationTestCase):
@@ -27,9 +28,14 @@ class TestIslands(IntegrationTestCase):
 	def test_an_app_published_as_an_island_resolves_to_its_build(self):
 		assets = f"/files/app_builds/{self.app.name}/assets"
 		self.assertEqual(
-			get_island_assets(self.island),
+			resolve_island(self.island),
 			{"js": f"{assets}/studioIsland-1.js", "css": f"{assets}/style-1.host.css"},
 		)
+
+	def test_a_registered_island_takes_precedence_over_studio(self):
+		script = "/assets/frappe/dist/island/registered.js"
+		with patch("frappe.utils.island.get_assets_json", return_value={f"{self.island}.island.js": script}):
+			self.assertEqual(resolve_island(self.island), {"js": script, "css": None})
 
 	def test_an_app_with_the_setting_off_is_not_an_island(self):
 		self.app.db_set("publish_as_island", 0)
