@@ -39,14 +39,7 @@ const {
 let main = ref(null);
 onClickOutside(main, loose_focus);
 
-// cmd/ctrl + s to save the form
-const { meta_s, ctrl_s, Backspace, meta_backspace, ctrl_backspace } = useMagicKeys();
-whenever(
-	() => meta_s.value || ctrl_s.value,
-	() => {
-		store.save_changes();
-	}
-);
+const { Backspace, meta_backspace, ctrl_backspace } = useMagicKeys();
 
 const activeElement = useActiveElement();
 const notUsingInput = computed(
