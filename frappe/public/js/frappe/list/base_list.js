@@ -697,6 +697,9 @@ class FilterArea {
 		this.debounced_refresh_list_view = () => {
 			// a box filled now goes after the filters added before it, refreshed or not
 			this.filter_list?.order_filters(this.get_standard_filters());
+			// keep the URL and saved filters current, so a reload or Back before the refresh keeps the change;
+			// Clear all saves once at the end, so a part-cleared list can't be saved last
+			this.trigger_refresh && !this.clearing && this.list_view.persist_filters?.();
 			refresh();
 		};
 		this.setup();
@@ -1182,13 +1185,15 @@ class FilterArea {
 			const field = this.list_view.page.fields_dict[key];
 			promises.push(() => field.set_value(""));
 		}
+		this.clearing = true;
 		return frappe.run_serially(promises).then(() => {
 			// last, so the filter count drops once, after the toolbar boxes are empty
 			this.filter_list.clear_filters();
 			this.filter_list.filter_order = [];
 			this.trigger_refresh = true;
-			if (promises.length === 0) {
-				// refresh if there are no standard fields
+			this.clearing = false;
+			// clearing the filter list fires no change, unlike the toolbar boxes
+			if (refresh || promises.length === 0) {
 				this.debounced_refresh_list_view();
 			}
 		});

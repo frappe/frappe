@@ -1243,22 +1243,29 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	before_render() {
 		this.settings.before_render && this.settings.before_render();
 		frappe.model.user_settings.save(this.doctype, "last_view", this.view_name);
-		if (this.list_filter?._applying_layout) {
-			return;
-		}
-		// Layout restore runs in before_refresh; only persist default-layout state here.
-		if (this.list_filter && !this.list_filter._initial_layout_restored) {
-			return;
-		}
-		if (
-			!this.list_filter?.active_layout_name ||
-			this.list_filter.active_layout_name === "default_layout"
-		) {
+		if (this.can_save_filters()) {
 			this.save_view_user_settings({
 				filters: this.filter_area && this.filter_area.get(),
 				sort_by: this.sort_selector && this.sort_selector.sort_by,
 				sort_order: this.sort_selector && this.sort_selector.sort_order,
 			});
+		}
+	}
+
+	can_save_filters() {
+		if (this.list_filter?._applying_layout) return false;
+		// Layout restore runs in before_refresh; only persist default-layout state.
+		if (this.list_filter && !this.list_filter._initial_layout_restored) return false;
+		return (
+			!this.list_filter?.active_layout_name ||
+			this.list_filter.active_layout_name === "default_layout"
+		);
+	}
+
+	persist_filters() {
+		this.update_url_with_filters();
+		if (!this.report_name && this.can_save_filters()) {
+			this.save_view_user_settings({ filters: this.filter_area.get() });
 		}
 	}
 
