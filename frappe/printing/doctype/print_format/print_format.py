@@ -105,6 +105,9 @@ class PrintFormat(Document):
 	def before_save(self):
 		from frappe.utils.pdf_generator.pluto import plutoprint_blockers
 
+		if self.is_locked_standard_format():
+			return
+
 		if self.print_format_for == "Report":
 			self.custom_format = 1
 
@@ -127,13 +130,7 @@ class PrintFormat(Document):
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
-		if (
-			self.standard == "Yes"
-			and not frappe.local.conf.get("developer_mode")
-			and not frappe.flags.in_migrate
-			and not frappe.flags.in_install
-			and not frappe.in_test
-		):
+		if self.is_locked_standard_format():
 			self.validate_standard_format_changes()
 
 		# old_doc_type is required for clearing item cache
@@ -165,6 +162,15 @@ class PrintFormat(Document):
 		self.validate_weasyprint_layout()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
+
+	def is_locked_standard_format(self):
+		return (
+			self.standard == "Yes"
+			and not frappe.local.conf.get("developer_mode")
+			and not frappe.flags.in_migrate
+			and not frappe.flags.in_install
+			and not frappe.in_test
+		)
 
 	def validate_standard_format_changes(self):
 		from frappe.modules.import_file import ignore_values
