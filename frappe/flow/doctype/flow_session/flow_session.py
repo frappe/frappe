@@ -75,6 +75,7 @@ class FlowSession(Document):
 	def validate(self):
 		self._validate_agent_unchanged()
 		self._validate_model_enabled()
+		self._validate_attachments_kept()
 		# stripped as Frappe strips a Select value after validate
 		if cstr(self.general_access).strip() == "Everyone" and self.has_value_changed("general_access"):
 			self.validate_shareable()
@@ -135,6 +136,14 @@ class FlowSession(Document):
 				),
 				title=_("Cannot Share"),
 			)
+
+	def _validate_attachments_kept(self):
+		"""Whether a chat can be shared depends on these rows: one goes only when its file is deleted."""
+		if not (before := self.get_doc_before_save()):
+			return
+		dropped = {row.file for row in before.attachments} - {row.file for row in self.attachments}
+		if dropped and frappe.db.exists("File", {"name": ("in", dropped)}):
+			frappe.throw(_("A file sent to a chat cannot be removed from it."), title=_("Not Allowed"))
 
 	def _validate_model_enabled(self):
 		if not self.model:
