@@ -3,14 +3,7 @@ import { pinia } from "../support/component"
 import { setActivePinia } from "pinia"
 import { reactive } from "vue"
 // @ts-ignore
-import {
-	createDocumentResource,
-	createListResource,
-	createResource,
-	resourcesPlugin,
-	TextInput,
-} from "frappe-ui"
-import { NumberCard } from "frappe-ui/charts"
+import { createDocumentResource, createListResource, createResource, resourcesPlugin } from "frappe-ui"
 
 import PropsEditor from "@/components/PropsEditor.vue"
 import Block from "@/runtime/utils/block"
@@ -28,7 +21,6 @@ describe("props editor", () => {
 	beforeEach(() => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
 		block = getBlockInstance({
 			componentName: "NumberCard",
 			componentProps: { title: "Total Sales", value: 123456, delta: 10, deltaCaption: "vs last month" },
@@ -97,7 +89,6 @@ describe("dynamic value selector", () => {
 	it("lists the fields of a data source and quotes a key that is not an identifier", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
 		const scope = usePageScope() as any
 		scope.resources = {
 			employee: {
@@ -122,7 +113,6 @@ describe("dynamic value selector", () => {
 	it("turns on sync by default only for an empty v-model prop", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { TextInput } })
 		const scope = usePageScope() as any
 		const block = getBlockInstance({
 			componentName: "TextInput",
@@ -169,7 +159,6 @@ describe("dynamic value selector", () => {
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {
 		Block.setComponents(COMPONENTS)
 		setActivePinia(pinia)
-		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
 		const scope = usePageScope() as any
 		scope.pageScriptBindings = {
 			employee: createResource({ url: "get_employee", auto: false, initialData: { name: "HR-EMP-0001" } }),

@@ -6,58 +6,42 @@ import AppRenderer from "@/runtime/AppRenderer.vue"
 import ErrorPage from "@/runtime/pages/ErrorPage.vue"
 import { createAppRouter, type RendererApp, type RouterConfig } from "@/runtime/router/app_router"
 import { initSocket } from "@/runtime/socket"
-import { disposePageLoader } from "@/runtime/pages/pageLoader"
 import type { Socket } from "socket.io-client"
 
-export type InstallOptions = {
-	setup?: (vueApp: App) => void
-	socket?: Socket | null
+type InstallOptions = {
+	setup: (vueApp: App) => void
+	socket: Socket | null
 	boot?: Record<string, unknown>
 }
 
-export type MountOptions = InstallOptions & {
+type MountOptions = {
 	app: RendererApp
-	prepare?: (vueApp: App) => Promise<RouterConfig | undefined>
+	setup: (vueApp: App) => void
+	prepare: (vueApp: App) => Promise<RouterConfig | undefined>
 }
 
-export function installApp(vueApp: App, { setup, socket: suppliedSocket, boot }: InstallOptions): () => void {
-	const socket = suppliedSocket === undefined ? initSocket() : suppliedSocket
-	const pinia = createPinia()
-	vueApp.use(pinia)
-	vueApp.provide("vueApp", vueApp)
-	vueApp.use(resourcesPlugin)
-	vueApp.provide("socket", socket)
-	vueApp.provide("boot", boot)
-	setup?.(vueApp)
-	vueApp.provide("appComponents", vueApp._context.components)
-	return () => {
-		disposePinia(pinia)
-		if (suppliedSocket === undefined) socket?.disconnect()
-	}
-}
-
-export async function mountApp(
-	el: Element | string,
-	{ app, prepare, ...options }: MountOptions,
-): Promise<() => void> {
+export async function mountApp(el: string, { app, setup, prepare }: MountOptions) {
 	const vueApp = createApp(AppRenderer)
-	const dispose = installApp(vueApp, options)
+	installApp(vueApp, { setup, socket: initSocket() })
 
 	try {
-		const router = await createAppRouter(await prepare?.(vueApp), app)
+		const router = await createAppRouter(await prepare(vueApp), app)
 		vueApp.use(router).mount(el)
-		return () => {
-			disposePageLoader(router)
-			vueApp.unmount()
-			dispose()
-		}
 	} catch (error) {
 		console.error(error)
-		const errorApp = createApp(ErrorPage, { error })
-		errorApp.mount(el)
-		return () => {
-			errorApp.unmount()
-			dispose()
-		}
+		createApp(ErrorPage, { error }).mount(el)
 	}
+}
+
+/** Returns a function that disposes the app's stores. */
+export function installApp(vueApp: App, { setup, socket, boot }: InstallOptions) {
+	const pinia = createPinia()
+	vueApp.use(pinia)
+	vueApp.use(resourcesPlugin)
+	vueApp.provide("vueApp", vueApp)
+	vueApp.provide("socket", socket)
+	vueApp.provide("boot", boot)
+	setup(vueApp)
+	vueApp.provide("appComponents", vueApp._context.components)
+	return () => disposePinia(pinia)
 }
