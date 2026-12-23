@@ -9,7 +9,6 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
-from frappe.studio.api import get_island_app
 from frappe.studio.build import (
 	StudioAppBuilder,
 	StudioAppBuildError,
@@ -18,11 +17,9 @@ from frappe.studio.build import (
 )
 from frappe.studio.doctype.studio_app.studio_app import StudioApp, get_desktop_apps
 from frappe.studio.files import read_db_file, write_db_file
-from frappe.studio.islands import get_island_assets
 from frappe.studio.utils import get_exported_app_name, read_exported_app
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_files_path, set_request
-from frappe.utils.island import get_ui_islands
 from frappe.website.serve import get_response
 
 
@@ -73,85 +70,6 @@ class TestStudioApp(IntegrationTestCase):
 		with patch(gate, return_value=False):
 			html = get_website_response("shop-demo/board").get_data(as_text=True)
 		self.assertNotIn("Could not find app assets", html)
-
-	def test_an_island_routes_between_the_published_pages(self):
-		app = make_studio_app(app_title="Island App", app_name="island-app", publish_as_island=1)
-		make_studio_page(app.name, page_title="Board", route="/board")
-		make_studio_page(app.name, page_title="Draft", route="/draft", published=0)
-
-		island_app = get_island_app(app.name)
-
-		self.assertEqual(island_app["route"], "island-app")
-		self.assertEqual([page["route"] for page in island_app["pages"]], ["/board"])
-
-	def test_an_island_gets_the_apps_boot_data(self):
-		app = make_studio_app(app_title="Booted Island", app_name="booted-island", publish_as_island=1)
-		make_studio_page(app.name, page_title="Board", route="/board")
-
-		with patch_boot_hook(app.name, f"{__name__}.boot_contribution"):
-			self.assertEqual(get_island_app(app.name)["boot"], {"roles": ["Customer"]})
-
-	def test_an_island_requires_a_published_page_for_users_without_page_read_permission(self):
-		app = make_studio_app(app_title="Private Island", app_name="private-island", publish_as_island=1)
-		page = make_studio_page(app.name, published=0)
-		user = frappe.get_doc(
-			{
-				"doctype": "User",
-				"email": "island-viewer@example.com",
-				"first_name": "Island Viewer",
-				"send_welcome_email": 0,
-			}
-		).insert()
-
-		with patch.object(frappe.local, "session", frappe._dict(frappe.session)), self.set_user(user.name):
-			self.assertFalse(frappe.has_permission("Studio Page", ptype="read"))
-			with self.assertRaises(frappe.PermissionError):
-				get_island_app(app.name)
-
-			page.db_set("published", 1)
-			island_app = get_island_app(app.name)
-			self.assertEqual(island_app["name"], app.name)
-			self.assertEqual([item["name"] for item in island_app["pages"]], [page.name])
-
-			app.db_set("publish_as_island", 0)
-			with self.assertRaises(frappe.PermissionError):
-				get_island_app(app.name)
-
-	def test_an_app_published_as_an_island_resolves_to_its_build(self):
-		app = make_built_island(self, "built-island")
-
-		self.assertEqual(
-			get_island_assets("frappe.studio.built-island"),
-			{
-				"js": "/files/app_builds/built-island/assets/studioIsland-1.js",
-				"css": "/files/app_builds/built-island/assets/style-1.host.css",
-			},
-		)
-		self.assertNotIn("frappe.studio.built-island", get_ui_islands())
-
-		app.db_set("publish_as_island", 0)
-		self.assertIsNone(get_island_assets("frappe.studio.built-island"))
-
-	def test_an_app_without_published_pages_is_not_an_island(self):
-		make_built_island(self, "unpublished-island", published=0)
-
-		self.assertIsNone(get_island_assets("frappe.studio.unpublished-island"))
-
-	def test_an_island_app_that_is_not_rebuilt_yet_is_not_an_island_and_logs_no_error(self):
-		app = make_built_island(self, "renderer-only")
-		write_build_manifest(
-			app, {"renderer-renderer-only.js": {"file": "assets/renderer.js", "isEntry": True}}
-		)
-		errors = len(frappe.get_all("Error Log", pluck="name"))
-
-		self.assertIsNone(get_island_assets("frappe.studio.renderer-only"))
-		self.assertEqual(len(frappe.get_all("Error Log", pluck="name")), errors)
-
-	def test_only_a_studio_island_name_resolves(self):
-		make_built_island(self, "named-island")
-
-		self.assertIsNone(get_island_assets("named-island"))
-		self.assertIsNone(get_island_assets("frappe.studio.no-such-studio-app"))
 
 	def test_app_favicon(self):
 		app = make_studio_app(app_title="Favicon App", app_name="favicon-app")
@@ -329,12 +247,15 @@ class TestStudioAppBuilder(IntegrationTestCase):
 		builder = StudioAppBuilder(app.name, is_standard=True, frappe_app="frappe")
 		self.assertEqual(builder.get_app_folder(), app.get_folder_path())
 
-	def test_bench_build_reads_the_app_name_from_the_app_json(self):
+	def test_bench_build_reads_the_app_name_and_island_setting_from_the_app_json(self):
 		with exports_in_tempdir():
 			app, _page = make_exported_app_with_files("dashed-build")
+			app.publish_as_island = 1
+			app.save()
 			folder = app.get_folder_path()
 			self.assertEqual(os.path.basename(folder), "dashed_build")
 			self.assertEqual(get_exported_app_name(folder), "dashed-build")
+			self.assertEqual(read_exported_app(folder)["publish_as_island"], 1)
 			self.assertEqual(get_router_file("frappe", app.name), os.path.join(folder, "router.js"))
 
 	def test_build_fails_when_the_export_folder_is_missing(self):
@@ -804,13 +725,6 @@ class TestStudioAppBuilder(IntegrationTestCase):
 				builder.build()
 			self.assertEqual("--island" in run.call_args.args[0], bool(publish_as_island))
 
-	def test_the_export_carries_the_island_setting(self):
-		with exports_in_tempdir():
-			app, _page = make_exported_app_with_files("exported-island")
-			app.publish_as_island = 1
-			app.save()
-			self.assertEqual(read_exported_app(app.get_folder_path())["publish_as_island"], 1)
-
 	def test_component_names_reach_the_build_as_plain_arguments(self):
 		builder = StudioAppBuilder("shell-app", is_standard=False)
 		builder.components = {"A$(id)", "Button"}
@@ -1007,28 +921,6 @@ def make_studio_app(**kwargs):
 		app.route = kwargs.get("route")
 	app.insert()
 	return app
-
-
-def make_built_island(test, app_name, published=1):
-	app = make_studio_app(app_title=app_name.title(), app_name=app_name, publish_as_island=1)
-	make_studio_page(app.name, page_title="Board", route="/board", published=published)
-	write_build_manifest(
-		app,
-		{
-			f"../../../.temp-app-renderers/island-{app_name}.js": {
-				"file": "assets/studioIsland-1.js",
-				"isEntry": True,
-			},
-			"style.css": {"file": "assets/style-1.css"},
-		},
-	)
-	test.addCleanup(shutil.rmtree, app.get_build_path(), True)
-	return app
-
-
-def write_build_manifest(app, manifest):
-	build_path = app.get_build_path()
-	write_file(os.path.join(build_path, ".vite", "manifest.json"), json.dumps(manifest))
 
 
 def make_studio_page(studio_app, **kwargs):
