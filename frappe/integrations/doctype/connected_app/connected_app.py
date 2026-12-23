@@ -232,7 +232,7 @@ def callback(code: str | None = None, state: str | None = None):
 	connected_app = frappe.get_doc("Connected App", path[3])
 	token_cache = frappe.get_doc("Token Cache", connected_app.name + "-" + frappe.session.user)
 
-	if state != token_cache.state:
+	if not state or state != token_cache.state:
 		frappe.throw(_("Invalid token state! Check if the token has been created by the OAuth user."))
 
 	oauth_session = connected_app.get_oauth2_session(init=True)
