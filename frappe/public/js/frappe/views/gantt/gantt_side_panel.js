@@ -63,8 +63,9 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	/** For a view that is taken off its page. */
 	destroy() {
-		this.warn_on_leave(false);
-		this.remove_controls();
+		this.destroyed = true;
+		this.el.hidden = true;
+		this.clear();
 		this.drop_back_entry();
 		removeEventListener("popstate", this.on_back, true);
 	}
@@ -211,13 +212,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.view.timeline?.update_size();
 		this.drop_back_entry();
 		this.view.timeline?.set_preview(null);
-		this.remove_controls();
-		this.task = null;
-		this.mode = null;
-		this.rows_id = (this.rows_id || 0) + 1;
-		this.draft = null;
-		this.loaded = null;
-		this.warn_on_leave(false);
+		this.clear();
 		this.view.timeline?.set_selected(null);
 		// after the desk's own Escape, which takes the focus off everything
 		if (!had_focus) return;
@@ -225,6 +220,17 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			if (task) this.view.timeline.focus_task(task.id);
 			else if (mode) this.view.focus_row_button(mode);
 		});
+	}
+
+	/** Replies still on their way find nothing to update. */
+	clear() {
+		this.remove_controls();
+		this.task = null;
+		this.mode = null;
+		this.rows_id = (this.rows_id || 0) + 1;
+		this.draft = null;
+		this.loaded = null;
+		this.warn_on_leave(false);
 	}
 
 	before_unload = (event) => {
@@ -247,6 +253,8 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	}
 
 	confirm_discard(proceed) {
+		// a save that fails after the view is gone would open the panel again
+		if (this.destroyed) return;
 		if (!this.is_dirty() || (this.is_saving() && !this.edited_since_save())) return proceed();
 		const dialog = frappe.confirm(
 			__("Your changes in the side panel are not saved yet. Discard them?"),
@@ -254,7 +262,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 				this.draft = null;
 				this.warn_on_leave(false);
 				this.view.timeline?.set_preview(null);
-				proceed();
+				if (!this.destroyed) proceed();
 			},
 			null,
 			__("Discard"),
@@ -389,10 +397,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 
 	render() {
 		this.remove_controls();
-		// a tooltip is not in the panel, so it would stay when its button goes
-		$(this.el)
-			.find(".es-button, .gantt-panel-lock, .gantt-panel-details > *")
-			.each((_, el) => $(el).data("es-tooltip")?.destroy());
+		this.remove_tooltips(this.el);
 		this.el.replaceChildren();
 		this.schedule_el = this.lock_el = this.progress_bar = null;
 		this.fields_el = this.footer_el = null;
@@ -466,12 +471,7 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 			};
 		} else {
 			this.lock_el = $(frappe.utils.icon("lock", "sm"))[0];
-			this.lock_el.classList.add(
-				"gantt-panel-lock",
-				"shrink-0",
-				"ms-auto",
-				"text-ink-gray-5"
-			);
+			this.lock_el.classList.add("shrink-0", "ms-auto", "me-0", "text-ink-gray-5");
 			this.lock_el.setAttribute("tabindex", "0");
 			this.lock_el.setAttribute("role", "img");
 			frappe.ui.tooltip(this.lock_el, { text: this.lock_text(this.item()) });
@@ -527,10 +527,20 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 		this.update_state();
 	}
 
+	/** An open tooltip is not in the panel, so it would stay when its element goes. */
+	remove_tooltips(el) {
+		$(el)
+			.find("*")
+			.each((_, child) => $(child).data("es-tooltip")?.destroy());
+	}
+
 	/** Keeps what is shown when it is the same: focus stays, and it is not read out again. */
 	fill(el, parts) {
 		const html = parts.map((part) => part.outerHTML).join("");
-		if (html !== el.shown) el.replaceChildren(...parts);
+		if (html !== el.shown) {
+			this.remove_tooltips(el);
+			el.replaceChildren(...parts);
+		}
 		el.shown = html;
 	}
 

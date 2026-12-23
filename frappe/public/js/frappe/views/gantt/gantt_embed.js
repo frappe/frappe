@@ -50,20 +50,32 @@ frappe.views.GanttEmbed = class GanttEmbed extends frappe.views.GanttView {
 	}
 
 	show() {
-		this.ready = super.show();
+		this.ready = super.show().catch((error) => {
+			if (!this.destroyed) throw error;
+		});
 		return this.ready;
+	}
+
+	/** Startup stops at its next step once the host has removed the chart. */
+	stop_if_destroyed() {
+		if (this.destroyed) throw new Error("GanttEmbed was destroyed");
 	}
 
 	setup_defaults() {
 		return super.setup_defaults().then(() => {
+			this.stop_if_destroyed();
 			// not a route: the list's checks for "still on this page" never match it
 			this.page_name = null;
 		});
 	}
 
-	/** Every dependency shows: the footer has no switch for them here. */
+	render() {
+		if (!this.destroyed) super.render();
+	}
+
+	/** Dependencies show until the user turns them off. */
 	get view_user_settings() {
-		return { ...this.user_settings[SETTINGS_KEY], gantt_show_links: 1 };
+		return { gantt_show_links: 1, ...this.user_settings[SETTINGS_KEY] };
 	}
 
 	save_view_user_settings(obj) {
@@ -74,21 +86,9 @@ frappe.views.GanttEmbed = class GanttEmbed extends frappe.views.GanttView {
 		return false;
 	}
 
-	links_switch() {
-		return "";
-	}
-
-	get footer_choices() {
-		return super.footer_choices.filter(({ key }) => key !== "links");
-	}
-
 	/** None until the user picks some in the host page's settings. */
 	get default_footer_items() {
 		return [];
-	}
-
-	row_choices(in_menu = false) {
-		return super.row_choices(in_menu).filter(({ key }) => this.shows_in_footer(key));
 	}
 
 	missing_text() {
@@ -96,6 +96,7 @@ frappe.views.GanttEmbed = class GanttEmbed extends frappe.views.GanttView {
 	}
 
 	check_permissions() {
+		this.stop_if_destroyed();
 		if (!this.has_permissions()) {
 			frappe.throw(__("Not permitted to view {0}", [__(this.doctype)]));
 		}
@@ -136,7 +137,7 @@ frappe.views.GanttEmbed = class GanttEmbed extends frappe.views.GanttView {
 	/** Filters on top of the fixed ones, e.g. from the host's search box. */
 	set_filters(filters) {
 		this.extra_filters = filters || [];
-		return this.ready.then(() => !this.destroyed && this.refresh());
+		return this.ready.then(() => !this.destroyed && this.refresh_now());
 	}
 
 	set_group_by(fieldname) {

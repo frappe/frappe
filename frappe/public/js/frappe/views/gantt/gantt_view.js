@@ -1705,7 +1705,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.update_group_button();
 		this.save_view_user_settings({ grouping });
 		this.last_args = null;
-		return this.refresh();
+		return this.refresh_now();
 	}
 
 	setup_sort_selector() {
@@ -3783,7 +3783,9 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			},
 			render_input: true,
 		}));
-		control.set_value(this.view_user_settings.gantt_show_links ? 1 : 0);
+		// the settings are as they were when the view opened; the timeline has the current state
+		const show_links = this.timeline?.show_links ?? this.view_user_settings.gantt_show_links;
+		control.set_value(show_links ? 1 : 0);
 		$wrapper
 			.find(".switch-control")
 			.attr("title", __("Show a line for each row that waits for another"));
