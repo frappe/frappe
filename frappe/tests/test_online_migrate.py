@@ -94,7 +94,10 @@ class TestAlter(IntegrationTestCase):
 			self.skipTest("MariaDB only")
 		frappe.db.sql_ddl(f"CREATE OR REPLACE TABLE `{TABLE}` (name INT PRIMARY KEY, a VARCHAR(140))")
 		self.addCleanup(frappe.db.sql_ddl, f"DROP TABLE IF EXISTS `{TABLE}`")
-		self.enterContext(patch.object(online_migrate, "LOCK_BUDGET_SECONDS", 0.3))
+		timeout = frappe.db.sql("SELECT @@lock_wait_timeout")[0][0]
+		self.addCleanup(frappe.db.sql, "SET SESSION lock_wait_timeout = %s", timeout)
+		self.enterContext(patch.object(frappe.db, "_ddl_retry_seconds", 0))
+		frappe.db.yield_ddl_to_transactions(0.3)
 
 	def get_columns(self) -> list[str]:
 		return [row[0] for row in frappe.db.sql(f"SHOW COLUMNS FROM `{TABLE}`")]
@@ -116,6 +119,24 @@ class TestAlter(IntegrationTestCase):
 
 		OnlineMigration._alter(TABLE, ["ADD COLUMN b INT"], "INSTANT")
 		self.assertIn("b", self.get_columns())
+
+	def test_an_index_added_by_an_app_does_not_kill_a_users_transaction(self):
+		frappe.db.sql_ddl(f"INSERT INTO `{TABLE}` VALUES (1, 'before')")
+		with self.secondary_connection():
+			frappe.db.begin()
+			frappe.db.sql(f"SELECT * FROM `{TABLE}`")
+			user = frappe.local.db
+
+		def write_and_commit(_seconds):
+			user.sql(f"UPDATE `{TABLE}` SET a = 'after'")
+			user.commit()
+
+		with patch("frappe.database.mariadb.database.time.sleep", side_effect=write_and_commit) as sleep:
+			frappe.db.sql_ddl(f"ALTER TABLE `{TABLE}` ADD INDEX a_index (a)")
+
+		sleep.assert_called_once()
+		self.assertEqual(frappe.db.sql(f"SELECT a FROM `{TABLE}`")[0][0], "after")
+		self.assertTrue(frappe.db.has_index(TABLE, "a_index"))
 
 	def test_a_change_that_rebuilds_the_table_is_refused(self):
 		with self.assertRaises(RequiresMaintenance):

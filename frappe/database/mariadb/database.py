@@ -1,5 +1,6 @@
 import datetime
 import re
+import time
 from contextlib import contextmanager
 
 import MySQLdb
@@ -228,6 +229,27 @@ class MariaDBDatabase(MariaDBConnectionUtil, MariaDBExceptionUtil, Database):
 	}
 	default_port = "3306"
 	MAX_ROW_SIZE_LIMIT = 65_535  # bytes
+
+	_ddl_retry_seconds = 0
+
+	def yield_ddl_to_transactions(self, retry_seconds: float) -> None:
+		"""Let users keep writing while this connection changes tables.
+
+		DDL that waits for a transaction makes MariaDB kill that transaction as a deadlock once it writes to a
+		table it has read. So DDL gives up at once, and `sql_ddl` tries again for `retry_seconds`.
+		"""
+		self.sql("SET SESSION lock_wait_timeout = 0")
+		self._ddl_retry_seconds = retry_seconds
+
+	def sql_ddl(self, query, debug=False):
+		deadline = time.monotonic() + self._ddl_retry_seconds
+		while True:
+			try:
+				return super().sql_ddl(query, debug=debug)
+			except frappe.QueryTimeoutError:
+				if time.monotonic() >= deadline:
+					raise
+				time.sleep(0.1)
 
 	def setup_type_map(self):
 		self.db_type = "mariadb"
