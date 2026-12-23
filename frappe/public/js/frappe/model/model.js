@@ -710,6 +710,7 @@ $.extend(frappe.model, {
 				title = `${value} (${docname})`;
 			}
 		}
+<<<<<<< HEAD
 		frappe.confirm(__("Permanently delete {0}?", [title.bold()]), function () {
 			return frappe.call({
 				method: "frappe.client.delete",
@@ -728,6 +729,32 @@ $.extend(frappe.model, {
 				},
 			});
 		});
+=======
+		title = frappe.utils.escape_html(title);
+		// destructive: red primary via frappe.warn, not a neutral confirm
+		frappe.warn(
+			__("Confirm"),
+			__("Permanently delete {0}?", [title.bold()]),
+			function () {
+				const path = `${encodeURIComponent(doctype)}/${encodeURIComponent(docname)}`;
+				return frappe.call({
+					url: `/api/v2/document/${path}/`,
+					type: "DELETE",
+					api_version: "v2",
+					freeze: true,
+					freeze_message: __("Deleting {0}...", [title]),
+					callback: function (r, rt) {
+						if (!r.exc) {
+							frappe.utils.play_sound("delete");
+							frappe.model.delete_from_locals(doctype, docname);
+							if (callback) callback(r, rt);
+						}
+					},
+				});
+			},
+			__("Delete")
+		);
+>>>>>>> d24fc1b (fix: show the record title as text in the delete dialog)
 	},
 
 	rename_doc: function (doctype, docname, callback) {
