@@ -1630,27 +1630,39 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 			self.assertFalse(frappe.db.get_value("User", user.name, "reset_password_key"))
 
-	def test_email_change_by_someone_else_is_mailed_to_the_old_email(self):
+	def test_email_change_is_mailed_to_the_old_email(self):
+		def mails_to(email):
+			return frappe.db.count("Email Queue Recipient", {"recipient": email})
+
 		def change_email(user, new_email):
 			"""Change the email; returns whether a mail went to the old email."""
 			user.reload()
 			old_email = user.email
+			sent_before = mails_to(old_email)
 			user.email = new_email
-			with patch("frappe.sendmail") as sendmail:
-				user.save(ignore_permissions=True)
-			return any(call.kwargs.get("recipients") == [old_email] for call in sendmail.call_args_list)
+			user.save(ignore_permissions=True)
+			return mails_to(old_email) > sent_before
+
+		def alerts(user):
+			return frappe.db.count(
+				"Notification Log", {"for_user": user.name, "subject": ("like", "Your email was changed%")}
+			)
 
 		with test_user(roles=[], generated_id=True) as user:
 			self.assertTrue(change_email(user, "_test_changed_by_admin@example.com"))
-			self.assertTrue(
-				frappe.db.exists(
-					"Notification Log",
-					{"for_user": user.name, "subject": ("like", "Your email was changed%")},
-				)
-			)
+			self.assertEqual(alerts(user), 1)
 
 			with self.set_user(user.name):
-				self.assertFalse(change_email(user, "_test_changed_myself@example.com"))
+				self.assertTrue(change_email(user, "_test_changed_myself@example.com"))
+			self.assertEqual(alerts(user), 1)
+
+			current_code, new_code = self.request_email_change_codes(
+				user, "_test_changed_with_codes@example.com"
+			)
+			sent_before = mails_to(user.email)
+			with self.set_user(user.name):
+				confirm_email_change(current_code, new_code)
+			self.assertEqual(mails_to(user.email), sent_before)
 
 			frappe.flags.in_import = True
 			try:
