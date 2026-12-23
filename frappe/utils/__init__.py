@@ -703,7 +703,7 @@ def is_doc_method_endpoint(method: str) -> bool:
 	"""True when document method `method` is called through the API (directly, via run_doc_method or run_method)."""
 	if is_endpoint_call(method):
 		return True
-	if is_endpoint_call("run_doc_method"):
+	if is_endpoint_call("run_doc_method") or is_endpoint_call("frappe.handler.run_doc_method"):
 		return frappe.form_dict.get("method") == method
 	return _get_resource_run_method() == method
 
@@ -713,7 +713,8 @@ def _get_resource_run_method() -> str | None:
 	request = getattr(frappe.local, "request", None)
 	if not request or not request.path.startswith(("/api/resource/", "/api/v1/resource/")):
 		return None
-	params = request.get_json(silent=True) if request.is_json else {**request.args, **request.form}
+	has_json_body = request.is_json and request.get_data()
+	params = request.get_json(silent=True) if has_json_body else {**request.args, **request.form}
 	return params.get("run_method") if isinstance(params, dict) else None
 
 

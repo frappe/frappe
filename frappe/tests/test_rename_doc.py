@@ -435,6 +435,8 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 	def test_force_ignored_via_run_doc_method(self):
 		self.assert_rename_blocked("/api/method/run_doc_method", cmd="run_doc_method", method="rename")
 		self.assert_rename_blocked("/api/v2/method/run_doc_method", method="rename")
+		cmd = "frappe.handler.run_doc_method"
+		self.assert_rename_blocked(f"/api/method/{cmd}", cmd=cmd, method="rename")
 
 	def test_force_ignored_via_v2_document_method(self):
 		doc = self.docs[0]
@@ -446,7 +448,11 @@ class TestRenameForceFromAPI(IntegrationTestCase):
 			f"/api/resource/{self.doctype}/{doc.name}",
 			f"/api/v1/resource/{self.doctype}/{doc.name}",
 		):
-			for body in ({"json": {"run_method": "rename"}}, {"data": {"run_method": "rename"}}):
+			for body in (
+				{"json": {"run_method": "rename"}},
+				{"data": {"run_method": "rename"}},
+				{"query_string": {"run_method": "rename"}, "content_type": "application/json"},
+			):
 				self.assert_rename_blocked(path, body=body)
 
 	def test_force_ignored_for_merge_via_api(self):
