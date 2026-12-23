@@ -57,6 +57,7 @@ class FlowAgent(Document):
 
 		additional_instructions: DF.LongText | None
 		app: DF.Data | None
+		chat_access: DF.Literal["Flow Users", "Website Users", "Guests"]
 		description: DF.SmallText | None
 		enabled: DF.Check
 		instructions: DF.LongText
@@ -64,7 +65,6 @@ class FlowAgent(Document):
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
 		max_iterations: DF.Int
 		model: DF.Link
-		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
 		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]
@@ -123,7 +123,7 @@ class FlowAgent(Document):
 				"description",
 				"instructions",
 				"max_iterations",
-				"public",
+				"chat_access",
 				"session_retention_days",
 				"tools",
 				# the site may add skills and knowledge to the assistant

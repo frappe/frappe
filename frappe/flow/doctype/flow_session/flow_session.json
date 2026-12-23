@@ -13,7 +13,7 @@
   "approval_mode",
   "general_access",
   "last_synced_seq",
-  "guest_token",
+  "chat_token",
   "section_break_transcript",
   "transcript_html",
   "messages",
@@ -94,11 +94,11 @@
    "read_only": 1
   },
   {
-   "description": "Hash of the key that opens a guest chat with a public agent.",
-   "fieldname": "guest_token",
+   "description": "Hash of the key that opens a chat started through the guest API.",
+   "fieldname": "chat_token",
    "fieldtype": "Data",
    "hidden": 1,
-   "label": "Guest Token",
+   "label": "Chat Token",
    "no_copy": 1,
    "read_only": 1
   },
@@ -139,7 +139,7 @@
    "link_fieldname": "session"
   }
  ],
- "modified": "2026-11-20 12:00:00",
+ "modified": "2026-12-23 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Session",

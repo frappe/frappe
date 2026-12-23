@@ -214,9 +214,9 @@ class Relay:
 
 
 async def can_stream(socket: Socket, session: str, token: object) -> bool:
-	"""Whether the site lets this socket read the chat. Every guest chat is Guest's, so the
-	token its start gave opens it. The site is sent the token's hash: the address of a GET may
-	be logged."""
+	"""Whether the site lets this socket read the chat. A chat of the guest API is opened by
+	the token its start gave. The site is sent the token's hash: the address of a GET may be
+	logged."""
 	if not isinstance(token, str) or not token:
 		return await socket.has_permission("Flow Session", session)
 	try:

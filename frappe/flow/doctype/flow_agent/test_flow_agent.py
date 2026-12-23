@@ -228,6 +228,7 @@ class TestFlowAgentSystemGenerated(IntegrationTestCase):
 		for field, value, error in (
 			("is_system_generated", 0, "Cannot remove the system-generated flag"),
 			("instructions", "Be verbose.", "Cannot change Instructions"),
+			("chat_access", "Guests", "Cannot change Chat Access"),
 			("description", "Finds things.", "Cannot change Description"),
 			("tools", [{"tool": "frappe/read"}], "Cannot change Tools"),
 			("skills", [{"skill": skill}], "Cannot change Skills"),
