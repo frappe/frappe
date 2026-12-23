@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import frappe
 import frappe.utils
@@ -147,14 +147,6 @@ class PrintFormat(Document):
 	def validate(self):
 		from frappe.utils.print_utils import get_pdf_generators, resolve_pdf_generator
 
-		known = get_pdf_generators()
-		if not self.pdf_generator:
-			generator = resolve_pdf_generator(self)
-			if generator in known:
-				self.pdf_generator = generator
-		elif self.pdf_generator not in known:
-			self.pdf_generator = "chrome"
-
 		if (
 			self.standard == "Yes"
 			and not frappe.local.conf.get("developer_mode")
@@ -162,7 +154,15 @@ class PrintFormat(Document):
 			and not frappe.flags.in_install
 			and not frappe.in_test
 		):
-			frappe.throw(frappe._("Standard Print Format cannot be updated"))
+			self.validate_standard_format_changes()
+		else:
+			known = get_pdf_generators()
+			if not self.pdf_generator:
+				generator = resolve_pdf_generator(self)
+				if generator in known:
+					self.pdf_generator = generator
+			elif self.pdf_generator not in known:
+				self.pdf_generator = "chrome"
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
@@ -214,6 +214,26 @@ class PrintFormat(Document):
 		else:
 			return
 		frappe.throw(message, title=_("PDF cannot be saved on submit"))
+
+	def validate_standard_format_changes(self):
+		from frappe.modules.import_file import ignore_values
+
+		def app_values(doc):
+			values = doc.as_dict(
+				no_default_fields=True,
+				convert_dates_to_str=True,
+				no_child_table_fields=True,
+				no_private_properties=True,
+			)
+			for fieldname in ignore_values.get(self.doctype, ()):
+				values.pop(fieldname, None)
+			return values
+
+		before = self.get_doc_before_save()
+		if not before or app_values(self) != app_values(before):
+			frappe.throw(_("Standard Print Format cannot be updated"))
+
+		self.modified = frappe.utils.get_datetime(before.modified) + timedelta(microseconds=1)
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
