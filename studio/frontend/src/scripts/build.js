@@ -210,7 +210,6 @@ export function mount(el, context) {
 }`
 }
 
-// What the full page and the island share: the app's components, scripts and router config.
 function getAppContent(componentSources, pageScripts = [], routerFile = null, componentScripts = {}) {
 	const {
 		frappeUIComponents,

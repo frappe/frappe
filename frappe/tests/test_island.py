@@ -73,8 +73,6 @@ def resolves_a_site_island(name):
 
 
 class TestHookedIslands(IntegrationTestCase):
-	"""An `island_assets` hook resolves islands built outside the bench build, by name."""
-
 	def setUp(self):
 		self.enterContext(patch("frappe.utils.island.get_assets_json", return_value={}))
 		self.enterContext(self.patch_hooks({"island_assets": [f"{HERE}.resolves_a_site_island"]}))

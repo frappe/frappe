@@ -123,7 +123,6 @@ class TestStudioApp(IntegrationTestCase):
 				"css": "/files/app_builds/built-island/assets/style-1.host.css",
 			},
 		)
-		# desk lists islands from boot, and does not hold Studio apps
 		self.assertNotIn("frappe.studio.built-island", get_ui_islands())
 
 		app.db_set("publish_as_island", 0)

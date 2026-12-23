@@ -48,7 +48,6 @@ def get_app_boot(app_name: str) -> dict:
 
 @frappe.whitelist(methods=["GET"])
 def get_island_app(app_name: str) -> dict:
-	"""The route, home and published pages an app's island routes between, and the app's boot data."""
 	validate_app_viewer_access(app_name)
 	app = frappe.get_doc("Studio App", app_name)
 	pages = frappe.get_all(

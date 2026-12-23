@@ -86,7 +86,6 @@ def get_island_assets(name: str) -> dict:
 
 
 def get_hooked_island_assets(name: str) -> dict | None:
-	"""The assets of an island an app built on this site, from the first `island_assets` hook that knows it."""
 	for method in frappe.get_hooks("island_assets"):
 		if assets := frappe.get_attr(method)(name):
 			return assets

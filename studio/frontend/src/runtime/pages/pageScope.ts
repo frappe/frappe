@@ -33,7 +33,6 @@ export function createPageScope(
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
 	registeredComponents: Record<string, any> = {},
 	socket: Socket | null = null,
-	// an island's boot data; a full page and the editor fall back to the global `boot`
 	boot?: Record<string, unknown>,
 ) {
 	const resources = ref<Record<string, Resource>>({})
