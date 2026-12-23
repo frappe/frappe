@@ -9,7 +9,9 @@ from frappe.tests import IntegrationTestCase
 class TestListViewSettings(IntegrationTestCase):
 	def test_quick_filters_for_everyone(self):
 		custom_field = create_custom_field(
-			"ToDo", {"fieldname": "test_quick_filter", "label": "Test Quick Filter", "fieldtype": "Data"}
+			"ToDo",
+			{"fieldname": "test_quick_filter", "label": "Test Quick Filter", "fieldtype": "Data"},
+			is_system_generated=False,
 		)
 		self.addCleanup(custom_field.delete)
 
