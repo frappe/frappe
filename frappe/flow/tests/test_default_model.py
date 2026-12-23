@@ -133,7 +133,7 @@ class TestAppAgentFollowsTheDefault(DefaultModelCase):
 		self.assertEqual(lead.subagent_configs(None, {})[0]["model"], "openai/gpt-4o-mini")
 
 	def test_a_guest_chat_without_a_model_is_refused(self):
-		frappe.db.set_value("Flow Agent", AGENT, "public", 1)
+		frappe.db.set_value("Flow Agent", AGENT, "chat_access", "Guests")
 		frappe.set_user("Guest")
 		with self.assertRaisesRegex(frappe.ValidationError, "has no model"):
 			guest.start(AGENT)
