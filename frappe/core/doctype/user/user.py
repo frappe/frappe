@@ -512,7 +512,7 @@ class User(Document):
 			template="email_changed_notice",
 			args={
 				"changed_by": escape_html(f"{get_fullname(frappe.session.user)} ({get_email_address()})"),
-				"new_email": self.email,
+				"new_email": escape_html(self.email),
 				"app_name": get_brand_name() or _("Frappe"),
 			},
 			with_container=True,
@@ -1808,7 +1808,7 @@ def _send_email_change_code(request: dict, step: str, code: str) -> None:
 			"code": code,
 			"minutes": EMAIL_CHANGE_CODE_EXPIRY_MINUTES,
 			"app_name": app_name,
-			"new_email": request["new_email"],
+			"new_email": escape_html(request["new_email"]),
 		},
 		with_container=True,
 		wrapper="templates/emails/auth_email.html",
