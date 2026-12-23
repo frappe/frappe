@@ -48,7 +48,7 @@ A document that goes with goods shows quantities and no prices. A document that 
 - **Words:** "Bill to", "Amount due". Not the field's own label when it reads like a database. Never invent a tax number, bank account or slogan.
 - **Leave out** system fields: naming series, owner, internal links, settings that only the office needs.
 
-When you change an existing format, change only what was asked. When asked to improve it, keep the content and fix sizes, spacing, columns and totals with these rules.
+When you change an existing format, change only what was asked. When asked to improve it, keep the content and fix sizes, spacing, columns and totals with these rules. A default layout, which lists nearly every field of the DocType, is not a design: rebuild it with only what the reader needs, and leave out fields that are empty in the records you read.
 
 ## Checklist
 
