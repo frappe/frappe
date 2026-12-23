@@ -20,6 +20,7 @@ from frappe.studio.utils import (
 	get_exported_app_folders,
 	get_exported_app_name,
 	get_studio_folder,
+	read_exported_app,
 	walk_blocks,
 )
 from frappe.utils import get_files_path
@@ -49,6 +50,7 @@ class StudioAppBuilder:
 	def __init__(self, studio_app: str, is_standard: bool, frappe_app: str | None = None):
 		self.app_name = studio_app
 		self.is_standard = is_standard
+		self.publish_as_island = False
 		self.frappe_app = frappe_app
 		self.components = set()
 		self.studio_component_blocks = {}
@@ -85,6 +87,7 @@ class StudioAppBuilder:
 					f"No export folder found for app '{self.app_name}'",
 					f"Expected the exported app at {self.app_folder}.",
 				)
+			self.publish_as_island = bool(read_exported_app(self.app_folder).get("publish_as_island"))
 			self.get_app_components_from_files()
 			self._validate_components_resolved()
 			self.get_page_scripts_from_files()
@@ -96,6 +99,9 @@ class StudioAppBuilder:
 			self.tailwind_content = get_tailwind_content(self.app_folder)
 			self._run_vite_build()
 		else:
+			self.publish_as_island = bool(
+				frappe.db.get_value("Studio App", self.app_name, "publish_as_island")
+			)
 			with tempfile.TemporaryDirectory() as temp_root:
 				# The same `studio/<app>/` layout as an export: the `@app/` resolver finds this
 				# path segment in the importing file's path.
@@ -200,6 +206,9 @@ class StudioAppBuilder:
 
 		if not self.is_standard:
 			command += ["--database-app"]
+
+		if self.publish_as_island:
+			command += ["--publish-as-island"]
 
 		studio_app_path = frappe.get_app_source_path("frappe", "studio", "frontend")
 		result = subprocess.run(

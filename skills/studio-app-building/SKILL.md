@@ -11,7 +11,7 @@ optional `Studio Page Resource` rows, and page logic.
 - Read [RULES.md](RULES.md) before writing bindings, events, or styles.
 - Read [DESIGN.md](DESIGN.md) before building or restyling a page.
 - Read [ROUTING.md](ROUTING.md) when working on navigation, redirects, guards,
-  or `boot` data.
+  `boot` data, or apps published as islands.
 - Read [BUILT_IN_COMPONENTS.md](BUILT_IN_COMPONENTS.md) before choosing
   components. It lists the built-in components and shows how to get the full
   props of one.

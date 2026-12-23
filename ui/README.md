@@ -191,7 +191,7 @@ import Island from "@framework/ui/island/Island.vue";
 </template>
 ```
 
-`name` is the island's name. The component resolves it through `frappe.utils.island.get_island_assets`. Every attribute but `name` and `context` is the island's props object. A change to it updates the island in place. `class` and `style` stay on the host element. `context` is what `useHost()` returns inside the island. The mount contract adds `theme` to it. `@error` fires with the `Error` when a load fails, and the component then renders nothing.
+`name` is the island's name. The component resolves it through `frappe.utils.island.get_island_assets`, which also finds Studio apps published as islands under `frappe.studio.<app_name>`. See [decision 0019](island/decisions/0019-resolve-studio-islands-on-demand.md). Every attribute but `name` and `context` is the island's props object. A change to it updates the island in place. `class` and `style` stay on the host element. `context` is what `useHost()` returns inside the island. The mount contract adds `theme` to it. `@error` fires with the `Error` when a load fails, and the component then renders nothing.
 
 The component imports Vue and nothing else, so an app on an older frappe-ui can still host an island.
 

@@ -20,6 +20,8 @@ export interface StudioApp {
 	favicon?: string
 	/**	Show on Desktop : Check */
 	show_on_desktop: 0 | 1
+	/**	Publish as Island : Check */
+	publish_as_island: 0 | 1
 	/**	Is Standard : Check */
 	is_standard: 0 | 1
 	/**	Frappe App : Target Frappe App for export */

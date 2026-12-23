@@ -93,6 +93,13 @@ describe("settings dialog", () => {
 		cy.get("img[alt='App Favicon']").should("have.attr", "src").and("include", "favicon.png")
 	})
 
+	it("publishes the app as an island", () => {
+		cy.wrap(null).then(() => store.openSettings("app"))
+		cy.get("[role=switch][aria-label='Publish as Island']").click()
+		cy.wait("@save")
+		cy.get_doc("Studio App", APP_NAME).its("data.publish_as_island").should("eq", 1)
+	})
+
 	it("sets the app home", () => {
 		cy.wrap(null).then(() => store.openSettings("app"))
 		cy.contains("label", "App Home").parent().find("button").click()

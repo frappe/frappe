@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import frappe
+import frappe.sessions
 from frappe.tests import IntegrationTestCase
 from frappe.utils.island import get_island_assets, get_ui_islands, page_island_name
 
@@ -64,8 +65,12 @@ class TestUiIslandsRegistry(IntegrationTestCase):
 
 	def test_the_registry_reaches_the_browser_through_boot(self):
 		# The desk loader resolves island names on the client, so boot must carry them.
-		with patch.object(frappe.local, "request", None, create=True):
+		with (
+			patch("frappe.studio.islands.get_island_assets") as resolve_studio,
+			patch.object(frappe.local, "request", None, create=True),
+		):
 			self.assertIn("ui_islands", frappe.sessions.get())
+		resolve_studio.assert_not_called()
 
 
 class TestPageIslandName(IntegrationTestCase):
