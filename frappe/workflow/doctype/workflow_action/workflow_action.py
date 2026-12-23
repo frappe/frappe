@@ -317,7 +317,15 @@ def update_completed_workflow_actions_using_role(user=None, workflow_action=None
 def get_next_possible_transitions(workflow_name, state, doc=None):
 	transitions = frappe.get_all(
 		"Workflow Transition",
-		fields=["allowed", "action", "state", "allow_self_approval", "next_state", "condition"],
+		fields=[
+			"allowed",
+			"action",
+			"state",
+			"allow_self_approval",
+			"send_email_to_creator",
+			"next_state",
+			"condition",
+		],
 		filters=[["parent", "=", workflow_name], ["state", "=", state]],
 	)
 
