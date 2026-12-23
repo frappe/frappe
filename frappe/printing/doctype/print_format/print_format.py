@@ -127,11 +127,6 @@ class PrintFormat(Document):
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
-<<<<<<< HEAD
-=======
-		from frappe.utils.print_utils import get_pdf_generators, resolve_pdf_generator
-
->>>>>>> 5de4b2b (fix: allow disabling a standard print format outside developer mode)
 		if (
 			self.standard == "Yes"
 			and not frappe.local.conf.get("developer_mode")
@@ -140,14 +135,6 @@ class PrintFormat(Document):
 			and not frappe.in_test
 		):
 			self.validate_standard_format_changes()
-		else:
-			known = get_pdf_generators()
-			if not self.pdf_generator:
-				generator = resolve_pdf_generator(self)
-				if generator in known:
-					self.pdf_generator = generator
-			elif self.pdf_generator not in known:
-				self.pdf_generator = "chrome"
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
@@ -179,21 +166,6 @@ class PrintFormat(Document):
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
 
-<<<<<<< HEAD
-	def validate_no_classic_layout(self):
-		"""A builder format cannot carry a classic list layout; conversion is explicit."""
-		from frappe.printing.doctype.print_format.classic_converter import is_classic_layout
-		from frappe.utils.print_format_generator import classic_layout_message
-
-		if self.print_format_builder_beta and is_classic_layout(self.format_data):
-			frappe.throw(classic_layout_message())
-
-	def extract_images(self):
-		from frappe.core.doctype.file.utils import extract_images_from_html
-		from frappe.printing.doctype.print_format.classic_converter import is_classic_layout
-
-		if self.print_format_builder_beta:
-=======
 	def validate_standard_format_changes(self):
 		from frappe.modules.import_file import ignore_values
 
@@ -214,9 +186,19 @@ class PrintFormat(Document):
 
 		self.modified = frappe.utils.get_datetime(before.modified) + timedelta(microseconds=1)
 
-	def validate_paper_size(self):
-		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
->>>>>>> 5de4b2b (fix: allow disabling a standard print format outside developer mode)
+	def validate_no_classic_layout(self):
+		"""A builder format cannot carry a classic list layout; conversion is explicit."""
+		from frappe.printing.doctype.print_format.classic_converter import is_classic_layout
+		from frappe.utils.print_format_generator import classic_layout_message
+
+		if self.print_format_builder_beta and is_classic_layout(self.format_data):
+			frappe.throw(classic_layout_message())
+
+	def extract_images(self):
+		from frappe.core.doctype.file.utils import extract_images_from_html
+		from frappe.printing.doctype.print_format.classic_converter import is_classic_layout
+
+		if self.print_format_builder_beta:
 			return
 
 		if is_classic_layout(self.format_data):
