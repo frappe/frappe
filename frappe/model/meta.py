@@ -1129,7 +1129,9 @@ def _get_fetch_from_link_fieldname(df):
 
 def _serialize(doc, no_nulls=False, *, is_child=False):
 	out = frappe._dict()
-	for key, value in doc.__dict__.items():
+	# Iterate over a snapshot: a cached Meta is shared across threads, and another
+	# thread can add an attribute mid-loop (RuntimeError: dictionary changed size).
+	for key, value in list(doc.__dict__.items()):
 		if not is_child:
 			if key in CACHE_PROPERTIES:
 				continue
