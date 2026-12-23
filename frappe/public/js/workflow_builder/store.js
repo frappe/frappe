@@ -222,10 +222,6 @@ export const useStore = defineStore("workflow-builder-store", () => {
 				(state) => state.data.workflow_builder_id == action.data.to_id
 			);
 
-			if (action.data.to.length === 0 && next_state != undefined) {
-				action.data.to = next_state.data.state;
-			}
-
 			let error = validate_transitions(state.data, next_state.data);
 			if (error) {
 				frappe.throw({
@@ -236,8 +232,8 @@ export const useStore = defineStore("workflow-builder-store", () => {
 			transitions.push(
 				get_transition_df({
 					...action.data,
-					state: action.data.from,
-					next_state: action.data.to,
+					state: state.data.state,
+					next_state: next_state.data.state,
 				})
 			);
 		});

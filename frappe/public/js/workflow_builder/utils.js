@@ -155,8 +155,6 @@ export function get_workflow_elements(workflow, workflow_data) {
 			...transition,
 			from_id: source.id,
 			to_id: target.id,
-			from: transition.state,
-			to: transition.next_state,
 		};
 
 		elements.push(action_obj(id, data, position));
