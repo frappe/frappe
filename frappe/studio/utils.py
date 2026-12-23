@@ -142,8 +142,11 @@ def find_component_scripts(folder: str) -> list[dict]:
 def get_exported_app_name(app_folder: str) -> str:
 	"""The app's name from its exported JSON. The folder name is scrubbed
 	(`my-app` lives in `my_app`), so it cannot name the app."""
-	name = json.loads(frappe.read_file(get_app_file_path(app_folder))).get("name")
-	return name or os.path.basename(app_folder)
+	return read_exported_app(app_folder).get("name") or os.path.basename(app_folder)
+
+
+def read_exported_app(app_folder: str) -> dict:
+	return json.loads(frappe.read_file(get_app_file_path(app_folder)))
 
 
 def validate_installed_app(app_name: str) -> None:

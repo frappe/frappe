@@ -3,11 +3,12 @@ import path from "node:path"
 import { babelParse } from "vue/compiler-sfc"
 import { IMPORTABLE_MODULES } from "../src/runtime/browserRuntime/importableModuleNames.js"
 import { moduleSyntaxErrors } from "../src/runtime/browserRuntime/moduleSyntaxErrors.js"
+import { toHostStylesheet } from "./hostStylesheets.js"
 
 const CSS_PREFIX = "\0studio-database-css:"
 
 /** Restrict database source without restricting the renderer or its libraries. */
-export default function databaseAppImports(appFolder) {
+export default function databaseAppImports(appFolder, publishAsIsland = false) {
 	const root = fs.realpathSync(appFolder) + path.sep
 	const inApp = (id) => {
 		const file = id.split("?")[0]
@@ -46,10 +47,17 @@ export default function databaseAppImports(appFolder) {
 			if (!inApp(file)) this.error(`"${file}" resolves outside the app.`)
 			const css = fs.readFileSync(file, "utf8")
 			// Match the preview: CSS URLs resolve in the browser, never against the server filesystem.
-			return `const style = document.createElement("style")
-style.dataset.studioAppCss = ${JSON.stringify(path.relative(root, file))}
+			const name = path.relative(root, file)
+			if (!publishAsIsland) {
+				return `const style = document.createElement("style")
+style.dataset.studioAppCss = ${JSON.stringify(name)}
 style.textContent = ${JSON.stringify(css)}
 document.head.append(style)`
+			}
+			const hostCss = toHostStylesheet(css)
+			const style = { path: name, css, hostCss: hostCss === css ? undefined : hostCss }
+			return `import { registerAppStyle } from "@/runtime/data/builtAppStyles"
+registerAppStyle(${JSON.stringify(style)})`
 		},
 	}
 }

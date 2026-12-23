@@ -7,6 +7,7 @@ from frappe.studio.api import (
 	delete_studio_file,
 	get_app_files,
 	get_custom_vue_components,
+	get_island_app,
 	get_studio_component_scripts,
 	get_studio_page_scripts,
 	list_studio_files,
@@ -14,7 +15,12 @@ from frappe.studio.api import (
 	rename_studio_file,
 	write_studio_file,
 )
-from frappe.studio.doctype.studio_app.test_studio_app import make_studio_app, make_studio_page
+from frappe.studio.doctype.studio_app.test_studio_app import (
+	boot_contribution,
+	make_studio_app,
+	make_studio_page,
+	patch_boot_hook,
+)
 from frappe.studio.doctype.studio_component.test_studio_component import export_scripted_component
 from frappe.studio.doctype.studio_page.test_studio_page import exports_in_tempdir
 from frappe.studio.utils import get_export_folder
@@ -130,6 +136,31 @@ class TestApi(IntegrationTestCase):
 		make_studio_page(app.name, published=1, allow_guest=1)
 		with self.set_user("Guest"):
 			self.assertEqual(len(get_app_files(app.name)), 1)
+
+	def test_an_island_app_has_its_published_pages_and_boot_data(self):
+		app = make_studio_app(app_name="island-" + frappe.generate_hash(length=8), publish_as_island=1)
+		make_studio_page(app.name, page_title="Board", route="/board")
+		make_studio_page(app.name, page_title="Draft", route="/draft", published=0)
+
+		with patch_boot_hook(app.name, f"{boot_contribution.__module__}.boot_contribution"):
+			island_app = get_island_app(app.name)
+
+		self.assertEqual(island_app["name"], app.name)
+		self.assertEqual(island_app["route"], app.route)
+		self.assertEqual([page["route"] for page in island_app["pages"]], ["/board"])
+		self.assertEqual(island_app["boot"], boot_contribution())
+
+	def test_an_island_app_needs_a_published_page_and_the_island_setting(self):
+		app = make_studio_app(app_name="island-" + frappe.generate_hash(length=8), publish_as_island=1)
+		page = make_studio_page(app.name, published=0)
+		viewer = frappe.get_doc(doctype="User", email="viewer@example.com", first_name="Viewer").insert()
+
+		with self.set_user(viewer.name):
+			self.assertRaises(frappe.PermissionError, get_island_app, app.name)
+			page.db_set("published", 1)
+			self.assertEqual(get_island_app(app.name)["name"], app.name)
+			app.db_set("publish_as_island", 0)
+			self.assertRaises(frappe.PermissionError, get_island_app, app.name)
 
 	def test_a_database_app_cannot_store_source_the_browser_cannot_run(self):
 		app = make_studio_app(app_name="vue-" + frappe.generate_hash(length=8))
