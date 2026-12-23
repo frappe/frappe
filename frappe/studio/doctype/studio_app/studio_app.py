@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 from collections.abc import Callable
+from typing import Literal
 from urllib.parse import quote
 
 import frappe
@@ -375,7 +376,7 @@ class StudioApp(WebsiteGenerator):
 			page_doc = frappe.get_doc("Studio Page", page)
 			page_doc.unpublish()
 
-	def get_assets_from_manifest(self, entry: str = "renderer"):
+	def get_assets_from_manifest(self, entry: Literal["renderer", "island"] = "renderer"):
 		"""
 		Read the Vite manifest file for this app and return asset paths
 		https://vite.dev/guide/backend-integration.html#backend-integration
@@ -404,10 +405,10 @@ class StudioApp(WebsiteGenerator):
 			if entry_key not in manifest:
 				return None
 
-			entry = manifest[entry_key]
+			chunk = manifest[entry_key]
 			result = {
-				"script": f"{base_path}{entry['file']}",
-				"stylesheets": [f"{base_path}{css_file}" for css_file in entry.get("css", [])],
+				"script": f"{base_path}{chunk['file']}",
+				"stylesheets": [f"{base_path}{css_file}" for css_file in chunk.get("css", [])],
 			}
 
 			# add any imported CSS files
@@ -415,6 +416,7 @@ class StudioApp(WebsiteGenerator):
 				if chunk_key != entry_key and "css" in chunk_data:
 					result["stylesheets"].extend(f"{base_path}{css_file}" for css_file in chunk_data["css"])
 
+			# Island builds disable CSS splitting, so Vite lists the shared stylesheet under its own key.
 			if "style.css" in manifest:
 				result["stylesheets"].append(f"{base_path}{manifest['style.css']['file']}")
 

@@ -6,11 +6,18 @@ ISLAND_PREFIX = "frappe.studio."
 def get_island_assets(name: str) -> dict | None:
 	if not name.startswith(ISLAND_PREFIX):
 		return None
+
 	app_name = name.removeprefix(ISLAND_PREFIX)
-	if not frappe.get_cached_value("Studio App", app_name, "publish_as_island"):
+	try:
+		app = frappe.get_cached_doc("Studio App", app_name)
+	except frappe.DoesNotExistError:
+		frappe.clear_last_message()
 		return None
-	app = frappe.get_cached_doc("Studio App", app_name)
-	island = app.get_assets_from_manifest("island") if app.is_published else None
+
+	if not app.publish_as_island or not app.is_published:
+		return None
+
+	island = app.get_assets_from_manifest("island")
 	if not island:
 		return None
 	stylesheet = next(iter(island["stylesheets"]), None)
