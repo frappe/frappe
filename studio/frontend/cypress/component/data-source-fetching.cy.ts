@@ -50,6 +50,11 @@ async function loadPage(resources: Resource[], variables: Variable[] = []) {
 	return pageScope
 }
 
+// loads in the command queue, so the stubs and spies set up before it see its requests
+function openPage(resources: Resource[], variables: Variable[] = []) {
+	return cy.then(() => loadPage(resources, variables))
+}
+
 // a Document data source that finds its document by filters
 function documentByFilters(filters: Record<string, any>, overrides: Record<string, any> = {}): Resource {
 	return documentResource({ fetch_document_using_filters: true, filters: JSON.stringify(filters), ...overrides })
@@ -117,7 +122,7 @@ describe("data source fetching", () => {
 
 	describe("Document List", () => {
 		it("fetches the saved fields, filters, sort and limit", () => {
-			cy.wrap(loadPage([listResource({ sort_field: "creation", sort_order: "DESC" })]))
+			openPage([listResource({ sort_field: "creation", sort_order: "DESC" })])
 
 			listQuery("@getList").should((query) => {
 				expect(query.fields).to.deep.equal(["name", "full_name"])
@@ -128,7 +133,7 @@ describe("data source fetching", () => {
 		})
 
 		it("fetches all fields when none are saved", () => {
-			cy.wrap(loadPage([listResource({ fields: "[]" })])).then((pageScope: any) => {
+			openPage([listResource({ fields: "[]" })]).then((pageScope: any) => {
 				listQuery("@getList").its("fields").should("deep.equal", ["*"])
 				cy.wrap(pageScope.resources)
 					.its("users.data.0")
@@ -137,7 +142,7 @@ describe("data source fetching", () => {
 		})
 
 		it("does not fetch until asked when auto fetch is off", () => {
-			cy.wrap(loadPage([listResource({ auto: false })])).then((pageScope: any) => {
+			openPage([listResource({ auto: false })]).then((pageScope: any) => {
 				cy.get("@getList.all").should("have.length", 0)
 				cy.then(() => pageScope.resources.users.reload())
 				waitForResponse("@getList")
@@ -147,7 +152,7 @@ describe("data source fetching", () => {
 
 		it("runs the transform on fetched rows", () => {
 			const transform = "function transform(data) { return data.map((user) => user.full_name.toUpperCase()) }"
-			cy.wrap(loadPage([listResource({ transform })])).then((pageScope: any) => {
+			openPage([listResource({ transform })]).then((pageScope: any) => {
 				waitForResponse("@getList")
 				cy.wrap(pageScope.resources).its("users.data").should("deep.equal", ["ADMINISTRATOR"])
 			})
@@ -160,7 +165,7 @@ describe("data source fetching", () => {
 			})
 			const variables = [variable("userType", "String", '"System User"')]
 
-			cy.wrap(loadPage([listResource({ filters })], variables)).then((pageScope: any) => {
+			openPage([listResource({ filters })], variables).then((pageScope: any) => {
 				listQuery("@getList").its("filters.user_type").should("equal", "System User")
 				cy.wrap(pageScope.resources).its("users.data").should("deep.equal", [ADMINISTRATOR])
 
@@ -177,7 +182,7 @@ describe("data source fetching", () => {
 
 		it("drops a dynamic filter whose value is empty", () => {
 			const filters = JSON.stringify({ name: "Administrator", user_type: "{{ userType }}" })
-			cy.wrap(loadPage([listResource({ filters })], [variable("userType", "Object", "null")]))
+			openPage([listResource({ filters })], [variable("userType", "Object", "null")])
 			listQuery("@getList").its("filters").should("deep.equal", { name: "Administrator" })
 		})
 	})
@@ -192,7 +197,7 @@ describe("data source fetching", () => {
 				params: JSON.stringify({ doctype: "{{ doctypeName }}", filters: { name: "Administrator" } }),
 			})
 
-			cy.wrap(loadPage([resource], [variable("doctypeName", "String", '"User"')])).then((pageScope: any) => {
+			openPage([resource], [variable("doctypeName", "String", '"User"')]).then((pageScope: any) => {
 				requestBody("@getCount").should("deep.equal", {
 					doctype: "User",
 					filters: { name: "Administrator" },
@@ -205,7 +210,7 @@ describe("data source fetching", () => {
 			cy.intercept("/api/v2/method/frappe.client.get_count*").as("getCount")
 			const resource = apiResource({ params: JSON.stringify({ doctype: "{{ doctypeName }}" }) })
 
-			cy.wrap(loadPage([resource], [variable("doctypeName", "String", '"User"')])).then((pageScope: any) => {
+			openPage([resource], [variable("doctypeName", "String", '"User"')]).then((pageScope: any) => {
 				requestURL("@getCount").should("include", "doctype=User")
 				cy.then(() => pageScope.resources.userCount.submit({ doctype: "Role" }))
 				requestURL("@getCount").should("include", "doctype=Role")
@@ -219,7 +224,7 @@ describe("data source fetching", () => {
 			cy.intercept(`${url}*`).as("ping")
 			const resource = apiResource({ resource_name: "ping", url })
 
-			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+			openPage([resource]).then((pageScope: any) => {
 				requestURL("@ping").should("include", url)
 				cy.wrap(pageScope.resources).its("ping.data").should("equal", "pong")
 			})
@@ -235,7 +240,7 @@ describe("data source fetching", () => {
 				listResource({ on_success: RECORD_SUCCESS }),
 				apiResource({ url: "frappe.ping", on_success: RECORD_SUCCESS }),
 			]
-			cy.wrap(loadPage(resources)).then((pageScope: any) => pageScope.teardownPage())
+			openPage(resources).then((pageScope: any) => pageScope.teardownPage())
 			cy.wait(["@slowList", "@slowPing"])
 			cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
 		})
@@ -278,8 +283,10 @@ describe("data source fetching", () => {
 		for (const [source, filters] of emptyFilters) {
 			it(`loads no document on ${version} until ${source} has a value`, () => {
 				useCodeStore().usesDataSourceV2 = version === "v2"
+				cy.intercept(documentURL("Administrator"), { body: { data: ADMINISTRATOR } })
+				cy.intercept(/\/api\/method\/frappe\.client\.get(\?|$)/, { body: { message: ADMINISTRATOR } })
 				const resource = documentByFilters(filters)
-				cy.wrap(loadPage([resource], [variable("userId", "Object", "null")])).then((pageScope: any) => {
+				openPage([resource], [variable("userId", "Object", "null")]).then((pageScope: any) => {
 					expect(pageScope.resources.user).to.equal(undefined)
 					cy.then(() => pageScope.setValueInVariable("userId", "Administrator"))
 					cy.wrap(pageScope.resources).its("user.doc.name").should("equal", "Administrator")
@@ -290,7 +297,7 @@ describe("data source fetching", () => {
 
 	describe("Document", () => {
 		it("fetches the saved document", () => {
-			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
+			openPage([documentResource({ document_name: "Administrator" })]).then((pageScope: any) => {
 				requestURL("@getDoc").should("match", /\/User\/Administrator$/)
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "System User")
 			})
@@ -298,7 +305,7 @@ describe("data source fetching", () => {
 
 		it("uses a name filter as the document name without a lookup", () => {
 			const resource = documentByFilters({ name: "{{ userId }}" })
-			cy.wrap(loadPage([resource], [variable("userId", "String", '"Guest"')])).then((pageScope: any) => {
+			openPage([resource], [variable("userId", "String", '"Guest"')]).then((pageScope: any) => {
 				requestURL("@getDoc").should("match", /\/User\/Guest$/)
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "Website User")
 				cy.get("@getList.all").should("have.length", 0)
@@ -313,7 +320,7 @@ describe("data source fetching", () => {
 			it(`accepts a number as the document name from ${source}`, () => {
 				cy.intercept(LOOKUP, { body: { data: [{ name: 5 }] } })
 				cy.intercept(documentURL(5), { body: { data: { name: 5, full_name: "Five" } } })
-				cy.wrap(loadPage([documentByFilters(filters)], [variable("userId", "Number", 5)])).then((pageScope: any) => {
+				openPage([documentByFilters(filters)], [variable("userId", "Number", 5)]).then((pageScope: any) => {
 					cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Five")
 				})
 			})
@@ -327,21 +334,21 @@ describe("data source fetching", () => {
 			})
 			cy.intercept(documentURL("Administrator"), { body: { data: { name: "Administrator" } }, delay: 300 })
 			const resource = documentByFilters({ first_name: "{{ firstName }}" }, { on_success: RECORD_SUCCESS })
-			cy.wrap(loadPage([resource], [variable("firstName", "String", '"Administrator"')])).then((pageScope: any) => {
+			openPage([resource], [variable("firstName", "String", '"Administrator"')]).then((pageScope: any) => {
 				pageScope.setValueInVariable("firstName", "Guest")
 				cy.wait(1200).then(() => expect(loaded).to.deep.equal(["Guest"]))
 			})
 		})
 
 		it("looks up the document name from other filters", () => {
-			cy.wrap(loadPage([documentByFilters({ first_name: "Guest" })]))
+			openPage([documentByFilters({ first_name: "Guest" })])
 			listQuery("@getList").should("deep.include", { fields: ["name"], filters: { first_name: "Guest" }, limit: "1" })
 			requestURL("@getDoc").should("match", /\/User\/Guest$/)
 		})
 
 		it("transforms the document once, also when the transform edits it in place", () => {
 			const transform = "function transform(doc) { doc.full_name = doc.full_name + '!' }"
-			cy.wrap(loadPage([documentResource({ document_name: "Administrator", transform })])).then((pageScope: any) => {
+			openPage([documentResource({ document_name: "Administrator", transform })]).then((pageScope: any) => {
 				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
 				cy.then(() => pageScope.resources.user.reload())
 				cy.wrap(pageScope.resources).its("user.doc.full_name").should("match", /[^!]!$/)
@@ -349,7 +356,7 @@ describe("data source fetching", () => {
 		})
 
 		it("leaves the resource empty when no document matches the filters", () => {
-			cy.wrap(loadPage([documentByFilters({ first_name: "No Such User" })])).then((pageScope: any) => {
+			openPage([documentByFilters({ first_name: "No Such User" })]).then((pageScope: any) => {
 				waitForResponse("@getList")
 				cy.wrap(pageScope.resources).should("have.property", "user", undefined)
 			})
@@ -364,7 +371,7 @@ describe("data source fetching", () => {
 		})
 
 		it("fetches a Document List as a list resource", () => {
-			cy.wrap(loadPage([listResource()])).then((pageScope: any) => {
+			openPage([listResource()]).then((pageScope: any) => {
 				requestBody("@getListV1").should("deep.include", {
 					doctype: "User",
 					fields: ["name", "full_name"],
@@ -383,7 +390,7 @@ describe("data source fetching", () => {
 				params: JSON.stringify({ doctype: "User", filters: { name: "Administrator" } }),
 			})
 
-			cy.wrap(loadPage([resource])).then((pageScope: any) => {
+			openPage([resource]).then((pageScope: any) => {
 				waitForResponse("@getCountV1")
 				cy.wrap(pageScope.resources).its("userCount.data").should("equal", 1)
 				cy.wrap(pageScope.resources).its("userCount.fetched").should("equal", true)
@@ -392,7 +399,7 @@ describe("data source fetching", () => {
 
 		it("looks up a document name with frappe.client", () => {
 			cy.intercept("/api/method/frappe.client.get_value").as("getValue")
-			cy.wrap(loadPage([documentByFilters({ first_name: "Administrator" })])).then((pageScope: any) => {
+			openPage([documentByFilters({ first_name: "Administrator" })]).then((pageScope: any) => {
 				waitForResponse("@getValue")
 				cy.wrap(pageScope.resources).its("user.doc.name").should("equal", "Administrator")
 				cy.get("@getList.all").should("have.length", 0)
@@ -400,7 +407,7 @@ describe("data source fetching", () => {
 		})
 
 		it("fetches a Document as a document resource", () => {
-			cy.wrap(loadPage([documentResource({ document_name: "Administrator" })])).then((pageScope: any) => {
+			openPage([documentResource({ document_name: "Administrator" })]).then((pageScope: any) => {
 				waitForResponse("@getDocV1")
 				cy.wrap(pageScope.resources).its("user.doc.user_type").should("equal", "System User")
 				cy.wrap(pageScope.resources).its("user.save.submit").should("be.a", "function")
