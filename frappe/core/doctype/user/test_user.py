@@ -400,7 +400,8 @@ class TestUser(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("User", user, field), 0)
 
 		# a System Manager still can
-		set_value("User", user, field, 1)
+		with test_user(roles=["System Manager"]) as manager, self.set_user(manager.name):
+			set_value("User", user, field, 1)
 		self.assertEqual(frappe.db.get_value("User", user, field), 1)
 
 	def test_delete_user(self):
