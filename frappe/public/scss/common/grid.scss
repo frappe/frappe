@@ -842,6 +842,10 @@
 	text-overflow: ellipsis;
 }
 
+.grid-selection-bar .icon {
+	stroke: currentColor;
+}
+
 .grid-selection-buttons {
 	display: flex;
 	align-items: center;
