@@ -521,9 +521,7 @@ frappe.ui.Filter = class {
 			parent: field_area,
 			only_input: true,
 		});
-		// the combobox picker takes records, never the search text on its own
 		if (df.fieldtype === "MultiSelectPills") {
-			f.allows_free_text = () => false;
 			f.get_picked_rows = (names) =>
 				frappe.db
 					.get_link_options(

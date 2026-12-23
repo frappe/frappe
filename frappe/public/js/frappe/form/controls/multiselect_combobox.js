@@ -333,7 +333,19 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	make() {
 		// the value is read before the input is made
 		this.rows = [];
+		if (this.shows_images()) this.get_picked_rows = (names) => this.look_up_rows(names);
 		super.make();
+	}
+
+	// options name a DocType whose records show an image
+	shows_images() {
+		return !!frappe.boot?.link_settings?.[this.df.options]?.image_field;
+	}
+
+	look_up_rows(names) {
+		return frappe.db
+			.get_link_options(this.df.options, "", { name: ["in", names] }, names.length, true)
+			.then((rows) => (rows || []).map((row) => ({ image: null, ...row })));
 	}
 
 	make_input() {
@@ -345,6 +357,7 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 			short_count: !!this.grid_row,
 			// a filter shows the values as text, as the classic MultiSelect did
 			as_text: !!this.df.is_filter,
+			pill_avatar: () => !this.grid_row,
 			filterable: true,
 			options: (query) => this.fetch_options(query),
 			before_open: () => this.before_open(),
@@ -372,7 +385,7 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		return picked ? Promise.all([page, picked]).then(([result]) => result) : page;
 	}
 
-	// a picker that can look values up by name sets get_picked_rows (list filters):
+	// a picker that can look values up by name has get_picked_rows:
 	// the picked rows then show as the rows under All do
 	load_picked_rows() {
 		if (!this.get_picked_rows) return;
@@ -442,9 +455,10 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 		return this._data || [];
 	}
 
-	// any typed text is a value, as in the classic control (Add Tags creates new tags)
+	// any typed text is a value, as in the classic control (Add Tags creates new tags),
+	// unless options name the DocType that get_data searches: then only its records are
 	allows_free_text() {
-		return true;
+		return !(this.df.get_data && typeof this.df.options === "string");
 	}
 
 	// a list keeps commas inside a value
@@ -544,11 +558,15 @@ frappe.ui.form.ControlMultiSelectPillsCombobox = class ControlMultiSelectPillsCo
 	draw_pills() {
 		this.combobox.set_value(
 			this.rows.map(
-				(v) =>
-					this.picked_rows?.get(v) ||
-					(this.keeps_label(v) ? v : { value: v, label: this.label_for(v) })
+				(v) => this.picked_rows?.get(v) || (this.keeps_label(v) ? v : this.value_option(v))
 			)
 		);
+	}
+
+	value_option(value) {
+		const image = this.loaded_rows().find((d) => d.value === value)?.image;
+		const avatar = image !== undefined || this.shows_images();
+		return { value, label: this.label_for(value), image, avatar };
 	}
 
 	label_for(value) {
