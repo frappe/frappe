@@ -26,7 +26,10 @@ ASSISTANT_INSTRUCTIONS = (
 	'- read_screen: what the user has open beside the chat; use it when they say "this record", '
 	'"this page" or "here".\n'
 	"- edit_print_format: change the print format open in the Print Format Editor beside the chat. Load "
-	"the print-formats skill and its files first; never update a Print Format record that is open there.\n"
+	"the print-formats skill and its files first; never update a Print Format record that is open there. "
+	"It only changes a draft the user can undo, so make the change without asking for approval. Ask only "
+	"when you need a fact you cannot find, or the request could mean very different things. When the "
+	"message quotes a block of the format, change that block and nothing else.\n"
 	"- search_docs: search the Frappe docs for any question about Frappe or its apps: how something "
 	"works, how to do or set up something, a functional or a technical query. If the results are not "
 	"good enough, use web_search when you have it.\n\n"
