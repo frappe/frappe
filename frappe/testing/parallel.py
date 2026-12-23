@@ -74,6 +74,7 @@ class WorkerSpec:
 	junit_xml_output: str | None = None
 	summary_file: str | None = None
 	retries: int = 0
+	stop_after_failure: bool = False
 
 
 class WorkQueue:
@@ -844,6 +845,7 @@ def run_parallel(
 	retries: int = 0,
 	timings_path: str | None = None,
 	write_timings: str | None = None,
+	stop_after_failure: bool = False,
 ) -> bool:
 	if sum(arg is not None for arg in (doctype, doctype_list_path, module_def, module, module_list_path)) > 1:
 		raise click.UsageError(
@@ -943,6 +945,7 @@ def run_parallel(
 					junit_xml_output=str(files["junit"]) if files["junit"] else None,
 					summary_file=str(files["summary"]),
 					retries=retries,
+					stop_after_failure=stop_after_failure,
 				)
 				spec_path = tmp_dir / f"worker-{wid}.spec.json"
 				spec_path.write_text(json.dumps(asdict(spec)), encoding="utf-8")
@@ -1218,7 +1221,7 @@ def run_worker(spec: WorkerSpec, coverage_started: bool = False) -> int:
 
 				if not module_ok:
 					passed = False
-					if spec.failfast:
+					if spec.failfast or spec.stop_after_failure:
 						queue.signal_stop()
 						break
 		finally:

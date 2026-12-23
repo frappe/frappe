@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
 
-from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -10,24 +9,6 @@ from frappe.mcp.test_utils import McpTestCase
 
 
 class TestSettings(McpTestCase):
-	@contextmanager
-	def settings(self, **values):
-		doc = frappe.get_doc("System Settings")
-		original = {field: doc.get(field) for field in values}
-		if "additional_mcp_roles" in original:
-			original["additional_mcp_roles"] = [{"role": row.role} for row in doc.additional_mcp_roles]
-		try:
-			doc.update(values)
-			doc.save()
-			frappe.db.commit()  # nosemgrep
-			yield
-		finally:
-			frappe.set_user("Administrator")
-			doc = frappe.get_doc("System Settings")
-			doc.update(original)
-			doc.save()
-			frappe.db.commit()  # nosemgrep
-
 	def initialize(self, headers=None):
 		return self.request(
 			{

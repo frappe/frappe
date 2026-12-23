@@ -1,8 +1,13 @@
 import re
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import frappe
 from frappe.utils.data import cint, cstr
+
+if TYPE_CHECKING:
+	from pypdf import PdfWriter
+
+	from frappe.model.document import Document
 
 # Chromium download/setup helpers were moved to `frappe.utils.chromium.download`.
 
@@ -69,9 +74,49 @@ def resolve_pdf_generator(print_format=None, pdf_generator: str | None = None) -
 
 
 def _run_print_pdf_hooks(doctype, name, print_format):
-	for hook in frappe.get_hooks("on_print_pdf"):
-		# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
-		frappe.call(hook, doctype=doctype, name=name, print_format=print_format)
+	from frappe.printing.doctype.stored_print.stored_print import printing_document
+
+	with printing_document(doctype, name):
+		for hook in frappe.get_hooks("on_print_pdf"):
+			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
+			frappe.call(hook, doctype=doctype, name=name, print_format=print_format)
+
+
+def run_after_print(
+	doc: "Document", pdf: bytes, password: str | None = None, output: "PdfWriter | None" = None
+) -> "bytes | PdfWriter":
+	if hasattr(doc, "after_print"):
+		pdf = doc.after_print(pdf) or pdf
+
+	hooks = frappe.get_doc_hooks()
+	frappe.db._disable_transaction_control += 1
+	try:
+		for path in hooks.get(doc.doctype, {}).get("after_print", []) + hooks.get("*", {}).get(
+			"after_print", []
+		):
+			pdf = frappe.get_attr(path)(doc, "after_print", pdf) or pdf
+	finally:
+		frappe.db._disable_transaction_control -= 1
+
+	if password and output is None:
+		from frappe.utils.pdf import encrypt_pdf
+
+		pdf = encrypt_pdf(pdf, password)
+
+	if output is None:
+		return pdf
+
+	from io import BytesIO
+
+	from pypdf import PdfReader
+
+	from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
+
+	reader = PdfReader(BytesIO(pdf))
+	first_new_page = len(output.pages)
+	output.append_pages_from_reader(reader)
+	PDFTransformer.resolve_internal_links(output, reader, first_new_page)
+	return output
 
 
 def get_print(
@@ -121,7 +166,14 @@ def get_print(
 		response = get_response_without_exception_handling("printview", 200)
 		return str(response.data, "utf-8")
 
+	is_frappe_generator = generator in ("chrome", "PlutoPrint", "Typst")
+
 	def render_pdf(html, options, output=None):
+		"""Return the PDF and whether a custom generator made it.
+
+		A custom generator applies the password and `output` itself. All other PDFs
+		are plain bytes that still need `run_after_print`."""
+		plain_options = {key: value for key, value in options.items() if key != "password"}
 		hook_func = frappe.get_hooks("pdf_generator")
 		for hook in hook_func:
 			"""
@@ -133,12 +185,14 @@ def get_print(
 				hook,
 				print_format=print_format,
 				html=html,
-				options=options,
-				output=output,
+				options=plain_options if generator in HTML_PDF_GENERATORS else options,
+				output=None if is_frappe_generator else output,
 				pdf_generator=generator,
 			)
 			# if hook returns a value, assume it was the correct pdf_generator and return it
 			if pdf:
+				if is_frappe_generator:
+					return pdf, False
 				if output and isinstance(pdf, bytes):
 					from io import BytesIO
 
@@ -147,13 +201,14 @@ def get_print(
 					reader = PdfReader(BytesIO(pdf))
 					for page in reader.pages:
 						output.add_page(page)
-					return output
-				return pdf
+					return output, True
+				return pdf, True
 
-		return get_pdf(html, options=options, output=output, print_format=print_format)
+		return get_pdf(html, options=plain_options, output=None, print_format=print_format), False
 
 	original_form_dict = copy.deepcopy(local.form_dict)
 	try:
+		doc = doc or get_print_doc(doctype, name)
 		local.form_dict.pdf_generator = generator
 		local.form_dict.doctype = doctype
 		local.form_dict.name = name
@@ -177,27 +232,25 @@ def get_print(
 			and ((pf_doc is None and standard_pdf_options) or (pf_doc and uses_beta_renderer(pf_doc)))
 		):
 			from frappe.core.doctype.access_log.access_log import make_access_log
-			from frappe.model.document import Document
 			from frappe.printing.doctype.print_format.classic_converter import get_default_print_format
 			from frappe.www.printview import validate_print
 
-			doc_obj = doc if isinstance(doc, Document) else frappe.get_doc(doctype, name)
-			validate_print(doc_obj)
+			validate_print(doc)
 			_run_print_pdf_hooks(doctype, name, print_format)
-			render_format = pf_doc or get_default_print_format(doc_obj.doctype)
+			render_format = pf_doc or get_default_print_format(doc.doctype)
 			pdf = _render_builder_pdf(
 				render_format,
-				doc_obj,
+				doc,
 				letterhead,
 				no_letterhead,
-				pdf_options.get("password"),
+				None if output else pdf_options.get("password"),
 				style,
 				settings=settings,
 				pdf_generator=generator,
 			)
 			make_access_log(
-				doctype=doc_obj.doctype,
-				document=doc_obj.name,
+				doctype=doc.doctype,
+				document=doc.name,
 				file_type="PDF",
 				method="Print",
 				page=f"Print Format: {render_format.name}",
@@ -221,7 +274,7 @@ def get_print(
 			local.form_dict.trigger_print = None
 			printed = []
 			for copy_index in range(len(copy_labels)):
-				doc_copy = copy_print_doc(doc) if doc else get_print_doc(doctype, name)
+				doc_copy = copy_print_doc(doc)
 				doc_copy.flags.copy_index = copy_index
 				local.form_dict.doc = doc_copy
 				printed.append((doc_copy, get_printview_html()))
@@ -229,15 +282,22 @@ def get_print(
 			pdfs = []
 			for doc_copy, html in printed:
 				local.form_dict.doc = doc_copy
-				pdfs.append(render_pdf(html, dict(pdf_options)))
-			return merge_copies(pdfs, password, output)
+				pdf, from_custom_generator = render_pdf(html, dict(pdf_options))
+				pdfs.append(pdf)
+			if from_custom_generator:
+				return merge_copies(pdfs, password, output)
+			first_copy = printed[0][0]
+			return run_after_print(doc=first_copy, pdf=merge_copies(pdfs), password=password, output=output)
 
 		html = get_printview_html()
 		if not as_pdf:
 			return html
 
 		_run_print_pdf_hooks(doctype, name, print_format)
-		return render_pdf(html, pdf_options, output)
+		pdf, from_custom_generator = render_pdf(html, pdf_options, output)
+		if from_custom_generator:
+			return pdf
+		return run_after_print(doc=doc, pdf=pdf, password=pdf_options.get("password"), output=output)
 	finally:
 		local.form_dict = original_form_dict
 
@@ -283,6 +343,7 @@ def attach_print(
 	letterhead=None,
 	settings=None,
 ):
+	from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
 	from frappe.translate import print_language
 	from frappe.utils import scrub_urls
 	from frappe.utils.pdf import get_pdf
@@ -313,8 +374,22 @@ def attach_print(
 			content = ""
 			if cint(print_settings.send_print_as_pdf):
 				ext = ".pdf"
+				stored_pdf = not (html or doc) and print_stored_pdf(
+					doctype,
+					name,
+					print_format,
+					no_letterhead=not print_letterhead,
+					letterhead=letterhead,
+					style=style,
+					settings=settings,
+					password=password,
+				)
 				if html:
-					content = get_pdf(html, options={"password": password} if password else None)
+					doc_obj = doc or frappe.get_doc(doctype, name)
+					pdf = get_pdf(html)
+					content = run_after_print(doc=doc_obj, pdf=pdf, password=password)
+				elif stored_pdf:
+					content = stored_pdf
 				elif render_via_generator:
 					from frappe.core.doctype.access_log.access_log import make_access_log
 					from frappe.www.printview import validate_print_for_docstatus

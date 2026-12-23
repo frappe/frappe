@@ -251,26 +251,10 @@ frappe.ui.Page = class Page {
 	}
 
 	set_indicator(label, color) {
-		let indicator_html = `<span>${label}</span>`;
-		const is_mobile = frappe.is_mobile();
-		if (is_mobile) {
-			indicator_html = `<span class="indicator-doc-html" style="background-color: var(--${color}-400)"></span>`;
-		}
-		this.clear_indicator().removeClass("hide").html(indicator_html).attr("data-theme", color);
-
-		if (is_mobile) {
-			const tooltip = this.indicator.data("es-tooltip");
-			if (tooltip) tooltip.set_text(label);
-			else {
-				frappe.ui.tooltip(this.indicator, { text: label, delay: 0 });
-				this.indicator.on("click", () => {
-					const tooltip = this.indicator.data("es-tooltip");
-					tooltip.show();
-					$(document).one("pointerdown", () => tooltip.hide());
-					frappe.router.once("change", () => tooltip.hide());
-				});
-			}
-		}
+		this.clear_indicator()
+			.removeClass("hide")
+			.html(`<span>${label}</span>`)
+			.attr("data-theme", color);
 	}
 
 	add_action_icon(icon, click, css_class = "", tooltip_label) {

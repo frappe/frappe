@@ -899,10 +899,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	build_columns_from_fields(fields) {
 		const get_df = frappe.meta.get_docfield.bind(null, this.doctype);
 		const subject_fieldname = this.meta.title_field?.trim() || "name";
-		const columns = [];
+		const subject_df = {
+			...(get_df(subject_fieldname) || { label: __("ID"), fieldname: "name" }),
+		};
+		const subject_width = fields.find((f) => f.fieldname === subject_fieldname)?.width;
+		if (subject_width) subject_df.width = subject_width;
+		const columns = [{ type: "Subject", df: subject_df }];
 
 		fields.forEach((field) => {
-			if (field.fieldname === TAG_COLUMN) return;
+			if (field.fieldname === TAG_COLUMN || field.fieldname === subject_fieldname) return;
 			if (field.fieldname === "status_field") {
 				if (!frappe.has_indicator(this.doctype)) return;
 				const col = { type: "Status", df: { fieldname: "status_field" } };
@@ -918,8 +923,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			df = { ...df };
 			if (field.width) df.width = field.width;
 
-			const type = field.fieldname === subject_fieldname ? "Subject" : "Field";
-			columns.push({ type, df });
+			columns.push({ type: "Field", df });
 		});
 
 		return columns;
@@ -935,9 +939,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		let at = 1;
 		if (idx > 0) {
 			const before = new Set(fields.slice(0, idx).map((f) => f.fieldname));
-			at = this.columns.filter((col) => before.has(this.get_column_fieldname(col))).length;
+			at = this.columns.filter(
+				(col, i) => i === 0 || before.has(this.get_column_fieldname(col))
+			).length;
 		}
-		this.columns.splice(Math.max(at, 1), 0, {
+		this.columns.splice(at, 0, {
 			type: "Tag",
 			df: { fieldname: TAG_COLUMN, label: __("Tag"), width: fields[idx]?.width || null },
 		});

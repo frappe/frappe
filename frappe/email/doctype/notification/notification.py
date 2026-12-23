@@ -766,6 +766,8 @@ def get_context(context):
 
 	def get_attachment(self, doc) -> list[dict]:
 		"""Check Attachment Settings and return attachments accordingly"""
+		from frappe.printing.doctype.stored_print.stored_print import get_stored_files
+
 		attachments = []
 
 		if self.attach_print:
@@ -778,7 +780,11 @@ def get_context(context):
 				frappe.get_all(
 					"File",
 					fields=["file_url"],
-					filters={"attached_to_doctype": self.document_type, "attached_to_name": doc.name},
+					filters={
+						"attached_to_doctype": self.document_type,
+						"attached_to_name": doc.name,
+						"name": ("not in", get_stored_files(self.document_type, doc.name)),
+					},
 				)
 			)
 

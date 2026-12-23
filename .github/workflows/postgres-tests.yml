@@ -15,6 +15,8 @@ concurrency:
 
 permissions:
   contents: read
+  # To download the site snapshot of a nightly run
+  actions: read
 
 jobs:
   timings:
@@ -26,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Restore test timings
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
@@ -53,45 +55,186 @@ jobs:
       # noisy 3rd party library warnings
       PYTHONWARNINGS: "module,ignore:::babel.messages.extract"
       DB_ROOT_PASSWORD: db_root
+      DB: postgres
       WORKERS: 3
       SHARDS: 2
+      PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
+      PILOT_HOME: /home/runner/pilot
+      BENCH: /home/runner/pilot/benches/ci
+      # The uv cache and the bench are on different file systems.
+      UV_LINK_MODE: copy
 
     strategy:
       fail-fast: false
       matrix:
         index: [1, 2]
-    services:
-      postgres:
-        image: postgres:18.0
-        ports:
-          - 5432:5432
-        env:
-          POSTGRES_PASSWORD: travis
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 3
-          --tmpfs=/var/lib/postgresql:rw,noexec,nosuid,size=4g
-      smtp_server:
-        image: rnwood/smtp4dev:3.7.1
-        ports:
-          - 2525:25
-          - 3000:80
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        name: Environment Setup
+      # The same setup as the MariaDB job in server-tests.yml: steps that need
+      # nothing from each other start together, the longest in the background.
+
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - name: Mount the bench folder in memory
+        run: |
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
+      - id: containers
+        name: Start Postgres and smtp4dev
+        background: true
+        run: |
+          # See the same step in server-tests.yml for this setting.
+          sudo sysctl -q vm.dirty_background_bytes=16777216
+          docker run --detach --name smtp_server --publish 2525:25 --publish 3000:80 \
+            rnwood/smtp4dev:3.7.1 &
+          smtp_pid=$!
+          docker run --detach --name postgres --publish 5432:5432 \
+            --tmpfs /var/lib/postgresql:rw,noexec,nosuid,size=4g \
+            --env POSTGRES_PASSWORD="$DB_ROOT_PASSWORD" \
+            postgres:18.0 \
+            -c synchronous_commit=off \
+            -c full_page_writes=off
+          wait "$smtp_pid"
+
+      # The nightly run installs a fresh site and uploads its database. Other
+      # runs restore the newest one that their base branch contains and migrate.
+      - id: snapshot
+        name: Download site snapshot
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+        run: |
+          [ "$GITHUB_EVENT_NAME" != "schedule" ] || exit 0
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow postgres-tests.yml \
+            --event schedule --branch "$BASE" --limit 3 \
+            --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"' |
+          while read -r run_id sha; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status) || continue
+            [[ "$status" =~ ^(ahead|identical)$ ]] || continue
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name site-snapshot --dir "$RUNNER_TEMP/site-snapshot" && break
+          done || true
+
+      # The MariaDB job of server-tests.yml saves this bench. The other jobs only
+      # restore it, so PILOT_SHA and the key must match that workflow.
+      - id: bench-cache
+        name: Restore the Pilot bench
+        background: true
+        uses: actions/cache/restore@v6
         with:
-          python-version: '3.14'
-          node-version: 24
-          disable-web: true
-          disable-workers: true
-          disable-socketio: true
-          db-root-password: ${{ env.DB_ROOT_PASSWORD }}
-          db: postgres
+          path: /home/runner/pilot
+          key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
+          restore-keys: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-
+
+      # The apt cache step below resolves package versions from these lists.
+      - id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
+      - parallel:
+          - name: Check out the code
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
+          - name: Set up Node
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+
+      - name: Wait for apt-get update
+        wait: apt-update
+
+      - id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - name: Wait for the Pilot bench and the system packages
+        wait: [bench-cache, system]
+
+      # The script holds the longer steps of this job.
+      - id: bench
+        name: Update the Pilot bench
+        env:
+          PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
+        run: bash .github/helper/server_tests.sh bench
+
+      - name: Wait for the site snapshot
+        wait: snapshot
+
+      # Created in the background while the assets are prepared.
+      - id: site
+        name: Create Site
+        background: true
         env:
           PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          SAVE_SNAPSHOT: ${{ github.event_name == 'schedule' && matrix.index == 1 }}
+        run: bash .github/helper/server_tests.sh site
+
+      # A current bench has Chromium, unless frappe now needs another version.
+      - id: chrome
+        name: Set up Chromium
+        background: true
+        run: pilot -b ci frappe setup-chrome
+
+      # Same paths as the Save Built Assets workflow, so its cache restores here.
+      - name: Restore built assets
+        id: built-assets
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/apps/frappe/frappe/public/dist
+            ${{ github.workspace }}/apps/frappe/frappe/public/studio
+            ${{ github.workspace }}/apps/frappe/frappe/public/flow
+            ${{ github.workspace }}/apps/frappe/frappe/public/app_builds
+            ${{ github.workspace }}/sites/assets/assets.json
+            ${{ github.workspace }}/sites/assets/assets-rtl.json
+            ${{ github.workspace }}/sites/assets/locale
+          key: ${{ steps.bench.outputs.built-assets-key }}
+
+      - name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          ASSETS_RESTORED: ${{ steps.built-assets.outputs.cache-hit }}
+          BENCH_STATE: ${{ steps.bench.outputs.state }}
+        run: bash .github/helper/server_tests.sh assets
+
+      - name: Wait for the site and Chromium
+        wait: [site, chrome]
+
+      # Before the tests, so that a failing test does not lose it.
+      - name: Upload site snapshot
+        if: ${{ github.event_name == 'schedule' && matrix.index == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-snapshot
+          path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Download test timings
         uses: actions/download-artifact@v8.0.2
@@ -101,61 +244,15 @@ jobs:
           path: ${{ runner.temp }}
 
       - name: Run Tests
-        run: |
-          PGPASSWORD=travis psql -h 127.0.0.1 -U postgres \
-            -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" \
-            -c "SELECT pg_reload_conf()"
-          status=0
-          bench --site test_site run-tests \
-            --app frappe \
-            --workers "$WORKERS" \
-            --shard "$SHARD/$SHARDS" \
-            --retries 1 \
-            --timings-path "$RUNNER_TEMP/test-timings.json" || status=1
-
-          if [ "$SHARD" = "1" ]; then
-            env -u FRAPPE_SENTRY_DSN bench serve --port 8000 &> "$GITHUB_WORKSPACE/bench_web.log" &
-            export FRAPPE_TEST_WEB_SERVER=1
-            if ! curl --fail --silent --show-error \
-              --retry 30 --retry-delay 1 --retry-connrefused \
-              http://test_site:8000/api/method/ping > /dev/null; then
-              echo "Frappe web server did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_web.log"
-              exit 1
-            fi
-            bench --site test_site run-tests \
-              --app frappe \
-              --test-service web-server \
-              --retries 1 || status=1
-          fi
-
-          if [ "$SHARD" = "$SHARDS" ]; then
-            (cd sites && ../env/bin/python -c "import frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_redis_conn; get_redis_conn().flushdb()")
-            env -u FRAPPE_SENTRY_DSN bench worker &> "$GITHUB_WORKSPACE/bench_worker.log" &
-            export FRAPPE_TEST_BACKGROUND_WORKER=1
-            if ! (cd sites && ../env/bin/python -c "import time, frappe; frappe.init('test_site'); from frappe.utils.background_jobs import get_workers; assert any(get_workers() or time.sleep(0.5) for _ in range(60))"); then
-              echo "Frappe background worker did not become ready"
-              cat "$GITHUB_WORKSPACE/bench_worker.log"
-              exit 1
-            fi
-            bench --site test_site run-tests \
-              --app frappe \
-              --test-service background-worker \
-              --retries 1 || status=1
-          fi
-
-          exit "$status"
+        run: bash .github/helper/server_tests.sh tests
         env:
-          DB: postgres
           SHARD: ${{ matrix.index }}
 
       - name: Show bench output
         if: ${{ always() }}
         run: |
-          cat bench_start.log || true
-          cd logs
-          for f in ${GITHUB_WORKSPACE}/*.log*; do
+          for f in "$GITHUB_WORKSPACE"/*.log* "$BENCH"/logs/*.log*; do
+            [ -f "$f" ] || continue
             echo "Printing log: $f";
-            cat $f
+            cat "$f"
           done

@@ -547,7 +547,8 @@
    "description": "If enabled,  user can login from any IP Address using Two Factor Auth, this can also be set for all users in System Settings",
    "fieldname": "bypass_restrict_ip_check_if_2fa_enabled",
    "fieldtype": "Check",
-   "label": "Bypass Restricted IP Address Check If Two Factor Auth Enabled"
+   "label": "Bypass Restricted IP Address Check If Two Factor Auth Enabled",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break1",
@@ -958,7 +959,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-15 03:35:48.316362",
+ "modified": "2026-12-23 13:49:56.754553",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

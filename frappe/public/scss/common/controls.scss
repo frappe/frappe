@@ -26,6 +26,22 @@
 	pointer-events: auto;
 }
 
+.frappe-control[data-fieldtype="Code"] {
+	.control-input-wrapper {
+		position: relative;
+	}
+
+	.code-copy-button {
+		position: absolute;
+		top: 0;
+		right: 0;
+	}
+
+	.control-value pre {
+		margin-bottom: 0;
+	}
+}
+
 // password
 .frappe-control[data-fieldtype="Password"] {
 	.control-input-wrapper {
