@@ -390,7 +390,7 @@
   },
   {
    "default": "0",
-   "description": "Enabling this will submit documents in background",
+   "description": "Submits and cancels documents in a background job, and notifies the user when the job is done",
    "fieldname": "queue_in_background",
    "fieldtype": "Check",
    "label": "Queue in Background (BETA)"
@@ -489,7 +489,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 17:18:54.116771",
+ "modified": "2026-12-23 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form",
