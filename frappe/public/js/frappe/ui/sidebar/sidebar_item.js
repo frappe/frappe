@@ -307,16 +307,7 @@ frappe.ui.sidebar_item.TypeSectionBreak = class SectionBreakSidebarItem extends 
 			// The leading chevron span was removed from sidebar_item.html, so build the
 			// toggle indicator here instead of selecting the now-absent [item-icon] span.
 			this.$drop_icon = $(`<button class="btn-reset drop-icon">`)
-<<<<<<< HEAD
-<<<<<<< HEAD
 				.html(frappe.utils.icon("chevron-right", "sm", "", "", "", "", stroke_color))
-=======
-				.html(frappe.utils.icon(closed_icon, "sm", "", "", "", "", stroke_color))
-=======
-				.html(frappe.utils.icon("chevron-right", "sm", "", "", "", "", stroke_color))
->>>>>>> 9869b29 (refactor: mirror left and right icons once in frappe.utils.icon for RTL)
-				.attr("aria-label", __("Toggle {0}", [item.label]))
->>>>>>> 74444ab (fix: mirror chevrons in RTL in grid pagination, sections and sidebar)
 				.prependTo(this.wrapper.find(".item-anchor").first());
 		}
 
