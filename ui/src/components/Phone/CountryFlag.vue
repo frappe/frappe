@@ -1,4 +1,3 @@
-<!-- A country's flag, or a globe of the same size when there is none. Decorative: the name stands beside it or in a label. A long list passes `loading="lazy"`. -->
 <template>
 	<img
 		v-if="country"
