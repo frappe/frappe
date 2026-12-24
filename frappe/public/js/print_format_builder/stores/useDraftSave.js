@@ -219,7 +219,7 @@ export function useDraftSave({
 				),
 			__("Applied")
 		)
-			.catch(() => (save_failed.value = true))
+			.catch(() => (save_failed.value = dirty.value || letterhead_unsaved.value))
 			.finally(() => saving_count.value--);
 	}
 	// the letterhead goes first so apply-time validation reads its live state
@@ -415,6 +415,7 @@ export function useDraftSave({
 				retry_delay = RETRY_DELAY;
 			})
 			.catch((xhr) => {
+				dirty.value = true;
 				// an apply landed first and moved the timestamp on — not a failure
 				if (epoch !== draft_epoch) return;
 				if (xhr.responseJSON?.exc_type === "TimestampMismatchError") {
@@ -422,7 +423,6 @@ export function useDraftSave({
 					return;
 				}
 				autosave_stopped = true;
-				dirty.value = true;
 				report_failure(xhr);
 				save_failed.value = true;
 				if (can_retry(xhr)) {
