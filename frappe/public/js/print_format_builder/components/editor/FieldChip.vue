@@ -100,7 +100,7 @@
 
 <script setup>
 import { computed, inject, nextTick, ref, watch } from "vue";
-import { strip_unsafe_html } from "../../utils";
+import { ask_before_discard, strip_unsafe_html } from "../../utils";
 import { useFieldStyles } from "./useFieldRoot";
 import { open_html_editor } from "../../composables/useHtmlEditorDialog";
 
@@ -161,6 +161,10 @@ function edit_code({ title, key, field, clean }) {
 	});
 	d.set_value(key, props.df[key]);
 	d.show();
+	ask_before_discard(
+		d,
+		() => d.fields_dict[key].editor && d.get_value(key) !== (props.df[key] || "")
+	);
 }
 function edit_html() {
 	open_html_editor({

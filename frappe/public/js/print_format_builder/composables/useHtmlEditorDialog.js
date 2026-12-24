@@ -1,4 +1,9 @@
-import { removed_html_parts, render_jinja_html, strip_unsafe_html } from "../utils";
+import {
+	ask_before_discard,
+	removed_html_parts,
+	render_jinja_html,
+	strip_unsafe_html,
+} from "../utils";
 
 const PREVIEW_CSS = `
 	* { box-sizing: border-box; }
@@ -69,6 +74,10 @@ export function open_html_editor({
 		on_page_show: mount,
 	});
 	d.show();
+	ask_before_discard(
+		d,
+		() => d._html_ctrl?.editor && d._html_ctrl.get_value() !== (initial_html || "")
+	);
 
 	function mount() {
 		const host = d.$wrapper.find(".pfb-html-ctrl-host")[0];

@@ -811,3 +811,23 @@ export function date_format_opts(sample) {
 		})),
 	];
 }
+
+export function ask_before_discard(dialog, has_changed) {
+	const { modal } = dialog;
+	const hide = modal.hide.bind(modal);
+	modal.hide = (reason) => {
+		const dismissed = ["escape", "outside", "close-button"].includes(reason);
+		if (!dismissed || !has_changed()) return hide(reason);
+		const question = frappe.warn(
+			__("Discard your changes?"),
+			__("The code you changed is not saved."),
+			() => {
+				question.hide();
+				hide(reason);
+			},
+			__("Discard"),
+			false,
+			__("Keep editing")
+		);
+	};
+}
