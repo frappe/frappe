@@ -103,6 +103,12 @@ function load_print_format_builder(wrapper) {
 						[route[1].bold()]
 					)
 				);
+			} else if (!doc.custom_format) {
+				frappe.msgprint(
+					__("{0} is a standard format. Duplicate it to make changes.", [
+						route[1].bold(),
+					])
+				);
 			}
 			frappe.route_flags.replace_route = true;
 			frappe.set_route("Form", "Print Format", route[1]);
