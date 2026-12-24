@@ -1,11 +1,16 @@
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onUnmounted, ref } from "vue";
 import { zone_fields } from "../components/letterhead/zone_fields";
+import { clone_plain } from "../utils";
 
 const LETTERHEAD_EDITED_FIELDS = [
 	...Object.values(zone_fields("header")),
 	...Object.values(zone_fields("footer")),
 	"custom_css",
 ];
+
+const RETRY_DELAY = 15000;
+const MAX_RETRY_DELAY = 60000;
+const RETRY_STATUSES = [0, 429, 502, 503, 504, 508];
 
 export function call_format(name, method, args = {}, opts = {}) {
 	return frappe.call({
@@ -50,7 +55,7 @@ export function useDraftSave({
 	// flight can't put the draft back after it was cleared
 	let draft_epoch = 0;
 	// paused after a failure so the error dialog doesn't loop; the next edit,
-	// a manual save or a flush re-arms it
+	// a manual save, a flush or a retry re-arms it
 	let autosave_stopped = false;
 	// one autosave at a time — a second would carry the same `modified` as the one
 	// still in flight and be rejected as stale. An apply/discard moves the timestamp
@@ -60,6 +65,9 @@ export function useDraftSave({
 	let applying = false;
 
 	let conflict = null;
+	let unconfirmed_draft = null;
+	let retry_timer = null;
+	let retry_delay = RETRY_DELAY;
 
 	const call = (method, args) =>
 		call_format(name, method, args, {
@@ -67,18 +75,45 @@ export function useDraftSave({
 		});
 
 	function resolve_conflict() {
-		conflict ??= ask_which_to_keep(get_edited_doc()).finally(() => (conflict = null));
-	}
-	function ask_which_to_keep(mine) {
+		if (conflict) return;
 		save_failed.value = true;
 		autosave_stopped = true;
 		dirty.value = true;
+		conflict = adopt_own_draft()
+			.then((adopted) => adopted || ask_which_to_keep(get_edited_doc()))
+			.catch(retry_later)
+			.finally(() => (conflict = null));
+	}
+	function adopt_own_draft() {
+		if (!unconfirmed_draft) return Promise.resolve(false);
+		return get_latest().then((latest) => {
+			const draft = frappe.utils.parse_json(latest.draft_data);
+			const comparable = (fields, key) =>
+				key === "roles" ? (fields.roles || []).map((row) => row.role) : fields[key];
+			const is_own =
+				!!draft &&
+				Object.keys(draft).every((key) =>
+					frappe.utils.deep_equal(
+						comparable(draft, key),
+						comparable(unconfirmed_draft, key)
+					)
+				);
+			unconfirmed_draft = null;
+			if (!is_own) return false;
+			print_format.value.modified = latest.modified;
+			autosave_stopped = false;
+			autosave_changes();
+			return after_autosave().then(() => true);
+		});
+	}
+	function get_latest() {
+		return frappe.xcall("frappe.client.get", { doctype: "Print Format", name });
+	}
+	function ask_which_to_keep(mine) {
 		return new Promise((resolve) => {
 			const choose = (action) => () => {
 				dialog.hide();
-				action()
-					.catch(() => {})
-					.then(resolve);
+				action().catch(retry_later).then(resolve);
 			};
 			const dialog = new frappe.ui.Dialog({
 				title: __("This print format was changed elsewhere"),
@@ -105,8 +140,7 @@ export function useDraftSave({
 	}
 	function keep_mine(mine) {
 		frappe.dom.freeze(__("Saving…"));
-		return frappe
-			.xcall("frappe.client.get", { doctype: "Print Format", name })
+		return get_latest()
 			.then((latest) => {
 				const { modified, modified_by, draft_data } = latest;
 				return call("save_version", {
@@ -250,6 +284,7 @@ export function useDraftSave({
 					);
 				}
 				letterhead_failed.value = doc;
+				if (can_retry(xhr)) retry_later();
 			})
 			.finally(() => saving_count.value--);
 	}
@@ -284,7 +319,9 @@ export function useDraftSave({
 		xhr,
 		message = __("The latest changes to this print format are not saved.")
 	) {
-		last_error.value = server_message(xhr);
+		last_error.value = can_retry(xhr)
+			? __("The server cannot be reached right now. The editor will keep trying.")
+			: server_message(xhr);
 		if (save_failed.value) return;
 		frappe.msgprint({
 			title: __("Autosave failed"),
@@ -297,6 +334,25 @@ export function useDraftSave({
 		autosave_stopped = false;
 		autosave();
 	}
+	function can_retry(xhr) {
+		return RETRY_STATUSES.includes(xhr?.status);
+	}
+	function retry_later() {
+		clearTimeout(retry_timer);
+		retry_timer = setTimeout(retry_failed_saves, retry_delay);
+		retry_delay = Math.min(retry_delay * 2, MAX_RETRY_DELAY);
+	}
+	function retry_failed_saves() {
+		clearTimeout(retry_timer);
+		if (conflict || !navigator.onLine) return;
+		resume_autosave();
+		if (letterhead_failed.value) autosave_letterhead();
+	}
+	window.addEventListener("online", retry_failed_saves);
+	onUnmounted(() => {
+		clearTimeout(retry_timer);
+		window.removeEventListener("online", retry_failed_saves);
+	});
 	// one last attempt before leaving; rejects with the server message when the
 	// changes are still unsaved so the caller can warn instead of dropping them
 	function flush() {
@@ -333,12 +389,13 @@ export function useDraftSave({
 		dirty.value = false;
 		saving_count.value++;
 		const epoch = draft_epoch;
+		const data = get_preview_format_doc();
 		autosave_promise = frappe
 			.call({
 				method: "frappe.printing.doctype.print_format.print_format.save_draft",
 				args: {
 					name,
-					data: get_preview_format_doc(),
+					data,
 					modified: print_format.value.modified,
 				},
 				silent: true,
@@ -354,6 +411,8 @@ export function useDraftSave({
 			.then(() => {
 				save_failed.value = false;
 				last_error.value = "";
+				unconfirmed_draft = null;
+				retry_delay = RETRY_DELAY;
 			})
 			.catch((xhr) => {
 				// an apply landed first and moved the timestamp on — not a failure
@@ -366,6 +425,10 @@ export function useDraftSave({
 				dirty.value = true;
 				report_failure(xhr);
 				save_failed.value = true;
+				if (can_retry(xhr)) {
+					unconfirmed_draft = clone_plain(data);
+					retry_later();
+				}
 			})
 			.always(() => {
 				autosave_inflight = false;
