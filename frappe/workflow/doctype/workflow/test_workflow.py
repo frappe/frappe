@@ -183,6 +183,20 @@ class TestWorkflow(IntegrationTestCase):
 		)
 		self.assertEqual(len(actions), 1)
 
+	def test_workflow_action_email_reaches_the_creator_only_when_allowed(self):
+		self.add_approver()
+
+		def creator_emailed():
+			with self.set_user("test2@example.com"), patch("frappe.sendmail") as sendmail:
+				create_new_todo()
+			return ["test2@example.com"] in [call.kwargs["recipients"] for call in sendmail.call_args_list]
+
+		self.assertFalse(creator_emailed())
+
+		self.workflow.transitions[0].send_email_to_creator = 1
+		self.workflow.save(ignore_permissions=True)
+		self.assertTrue(creator_emailed())
+
 	def test_if_workflow_set_on_action(self):
 		dt = create_new_submittable_doctype()
 		workflow = create_submittable_workflow(dt.name)
