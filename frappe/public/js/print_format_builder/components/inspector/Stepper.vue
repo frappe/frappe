@@ -6,7 +6,7 @@
 			:min="min"
 			:value="value"
 			:placeholder="placeholder"
-			@change="(e) => $emit('input', e.target.value)"
+			@change="(e) => commit(e.target)"
 			@keydown.up.prevent="(e) => step(e, 'increment')"
 			@keydown.down.prevent="(e) => step(e, 'decrement')"
 		/>
@@ -52,11 +52,14 @@ const props = defineProps({
 });
 const emit = defineEmits(["decrement", "increment", "input"]);
 
+async function commit(input) {
+	emit("input", input.value);
+	await nextTick();
+	input.value = props.value ?? "";
+}
+
 async function step(e, direction) {
-	if (e.target.value !== String(props.value ?? "")) {
-		emit("input", e.target.value);
-		await nextTick();
-	}
+	if (e.target.value !== String(props.value ?? "")) await commit(e.target);
 	emit(direction);
 }
 </script>

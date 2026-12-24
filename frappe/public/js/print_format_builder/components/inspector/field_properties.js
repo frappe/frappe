@@ -49,9 +49,11 @@ const font_size = (when) => ({
 	props: () => ({
 		label: __("Font size"),
 		base: 13,
+		min: 1,
 		placeholder: __("auto"),
 		allowEmpty: true,
 	}),
+	get: (df) => df.font_size || null,
 	mixed: null,
 });
 const color = (key, label) => ({
@@ -110,10 +112,12 @@ export const FIELD_SECTIONS = [
 				props: () => ({
 					label: __("Height"),
 					base: 16,
+					min: 1,
 					step: 4,
 					placeholder: __("auto"),
 					allowEmpty: true,
 				}),
+				get: (df) => df.height || null,
 				mixed: null,
 			},
 			{
