@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
+import base64
 import json
 import time
 from unittest.mock import patch
@@ -15,7 +16,7 @@ from frappe.flow.daemon.callback import (
 	run_background_tool,
 )
 from frappe.flow.daemon.client import DaemonClient, DaemonError
-from frappe.flow.lib.tool import Pending, ToolContext, tool
+from frappe.flow.lib.tool import Pending, ToolContext, ToolImage, tool
 from frappe.flow.memory import store as memory_store
 from frappe.flow.tests.test_fake_daemon import FakeDaemon, turn
 from frappe.flow.tools.builtins import SCREEN_EVENT, SCREEN_TIMEOUT, sync_builtin_tools
@@ -61,6 +62,12 @@ def later(*, ctx: ToolContext) -> Pending:
 
 
 @tool
+def scans(*, ctx: ToolContext) -> list[ToolImage]:
+	"""Two scanned pages."""
+	return [ToolImage("page-1.png", b"first"), ToolImage("page-2.png", b"second")]
+
+
+@tool
 def callback_context(*, ctx: ToolContext) -> dict:
 	"""Return the trusted identity Flow supplied for this callback."""
 	return {"session": ctx.session_id, "agent": ctx.agent, "user": ctx.user}
@@ -84,7 +91,7 @@ class TestToolCallback(IntegrationTestCase):
 				.name
 			)
 		self.owner = owner
-		for slug in ("whoami", "maybe_later", "write_then_fail", "callback_context", "later"):
+		for slug in ("whoami", "maybe_later", "write_then_fail", "callback_context", "later", "scans"):
 			self.flow_tool(slug, type="Imported", import_path=f"{MODULE}.{slug}")
 		self.flow_tool("boom", type="Script", code=BOOM)
 		self.flow_tool("whoami_later", type="Script", code=WHOAMI, background=1)
@@ -112,6 +119,7 @@ class TestToolCallback(IntegrationTestCase):
 			"write_then_fail",
 			"callback_context",
 			"later",
+			"scans",
 			"boom",
 		)
 		self.agent = frappe.get_doc(
@@ -376,6 +384,21 @@ class TestToolCallback(IntegrationTestCase):
 			self.assertEqual(self.call("later", result_token="t1"), {"pending": True, "timeout": 7})
 		enqueue.assert_not_called()
 		self.assertEqual(frappe.flags.later_token, "t1")
+
+	def test_a_tool_shows_the_model_images(self):
+		images = [
+			{"name": "page-1.png", "data": base64.b64encode(b"first").decode()},
+			{"name": "page-2.png", "data": base64.b64encode(b"second").decode()},
+		]
+		self.assertEqual(self.call("scans"), {"content": "", "images": images, "is_error": False})
+
+	def test_a_tool_sends_only_the_images_the_flow_server_stores(self):
+		first = {"name": "page-1.png", "data": base64.b64encode(b"first").decode()}
+		for limit, value in (("MAX_ATTACHMENTS_PER_MESSAGE", 1), ("MAX_SOURCE_BYTES", 5)):
+			with self.subTest(limit), patch(f"flow_harness.session.attachments.{limit}", value):
+				answer = self.call("scans")
+				self.assertEqual(answer["images"], [first])
+				self.assertIn("1 of 2 images not shown", answer["content"])
 
 	def test_read_screen_asks_the_owners_panel_and_waits_for_its_answer(self):
 		with patch("frappe.publish_realtime") as publish:

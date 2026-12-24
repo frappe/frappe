@@ -4,19 +4,22 @@ A client (e.g. Flow) registers tool schemas plus a `callback_url`; the loop send
 call there instead of running a builtin. `mode="execute"` runs the tool client-side;
 `mode="confirm"` only asks the client for the human-facing approval prompt. An execute
 callback may answer `{"pending": true, "timeout": N}` and post the result within N
-seconds to `POST /sessions/{sid}/tool_result` with the call's `result_token`.
+seconds to `POST /sessions/{sid}/tool_result` with the call's `result_token`. A result may
+carry `images`, each `{"name": ..., "data": <base64>}`: they are stored like `read`'s images.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import httpx
 
-from flow_harness.events import ToolCall
+from flow_harness.events import AttachmentContent, ToolCall
+from flow_harness.session.attachments import MAX_ATTACHMENTS_PER_MESSAGE
 from flow_harness.session.config import SessionConfig
 
 _TERMINAL_RETRY_DELAYS = (1, 5, 15, 30, 60)  # seconds between tries; the last one repeats
@@ -51,6 +54,33 @@ async def call_client(config: SessionConfig, session_id: str, call: ToolCall, *,
 			raise RuntimeError(f"background tool {call.name!r} sent no result in time") from None
 	finally:
 		del _WAITING[token]
+
+
+async def client_images(
+	response: dict, store_image: Callable[[str, bytes], Awaitable[AttachmentContent]] | None
+) -> tuple[str, list[AttachmentContent]]:
+	"""A client result's text and its stored images, at most as many as a message takes. Each
+	image adds a line to the text, as `read` does; one that cannot be stored says why instead."""
+	lines, stored = [response.get("content", "")], []
+	images = [image for image in response.get("images") or [] if isinstance(image, dict)]
+	for image in images[:MAX_ATTACHMENTS_PER_MESSAGE]:
+		name = " ".join(str(image.get("name") or "image").split())
+		if store_image is None:
+			lines.append(f"[image {name}: images are unavailable in this session]")
+			continue
+		try:
+			# AttachmentError and a bad base64 string are both ValueErrors
+			attachment = await store_image(name, base64.b64decode(image.get("data") or "", validate=True))
+		except ValueError as error:
+			lines.append(f"[cannot show image {name}: {error}]")
+			continue
+		stored.append(attachment)
+		lines.append(
+			f"[Image: {attachment.name} ({attachment.mime_type}, {attachment.width}x{attachment.height})]"
+		)
+	if (left := len(images) - MAX_ATTACHMENTS_PER_MESSAGE) > 0:
+		lines.append(f"[{left} more images not shown: a result shows at most {MAX_ATTACHMENTS_PER_MESSAGE}]")
+	return "\n".join(line for line in lines if line), stored
 
 
 def deliver_result(session_id: str, token: str, result: dict) -> bool:
