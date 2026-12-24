@@ -34,7 +34,7 @@
 .pfb-insp-chevron {
 	display: flex;
 	align-items: center;
-	color: var(--gray-400);
+	color: var(--ink-gray-5);
 	transition: transform 0.15s;
 }
 .pfb-insp-chevron.collapsed {
@@ -89,6 +89,12 @@
 	width: max-content;
 	min-width: 100%;
 	max-width: 256px;
+}
+
+.canvas-toolbar .form-control::placeholder,
+.pfb-insp-body .form-control::placeholder,
+.pfb-insp-body .frappe-autocomplete-input::placeholder {
+	color: var(--ink-gray-6);
 }
 
 .pfb-insp-input {
@@ -431,14 +437,14 @@ body.pfb-dragging * {
 
 .pfb-col-drag {
 	cursor: grab;
-	color: var(--gray-300);
+	color: var(--ink-gray-5);
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
 }
 
 .pfb-col-drag:hover {
-	color: var(--gray-500);
+	color: var(--ink-gray-7);
 }
 
 .pfb-col-add-row {

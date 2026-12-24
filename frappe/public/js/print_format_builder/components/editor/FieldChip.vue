@@ -177,14 +177,14 @@ function edit_typst() {
 
 .field-drag-handle {
 	cursor: grab;
-	color: var(--gray-400);
+	color: var(--gray-600);
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
 }
 
 .field-drag-handle:hover {
-	color: var(--gray-600);
+	color: var(--gray-800);
 }
 
 .field-body {
