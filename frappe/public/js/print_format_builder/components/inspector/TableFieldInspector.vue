@@ -451,9 +451,14 @@ const width_total = computed(() =>
 function fit_widths() {
 	const columns = selected_field.value.table_columns.filter((col) => col.width);
 	const total = total_column_width(columns);
-	columns.forEach((col) => set_width(col, Math.round((col.width / total) * 100)));
-	const widest = columns.reduce((a, b) => (b.width > a.width ? b : a));
-	set_width(widest, widest.width + 100 - total_column_width(columns));
+	let sum = 0;
+	let used = 0;
+	columns.forEach((col) => {
+		sum += col.width;
+		const end = Math.round((sum / total) * 100);
+		col.width = end - used;
+		used = end;
+	});
 }
 
 let expanded_col = ref(null);
