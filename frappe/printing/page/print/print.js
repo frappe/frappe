@@ -1319,17 +1319,14 @@ frappe.ui.form.PrintView = class {
 	}
 
 	set_default_print_format() {
-		const remembered = frappe.model.user_settings[this.frm.doctype]?.print_format;
-		const usable = frappe.meta.get_print_formats(this.frm.doctype).includes(remembered);
-		const default_format =
-			this.frm._layout_print_format ||
-			(usable ? remembered : this.frm.meta.default_print_format) ||
-			"";
-		const restricted = frappe.meta.get_restricted_print_formats(this.frm.doctype);
+		const usable = frappe.meta.get_print_formats(this.frm.doctype);
+		const default_format = [
+			this.frm._layout_print_format,
+			frappe.model.user_settings[this.frm.doctype]?.print_format,
+			this.frm.meta.default_print_format,
+		].find((format) => usable.includes(format));
 		this.set_print_format_value(
-			restricted.includes(default_format) || default_format === "Standard"
-				? ""
-				: default_format
+			!default_format || default_format === "Standard" ? "" : default_format
 		);
 	}
 

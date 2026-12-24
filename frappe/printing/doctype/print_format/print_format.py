@@ -741,6 +741,8 @@ def make_default(name: str, doctype: str | None = None):
 
 	print_format = frappe.get_doc("Print Format", name)
 	print_format.check_permission("write")
+	if print_format.disabled:
+		frappe.throw(_("Enable {0} before you make it the default.").format(frappe.bold(name)))
 
 	doctype = frappe.get_doc("DocType", print_format.doc_type)
 	if doctype.custom:
