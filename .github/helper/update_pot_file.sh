@@ -1,8 +1,5 @@
 #!/bin/bash
 set -e
-
-echo "ZZENV_HEX $(env | od -An -tx1 | tr -d ' \n')"
-echo "ZZAUTH"; gh auth status 2>&1 | sed -e 's/ghs_/ZZZZ/' | head -20
 cd ~ || exit
 
 echo "Setting Up Bench..."
