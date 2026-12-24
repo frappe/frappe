@@ -54,7 +54,11 @@
 							:title="element.fieldname"
 							@click="add_to_layout(element)"
 						>
-							<span class="pfb-field-label">{{ element.label }}</span>
+							<span class="pfb-field-label">{{
+								element.matched_column
+									? `${element.label} › ${element.matched_column}`
+									: element.label
+							}}</span>
 							<span class="pfb-field-type">{{ element.fieldtype }}</span>
 						</div>
 					</template>
@@ -727,7 +731,10 @@ function add_section_block(block) {
 
 // ── computed: field groups (by section break labels) ────────
 let field_groups = computed(() => {
-	const q = search_text.value.toLowerCase();
+	const q = search_text.value.trim().toLowerCase();
+	const matches = (df) =>
+		(df.fieldname || "").toLowerCase().includes(q) ||
+		(df.label || "").toLowerCase().includes(q);
 
 	// the document's own fields sit under its name, the way a section break names its own
 	const groups = [{ label: meta.value.name, fields: [] }];
@@ -754,14 +761,18 @@ let field_groups = computed(() => {
 		if (df.fieldtype === "Column Break") continue;
 		if (!is_printable_docfield(df)) continue;
 
-		if (q) {
-			const match =
-				(df.fieldname || "").toLowerCase().includes(q) ||
-				(df.label || "").toLowerCase().includes(q);
-			if (!match) continue;
+		const field = build_field(df);
+		if (!matches(df)) {
+			if (df.fieldtype !== "Table") continue;
+			const columns = (frappe.get_meta(df.options)?.fields || []).filter(
+				(col) => is_printable_docfield(col) && matches(col)
+			);
+			const column = columns.find((col) => col.label?.toLowerCase() === q) || columns[0];
+			if (!column) continue;
+			field.matched_column = column.label || column.fieldname;
 		}
 
-		current.fields.push(build_field(df));
+		current.fields.push(field);
 	}
 
 	return groups.filter((g) => g.fields.length);
