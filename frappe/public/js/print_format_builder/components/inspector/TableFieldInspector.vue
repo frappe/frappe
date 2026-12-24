@@ -507,7 +507,7 @@ function set_image_size(col, value) {
 <style scoped>
 .pfb-merge-style {
 	flex: none;
-	width: 104px;
+	width: 124px;
 }
 
 .pfb-col-label-input {
