@@ -167,6 +167,23 @@ describe("typing a number", () => {
     );
     expect(committed).toEqual(["+91-7666980887"]);
   });
+
+	it("commits an edit when the control closes as focus leaves it", async () => {
+		const { input, committed } = render("");
+		await type(input, "+91 7666980887");
+		input.blur();
+		app!.unmount();
+		await settle();
+		expect(committed).toEqual(["+91-7666980887"]);
+	});
+
+	it("commits nothing when it is removed in the middle of an edit", async () => {
+		const { input, committed } = render("");
+		await type(input, "7666980887");
+		app!.unmount();
+		await settle();
+		expect(committed).toEqual([]);
+	});
 });
 
 describe("picking a country", () => {

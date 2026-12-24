@@ -293,6 +293,8 @@ const inputClasses = computed(() => {
 const toCountry = ref<"press" | "tab" | null>(null);
 // The picker hands focus back to the number when it closes.
 let returnsToNumber = false;
+// Focus has left, and where it went is not known yet.
+let leaving = false;
 
 function onNumberInput(event: Event) {
 	const input = event.target as HTMLInputElement;
@@ -318,7 +320,9 @@ async function onFocusout(event: FocusEvent) {
 		// Safari does not focus a pressed button: the press is about to open the picker.
 		if (toCountry.value === "press") return;
 		// A Tooltip swaps its button on the first focus, which then takes the focus back.
+		leaving = true;
 		await new Promise((resolve) => setTimeout(resolve));
+		leaving = false;
 		next = document.activeElement;
 	}
 	if (!shell.contains(next) && !countryPickerOpen.value) commit();
@@ -344,7 +348,9 @@ watch(countryPickerOpen, async (open) => {
 	numberInputRef.value?.focus();
 });
 
-onBeforeUnmount(commit);
+// A panel row can close while a left control still looks where focus went. A control removed in the
+// middle of an edit commits nothing: its row in the grid may be gone.
+onBeforeUnmount(() => leaving && commit());
 
 defineExpose({ el: numberInputRef });
 </script>

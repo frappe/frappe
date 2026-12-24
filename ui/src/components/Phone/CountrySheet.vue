@@ -3,19 +3,18 @@
 <template>
 	<BottomSheet v-model:open="open" :title="__('Country')">
 		<div class="flex flex-col pb-6">
-			<div
-				data-slot="search"
-				class="flex items-center gap-2 border-b border-outline-gray-1 px-4"
-			>
-				<span class="lucide-search size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
-				<input
+			<div data-slot="search" class="px-4 pb-1">
+				<TextInput
 					v-model="query"
-					type="text"
+					size="lg"
 					autocomplete="off"
 					:placeholder="__('Search country')"
 					:aria-label="__('Search country')"
-					class="min-w-0 flex-1 border-0 bg-transparent px-0 py-2 text-base text-ink-gray-8 outline-none placeholder:text-ink-gray-4 focus:ring-0"
-				/>
+				>
+					<template #prefix>
+						<span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" />
+					</template>
+				</TextInput>
 			</div>
 			<div class="h-[60vh] overflow-y-auto overscroll-contain px-2 pt-2">
 				<button
@@ -46,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { BottomSheet, ItemListRow } from "frappe-ui";
+import { BottomSheet, ItemListRow, TextInput } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { translate as __ } from "../../utils/translate";
 import CountryFlag from "./CountryFlag.vue";
