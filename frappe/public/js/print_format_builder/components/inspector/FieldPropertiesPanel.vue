@@ -24,7 +24,7 @@
 				v-on="row_listeners(row)"
 			/>
 		</InspectorSection>
-		<div v-if="is_multi" class="pfb-insp-section-body">
+		<div v-if="is_multi" class="pfb-insp-section-body pfb-bulk-actions">
 			<button
 				class="es-button pfb-bulk-remove"
 				data-variant="subtle"
@@ -106,6 +106,10 @@ function row_listeners(row) {
 </script>
 
 <style scoped>
+.pfb-bulk-actions {
+	padding-top: 16px;
+}
+
 .pfb-bulk-remove {
 	align-self: flex-start;
 }
