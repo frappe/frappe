@@ -1460,6 +1460,10 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 			isolate_direction(html),
 			'<div><p><span dir="ltr">14-inch <b>laptop</b>.</span></p><p>فاتورة 14</p></div>',
 		)
+		self.assertEqual(
+			isolate_direction("Deliver <b>now.<br>(هام) الدفع.</b><br>-14.00"),
+			'<span dir="ltr">Deliver <b>now.</b></span><br/><b>(هام) الدفع.</b><br/><span dir="ltr">-14.00</span>',
+		)
 		self.assertEqual(isolate_direction("-14.00"), '<span dir="ltr">-14.00</span>')
 		self.assertEqual(isolate_direction("a &lt;b&gt;"), '<span dir="ltr">a &lt;b&gt;</span>')
 

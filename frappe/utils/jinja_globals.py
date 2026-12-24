@@ -177,7 +177,7 @@ def is_rtl(rtl=None):
 def isolate_direction(html: str | None) -> str | None:
 	"""In a right to left language, let left to right values keep their own reading order.
 
-	The direction is set on inline spans, so the text stays aligned the way the page aligns it."""
+	The direction is set on inline spans, one per line, so the text stays aligned the way the page aligns it."""
 	if not html or not is_rtl():
 		return html
 
@@ -187,7 +187,13 @@ def isolate_direction(html: str | None) -> str | None:
 	from bs4.builder import HTMLTreeBuilder
 
 	soup = BeautifulSoup(str(html), "html.parser")
-	block_tags = [*HTMLTreeBuilder.DEFAULT_BLOCK_ELEMENTS, "thead", "tbody", "tr", "th", "td"]
+	block_tags = [*HTMLTreeBuilder.DEFAULT_BLOCK_ELEMENTS, "thead", "tbody", "tr", "th", "td", "br"]
+
+	for br in soup.find_all("br"):
+		while (parent := br.parent) is not soup and parent.name not in block_tags:
+			next_line = soup.new_tag(parent.name, attrs=dict(parent.attrs))
+			next_line.extend(list(br.next_siblings))
+			parent.insert_after(br, next_line)
 
 	def is_block(node):
 		return node.name and (node.name in block_tags or node.find(block_tags))
