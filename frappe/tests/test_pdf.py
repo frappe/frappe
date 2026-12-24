@@ -569,13 +569,14 @@ class TestPdf(IntegrationTestCase):
 				self.assertTrue(pdfgen.get_pdf(html))
 			self.assertIn("/qr.png", requested)
 
-	def test_pdf_allowed_hosts_must_be_a_list(self):
+	def test_pdf_allowed_hosts_must_be_a_list_of_strings(self):
 		from unittest.mock import patch
 
-		with patch.dict(frappe.conf, {"pdf_allowed_hosts": "qr.example.com"}):
-			self.assertRaisesRegex(
-				frappe.ValidationError, "pdf_allowed_hosts", pdfgen.get_pdf, "<p>Invoice</p>"
-			)
+		for value in ("qr.example.com", ["qr.example.com", None]):
+			with self.subTest(value=value), patch.dict(frappe.conf, {"pdf_allowed_hosts": value}):
+				self.assertRaisesRegex(
+					frappe.ValidationError, "pdf_allowed_hosts", pdfgen.get_pdf, "<p>Invoice</p>"
+				)
 
 	def test_pdf_generation_as_a_user(self):
 		frappe.set_user("Administrator")

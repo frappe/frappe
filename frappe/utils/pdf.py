@@ -258,7 +258,7 @@ def _pdf_bypass_proxy_hosts() -> list[str]:
 	exact host, not its subdomains.
 	"""
 	allowed_hosts = frappe.conf.pdf_allowed_hosts or []
-	if not isinstance(allowed_hosts, list):
+	if not isinstance(allowed_hosts, list) or not all(isinstance(host, str) for host in allowed_hosts):
 		frappe.throw(
 			_("{0} in site config must be a list of hosts").format("pdf_allowed_hosts"),
 			title=_("Invalid Site Config"),
