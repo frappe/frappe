@@ -15,7 +15,6 @@ MAX_DEFAULT_TABLE_COLUMNS = 8
 # classic wrapped text and table blocks in `padding: 10px 0px`; the beta renderer
 # has no such default, so converted sections carry the gap explicitly
 CONVERTED_SECTION_GAP_PX = 10
-# the space standard_layout.css puts above a section and around a table
 STANDARD_SECTION_GAP_PX = 20
 STANDARD_TABLE_GAP_PX = 15
 MARGIN_FIELDS = ("margin_top", "margin_bottom", "margin_left", "margin_right")
