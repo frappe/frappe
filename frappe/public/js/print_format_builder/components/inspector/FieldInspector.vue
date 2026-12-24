@@ -1,5 +1,10 @@
 <template>
-	<div class="pfb-inspector" :class="{ 'pfb-inspector--flow': show_flow }" @click.stop>
+	<div
+		class="pfb-inspector"
+		:class="{ 'pfb-inspector--flow': show_flow }"
+		:inert="Boolean(editing_off) && !show_flow"
+		@click.stop
+	>
 		<div v-if="show_flow" class="pfb-inspector-head">
 			<div class="pfb-inspector-title">
 				<span class="pfb-inspector-kind">{{ __("Flow") }}</span>
@@ -12,6 +17,7 @@
 					data-variant="ghost"
 					data-icon-button="true"
 					:title="__('New chat')"
+					:disabled="Boolean(editing_off)"
 					@click="flow_ref.new_chat()"
 					v-html="frappe.utils.icon('plus', 'sm')"
 				></button>
@@ -124,9 +130,9 @@ import PrintSettingsPanel from "../PrintSettingsPanel.vue";
 
 let store = inject("$store");
 let { open: show_history } = store.versions;
-let { open: show_flow, ready: flow_ready } = store.flow;
+let { open: show_flow, ready: flow_ready, editing_off } = store.flow;
 
-const flow_opened = ref(false);
+const flow_opened = ref(store.flow.has_chat());
 const flow_ref = ref(null);
 watch(show_flow, (open) => open && (flow_opened.value = true), { immediate: true });
 

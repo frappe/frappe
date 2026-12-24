@@ -4,7 +4,10 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls v-if="!$store.needs_setup.value" />
+		<PrintFormatControls
+			v-if="!$store.needs_setup.value"
+			:inert="Boolean($store.flow.editing_off.value)"
+		/>
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
@@ -28,7 +31,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Undo')"
-						:disabled="!$store.can_undo.value"
+						:disabled="
+							!$store.can_undo.value || Boolean($store.flow.editing_off.value)
+						"
 						@click="$store.undo()"
 						v-html="frappe.utils.icon('undo-2', 'sm')"
 					></button>
@@ -39,7 +44,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Redo')"
-						:disabled="!$store.can_redo.value"
+						:disabled="
+							!$store.can_redo.value || Boolean($store.flow.editing_off.value)
+						"
 						@click="$store.redo()"
 						v-html="frappe.utils.icon('redo-2', 'sm')"
 					></button>
@@ -79,6 +86,19 @@
 					{{ __("Restore this version") }}
 				</button>
 			</div>
+			<div v-if="$store.flow.editing_off.value" class="pfb-viewing-banner">
+				<span v-html="frappe.utils.icon('flow', 'sm')"></span>
+				<span>{{ $store.flow.editing_off.value }}</span>
+				<button
+					v-if="!$store.flow.open.value"
+					class="es-button pfb-viewing-restore"
+					data-variant="subtle"
+					data-size="sm"
+					@click="toggle_flow"
+				>
+					{{ __("Show chat") }}
+				</button>
+			</div>
 			<div
 				ref="canvas_ref"
 				class="print-format-container"
@@ -95,7 +115,11 @@
 					@start-default="on_start_default"
 					@start-blank="on_start_blank"
 				/>
-				<component :is="PrintFormat" v-else />
+				<component
+					:is="PrintFormat"
+					v-else
+					:inert="Boolean($store.flow.editing_off.value)"
+				/>
 			</div>
 		</div>
 		<FieldInspector v-if="!$store.needs_setup.value || $store.flow.open.value" />
@@ -172,6 +196,7 @@ function toggle_preview() {
 }
 
 function toggle_flow() {
+	if ($store.versions.open.value) $store.versions.close();
 	$store.flow.toggle();
 }
 
@@ -181,7 +206,7 @@ watch(
 );
 
 function toggle_history() {
-	$store.flow.close();
+	if (!$store.flow.editing_off.value) $store.flow.close();
 	$store.versions.toggle();
 }
 
@@ -376,7 +401,8 @@ function is_typing_context() {
 }
 
 function handle_keydown(e) {
-	if (show_preview.value || $store.versions.viewing.value) return;
+	if (show_preview.value || $store.versions.viewing.value || $store.flow.editing_off.value)
+		return;
 	// Zoom shortcuts: Ctrl+= / Ctrl+- / Ctrl+0
 	if (e.ctrlKey || e.metaKey) {
 		if (e.key === "z" || e.key === "Z" || e.key === "y") {

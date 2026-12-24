@@ -141,9 +141,8 @@ import { read_json, sanitize_html, write_json } from "../utils";
 const STEP_ICONS = { running: "loader", done: "check", failed: "x" };
 
 const store = inject("$store");
-const { open, page, first_request, close } = store.flow;
+const { open, page, first_request, chat_key, chat_state, close } = store.flow;
 
-const chat_key = `pfb:flow_chat:${store.print_format.value.name}`;
 const chat = useChat({
 	page,
 	stored_session: first_request.value ? null : read_json(chat_key),
@@ -157,7 +156,8 @@ const dropped = ref([]);
 const log_ref = ref(null);
 const input_ref = ref(null);
 
-const busy = computed(() => running.value || starting.value);
+const sending = ref(false);
+const busy = computed(() => sending.value || running.value || starting.value);
 const attached = computed(() =>
 	page.value.blocks.filter((block) => !dropped.value.includes(block.label))
 );
@@ -182,6 +182,7 @@ async function send(message = text.value) {
 	const sent = { text: text.value, files: files.value };
 	text.value = "";
 	files.value = [];
+	sending.value = true;
 	try {
 		await store.draft.flush();
 		await chat.send(message, attached.value, sent.files);
@@ -189,6 +190,8 @@ async function send(message = text.value) {
 		text.value = sent.text || message;
 		files.value = sent.files;
 		frappe.show_alert({ message: __("Flow could not take the message"), indicator: "red" });
+	} finally {
+		sending.value = false;
 	}
 }
 
@@ -211,6 +214,11 @@ function new_chat() {
 }
 
 watch(
+	[busy, approval],
+	() => (chat_state.value = approval.value ? "approval" : busy.value ? "working" : ""),
+	{ flush: "sync" }
+);
+watch(
 	() => page.value.blocks.map((block) => block.label).join("\n"),
 	() => (dropped.value = [])
 );
@@ -228,8 +236,9 @@ onMounted(async () => {
 	try {
 		await chat.load();
 	} catch {
+		if (open.value)
+			frappe.show_alert({ message: __("Flow could not start"), indicator: "red" });
 		close();
-		frappe.show_alert({ message: __("Flow could not start"), indicator: "red" });
 		return;
 	}
 	if (!request) return;
@@ -244,7 +253,10 @@ onMounted(async () => {
 	send(request.message);
 });
 
-onUnmounted(chat.close);
+onUnmounted(() => {
+	chat.close();
+	chat_state.value = "";
+});
 
 defineExpose({ new_chat });
 </script>

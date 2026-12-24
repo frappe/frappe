@@ -433,10 +433,13 @@ export function getStore(print_format_name) {
 	});
 
 	const flow = useFlow({
+		name: print_format_name,
 		print_format,
 		meta,
 		layout,
 		needs_setup,
+		dirty,
+		has_draft,
 		preview_doc,
 		preview_doc_name,
 		selection,
@@ -487,8 +490,8 @@ export function getStore(print_format_name) {
 			letterhead_unsaved,
 			has_draft,
 			status: save_status,
-			save: save_changes,
-			discard: discard_draft,
+			save: flow.unless_working(save_changes),
+			discard: flow.unless_working(discard_draft),
 			flush,
 		},
 		versions: {
@@ -501,7 +504,7 @@ export function getStore(print_format_name) {
 			restore: history_panel.restore_version,
 			view: history_panel.view_version,
 			exit: exit_version,
-			toggle: toggle_history,
+			toggle: flow.unless_working(toggle_history),
 			close: close_history,
 		},
 		can_undo,

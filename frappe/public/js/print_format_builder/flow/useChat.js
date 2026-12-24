@@ -259,12 +259,16 @@ export function useChat({ page, stored_session, on_session }) {
 				on_session(created.name);
 				await subscribe();
 			}
+			running.value = true;
 			await api("run", {
 				session: session.value,
 				message: `${text}\n\n${quote}`,
 				attachments: files.map((file) => file.id),
 			});
 			replies.value = [];
+		} catch (error) {
+			running.value = false;
+			throw error;
 		} finally {
 			starting.value = false;
 		}
@@ -295,14 +299,20 @@ export function useChat({ page, stored_session, on_session }) {
 
 	const stop = () => api("abort", { session: session.value });
 
-	function decide(decision) {
-		const { seq, calls } = approval.value;
+	async function decide(decision) {
+		const asked = approval.value;
 		approval.value = null;
-		return api("resume", {
-			session: session.value,
-			answers: Object.fromEntries(calls.map((call) => [call.id, decision])),
-			approval_seq: seq,
-		});
+		running.value = true;
+		try {
+			await api("resume", {
+				session: session.value,
+				answers: Object.fromEntries(asked.calls.map((call) => [call.id, decision])),
+				approval_seq: asked.seq,
+			});
+		} catch {
+			running.value = false;
+			approval.value = asked;
+		}
 	}
 
 	function close() {

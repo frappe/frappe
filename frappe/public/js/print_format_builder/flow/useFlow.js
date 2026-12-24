@@ -1,5 +1,5 @@
-import { computed, ref } from "vue";
-import { clone_plain, serialize_layout } from "../utils";
+import { computed, nextTick, ref } from "vue";
+import { clone_plain, read_json, serialize_layout } from "../utils";
 import { add_default_columns } from "./edits";
 import { list_blocks } from "./blocks";
 import { block_ideas, format_ideas } from "./ideas";
@@ -33,10 +33,13 @@ The edits run in order, and either all of them apply or none. Each is one of:
 - {"path": "margin_top", "value": 10}: change a setting`;
 
 export function useFlow({
+	name,
 	print_format,
 	meta,
 	layout,
 	needs_setup,
+	dirty,
+	has_draft,
 	preview_doc,
 	preview_doc_name,
 	selection,
@@ -47,6 +50,16 @@ export function useFlow({
 	const open = ref(false);
 	const ready = ref(can_chat());
 	const first_request = ref(null);
+	const chat_key = `pfb:flow_chat:${name}`;
+	const chat_state = ref("");
+	const adopting = ref(0);
+	const editing_off = computed(() => {
+		if (chat_state.value === "approval")
+			return __("Flow is waiting for your answer. Editing is off until then.");
+		if (chat_state.value || adopting.value)
+			return __("Flow is working. Editing is off until it is done.");
+		return "";
+	});
 
 	const selected = computed(() => {
 		const nodes = [...selection.selected_sections.value, ...selection.selected_fields.value];
@@ -95,7 +108,14 @@ export function useFlow({
 		};
 	}
 
-	async function adopt_draft() {
+	let last_adoption = Promise.resolve();
+	function adopt_draft() {
+		adopting.value++;
+		last_adoption = last_adoption.then(load_draft).finally(() => adopting.value--);
+		return last_adoption;
+	}
+
+	async function load_draft() {
 		const { message } = await frappe.db.get_value("Print Format", print_format.value.name, [
 			"draft_data",
 			"modified",
@@ -107,7 +127,18 @@ export function useFlow({
 		adopt_layout(new_layout);
 		clear_selection();
 		needs_setup.value = false;
-		load_letterhead();
+		has_draft.value = true;
+		await load_letterhead();
+		await nextTick();
+		dirty.value = false;
+	}
+
+	function unless_working(action) {
+		return (...args) => {
+			if (!editing_off.value) return action(...args);
+			frappe.show_alert({ message: editing_off.value, indicator: "orange" });
+			return Promise.resolve();
+		};
 	}
 
 	async function show() {
@@ -127,5 +158,18 @@ export function useFlow({
 		show();
 	}
 
-	return { open, ready, page, first_request, toggle, close, start };
+	return {
+		open,
+		ready,
+		page,
+		first_request,
+		chat_key,
+		has_chat: () => ready.value && Boolean(read_json(chat_key)),
+		chat_state,
+		editing_off,
+		unless_working,
+		toggle,
+		close,
+		start,
+	};
 }
