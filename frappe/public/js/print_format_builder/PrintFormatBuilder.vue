@@ -4,7 +4,10 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls v-if="!$store.needs_setup.value" />
+		<PrintFormatControls
+			v-if="!$store.needs_setup.value"
+			:inert="Boolean($store.versions.viewing.value)"
+		/>
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
@@ -28,7 +31,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Undo')"
-						:disabled="!$store.can_undo.value"
+						:disabled="
+							!$store.can_undo.value || Boolean($store.versions.viewing.value)
+						"
 						@click="$store.undo()"
 						v-html="frappe.utils.icon('undo-2', 'sm')"
 					></button>
@@ -39,7 +44,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Redo')"
-						:disabled="!$store.can_redo.value"
+						:disabled="
+							!$store.can_redo.value || Boolean($store.versions.viewing.value)
+						"
 						@click="$store.redo()"
 						v-html="frappe.utils.icon('redo-2', 'sm')"
 					></button>
@@ -95,7 +102,11 @@
 					@start-default="on_start_default"
 					@start-blank="on_start_blank"
 				/>
-				<component :is="PrintFormat" v-else />
+				<component
+					:is="PrintFormat"
+					v-else
+					:inert="Boolean($store.versions.viewing.value)"
+				/>
 			</div>
 		</div>
 		<FieldInspector v-if="!$store.needs_setup.value" />
@@ -722,6 +733,10 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .pfb-viewing-restore {
 	margin-left: auto;
+}
+
+.builder-root :deep(.pfb-sidebar[inert]) {
+	opacity: 0.6;
 }
 
 .print-format-container.pfb-viewing {
