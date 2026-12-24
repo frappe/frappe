@@ -1,5 +1,3 @@
-<!-- The countries of a Phone below 640px: a search row and the list in a bottom sheet. The list keeps
-     its height while the search narrows it. -->
 <template>
 	<BottomSheet v-model:open="open" :title="__('Country')">
 		<div class="flex flex-col pb-6">
