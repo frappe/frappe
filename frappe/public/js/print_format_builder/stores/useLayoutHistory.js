@@ -1,6 +1,27 @@
 import { ref, watch } from "vue";
+import { fields, zones } from "../layout";
 
-export function useLayoutHistory(layoutRef, clearSelection) {
+const all_zones = (layout) => [...zones(layout)];
+const all_fields = (layout) => all_zones(layout).flatMap((zone) => [...fields(zone)]);
+const node_key = (node) =>
+	node.columns ? [...fields(node)].map((df) => df.fieldname).join() : node.fieldname;
+
+function find_again(nodes, before, after) {
+	return nodes
+		.map((node) => {
+			const key = node_key(node);
+			const at = after[before.indexOf(node)];
+			if (at && node_key(at) === key) return at;
+			const moved = key && after.find((other) => node_key(other) === key);
+			return moved || (before.length === after.length ? at : null);
+		})
+		.filter(Boolean);
+}
+
+export function useLayoutHistory(
+	layoutRef,
+	{ selected_fields, selected_sections, set_selection }
+) {
 	let history = [];
 	let redo_stack = [];
 	let restoring = false;
@@ -29,8 +50,15 @@ export function useLayoutHistory(layoutRef, clearSelection) {
 	function restore(snap) {
 		restoring = true;
 		last_snap = snap;
+		const before = layoutRef.value;
 		layoutRef.value = JSON.parse(snap);
-		clearSelection();
+		if (selected_fields.value.length || selected_sections.value.length) {
+			const after = layoutRef.value;
+			set_selection({
+				fields: find_again(selected_fields.value, all_fields(before), all_fields(after)),
+				sections: find_again(selected_sections.value, all_zones(before), all_zones(after)),
+			});
+		}
 		sync();
 	}
 

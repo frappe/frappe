@@ -427,7 +427,10 @@ function remove_table_column(idx) {
 	expanded_col.value = null;
 }
 
-watch(selected_field, () => (expanded_col.value = null));
+watch(
+	() => selected_field.value?.fieldname,
+	() => (expanded_col.value = null)
+);
 
 function set_width(col, value) {
 	col.width = clamp_column_width(value);
