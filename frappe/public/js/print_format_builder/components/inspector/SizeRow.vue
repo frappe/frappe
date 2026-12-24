@@ -3,7 +3,7 @@
 		:label="label"
 		:min="min"
 		:max="Math.max(max, field_width)"
-		:model-value="parseFloat(modelValue) || image_width || fallback"
+		:model-value="size"
 		@update:model-value="(v) => $emit('update:modelValue', v + 'px')"
 	>
 		<div class="pfb-size-value">
@@ -41,6 +41,12 @@ defineEmits(["update:modelValue"]);
 const { selected_field } = useSelectedField();
 const field_width = ref(0);
 const image_width = ref(0);
+const size = computed(() => {
+	const width = parseFloat(props.modelValue);
+	return (
+		(props.modelValue?.endsWith("px") && width) || image_width.value || width || props.fallback
+	);
+});
 const hint = computed(
 	() =>
 		props.placeholder ||
