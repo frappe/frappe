@@ -232,17 +232,48 @@ describe("data source fetching", () => {
 	})
 
 	describe("after the page closed", () => {
-		it("does not run the success script of a pending list or API request", () => {
+		const RECORD_TRANSFORM = "function transform(data) { window.recordTransform(); return data }"
+		function stubTransform() {
+			const recordTransform = cy.stub()
+			cy.window().then((win: any) => (win.recordTransform = recordTransform))
+			return recordTransform
+		}
+
+		it("does not run the scripts of a pending list or API request", () => {
 			const loaded = recordSuccess()
+			const recordTransform = stubTransform()
 			cy.intercept(LOOKUP, { body: { data: [ADMINISTRATOR] }, delay: 300 }).as("slowList")
 			cy.intercept(/\/api\/v2\/method\/frappe\.ping/, { body: { data: { name: "pong" } }, delay: 300 }).as("slowPing")
 			const resources = [
-				listResource({ on_success: RECORD_SUCCESS }),
-				apiResource({ url: "frappe.ping", on_success: RECORD_SUCCESS }),
+				listResource({ on_success: RECORD_SUCCESS, transform: RECORD_TRANSFORM }),
+				apiResource({ url: "frappe.ping", on_success: RECORD_SUCCESS, transform: RECORD_TRANSFORM }),
 			]
-			openPage(resources).then((pageScope: any) => pageScope.teardownPage())
+			openPage(resources).then((pageScope: any) => {
+				pageScope.teardownPage()
+				recordTransform.resetHistory()
+			})
 			cy.wait(["@slowList", "@slowPing"])
-			cy.wait(100).then(() => expect(loaded).to.deep.equal([]))
+			cy.wait(100).then(() => {
+				expect(loaded).to.deep.equal([])
+				expect(recordTransform).not.to.have.been.called
+			})
+		})
+
+		it("does not run the transform of a list when another page loads a newer copy of its document", () => {
+			const recordTransform = stubTransform()
+			cy.intercept(LOOKUP, { body: { data: [ADMINISTRATOR] } })
+			cy.intercept(documentURL("Administrator"), { body: { data: { ...ADMINISTRATOR, full_name: "Renamed" } } })
+			openPage([listResource({ transform: RECORD_TRANSFORM })]).then((pageScope: any) => {
+				cy.wrap(pageScope.resources).its("users.data.0.full_name").should("equal", ADMINISTRATOR.full_name)
+				cy.then(() => {
+					pageScope.teardownPage()
+					recordTransform.resetHistory()
+				})
+			})
+			openPage([documentResource({ document_name: "Administrator" })]).then((pageScope: any) => {
+				cy.wrap(pageScope.resources).its("user.doc.full_name").should("equal", "Renamed")
+				cy.then(() => expect(recordTransform).not.to.have.been.called)
+			})
 		})
 
 		it("does not add the data sources that were loading", () => {

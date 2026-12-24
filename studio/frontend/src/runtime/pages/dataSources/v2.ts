@@ -17,7 +17,7 @@ export function createListSource(options: ListOptions) {
 		initialData: [],
 		immediate: options.auto,
 		refetch: options.auto,
-		transform: options.transform,
+		transform: skipAfterClose(options.transform),
 		onSuccess: skipAfterClose(options.onSuccess),
 		onError: skipAfterClose(options.onError),
 	})
@@ -36,7 +36,7 @@ export function createAPISource(options: APIOptions) {
 		params: () => params.value,
 		immediate: options.auto,
 		refetch: options.auto,
-		transform: options.transform,
+		transform: skipAfterClose(options.transform),
 		onSuccess: skipAfterClose(options.onSuccess),
 		onError: skipAfterClose(options.onError),
 	})
@@ -52,7 +52,7 @@ function getAPIv2URL(url: string) {
 }
 
 export function createDocumentSource(options: DocumentOptions, name?: string) {
-	const { transform } = options
+	const transform = skipAfterClose(options.transform)
 	const document = useDoc({
 		doctype: options.doctype,
 		// a filter can give the name as a number, and useDoc accepts only a string
@@ -80,10 +80,11 @@ export function createDocumentSource(options: DocumentOptions, name?: string) {
 	return document
 }
 
-// A request can end after its page closed or its document was replaced. Its scripts must not run then.
-function skipAfterClose(script?: (value: any) => unknown) {
+// Data can change after its page closed or its document was replaced. Its scripts must not run then.
+// A skipped transform returns undefined, which leaves the data as it is.
+function skipAfterClose(script?: (value: any) => any) {
 	const scope = getCurrentScope()!
-	return script && ((value: any) => scope.active && script(value))
+	return script && ((value: any) => (scope.active ? script(value) : undefined))
 }
 
 export async function findDocumentName(doctype: string, filters: Partial<Filters>) {
