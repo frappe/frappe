@@ -18,7 +18,6 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 
 from rq.timeouts import TimerDeathPenalty
-from rq.worker import StopRequested
 
 import frappe
 from frappe.utils.background_jobs import FrappeWorkerNoFork, get_queue_list, get_redis_conn
@@ -26,9 +25,6 @@ from frappe.utils.scheduler import start_scheduler
 
 logger = logging.getLogger("frappe.runner")
 
-# The time that the job worker stays in one blocking dequeue. After this time the
-# worker looks at the stop flag again.
-JOB_POLL_SECONDS = 5
 RESTART_CHECK_SECONDS = 10
 SOCKETIO_PATH = "/socket.io"
 # No user waits for these requests. Thus they do not increase a count, and they do
@@ -323,16 +319,6 @@ class ThreadedWorker(FrappeWorkerNoFork):
 		with self.traffic.busy():
 			super().execute_job(job, queue)
 		self.traffic.count("jobs")
-
-	def dequeue_job_and_maintain_ttl(self, timeout, max_idle_time=None):
-		# The method of RQ blocks on one long BLPOP, and it does not look at the stop
-		# flag while it waits. Short polls make a stop request effective in some
-		# seconds. The method returns a job that it got, and does not lose it.
-		while not self._stop_requested:
-			job = super().dequeue_job_and_maintain_ttl(JOB_POLL_SECONDS, JOB_POLL_SECONDS)
-			if job:
-				return job
-		raise StopRequested
 
 	def kill_horse(self, sig=None):
 		# The worker does not fork. Thus the "horse" is this thread, and the parent

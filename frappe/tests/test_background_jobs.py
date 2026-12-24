@@ -2,9 +2,11 @@ import io
 import json
 import logging
 import os
+import signal
 import time
 from contextlib import contextmanager
 from contextvars import copy_context
+from threading import Timer
 from unittest.mock import patch
 
 from redis.exceptions import ConnectionError
@@ -30,6 +32,17 @@ from frappe.utils.background_jobs import (
 	get_redis_conn,
 	log_rq_as_json,
 )
+
+
+@contextmanager
+def keep_signal_handlers():
+	"""Put back the handlers a worker replaces when it runs in the process of the test."""
+	handlers = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)}
+	try:
+		yield
+	finally:
+		for number, handler in handlers.items():
+			signal.signal(number, handler)
 
 
 class TestBackgroundJobs(IntegrationTestCase):
@@ -113,6 +126,39 @@ class TestBackgroundJobs(IntegrationTestCase):
 		worker.heartbeat(timeout=5)
 
 		self.assertIn(worker.name, [w.name for w in RQWorker.get_list()])
+
+	def test_a_stop_does_not_drop_a_job_the_worker_has_just_taken(self):
+		"""RQ calls the worker idle until the job starts."""
+		queue = Queue(generate_qname("stop"), connection=get_redis_conn())
+		self.addCleanup(queue.delete)
+		job = queue.enqueue("frappe.ping")
+		worker, ran = FrappeBaseWorker([queue], connection=queue.connection), []
+
+		def stop(*args, **kwargs):
+			os.kill(os.getpid(), signal.SIGTERM)
+
+		with (
+			keep_signal_handlers(),
+			patch.object(worker, "reorder_queues", stop),
+			patch.object(worker, "execute_job", lambda job, queue: ran.append(job.id)),
+		):
+			worker.work(with_scheduler=False)
+
+		self.assertEqual(ran, [job.id])
+		self.assertEqual(len(queue), 0)
+
+	def test_an_idle_worker_stops_after_one_poll(self):
+		queue = Queue(generate_qname("stop"), connection=get_redis_conn())
+		self.addCleanup(queue.delete)
+		worker = FrappeBaseWorker([queue], connection=queue.connection)
+		timer = Timer(0.3, os.kill, (os.getpid(), signal.SIGTERM))
+
+		with keep_signal_handlers(), patch("frappe.utils.background_jobs.JOB_POLL_SECONDS", 1):
+			started = time.monotonic()
+			timer.start()
+			worker.work(with_scheduler=False)
+
+		self.assertLess(time.monotonic() - started, 5)
 
 	def test_enqueue_at_front(self):
 		kwargs = {
