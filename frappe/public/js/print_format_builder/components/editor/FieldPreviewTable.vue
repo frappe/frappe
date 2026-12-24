@@ -12,7 +12,7 @@
 					:class="{ 'column-value--merged': has_merge(col) }"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="column_width(col) + cell_style(df)"
 				>
 					{{ col.label ?? (col.fieldtype === "Blank" ? "" : col.fieldname) }}
 					<span
@@ -38,10 +38,7 @@
 					:class="{ 'column-value--merged': has_merge(col) }"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="[
-						(col.width ? `width: ${col.width}%; ` : '') + cell_style(df),
-						long_word_style(col, row),
-					]"
+					:style="[column_width(col) + cell_style(df), long_word_style(col, row)]"
 				>
 					<!-- Merged cell: image (if any) floats left, text lines stack -->
 					<div v-if="has_merge(col)" class="cell-merged">
@@ -115,6 +112,7 @@
 import { computed, inject } from "vue";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { useFieldFormat } from "../../composables/useFieldFormat";
+import { total_column_width } from "../../utils";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
@@ -137,6 +135,11 @@ const {
 } = useFieldFormat(props, store, preview_doc);
 
 const { start: start_column_resize } = useColumnResize();
+const width_total = computed(() => total_column_width(props.df.table_columns) || 100);
+
+function column_width(col) {
+	return col.width ? `width: ${(col.width / width_total.value) * 100}%; ` : "";
+}
 
 function start_col_resize(e, ci) {
 	const cols = props.df.table_columns;
@@ -148,7 +151,7 @@ function start_col_resize(e, ci) {
 	const start_left = left.width || 10;
 	const start_right = right.width || 10;
 	const on_move = (ev) => {
-		let delta = Math.round(((ev.clientX - start_x) / table_width) * 100);
+		let delta = Math.round(((ev.clientX - start_x) / table_width) * width_total.value);
 		delta = Math.max(5 - start_left, Math.min(start_right - 5, delta));
 		left.width = start_left + delta;
 		right.width = start_right - delta;

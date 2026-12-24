@@ -59,6 +59,19 @@
 				<span class="pfb-insp-col-count text-muted">{{
 					(selected_field.table_columns || []).length
 				}}</span>
+				<template v-if="width_total && width_total !== 100">
+					<span class="pfb-insp-col-count text-muted">{{
+						__("Width {0}%", [width_total])
+					}}</span>
+					<button
+						class="es-button"
+						data-size="xs"
+						data-variant="subtle"
+						@click.stop="fit_widths"
+					>
+						{{ __("Fit to 100%") }}
+					</button>
+				</template>
 			</template>
 			<div>
 				<!-- Add column picker -->
@@ -301,7 +314,13 @@ import RowConditionRow from "./RowConditionRow.vue";
 import VisibilitySection from "./VisibilitySection.vue";
 import { useSelectedField } from "./useSelectedField";
 import { is_merge_html, is_merge_image } from "../../fieldtypes";
-import { clamp_column_width, date_format_opts, is_date_field, set_prop } from "../../utils";
+import {
+	clamp_column_width,
+	date_format_opts,
+	is_date_field,
+	set_prop,
+	total_column_width,
+} from "../../utils";
 
 const { selected_field, preview_doc, set_field_prop } = useSelectedField();
 
@@ -423,6 +442,18 @@ watch(
 
 function set_width(col, value) {
 	col.width = clamp_column_width(value);
+}
+
+const width_total = computed(() =>
+	Math.round(total_column_width(selected_field.value?.table_columns))
+);
+
+function fit_widths() {
+	const columns = selected_field.value.table_columns.filter((col) => col.width);
+	const total = total_column_width(columns);
+	columns.forEach((col) => set_width(col, Math.round((col.width / total) * 100)));
+	const widest = columns.reduce((a, b) => (b.width > a.width ? b : a));
+	set_width(widest, widest.width + 100 - total_column_width(columns));
 }
 
 let expanded_col = ref(null);

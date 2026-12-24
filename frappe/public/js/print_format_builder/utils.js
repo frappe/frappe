@@ -144,6 +144,10 @@ export function clamp_column_width(value) {
 	return Math.max(5, Math.min(100, parseInt(value) || 10));
 }
 
+export function total_column_width(columns) {
+	return (columns || []).reduce((total, col) => total + (col.width || 0), 0);
+}
+
 // Mirrors PrintFormatGenerator.JUSTIFY_MODES; the class names are spelled out so
 // both surfaces can be grepped for them
 export const JUSTIFY_CLASSES = {
