@@ -951,7 +951,7 @@ function handle_slash_key(e) {
 .pfb-field-type {
 	font-size: var(--text-tiny);
 	color: var(--ink-gray-4);
-	padding: 2px 6px;
+	padding: 2px 0;
 	white-space: nowrap;
 	flex-shrink: 0;
 }

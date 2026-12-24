@@ -426,7 +426,7 @@ body.pfb-dragging * {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 5px 14px;
+	padding: 5px 16px;
 }
 
 .pfb-col-drag {

@@ -532,7 +532,7 @@ function set_image_size(col, value) {
 
 /* the column picker sits above its list, so the divider belongs on the other side */
 .pfb-col-add-row.top {
-	padding: 8px 14px;
+	padding: 8px 16px;
 	border-top: none;
 	border-bottom: 1px solid var(--border-color);
 }
@@ -564,6 +564,6 @@ function set_image_size(col, value) {
 }
 
 .pfb-row-cond {
-	padding: 0 14px 12px;
+	padding: 0 16px 12px;
 }
 </style>
