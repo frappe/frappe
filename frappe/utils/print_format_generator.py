@@ -1476,15 +1476,19 @@ class PrintFormatGenerator:
 	def prepare_html(self, df, section):
 		if df.get("renderer") != "HTML" or df.get("_hidden"):
 			return
-		from frappe.utils.jinja import get_jenv, safe_render_flags
+		from frappe.utils.jinja import get_jenv, get_template, guess_is_path, safe_render_flags
 
 		template = df.get("html") or ""
 		messages = len(frappe.local.message_log)
 		try:
-			if ".__" in template:
+			if guess_is_path(template):
+				compiled = get_template(template)
+			elif ".__" in template:
 				frappe.throw(_("Illegal template"))
+			else:
+				compiled = get_jenv().from_string(template)
 			with safe_render_flags():
-				rendered = get_jenv().from_string(template).render(self.jinja_context)
+				rendered = compiled.render(self.jinja_context)
 		except Exception as e:
 			del frappe.local.message_log[messages:]
 			frappe.log_error(title=f"HTML block failed: {self.print_format.name}", defer_insert=True)
