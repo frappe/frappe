@@ -12,6 +12,8 @@ from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr
 from typing import TYPE_CHECKING
 
+from bs4 import BeautifulSoup
+
 import frappe
 from frappe import _
 from frappe.core.doctype.file.utils import find_file_by_url
@@ -612,6 +614,8 @@ def replace_filename_with_cid(message, provided_images=None):
 		provided_images = {}
 
 	inline_images = []
+	media_tags = BeautifulSoup(message, "html.parser").find_all(["img", "video"], embed=True)
+	embedded_paths = {tag["embed"] for tag in media_tags}
 
 	while True:
 		matches = EMBED_PATTERN.search(message)
@@ -626,7 +630,7 @@ def replace_filename_with_cid(message, provided_images=None):
 
 		# check if the image is provided in the provided_images(by checking full path and basename)
 		filecontent = provided_images.get(img_path_escaped) or provided_images.get(filename)
-		if not filecontent:
+		if not filecontent and img_path_escaped in embedded_paths:
 			filecontent = get_filecontent_from_path(img_path_escaped)
 
 		if not filecontent:
