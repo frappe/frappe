@@ -345,12 +345,26 @@ body.pfb-dragging * {
 	margin-bottom: 6px;
 }
 
-/* the canvas draws its own selection and hover rings — the browser's focus
-   ring on these tabbable nodes only duplicates them (any keypress shows it) */
+/* the canvas draws its own selection and hover rings, so a selected node needs no
+   focus ring; a node reached with the keyboard gets a gray one */
 .print-format-container .print-format-section:focus,
 .print-format-container .field--chip:focus,
 .print-format-container .field--preview:focus {
 	outline: none;
+}
+
+.print-format-container
+	.print-format-section-container:not(.pfb-section-active)
+	> .print-format-section:focus-visible,
+.print-format-container .field--chip:not(.field--selected):focus-visible,
+.print-format-container .field--preview:not(.field--selected):focus-visible {
+	outline: 2px solid var(--gray-600);
+	outline-offset: -2px;
+}
+
+:is(.pfb-field-row, .pfb-block-card, .pfb-tree-row, .pfb-insp-section-head):focus-visible {
+	outline: 2px solid var(--ink-gray-5);
+	outline-offset: -2px;
 }
 
 .print-format-doc .ql-snow a {

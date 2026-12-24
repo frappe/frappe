@@ -870,6 +870,10 @@ function handle_slash_key(e) {
 	background: var(--surface-gray-2);
 }
 
+.pfb-search-wrap:focus-within {
+	box-shadow: var(--focus-default);
+}
+
 /* the field is a plain fill, so the shortcut badge sits on the panel colour to stay legible */
 .pfb-search-kbd {
 	flex-shrink: 0;
@@ -988,6 +992,11 @@ function handle_slash_key(e) {
 /* inside the subtree ring, the section row's own ring reads as a rule under its label */
 .pfb-tree-node:has(> .pfb-tree-row:hover) > .pfb-tree-row.pfb-tree-hover {
 	outline: none;
+}
+
+.pfb-tree-row.active:focus-visible {
+	outline: 2px solid var(--ink-gray-5);
+	outline-offset: -2px;
 }
 
 .pfb-tree-row.active {
