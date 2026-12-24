@@ -107,21 +107,6 @@ frappe.listview_settings["DocType"] = {
 					.insert({
 						doctype: "DocType",
 						...values,
-						permissions: [
-							{
-								create: 1,
-								delete: 1,
-								email: 1,
-								export: 1,
-								print: 1,
-								read: 1,
-								report: 1,
-								role: "System Manager",
-								share: 1,
-								write: 1,
-								submit: values.is_submittable ? 1 : 0,
-							},
-						],
 						fields: [{ fieldtype: "Section Break" }],
 					})
 					.then((doc) => {

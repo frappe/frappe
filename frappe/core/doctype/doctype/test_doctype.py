@@ -1127,6 +1127,13 @@ class TestDocType(IntegrationTestCase):
 		perm = doctype.permissions[0]
 		self.assertEqual((perm.submit, perm.cancel, perm.amend), (0, 0, 0))
 
+	def test_ticking_submittable_gives_submit_rights(self):
+		doctype = new_doctype(permissions=[]).insert()
+		doctype.is_submittable = 1
+		doctype.save()
+		perm = doctype.permissions[0]
+		self.assertEqual((perm.submit, perm.cancel, perm.amend), (1, 1, 1))
+
 	def test_row_without_rights_after_removal_is_refused(self):
 		doctype = new_doctype(permissions=[{"role": "All", "cancel": 1}])
 		self.assertRaisesRegex(
