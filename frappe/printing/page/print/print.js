@@ -589,19 +589,21 @@ frappe.ui.form.PrintView = class {
 	}
 
 	reload_doc() {
-		const { doctype, docname, doc } = this.frm;
+		const frm = this.frm;
+		const { doctype, docname, doc } = frm;
 		if (doc.__unsaved) {
 			this.refresh_print_format();
 			return;
 		}
 		frappe.model.remove_from_locals(doctype, docname);
 		frappe.model.with_doc(doctype, docname, () => {
+			if (this.frm !== frm || frm.docname !== docname) return;
 			const saved_doc = frappe.get_doc(doctype, docname);
 			if (!saved_doc) {
 				frappe.show_not_found();
 				return;
 			}
-			this.frm.doc = saved_doc;
+			frm.doc = saved_doc;
 			this.refresh_print_format();
 		});
 	}
