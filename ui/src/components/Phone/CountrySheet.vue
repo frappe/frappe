@@ -17,6 +17,9 @@
 				</TextInput>
 			</div>
 			<div class="h-[60vh] overflow-y-auto overscroll-contain px-2 pt-2">
+				<!-- frappe-ui has no row that is a button: `Button` is a fixed-height, centred label, and an app that
+				     registers it globally would turn ItemListRow's `as="button"` into it. So a native button wraps
+				     each row, as in PanelSelectSheet. -->
 				<button
 					v-for="country in shown"
 					:key="country.code"
