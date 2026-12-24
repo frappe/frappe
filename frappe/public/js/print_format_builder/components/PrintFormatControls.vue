@@ -770,6 +770,12 @@ let field_groups = computed(() => {
 			const column = columns.find((col) => col.label?.toLowerCase() === q) || columns[0];
 			if (!column) continue;
 			field.matched_column = column.label || column.fieldname;
+			if (!field.table_columns.some((col) => col.fieldname === column.fieldname)) {
+				field.table_columns.push({
+					...pluck(column, ["label", "fieldname", "fieldtype", "options"]),
+					width: 10,
+				});
+			}
 		}
 
 		current.fields.push(field);
