@@ -36,14 +36,12 @@ export function useDraftSave({
 	// count, not a flag — autosave and a manual save can overlap
 	const saving_count = ref(0);
 	const save_failed = ref(false);
-	const letterhead_failed = ref(null);
-	const letterhead_unsaved = computed(
-		() => !!letterhead.value?._dirty || !!letterhead_failed.value?._dirty
-	);
+	const failed_letterheads = ref([]);
+	const letterhead_unsaved = computed(() => unsaved_letterheads().length > 0);
 	const last_error = ref("");
 	const has_draft = ref(false);
 	const save_status = computed(() =>
-		save_failed.value || letterhead_failed.value?._dirty
+		save_failed.value || failed_letterheads.value.length
 			? "failed"
 			: saving_count.value > 0
 			? "saving"
@@ -199,7 +197,7 @@ export function useDraftSave({
 			.then(() => {
 				autosave_stopped = false;
 				save_failed.value = false;
-				letterhead_failed.value = null;
+				failed_letterheads.value = [];
 				frappe.show_alert({ message, indicator: "green" });
 			})
 			.finally(() => {
@@ -232,10 +230,9 @@ export function useDraftSave({
 	}
 	// the letterhead goes first so apply-time validation reads its live state
 	let letterhead_push = Promise.resolve();
-	function push_letterhead() {
+	function push_letterhead(doc) {
 		// one at a time — the manual save and the autosave can both ask, and the
 		// second would carry the timestamp the first is about to move
-		const doc = letterhead.value;
 		const run = () => {
 			const snapshot = () =>
 				Object.fromEntries(LETTERHEAD_EDITED_FIELDS.map((key) => [key, doc[key]]));
@@ -260,7 +257,7 @@ export function useDraftSave({
 					doc.modified = r.data.modified;
 					// an edit made while the request was in flight is still unsaved
 					doc._dirty = LETTERHEAD_EDITED_FIELDS.some((key) => doc[key] !== sent[key]);
-					if (letterhead_failed.value === doc) letterhead_failed.value = null;
+					failed_letterheads.value = failed_letterheads.value.filter((d) => d !== doc);
 					return r;
 				});
 		};
@@ -275,23 +272,30 @@ export function useDraftSave({
 			...opts,
 		});
 	}
+	function unsaved_letterheads() {
+		const docs = new Set([...failed_letterheads.value, letterhead.value]);
+		return [...docs].filter((doc) => doc?._dirty);
+	}
+	function find_failed_letterhead(name) {
+		return failed_letterheads.value.find((doc) => doc.name === name);
+	}
 	function save_letterhead() {
-		if (!letterhead.value?._dirty) return Promise.resolve();
-		return push_letterhead();
+		return Promise.all(unsaved_letterheads().map(push_letterhead));
 	}
 	function autosave_letterhead_now() {
-		const doc = letterhead.value;
-		if (!doc?._dirty) return Promise.resolve();
+		return Promise.all(unsaved_letterheads().map(autosave_one_letterhead));
+	}
+	function autosave_one_letterhead(doc) {
 		saving_count.value++;
-		return push_letterhead()
+		return push_letterhead(doc)
 			.catch((xhr) => {
-				if (!letterhead_failed.value) {
+				if (!failed_letterheads.value.length) {
 					report_failure(
 						xhr,
 						__("The latest changes to this letter head are not saved.")
 					);
 				}
-				letterhead_failed.value = doc;
+				if (!failed_letterheads.value.includes(doc)) failed_letterheads.value.push(doc);
 				if (can_retry(xhr)) retry_later();
 			})
 			.finally(() => saving_count.value--);
@@ -360,7 +364,7 @@ export function useDraftSave({
 		clearTimeout(retry_timer);
 		if (conflict || !navigator.onLine) return;
 		resume_autosave();
-		if (letterhead_failed.value) autosave_letterhead();
+		if (failed_letterheads.value.length) autosave_letterhead();
 	}
 	window.addEventListener("online", retry_failed_saves);
 	onUnmounted(() => {
@@ -464,6 +468,7 @@ export function useDraftSave({
 		save_letterhead,
 		autosave_letterhead,
 		flush_letterhead,
+		find_failed_letterhead,
 		autosave,
 		resume_autosave,
 		flush,

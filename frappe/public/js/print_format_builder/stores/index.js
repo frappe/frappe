@@ -171,8 +171,12 @@ export function getStore(print_format_name) {
 				if (!name) return (letterhead.value = null);
 				return frappe.db.exists("Letter Head", name).then((exists) =>
 					exists
-						? frappe.db.get_doc("Letter Head", name).then((doc) => {
-								if (seq === letterhead_seq) letterhead.value = doc;
+						? Promise.resolve(
+								(!reload && find_failed_letterhead(name)) ||
+									frappe.db.get_doc("Letter Head", name)
+						  ).then((doc) => {
+								if (seq !== letterhead_seq) return;
+								letterhead.value = doc;
 						  })
 						: seq === letterhead_seq && (letterhead.value = null)
 				);
@@ -263,6 +267,7 @@ export function getStore(print_format_name) {
 		save_letterhead,
 		autosave_letterhead,
 		flush_letterhead,
+		find_failed_letterhead,
 		autosave,
 		resume_autosave,
 		flush,
@@ -337,7 +342,9 @@ export function getStore(print_format_name) {
 	function change_letterhead(_letterhead, { keep_clean = false } = {}) {
 		const seq = ++letterhead_seq;
 		flush_letterhead();
-		return frappe.db.get_doc("Letter Head", _letterhead).then((doc) => {
+		const loaded =
+			find_failed_letterhead(_letterhead) || frappe.db.get_doc("Letter Head", _letterhead);
+		return Promise.resolve(loaded).then((doc) => {
 			if (seq !== letterhead_seq) return;
 			letterhead.value = doc;
 			// persist the letter head name inside format_data (layout) so it
