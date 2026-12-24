@@ -91,6 +91,7 @@ export function getStore(print_format_name) {
 		reflow_dragged_group,
 		insert_section,
 		insert_field,
+		set_page_break,
 		remove_section,
 	} = useLayoutMutations(layout, selection);
 	const {
@@ -501,6 +502,7 @@ export function getStore(print_format_name) {
 		select_section,
 		select_letterhead,
 		insert_section,
+		set_page_break,
 		remove_section,
 		get_default_layout,
 		change_letterhead,

@@ -368,7 +368,14 @@ import {
 } from "../utils";
 import BlockCard from "./BlockCard.vue";
 import EmptyState from "./EmptyState.vue";
-import { column_of, zone_label as zone_label_of, zone_of, zones } from "../layout";
+import {
+	column_of,
+	fields,
+	section_of,
+	zone_label as zone_label_of,
+	zone_of,
+	zones,
+} from "../layout";
 import { field_menu_options, section_menu_options } from "../composables/useNodeMenu";
 import { computed, onMounted, onUnmounted, nextTick, ref, watch, inject } from "vue";
 
@@ -688,7 +695,9 @@ const section_icon = (section) =>
 const section_label = (section) =>
 	section.label ||
 	zone_label(section) ||
-	(section.page_break ? __("Page Break") : __("Untitled section"));
+	(section.page_break && fields(section).next().done
+		? __("Page Break")
+		: __("Untitled section"));
 
 const { is_collapsed, toggle_collapse } = store;
 
@@ -728,7 +737,11 @@ function clone_section_block(block) {
 
 function add_section_block(block) {
 	if (!layout.value) return;
-	store.insert_section(block.fieldname === "page_break" ? clone_as_section() : new_section());
+	if (block.fieldname !== "page_break") return store.insert_section(new_section());
+	const { sections } = layout.value;
+	const selected =
+		store.selected_section.value || section_of(layout.value, store.selected_field.value);
+	store.set_page_break(sections.includes(selected) ? selected : sections.at(-1));
 }
 
 // ── computed: field groups (by section break labels) ────────

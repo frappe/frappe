@@ -116,6 +116,17 @@ export function useLayoutMutations(layout, selection) {
 		selected_field.value = clone;
 		return clone;
 	}
+	function set_page_break(section) {
+		if (!section) {
+			frappe.show_alert(
+				{ message: __("Page break must follow a section"), indicator: "orange" },
+				3
+			);
+			return;
+		}
+		section.page_break = true;
+		set_selection({ sections: [section] });
+	}
 	function remove_section(section) {
 		const idx = layout.value.sections.indexOf(section);
 		if (idx === -1) return;
@@ -136,6 +147,7 @@ export function useLayoutMutations(layout, selection) {
 		reflow_dragged_group,
 		insert_section,
 		insert_field,
+		set_page_break,
 		remove_section,
 	};
 }
