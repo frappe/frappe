@@ -5,7 +5,7 @@ import {
 	load_doctype_model,
 	section_boilerplate,
 } from "./utils";
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, toRaw } from "vue";
 import { useDebouncedRefHistory, onKeyDown, useActiveElement } from "@vueuse/core";
 
 export const useStore = defineStore("form-builder-store", () => {
@@ -40,6 +40,8 @@ export const useStore = defineStore("form-builder-store", () => {
 	let drag = ref(false);
 	let get_animation = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 	let ref_history = ref(null);
+	const unsaved_layouts = new WeakMap();
+	let synced_fields = null;
 
 	// Properties that DocType Layout can override per-field
 	const LAYOUT_OVERRIDE_PROPS = [
@@ -358,6 +360,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		if (is_layout_form.value) return fetch_for_layout();
 		if (is_web_form.value) return fetch_for_web_form();
 
+		park_layout();
 		doc.value = frm.value.doc;
 		if (doctype.value.startsWith("new-doctype-") && !doc.value.fields?.length) {
 			frappe.model.with_doctype("DocType").then(() => {
@@ -383,15 +386,20 @@ export const useStore = defineStore("form-builder-store", () => {
 
 		let previous_active_tab_index = get_active_tab_index();
 
-		form.value.layout = get_layout();
+		let kept = unsaved_layouts.get(toRaw(doc.value));
+		unsaved_layouts.delete(toRaw(doc.value));
+		let restored = kept?.doctype === doctype.value;
+		form.value.layout = restored ? kept.layout : get_layout();
+		synced_fields = get_fields_snapshot();
 
 		restore_active_tab(previous_active_tab_index);
 
 		form.value.selected_field = null;
 
+		const was_frm_dirty = !!frm.value.doc.__unsaved;
 		nextTick(() => {
-			if (!doctype.value.startsWith("new-doctype-")) {
-				dirty.value = false;
+			dirty.value = restored;
+			if (!was_frm_dirty) {
 				frm.value.doc.__unsaved = 0;
 				frm.value.page.clear_indicator();
 			}
@@ -401,6 +409,16 @@ export const useStore = defineStore("form-builder-store", () => {
 		});
 
 		setup_undo_redo();
+	}
+
+	function park_layout() {
+		if (dirty.value && doc.value?.__unsaved) {
+			unsaved_layouts.set(toRaw(doc.value), {
+				doctype: doctype.value,
+				layout: form.value.layout,
+			});
+		}
+		dirty.value = false;
 	}
 
 	function is_on_builder_tab() {
@@ -621,7 +639,7 @@ export const useStore = defineStore("form-builder-store", () => {
 			return update_web_form_fields();
 		}
 
-		if (!dirty.value && !frm.value.is_new()) return;
+		if (!dirty.value) return;
 
 		frappe.dom.freeze(__("Saving..."));
 
@@ -636,6 +654,27 @@ export const useStore = defineStore("form-builder-store", () => {
 		} finally {
 			frappe.dom.unfreeze();
 		}
+	}
+
+	// the Fields grid edits frm.doc.fields while the builder edits its own copy
+	function sync_with_fields_grid(host_frm) {
+		if (host_frm !== toRaw(frm.value) || host_frm.doc !== toRaw(doc.value)) return;
+
+		if (is_on_builder_tab()) {
+			if (synced_fields !== get_fields_snapshot()) fetch();
+			return;
+		}
+		if (!dirty.value) return;
+
+		frm.value.set_value("fields", get_updated_fields());
+		dirty.value = false;
+		synced_fields = get_fields_snapshot();
+	}
+
+	function get_fields_snapshot() {
+		return JSON.stringify(frm.value.doc.fields || [], (key, value) =>
+			key.startsWith("__") ? undefined : value
+		);
 	}
 
 	function get_updated_fields() {
@@ -845,6 +884,8 @@ export const useStore = defineStore("form-builder-store", () => {
 		is_user_generated_field,
 		check_removable,
 		fetch,
+		park_layout,
+		sync_with_fields_grid,
 		validate_fields,
 		update_fields,
 		get_updated_fields,
