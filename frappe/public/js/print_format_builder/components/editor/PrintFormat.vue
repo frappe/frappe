@@ -10,6 +10,7 @@
 		}"
 		@mousemove="on_mousemove"
 		@mouseleave="insert_at = null"
+		@wheel.passive="insert_at = null"
 	>
 		<component :is="'style'" v-if="color_css">{{ color_css }}</component>
 		<component :is="'style'" v-if="user_css">{{ user_css }}</component>

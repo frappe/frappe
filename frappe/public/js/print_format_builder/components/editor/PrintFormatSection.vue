@@ -695,10 +695,9 @@ function remove_column(index) {
 }
 
 .section--preview .print-format-section:not(.section--grid) {
-	border: 1px solid transparent;
+	border: 0;
 	border-radius: var(--radius);
 	overflow: visible;
-	transition: border-color 0.1s;
 }
 
 .print-format-section-container.section--preview {
