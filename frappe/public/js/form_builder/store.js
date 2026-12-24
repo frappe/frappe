@@ -29,6 +29,8 @@ export const useStore = defineStore("form-builder-store", () => {
 	// tab hosting the builder, null for callers that do not set one
 	let tab_fieldname = ref(null);
 	let source_doctype_fields = ref([]);
+	// a copy: a break without a fieldname shares its object with the layout, so edits would change it too
+	let loaded_fields = [];
 	// set by the web form host, which owns what a picked source field carries
 	let get_source_field_values = ref(null);
 	// set by the web form host, which also filters its fields grid with it
@@ -215,6 +217,7 @@ export const useStore = defineStore("form-builder-store", () => {
 
 		doc.value = { fields: merged_fields, custom: 1, istable: 0 };
 		form.value.layout = get_layout();
+		loaded_fields = JSON.parse(JSON.stringify(doc.value.fields || []));
 
 		restore_active_tab(previous_active_tab_index);
 		form.value.selected_field = null;
@@ -232,6 +235,7 @@ export const useStore = defineStore("form-builder-store", () => {
 
 		doc.value = { fields: merged_fields, custom: 1, istable: 0 };
 		form.value.layout = get_layout();
+		loaded_fields = JSON.parse(JSON.stringify(doc.value.fields || []));
 		setup_web_form_pages();
 
 		restore_active_tab(previous_active_tab_index);
@@ -384,6 +388,7 @@ export const useStore = defineStore("form-builder-store", () => {
 		let previous_active_tab_index = get_active_tab_index();
 
 		form.value.layout = get_layout();
+		loaded_fields = JSON.parse(JSON.stringify(doc.value.fields || []));
 
 		restore_active_tab(previous_active_tab_index);
 
@@ -438,7 +443,7 @@ export const useStore = defineStore("form-builder-store", () => {
 
 	function validate_fields(fields, is_table) {
 		fields = scrub_field_names(fields);
-		let error_message = "";
+		let error_message = get_condition_error(fields);
 
 		let has_fields = fields.some((df) => {
 			return !["Section Break", "Tab Break", "Column Break"].includes(df.fieldtype);
@@ -451,15 +456,6 @@ export const useStore = defineStore("form-builder-store", () => {
 		let not_allowed_in_list_view = ["Attach Image", ...frappe.model.no_value_type];
 		if (is_table) {
 			not_allowed_in_list_view = not_allowed_in_list_view.filter((f) => f != "Button");
-		}
-
-		function get_field_data(df) {
-			let fieldname = `<b>${df.label} (${df.fieldname})</b>`;
-			if (!df.label) {
-				fieldname = `<b>${df.fieldname}</b>`;
-			}
-			let fieldtype = `<b>${df.fieldtype}</b>`;
-			return [fieldname, fieldtype];
 		}
 
 		fields.forEach((df) => {
@@ -521,6 +517,71 @@ export const useStore = defineStore("form-builder-store", () => {
 		return error_message;
 	}
 
+	function get_field_data(df) {
+		let fieldname = `<b>${df.label} (${df.fieldname})</b>`;
+		if (!df.label) {
+			fieldname = `<b>${df.fieldname}</b>`;
+		}
+		let fieldtype = `<b>${df.fieldtype}</b>`;
+		return [fieldname, fieldtype];
+	}
+
+	// frappe.utils.eval logs every error. A TypeError (doc.items.length on an empty doc) is fine,
+	// and the second run reads every field as 1, so a name after doc.x && is reached too.
+	function is_valid_condition(condition) {
+		if (!condition.startsWith("eval:")) return true;
+		let run;
+		try {
+			run = new Function("doc", "parent", `let out = ${condition.slice(5)}; return out`);
+		} catch (e) {
+			return !(e instanceof SyntaxError);
+		}
+		let filled = new Proxy({}, { get: () => 1 });
+		for (let value of [{}, filled]) {
+			try {
+				run(value, value);
+			} catch (e) {
+				if (e instanceof ReferenceError) return false;
+			}
+		}
+		return true;
+	}
+
+	// a Web Form renames its fields on save, so they are matched by the row they came from
+	function get_condition_error(fields) {
+		let key = (df) => (is_web_form.value ? df.web_form_field_row : df.name);
+		let properties = get_docfields.value.filter((df) =>
+			[
+				"depends_on",
+				"collapsible_depends_on",
+				"mandatory_depends_on",
+				"read_only_depends_on",
+			].includes(df.fieldname)
+		);
+		let error_message;
+		fields.forEach((df) => {
+			let saved_df = loaded_fields.find((f) => key(f) === key(df));
+			properties.forEach((property) => {
+				let condition = df[property.fieldname];
+				if (
+					condition &&
+					condition !== saved_df?.[property.fieldname] &&
+					!is_valid_condition(condition)
+				) {
+					// Web Form breaks have no fieldname
+					let field = df.fieldname
+						? get_field_data(df)[0]
+						: `<b>${df.label || __(df.fieldtype)}</b>`;
+					error_message = __("Invalid {0} condition for field {1}", [
+						__(property.label),
+						field,
+					]);
+				}
+			});
+		});
+		return error_message;
+	}
+
 	// callers throw on a string. Returning undefined would save the old fields
 	function write_back_error(e) {
 		console.error(e);
@@ -537,6 +598,8 @@ export const useStore = defineStore("form-builder-store", () => {
 
 		try {
 			let form_builder_fields = get_updated_fields();
+			let error_message = get_condition_error(form_builder_fields);
+			if (error_message) return error_message;
 			// Convert to DocType Layout Field rows (fieldname + overrideable props only)
 			let layout_rows = form_builder_fields
 				.map((field) => {
@@ -566,7 +629,10 @@ export const useStore = defineStore("form-builder-store", () => {
 		frappe.dom.freeze(__("Saving..."));
 
 		try {
-			let rows = web_form_fields_to_rows(get_updated_fields());
+			let fields = get_updated_fields();
+			let error_message = get_condition_error(fields);
+			if (error_message) return error_message;
+			let rows = web_form_fields_to_rows(fields);
 			frm.value.refresh_field("web_form_fields");
 			return rows;
 		} catch (e) {
