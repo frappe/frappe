@@ -43,10 +43,11 @@ function onChange(value: string) {
 	emit("change", value);
 }
 
-// The control commits as it closes. A grid cell only closes with its row, which may be gone; a panel
-// row's Escape has put the old value back on the record.
+// The control commits as it closes, which only a panel row needs: an outside press closes the row before
+// focus leaves it, and its Escape has put the old value back on the record. In a grid or a form the control
+// can close because its row was deleted; an edit left there stays pending until the save.
 function isDropped(value: string) {
-	if (props.row) return true;
+	if (!props.panel) return true;
 	const record = doc?.value;
 	const { fieldname } = props.field;
 	return !!record && fieldname in record && record[fieldname] !== value;

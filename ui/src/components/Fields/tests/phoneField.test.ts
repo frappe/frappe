@@ -171,7 +171,7 @@ describe("typing a number", () => {
 
 	it("commits an edit when its row closes before focus leaves", async () => {
 		const doc = ref<Record<string, unknown>>({ f: "" });
-		const { input, value, committed } = render("", {}, undefined, doc);
+		const { input, value, committed } = render("", { panel: true }, undefined, doc);
 		await type(input, "+91 7666980887");
 		doc.value.f = value.value;
 		app!.unmount();
@@ -180,15 +180,20 @@ describe("typing a number", () => {
 
 	it("commits nothing when a panel row's Escape put the old value back", async () => {
 		const doc = ref<Record<string, unknown>>({ f: "+91-1" });
-		const { input, committed } = render("+91-1", {}, undefined, doc);
+		const { input, committed } = render("+91-1", { panel: true }, undefined, doc);
 		await type(input, "7666980887");
 		app!.unmount();
 		expect(committed).toEqual([]);
 	});
 
-	it("commits nothing when its grid row is removed in the middle of an edit", async () => {
-		const { input, committed } = render("", { row: { f: "" } });
+	it.each([
+		["grid cell", { row: { f: "" } }],
+		["row dialog", {}],
+	])("commits nothing when its row is deleted in the middle of an edit in a %s", async (_, props) => {
+		const doc = ref<Record<string, unknown>>({ f: "" });
+		const { input, value, committed } = render("", props, undefined, doc);
 		await type(input, "7666980887");
+		doc.value.f = value.value;
 		app!.unmount();
 		expect(committed).toEqual([]);
 	});
