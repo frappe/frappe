@@ -1,5 +1,11 @@
 <template>
-	<div class="pfb-block-card">
+	<div
+		class="pfb-block-card"
+		role="button"
+		tabindex="0"
+		@keydown.enter.self.prevent="$event.currentTarget.click()"
+		@keydown.space.self.prevent="$event.currentTarget.click()"
+	>
 		<span class="pfb-block-icon" v-html="frappe.utils.icon(icon, 'sm')"></span>
 		<div class="pfb-block-info">
 			<div class="pfb-block-name">{{ name }}</div>
