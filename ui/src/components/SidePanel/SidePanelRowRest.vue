@@ -68,6 +68,10 @@
 					/>
 					<span class="truncate text-ink-gray-8">{{ fileName(imageUrl) }}</span>
 				</template>
+				<PhoneValue
+					v-else-if="field.fieldtype === 'Phone' && interactive && display"
+					:value="display"
+				/>
 				<template v-else>
 					<LinkMark
 						class="me-1.5"
@@ -95,6 +99,7 @@ import { dataHref } from "../Fields/dataOptions";
 import { fileName } from "../Fields/fileName";
 import { useLinkMark } from "../Fields/useLinkMark";
 import LinkMark from "../Fields/LinkMark.vue";
+import PhoneValue from "../Phone/PhoneValue.vue";
 import SelectedChip from "../TableMultiSelect/SelectedChip.vue";
 import { selectedLinks } from "../FormLayout/displayValue";
 import { translate as __ } from "../../utils/translate";
