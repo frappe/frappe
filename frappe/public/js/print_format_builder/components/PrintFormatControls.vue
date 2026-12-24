@@ -52,6 +52,10 @@
 						<div
 							class="pfb-field-row"
 							:title="element.fieldname"
+							role="button"
+							tabindex="0"
+							@keydown.enter.self.prevent="$event.currentTarget.click()"
+							@keydown.space.self.prevent="$event.currentTarget.click()"
 							@click="add_to_layout(element)"
 						>
 							<span class="pfb-field-label">{{ element.label }}</span>
