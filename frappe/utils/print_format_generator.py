@@ -1045,18 +1045,18 @@ class PrintFormatGenerator:
 			self.layout or {}, kind, cint(self.print_settings.get("repeat_header_footer")), in_preview
 		)
 
-	def _reserve_top_margin(self, html: str) -> str:
-		"""Reserve the page's top margin *below* the page number.
+	def _reserve_top_margin(self, page_no_html: str) -> str:
+		"""Reserve half of the page's top margin above the page number and half below.
 
 		browser.py then drops the header page's own ``marginTop`` (via the
-		``header-includes-top-margin`` option), so the number sits flush to the
-		paper edge while everything after it keeps the configured margin.
+		``header-includes-top-margin`` option), so the number sits inside the
+		margin while everything after it keeps its place.
 		"""
 		top_margin = float(self.print_format.margin_top or 0)
 		if not top_margin:
-			return html
+			return page_no_html
 		self._header_absorbs_top_margin = True
-		return f'<div style="padding-top:{top_margin}mm">{html}</div>'
+		return f'<div style="padding:{top_margin / 2}mm 0">{page_no_html}</div>'
 
 	def _render_page_no_overlay(self, kind: str) -> str | None:
 		"""Return only the page-number HTML for kind ('header'/'footer'), or None."""
@@ -1068,7 +1068,7 @@ class PrintFormatGenerator:
 		page_no_html = self._page_number_html(page_pos)
 		if not is_header:
 			return page_no_html
-		return page_no_html + self._reserve_top_margin("")
+		return self._reserve_top_margin(page_no_html)
 
 	def _render_overlay(self, kind: str, with_page_no: bool = True, show_on: str | None = None) -> str | None:
 		"""Render letterhead, layout.header/footer, and page number for the Chrome overlay.
@@ -1098,7 +1098,7 @@ class PrintFormatGenerator:
 		parts = []
 		body_parts = []
 		if is_header and page_no_html:
-			parts.append(page_no_html)
+			parts.append(self._reserve_top_margin(page_no_html))
 		if letterhead_html:
 			body_parts.append(
 				'<div class="letter-head">' + frappe.render_template(letterhead_html, ctx) + "</div>"
@@ -1124,8 +1124,6 @@ class PrintFormatGenerator:
 		if not is_header and page_no_html:
 			body_parts.append(page_no_html)
 
-		if is_header and page_no_html:
-			body_parts = [self._reserve_top_margin("\n".join(body_parts))]
 		parts.extend(body_parts)
 
 		# Jinja branches can leave a tag open; unbalanced, the PDF parser folds the body into the overlay.
