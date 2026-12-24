@@ -784,14 +784,11 @@ class TypstEmitter:
 		if not columns:
 			return ""
 		shrink = section.get("justify") in SHRINK_JUSTIFY
-		rendered = [
+		rendered_columns = [
 			self._column(section, c, shrink=shrink, first_column=i == 0, last_column=i == len(columns) - 1)
 			for i, c in enumerate(columns)
 		]
-		rendered_columns = [body for body, _printed in rendered]
 		if not any(rendered_columns):
-			return ""
-		if section.get("label") and not zone and not any(printed for _body, printed in rendered):
 			return ""
 
 		grid = self._columns_grid(section, columns, rendered_columns)
@@ -930,8 +927,7 @@ class TypstEmitter:
 			rendered = [(df, f"#pad(left: {left}pt, right: {right}pt)[{body}]") for df, body in rendered]
 		parts = [body for _, body in rendered]
 		if not parts:
-			return "", False
-		printed = any(not self._is_placeholder(df) for df, _ in rendered)
+			return ""
 		if section.get("field_borders") and section.get("grid_borders") != "columns" and len(parts) > 1:
 			pad = pt(section.get("cell_padding"), 8)
 			ruled = [
@@ -945,10 +941,7 @@ class TypstEmitter:
 			body = "#stack(spacing: 8pt,\n" + ",\n".join(f"[{p}]" for p in parts) + ")"
 		if padding:
 			body = f"#pad(top: {pt(padding.get('top'))}pt, bottom: {pt(padding.get('bottom'))}pt)[{body}]"
-		return (self._shrink_to_content(rendered, body) if shrink else body), printed
-
-	def _is_placeholder(self, df) -> bool:
-		return bool(df.get("show_empty")) and not self._formatted_value({**df, "show_empty": 0})
+		return self._shrink_to_content(rendered, body) if shrink else body
 
 	@staticmethod
 	def _shrink_to_content(rendered, body: str) -> str:

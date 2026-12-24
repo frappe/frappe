@@ -260,7 +260,7 @@ function field_has_content(f) {
 	const doc = preview_doc.value;
 	if (!doc) return true;
 	if (!store.is_visible(f.visible_if)) return false;
-	if (always_has_content(f)) return true;
+	if (always_has_content(f) || f.show_empty) return true;
 	if (f.fieldtype === "Static Text") return !!f.text?.trim();
 	if (f.fieldtype === "Typst") return !!f.typst?.trim();
 	if (f.fieldtype === "Linked Field") {

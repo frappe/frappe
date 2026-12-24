@@ -84,7 +84,7 @@
 				{%- if _tr and df.table_columns -%}
 					{%- set ns.has_content = true -%}
 				{%- endif -%}
-			{%- elif df.get('_value') or doc.get(df.fieldname) -%}
+			{%- elif df.get('_value') or doc.get(df.fieldname) or df.show_empty -%}
 				{%- set ns.has_content = true -%}
 			{%- endif -%}
 		{%- endfor -%}
