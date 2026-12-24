@@ -42,5 +42,6 @@ watch(
 
 .pfb-seg :deep(.es-pill) {
 	flex: 1;
+	padding-inline: calc(var(--spacing) * 1.5);
 }
 </style>

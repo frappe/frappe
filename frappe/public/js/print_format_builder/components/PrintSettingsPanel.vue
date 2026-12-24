@@ -9,15 +9,14 @@
 					@select="(o) => (print_format.font = o.value)"
 				/>
 			</InspectorRow>
-			<InspectorRow :label="__('Font size')">
-				<input
-					type="number"
-					class="form-control form-control-sm pfb-insp-input"
-					placeholder="14"
-					:value="print_format.font_size"
-					@change="(e) => (print_format.font_size = parseFloat(e.target.value) || 14)"
-				/>
-			</InspectorRow>
+			<StepperRow
+				:label="__('Font size')"
+				:model-value="print_format.font_size || null"
+				:base="14"
+				placeholder="14"
+				allow-empty
+				@update:model-value="(v) => (print_format.font_size = v || 14)"
+			/>
 			<InspectorRow v-for="c in color_settings" :key="c.fieldname" :label="c.label">
 				<ColorInput
 					:fieldname="c.fieldname"
@@ -356,10 +355,6 @@ onMounted(() => {
 .pfb-hint-icon {
 	display: inline-flex;
 	color: var(--ink-gray-6);
-}
-
-.pfb-settings :deep(.pfb-insp-row:not(.pfb-insp-row--toggle)) {
-	grid-template-columns: 104px 1fr;
 }
 
 .pfb-settings :deep(.frappe-control) {

@@ -48,7 +48,7 @@
 }
 .pfb-insp-row {
 	display: grid;
-	grid-template-columns: 88px 1fr;
+	grid-template-columns: 104px 1fr;
 	align-items: center;
 	gap: 10px;
 }
@@ -451,6 +451,9 @@ body.pfb-dragging * {
 	background: var(--fg-color);
 	border: 1px solid var(--border-color);
 	border-radius: var(--radius);
+}
+.pfb-col-editor .pfb-insp-row:not(.pfb-insp-row--col, .pfb-insp-row--toggle) {
+	grid-template-columns: 88px 1fr;
 }
 .pfb-col-editor > .pfb-insp-section-body {
 	padding-top: 12px;
