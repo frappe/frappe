@@ -42,6 +42,8 @@ RQ_JOB_FAILURE_TTL = 7 * 24 * 60 * 60  # 7 days instead of 1 year (default)
 RQ_FAILED_JOBS_LIMIT = 1000  # Only keep these many recent failed jobs around
 RQ_RESULTS_TTL = 10 * 60
 
+# How long a worker waits for a job before it looks at the stop flag again.
+JOB_POLL_SECONDS = 5
 RQ_MAX_JOBS = 5000  # Restart NOFORK workers after every N number of jobs
 RQ_MAX_JOBS_JITTER = 50  # Random difference in max jobs to avoid restarting at same time
 
@@ -556,6 +558,21 @@ class FrappeBaseWorker(Worker):
 			self.connection.delete(self.key)
 			self.register_birth()
 		return super().heartbeat(*args, **kwargs)
+
+	def dequeue_job_and_maintain_ttl(self, timeout, max_idle_time=None):
+		"""Wait for a job in short polls, as RQ does not look at the stop flag while it waits."""
+		if timeout is None or max_idle_time is not None:  # these stop on their own
+			return super().dequeue_job_and_maintain_ttl(timeout, max_idle_time)
+		while not self._stop_requested:
+			if job := super().dequeue_job_and_maintain_ttl(JOB_POLL_SECONDS, JOB_POLL_SECONDS):
+				return job
+		raise StopRequested
+
+	def _shutdown(self):
+		"""Only set the stop flag. RQ leaves at once unless a job runs, and so drops a job that it has taken
+		from the queue but not started."""
+		self._stop_requested = True
+		self.set_shutdown_requested_date()
 
 
 class FrappeWorker(FrappeBaseWorker):
