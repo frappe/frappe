@@ -554,6 +554,7 @@ const doc_picker_df = computed(() => {
 	if (!meta || $store.needs_setup.value) return null;
 	return {
 		fieldname: "preview_doc",
+		label: __("Record"),
 		fieldtype: "Link",
 		options: meta.name,
 		placeholder: __("Pick a {0} to preview...", [__(meta.name)]),
