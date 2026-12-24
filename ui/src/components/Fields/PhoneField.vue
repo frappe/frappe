@@ -1,13 +1,13 @@
 <template>
-	<TextInput
-		type="tel"
+	<Phone
 		:modelValue="modelValue"
-		v-bind="frame"
+		v-bind="{ ...frame, ...(row ? { variant: 'ghost' } : {}) }"
+		autocomplete="off"
 		:placeholder="field.placeholder"
 		:required="field.reqd"
 		:disabled="field.readOnly"
-		@update:modelValue="(value: any) => emit('update:modelValue', value)"
-		@change="(e: Event) => emit('change', (e.target as HTMLInputElement).value)"
+		@update:modelValue="(value) => emit('update:modelValue', value)"
+		@change="(value) => emit('change', value)"
 	>
 		<template v-if="!panel && field.description && !error?.length" #description>
 			<FieldDescription :html="field.description" />
@@ -16,14 +16,13 @@
 		<template v-if="!row && actions" #suffix>
 			<FieldActionButtons :field="field" :value="modelValue" :record="record" />
 		</template>
-	</TextInput>
+	</Phone>
 </template>
 
 <script setup lang="ts">
-// Minimal `type=tel` text box; value is the raw string. Core's `controls/phone.js`
-// adds an ISD picker and stores a composite `"ISD-number"` — a later upgrade.
+// Saves desk's `"<dial code>-<number>"`; Frappe refuses a Phone value with no dial code.
 import { inject } from "vue";
-import { TextInput } from "frappe-ui";
+import Phone from "../Phone/Phone.vue";
 import FieldActionButtons from "./FieldActionButtons.vue";
 import { FieldActionsKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
