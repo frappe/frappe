@@ -33,7 +33,7 @@ function user_turn(content) {
 					.slice(1)
 					.map((line) => line.slice(2))
 			: [],
-		files: parts.filter((part) => part.type !== "text").length,
+		files: parts.filter((part) => part.type !== "text").map((part) => part.name),
 	};
 }
 
@@ -240,10 +240,10 @@ export function useChat({ page, stored_session, on_session }) {
 		if (session.value) socket.emit("flow:unsubscribe", session.value);
 	}
 
-	async function load() {
+	async function load(chosen_model) {
 		const boot = await api("boot");
 		models.value = boot.models;
-		model.value = boot.default_model;
+		model.value = chosen_model || boot.default_model;
 		if (stored_session) await open(stored_session);
 	}
 

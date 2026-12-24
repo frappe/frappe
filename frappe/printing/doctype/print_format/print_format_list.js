@@ -106,6 +106,13 @@ frappe.listview_settings["Print Format"] = {
 				},
 			},
 			{
+				label: __("Model"),
+				fieldname: "flow_model",
+				fieldtype: "Select",
+				hidden: 1,
+				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
+			},
+			{
 				label: __("Templating"),
 				fieldname: "print_format_type",
 				fieldtype: "Select",
@@ -186,6 +193,7 @@ frappe.listview_settings["Print Format"] = {
 								print_format: saved.name,
 								message,
 								file,
+								model: values.flow_model,
 							};
 						}
 						frappe.set_route("print-format-builder", saved.name);
@@ -196,5 +204,25 @@ frappe.listview_settings["Print Format"] = {
 			},
 		});
 		dialog.show();
+		if (with_flow) show_flow_models(dialog);
 	},
 };
+
+async function show_flow_models(dialog) {
+	const { models, default_model } = await frappe.xcall("frappe.flow.api.boot");
+	if (models.length < 2) return;
+	const usual = models.find((model) => model.name === default_model);
+	const field = dialog.get_field("flow_model");
+	Object.assign(field.df, {
+		hidden: 0,
+		options: models.map((model) => ({ label: model.title, value: model.name })),
+		description: usual
+			? __("{0} is the default on this site. Keep it if you are not sure.", [
+					frappe.utils.escape_html(usual.title),
+			  ])
+			: "",
+	});
+	field.refresh();
+	dialog.set_value("flow_model", (usual || models[0]).name);
+	dialog.refresh_dependency();
+}

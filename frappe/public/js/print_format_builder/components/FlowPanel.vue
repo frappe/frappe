@@ -6,12 +6,24 @@
 			</div>
 			<template v-for="(turn, i) in turns" :key="i">
 				<div v-if="turn.role === 'user'" class="pfb-flow-user">
-					<div v-if="turn.blocks.length || turn.files" class="pfb-flow-chips">
-						<span v-for="label in turn.blocks" :key="label" class="es-badge">
-							{{ label }}
+					<div v-if="turn.blocks.length || turn.files.length" class="pfb-flow-chips">
+						<span
+							v-for="label in turn.blocks"
+							:key="label"
+							class="es-badge"
+							data-variant="outline"
+						>
+							<span class="pfb-flow-chip-name">{{ label }}</span>
 						</span>
-						<span v-if="turn.files" class="es-badge">
-							{{ turn.files === 1 ? __("1 file") : __("{0} files", [turn.files]) }}
+						<span
+							v-for="(name, n) in turn.files"
+							:key="n"
+							class="es-badge"
+							data-variant="outline"
+							:title="name"
+						>
+							<span v-html="frappe.utils.icon('paperclip', 'xs')"></span>
+							<span class="pfb-flow-chip-name">{{ name }}</span>
 						</span>
 					</div>
 					<div class="pfb-flow-user-text">{{ turn.text }}</div>
@@ -68,7 +80,7 @@
 		<div class="pfb-flow-composer" @paste="on_paste">
 			<div v-if="attached.length || files.length" class="pfb-flow-chips">
 				<span v-for="block in attached" :key="block.label" class="es-badge">
-					{{ block.name }}
+					<span class="pfb-flow-chip-name">{{ block.name }}</span>
 					<button
 						class="pfb-flow-chip-remove"
 						:title="__('Do not send this block')"
@@ -76,8 +88,13 @@
 						v-html="frappe.utils.icon('x', 'xs')"
 					></button>
 				</span>
-				<span v-for="(file, i) in files" :key="file.id" class="es-badge">
-					{{ file.name }}
+				<span
+					v-for="(file, i) in files"
+					:key="file.id"
+					class="es-badge"
+					:title="file.name"
+				>
+					<span class="pfb-flow-chip-name">{{ file.name }}</span>
 					<button
 						class="pfb-flow-chip-remove"
 						:title="__('Remove')"
@@ -174,7 +191,13 @@ const approval_text = computed(() => {
 		  ]);
 });
 
-const to_html = (markdown) => sanitize_html(frappe.markdown(markdown));
+const CODE_OR_INNER_UNDERSCORE = /(`+)[\s\S]*?\1|(?<=\w)_(?=\w)/g;
+const to_html = (markdown) =>
+	sanitize_html(
+		frappe.markdown(
+			markdown.replace(CODE_OR_INNER_UNDERSCORE, (part) => (part === "_" ? "\\_" : part))
+		)
+	);
 
 async function send(message = text.value) {
 	message = message.trim();
@@ -234,7 +257,7 @@ onMounted(async () => {
 	const request = first_request.value;
 	first_request.value = null;
 	try {
-		await chat.load();
+		await chat.load(request?.model);
 	} catch {
 		if (open.value)
 			frappe.show_alert({ message: __("Flow could not start"), indicator: "red" });
@@ -315,6 +338,15 @@ defineExpose({ new_chat });
 }
 .pfb-flow-chips .es-badge {
 	max-width: 100%;
+	flex-shrink: 1;
+}
+.pfb-flow-user .es-badge {
+	background: var(--surface-base);
+}
+.pfb-flow-chip-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	line-height: normal;
 }
 .pfb-flow-chip-remove {
 	display: inline-flex;
