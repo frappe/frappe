@@ -197,7 +197,7 @@ function edit_typst() {
 }
 
 .field-content {
-	flex: 1 0 50%;
+	flex: 1 1 50%;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
