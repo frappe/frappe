@@ -372,6 +372,21 @@
 .preview-beta-wrapper {
 	position: relative;
 	background-color: var(--gray-200);
+
+	&:has(> .print-unsaved-notice) {
+		display: flex;
+		flex-direction: column;
+		height: calc(100vh - var(--page-head-height));
+
+		iframe {
+			min-height: 0;
+		}
+	}
+}
+
+.print-unsaved-notice {
+	flex-shrink: 0;
+	margin: calc(var(--spacing) * 3) calc(var(--spacing) * 3) 0;
 }
 
 .print-preview-bar {

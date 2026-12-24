@@ -388,12 +388,7 @@ frappe.ui.form.PrintView = class {
 		this.page.add_menu_item(__("Full Page"), () =>
 			this.render_page("/printview?", false, this.get_print_format()?.pdf_generator)
 		);
-		this.page.add_menu_item(
-			__("Refresh"),
-			() => this.refresh_print_format(),
-			false,
-			"Shift+R"
-		);
+		this.page.add_menu_item(__("Refresh"), () => this.reload_doc(), false, "Shift+R");
 		if (frappe.model.can_write("Print Format")) {
 			this.page.add_menu_item(__("Set as Default Format"), () => this.make_default_format());
 		}
@@ -544,6 +539,24 @@ frappe.ui.form.PrintView = class {
 			__("New Custom Print Format"),
 			__("Start")
 		);
+	}
+
+	reload_doc() {
+		const { doctype, docname, doc } = this.frm;
+		if (doc.__unsaved) {
+			this.refresh_print_format();
+			return;
+		}
+		frappe.model.remove_from_locals(doctype, docname);
+		frappe.model.with_doc(doctype, docname, () => {
+			const saved_doc = frappe.get_doc(doctype, docname);
+			if (!saved_doc) {
+				frappe.show_not_found();
+				return;
+			}
+			this.frm.doc = saved_doc;
+			this.refresh_print_format();
+		});
 	}
 
 	refresh_print_format() {
@@ -738,7 +751,22 @@ frappe.ui.form.PrintView = class {
 		return !print_format.custom_format && !print_format.raw_printing;
 	}
 
+	toggle_unsaved_notice() {
+		this.$unsaved_notice?.remove();
+		if (!this.frm.doc.__unsaved) return;
+		this.$unsaved_notice = frappe.ui
+			.alert({
+				title: __(
+					"This document has unsaved changes. Print and PDF use the last saved version."
+				),
+				theme: "yellow",
+				css_class: "print-unsaved-notice",
+			})
+			.prependTo(this.print_wrapper.find(".preview-beta-wrapper"));
+	}
+
 	preview() {
+		this.toggle_unsaved_notice();
 		this.toggle_style_picker();
 		this.toggle_raw_printing();
 		let print_format = this.get_print_format();
@@ -903,7 +931,7 @@ frappe.ui.form.PrintView = class {
 				iframeDoc.addEventListener("keydown", (e) => {
 					if (e.shiftKey && e.key.toLowerCase() === "r") {
 						e.preventDefault();
-						this.refresh_print_format();
+						this.reload_doc();
 					}
 				});
 
