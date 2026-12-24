@@ -142,6 +142,7 @@ frappe.ui.form.PrintView = class {
 						doc_type: this.frm.doctype,
 						print_format_for: ["in", ["DocType", ""]],
 						...(restricted.length && { name: ["not in", restricted] }),
+						...(!cint(this.print_settings.enable_raw_printing) && { raw_printing: 0 }),
 					},
 				};
 			},
