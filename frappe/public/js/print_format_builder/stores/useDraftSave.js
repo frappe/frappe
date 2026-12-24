@@ -108,9 +108,9 @@ export function useDraftSave({
 		});
 	}
 	function get_latest() {
-		return frappe
-			.call("frappe.client.get", { doctype: "Print Format", name })
-			.then((r) => r.message);
+		return Promise.resolve(
+			frappe.call("frappe.client.get", { doctype: "Print Format", name })
+		).then((r) => r.message);
 	}
 	function ask_which_to_keep(mine) {
 		return new Promise((resolve) => {
