@@ -430,6 +430,7 @@ frappe.ui.form.PrintView = class {
 		this.set_title();
 		this.set_breadcrumbs();
 		this.setup_customize_dialog();
+		this.toggle_unsaved_notice();
 
 		let tasks = [
 			this.set_default_print_format,
@@ -798,11 +799,10 @@ frappe.ui.form.PrintView = class {
 				theme: "yellow",
 				css_class: "print-unsaved-notice",
 			})
-			.prependTo(this.print_wrapper.find(".preview-beta-wrapper"));
+			.prependTo(this.print_wrapper);
 	}
 
 	preview() {
-		this.toggle_unsaved_notice();
 		this.toggle_style_picker();
 		this.toggle_raw_printing();
 		let print_format = this.get_print_format();
