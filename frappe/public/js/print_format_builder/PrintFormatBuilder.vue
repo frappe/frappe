@@ -176,8 +176,13 @@ function toggle_history() {
 }
 
 watch(
-	[() => $store.selected_field.value, () => $store.selected_section.value],
-	([field, section]) => {
+	[
+		() => $store.selected_field.value,
+		() => $store.selected_section.value,
+		() => $store.layout.value,
+	],
+	([field, section, layout], [, , old_layout]) => {
+		if (layout !== old_layout) return;
 		if ((field || section) && $store.versions.open.value) $store.versions.close();
 	}
 );
