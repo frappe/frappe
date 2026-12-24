@@ -1,7 +1,7 @@
 <template>
 	<textarea
 		class="form-control form-control-sm pfb-typst-input"
-		:placeholder="'#text(weight: \'bold\')[Hello]'"
+		placeholder='#text(weight: "bold")[Hello]'
 		spellcheck="false"
 		rows="8"
 		:value="selected_field.typst || ''"
