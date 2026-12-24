@@ -1273,8 +1273,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertNotIn("* { display: none", html)
 		self.assertIn('class="pfb-repeater-cell" style="text-align: left"', html)
 
-	def test_blank_table_column_header_falls_back_to_fieldname(self):
-		"""A child-table column with an empty label should render its fieldname as the header."""
+	def test_table_column_header_falls_back_to_fieldname_only_without_a_label(self):
+		"""A child-table column with no label prints its fieldname, a cleared label prints empty."""
 		import re
 
 		from frappe.utils.print_format_generator import get_html
@@ -1310,7 +1310,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 												"fieldname": "email_ids",
 												"label": "Emails",
 												"table_columns": [
-													{"fieldname": "email_id", "label": "", "width": 100}
+													{"fieldname": "email_id", "width": 70},
+													{"fieldname": "is_primary", "label": "", "width": 30},
 												],
 											}
 										]
@@ -1328,7 +1329,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.addCleanup(pf.delete, ignore_permissions=True)
 
 		html = get_html("Contact", contact.name, pf.name)
-		self.assertRegex(html, r"email_id\s*</th>")
+		headings = [h.strip() for h in re.findall(r"<th class=\"column-header[^>]*>(.*?)</th>", html, re.S)]
+		self.assertEqual(headings, ["email_id", ""])
 
 	# ------------------------------------------------------------------ #
 	# Repeater block
