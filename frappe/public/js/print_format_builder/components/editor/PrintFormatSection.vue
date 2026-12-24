@@ -460,6 +460,7 @@ function remove_column(index) {
 	border-radius: var(--radius);
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
+	color: inherit;
 	background: transparent;
 	padding: 2px 4px;
 	flex: 1;
