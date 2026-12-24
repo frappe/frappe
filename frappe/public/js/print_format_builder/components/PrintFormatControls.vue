@@ -199,9 +199,9 @@
 							tabindex="0"
 							:aria-expanded="!is_collapsed(section)"
 							:aria-selected="store.selected_sections.value.includes(section)"
-							@click="select_section(section)"
-							@keydown.enter.prevent="select_section(section)"
-							@keydown.space.prevent="select_section(section)"
+							@click="select_section(section, $event)"
+							@keydown.enter.prevent="select_section(section, $event)"
+							@keydown.space.prevent="select_section(section, $event)"
 						>
 							<button
 								class="pfb-tree-chevron"
@@ -573,13 +573,16 @@ function build_field(df) {
 	return out;
 }
 
-function select_section(section) {
-	store.scroll_target.value = section;
-	store.select_section(section);
+const is_additive = (e) => !!(e && (e.metaKey || e.ctrlKey || e.shiftKey));
+
+function select_section(section, e) {
+	const additive = !zone_label(section) && is_additive(e);
+	if (!additive) store.scroll_target.value = section;
+	store.select_section(section, additive);
 }
 
 function select_field(field, section, e) {
-	const additive = !!(e && (e.metaKey || e.ctrlKey || e.shiftKey));
+	const additive = is_additive(e);
 	if (!additive) store.scroll_target.value = field;
 	store.select_field(field, additive);
 }
@@ -600,7 +603,9 @@ const vNodeMenu = {
 				const { field, section } = el._pfb_node;
 				if (field) {
 					if (!store.selected_fields.value.includes(field)) store.select_field(field);
-				} else store.select_section(section);
+				} else if (!store.selected_sections.value.includes(section)) {
+					store.select_section(section);
+				}
 			},
 		});
 	},

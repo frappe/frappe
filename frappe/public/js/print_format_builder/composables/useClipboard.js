@@ -40,7 +40,9 @@ export function useClipboard({ selection, layout, insert_section, insert_field }
 			set_clipboard({
 				type: "selection",
 				fields: clone_plain(nodes.filter((n) => selected_fields.value.includes(n))),
-				sections: clone_plain(nodes.filter((n) => selected_sections.value.includes(n))),
+				sections: clone_plain(
+					layout.value.sections.filter((s) => selected_sections.value.includes(s))
+				),
 			});
 		} else if (selected_field.value) copy_field(selected_field.value);
 		else if (selected_section.value) copy_section(selected_section.value);

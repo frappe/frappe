@@ -42,26 +42,31 @@ export function field_menu_options(store, df, { paste = true } = {}) {
 }
 
 export function section_menu_options(store, section, { paste = true, condition } = {}) {
+	const bulk = store.is_multi_select.value;
 	return [
 		{
 			label: __("Copy"),
 			icon: "copy",
 			condition,
-			onclick: () => store.copy_section(section),
+			onclick: () => (bulk ? store.copy_selection() : store.copy_section(section)),
 		},
 		{
 			label: __("Duplicate"),
 			icon: "copy-plus",
 			condition,
-			onclick: () => store.duplicate_section(section),
+			onclick: () => (bulk ? store.duplicate_selection() : store.duplicate_section(section)),
 		},
 		{
 			label: __("Save as snippet"),
 			icon: "bookmark-plus",
-			condition,
+			condition: () => !bulk && (!condition || condition()),
 			onclick: () => store.prompt_snippet(section, "Section"),
 		},
 		...(paste ? [paste_option(store)] : []),
-		delete_group(__("Delete"), () => store.remove_section(section), condition),
+		delete_group(
+			__("Delete"),
+			() => (bulk ? store.remove_selection() : store.remove_section(section)),
+			condition
+		),
 	];
 }
