@@ -1641,6 +1641,11 @@ class TestTimeDeltaUtils(IntegrationTestCase):
 		self.assertEqual(format_timedelta(timedelta(seconds=0)), "0:00:00")
 		self.assertEqual(format_timedelta(timedelta(hours=10)), "10:00:00")
 		self.assertEqual(format_timedelta(timedelta(hours=100)), "100:00:00")
+		self.assertEqual(format_timedelta(timedelta(seconds=-1)), "-0:00:01")
+		self.assertEqual(format_timedelta(timedelta(hours=-1, minutes=-30)), "-1:30:00")
+		self.assertEqual(format_timedelta(timedelta(seconds=-10.5)), "-0:00:10.5")
+		self.assertEqual(format_timedelta(timedelta(seconds=0.5)), "0:00:00.5")
+		self.assertEqual(format_timedelta(timedelta(microseconds=-1)), "-0:00:00.000001")
 		self.assertEqual(format_timedelta(timedelta(seconds=100, microseconds=129)), "0:01:40.000129")
 		self.assertEqual(
 			format_timedelta(timedelta(seconds=100, microseconds=12212199129)),
