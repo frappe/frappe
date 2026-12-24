@@ -119,6 +119,7 @@ def get_pdf(html, options=None, output: PdfWriter | None = None, smart_shrinking
 	:param smart_shrinking: scale content that is wider than the page down to fit it, instead of
 	        clipping the overflow.
 	"""
+	bypass_proxy_hosts = _pdf_bypass_proxy_hosts()
 	html = scrub_urls(html)
 	html, options = prepare_options(html, options)
 
@@ -127,7 +128,7 @@ def get_pdf(html, options=None, output: PdfWriter | None = None, smart_shrinking
 			"disable-javascript": "",
 			"disable-local-file-access": "",
 			"proxy": "http://0.0.0.0:0",
-			"bypass-proxy-for": _pdf_bypass_proxy_hosts(),
+			"bypass-proxy-for": bypass_proxy_hosts,
 		}
 	)
 
@@ -251,14 +252,22 @@ def _pdf_bypass_proxy_hosts() -> list[str]:
 	to a dead proxy and only bypasses it for these hosts, so a site reached via a
 	secondary domain would otherwise fail every asset fetch with UnknownNetworkError.
 
-	Always allows the canonical host. Additional hosts (e.g. a site's alternate
-	domains) can be allowed via the `domains` site config key. The bypass list is
-	limited to these, so genuinely external resources stay blocked.
+	Always allows the canonical host and the site's alternate domains in the `domains`
+	site config key. External hosts, such as a font or QR code service, are blocked
+	unless the `pdf_allowed_hosts` site config key lists them. Each entry matches one
+	exact host, not its subdomains.
 	"""
+	allowed_hosts = frappe.conf.pdf_allowed_hosts or []
+	if not isinstance(allowed_hosts, list) or not all(isinstance(host, str) for host in allowed_hosts):
+		frappe.throw(
+			_("{0} in site config must be a list of hosts").format("pdf_allowed_hosts"),
+			title=_("Invalid Site Config"),
+		)
+
 	hosts = {_hostname(frappe.utils.get_url(allow_header_override=False))}
 	hosts.update(
 		_hostname(domain["domain"] if isinstance(domain, dict) else domain)
-		for domain in (frappe.conf.domains or [])
+		for domain in [*(frappe.conf.domains or []), *allowed_hosts]
 	)
 	hosts.discard(None)
 	return sorted(hosts)
