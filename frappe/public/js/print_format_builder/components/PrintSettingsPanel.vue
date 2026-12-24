@@ -35,15 +35,14 @@
 
 		<InspectorSection :label="__('Page')">
 			<InspectorRow :label="__('Paper size')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="layout.page?.size || ''"
 					@change="set_page('size', $event.target.value)"
 				>
 					<option v-for="p in paper_sizes" :key="p.value" :value="p.value">
 						{{ p.label }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<template v-if="layout.page?.size === 'Custom'">
 				<StepperRow
@@ -66,14 +65,13 @@
 				/>
 			</template>
 			<InspectorRow :label="__('Orientation')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="layout.page?.orientation || 'Portrait'"
 					@change="set_page('orientation', $event.target.value)"
 				>
 					<option value="Portrait">{{ __("Portrait") }}</option>
 					<option value="Landscape">{{ __("Landscape") }}</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<SpacingRow
 				:label="__('Margins (mm)')"
@@ -113,11 +111,7 @@
 						></span>
 					</span>
 				</template>
-				<select
-					class="form-control form-control-sm pfb-insp-select"
-					:value="renderer"
-					@change="set_renderer($event.target.value)"
-				>
+				<SelectInput :value="renderer" @change="set_renderer($event.target.value)">
 					<option value="chrome" :disabled="has_typst_block">
 						{{ __("Chromium") }}
 					</option>
@@ -127,18 +121,17 @@
 					<option value="Typst" :disabled="typst_blockers.length > 0">
 						{{ __("Typst (fast)") }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<InspectorRow v-if="renderer === 'Typst'" :label="__('PDF standard')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="print_format.pdf_standard || ''"
 					@change="print_format.pdf_standard = $event.target.value"
 				>
 					<option value="">{{ __("None") }}</option>
 					<option value="PDF/A-2b">PDF/A-2b</option>
 					<option value="PDF/A-3b">PDF/A-3b</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<InspectorRow :label="__('Letter head')">
 				<DeskControl
@@ -148,14 +141,14 @@
 				/>
 			</InspectorRow>
 			<InspectorRow :label="__('Page numbers')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
-					v-model="print_format.page_number"
+				<SelectInput
+					:value="print_format.page_number"
+					@change="print_format.page_number = $event.target.value"
 				>
 					<option v-for="p in page_number_positions" :value="p.value">
 						{{ p.label }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 		</InspectorSection>
 
@@ -206,6 +199,7 @@ import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import Autocomplete from "../../vue-components/Autocomplete.vue";
 import ToggleRow from "./inspector/ToggleRow.vue";
 import InspectorRow from "./inspector/InspectorRow.vue";
+import SelectInput from "./inspector/SelectInput.vue";
 import SpacingRow from "./inspector/SpacingRow.vue";
 import InspectorSection from "./inspector/InspectorSection.vue";
 import ColorInput from "./inspector/ColorInput.vue";

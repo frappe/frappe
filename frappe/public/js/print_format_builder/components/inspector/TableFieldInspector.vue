@@ -167,21 +167,24 @@
 												"
 												>{{ merge_field_label(mf) }}</span
 											>
-											<select
+											<div
 												v-if="!is_image_merge(mf)"
-												class="form-control form-control-sm pfb-insp-select"
-												style="width: 104px; flex: none"
-												v-model="mf.style"
-												:title="__('Text style')"
+												class="pfb-merge-style"
 											>
-												<option
-													v-for="s in merge_style_opts"
-													:key="s.value"
-													:value="s.value"
+												<SelectInput
+													:value="mf.style"
+													@change="mf.style = $event.target.value"
+													:title="__('Text style')"
 												>
-													{{ s.label }}
-												</option>
-											</select>
+													<option
+														v-for="s in merge_style_opts"
+														:key="s.value"
+														:value="s.value"
+													>
+														{{ s.label }}
+													</option>
+												</SelectInput>
+											</div>
 											<div v-else :title="__('Image size')">
 												<Stepper
 													sm
@@ -309,6 +312,7 @@ import DropdownRow from "./DropdownRow.vue";
 import TextRow from "./TextRow.vue";
 import SegmentedRow from "./SegmentedRow.vue";
 import InspectorSection from "./InspectorSection.vue";
+import SelectInput from "./SelectInput.vue";
 import StepperRow from "./StepperRow.vue";
 import Stepper from "./Stepper.vue";
 import StyleSection from "./StyleSection.vue";
@@ -501,6 +505,11 @@ function set_image_size(col, value) {
 </script>
 
 <style scoped>
+.pfb-merge-style {
+	flex: none;
+	width: 104px;
+}
+
 .pfb-col-label-input {
 	flex: 1;
 	min-width: 0;

@@ -91,8 +91,7 @@
 	max-width: 256px;
 }
 
-.pfb-insp-input,
-.pfb-insp-select {
+.pfb-insp-input {
 	width: 100%;
 }
 .pfb-insp-hint {
