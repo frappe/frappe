@@ -1,7 +1,7 @@
 import type { InputLabelingProps, InputSize, InputVariant } from "../types";
 
-/** Variants supported by the control — a subset of the shared `InputVariant` scale. */
-export type PhoneInputVariant = Exclude<InputVariant, "ghost">;
+/** `ghost` draws no box and no divider, for a host that draws its own, such as a grid cell. */
+export type PhoneInputVariant = InputVariant;
 
 export interface Country {
   /** Display name, e.g. "India". */
@@ -26,6 +26,11 @@ export interface PhoneProps extends InputLabelingProps {
 
   /** Disables the country picker and the number input. */
   disabled?: boolean;
+}
+
+export interface PhoneEmits {
+  /** The edited value, once: on Enter, on leaving the control, or on picking a country for a number. */
+  change: [value: string];
 }
 
 export interface PhoneSlots {
