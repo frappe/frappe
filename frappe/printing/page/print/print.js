@@ -250,17 +250,16 @@ frappe.ui.form.PrintView = class {
 	}
 
 	make_default_format() {
+		const { doctype, meta } = this.frm;
 		const format = this.selected_format();
-		if (format === "Standard") {
-			frappe.show_alert({
-				message: __("Standard is used when no default is set"),
-				indicator: "blue",
+		frappe
+			.xcall("frappe.printing.doctype.print_format.print_format.make_default", {
+				name: format,
+				doctype,
+			})
+			.then(() => {
+				meta.default_print_format = format === "Standard" ? "" : format;
 			});
-			return;
-		}
-		frappe.call("frappe.printing.doctype.print_format.print_format.make_default", {
-			name: format,
-		});
 	}
 
 	get_print_settings_param() {
