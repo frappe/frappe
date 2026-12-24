@@ -610,22 +610,39 @@ const SAFE_STYLE_VALUES = new Map([
 const UNSAFE_HTML_TAGS = "iframe, frame, frameset, object, embed, applet, form, base, meta, link";
 const URL_ATTRS = ["href", "src", "action", "formaction", "xlink:href", "data"];
 
+function is_unsafe_attr(attr) {
+	const name = attr.name.toLowerCase();
+	const scheme = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, "").toLowerCase();
+	const unsafe_url = URL_ATTRS.includes(name) && /^(javascript|vbscript|data:text)/.test(scheme);
+	return name.startsWith("on") || name === "srcdoc" || unsafe_url;
+}
+
 export function strip_unsafe_html(html) {
 	const root = document.createElement("div");
 	root.innerHTML = frappe.dom.remove_script_and_style(html || "");
 	root.querySelectorAll(UNSAFE_HTML_TAGS).forEach((el) => el.remove());
 	for (const el of root.querySelectorAll("*")) {
 		for (const attr of [...el.attributes]) {
-			const name = attr.name.toLowerCase();
-			const scheme = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, "").toLowerCase();
-			const unsafe_url =
-				URL_ATTRS.includes(name) && /^(javascript|vbscript|data:text)/.test(scheme);
-			if (name.startsWith("on") || name === "srcdoc" || unsafe_url) {
-				el.removeAttribute(attr.name);
-			}
+			if (is_unsafe_attr(attr)) el.removeAttribute(attr.name);
 		}
 	}
 	return root.innerHTML;
+}
+
+export function removed_html_parts(html) {
+	const parse = (source) => new DOMParser().parseFromString(source || "", "text/html");
+	const kept = parse(strip_unsafe_html(html));
+	const tags = new Set();
+	const attrs = new Set();
+	for (const el of parse(html).querySelectorAll("*")) {
+		if (tags.size && el.closest([...tags].map(CSS.escape).join())) continue;
+		if (!kept.getElementsByTagName(el.localName).length) {
+			tags.add(el.localName);
+			continue;
+		}
+		[...el.attributes].filter(is_unsafe_attr).forEach((attr) => attrs.add(attr.name));
+	}
+	return { tags: [...tags], attrs: [...attrs] };
 }
 
 export function sanitize_html(html) {

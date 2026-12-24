@@ -253,6 +253,7 @@ function edit_html() {
 		initial_html: letterhead.value?.[html_content_field.value] || "",
 		doctype: store.meta.value?.name,
 		docname: store.preview_doc_name.value,
+		css_hint: __("Put CSS in the Custom CSS field of the letter head."),
 		on_save: (html) => {
 			letterhead.value[html_content_field.value] = html;
 			letterhead.value[source_field.value] = "HTML";

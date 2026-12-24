@@ -1,4 +1,4 @@
-import { render_jinja_html, strip_unsafe_html } from "../utils";
+import { removed_html_parts, render_jinja_html, strip_unsafe_html } from "../utils";
 
 const PREVIEW_CSS = `
 	* { box-sizing: border-box; }
@@ -20,6 +20,16 @@ function write_preview(iframe, html) {
 	doc.close();
 }
 
+function show_removed_parts(dialog, html, css_hint) {
+	const { tags, attrs } = removed_html_parts(html);
+	const parts = [...tags.map((tag) => `<${tag}>`), ...attrs];
+	if (!parts.length) return dialog.clear_alert();
+	const code = parts.map((part) => `<code>${frappe.utils.escape_html(part)}</code>`).join(", ");
+	const message = __("These parts will be removed when you save: {0}.", [code]);
+	const has_css = tags.includes("style") || tags.includes("link");
+	dialog.set_alert(has_css ? `${message}<br>${css_hint}` : message, "warning");
+}
+
 export function open_html_editor({
 	title,
 	initial_html,
@@ -27,6 +37,9 @@ export function open_html_editor({
 	doctype,
 	docname,
 	global_variables,
+	css_hint = __(
+		"Put the CSS in Custom CSS in the format settings. They show when nothing is selected."
+	),
 }) {
 	const d = new frappe.ui.Dialog({
 		title,
@@ -71,6 +84,7 @@ export function open_html_editor({
 		d._html_ctrl = ctrl;
 
 		const update_preview = async (html) => {
+			show_removed_parts(d, html, css_hint);
 			write_preview(
 				preview,
 				(await render_jinja_html(html || "", doctype, docname, global_variables)) ??
