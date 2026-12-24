@@ -372,6 +372,34 @@
 .preview-beta-wrapper {
 	position: relative;
 	background-color: var(--gray-200);
+
+	> .es-spinner {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 24px;
+		height: 24px;
+		margin: -12px 0 0 -12px;
+		color: var(--ink-gray-6);
+		visibility: hidden;
+	}
+
+	&.is-loading {
+		iframe {
+			opacity: 0.4;
+			transition: opacity 0.2s 0.2s;
+		}
+
+		> .es-spinner {
+			visibility: visible;
+			transition: visibility 0s 0.2s;
+		}
+
+		.print-preview-bar {
+			visibility: hidden;
+			transition: visibility 0s 0.2s;
+		}
+	}
 }
 
 .print-preview-bar {

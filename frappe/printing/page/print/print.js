@@ -57,6 +57,7 @@ frappe.ui.form.PrintView = class {
 		</div>
 		<div class="preview-beta-wrapper">
 			<iframe width="100%" height="0" frameBorder="0"></iframe>
+			<span class="es-spinner" role="status" aria-label="${__("Loading")}"></span>
 		</div>
 		`
 		);
@@ -611,8 +612,34 @@ frappe.ui.form.PrintView = class {
 	on_preview_load(iframe) {
 		const doc = iframe.contentDocument;
 		if (!doc?.body) return;
+		this.end_preview_loading();
 		this.preview_bar.attach(iframe);
 		doc.addEventListener("keydown", (e) => this.handle_print_keys(e));
+	}
+
+	start_preview_loading() {
+		const is_first = !!this.print_wrapper.find(".print-preview-wrapper .print-format-skeleton")
+			.length;
+		this.print_wrapper.find(".print-preview-wrapper").toggle(is_first);
+		this.print_wrapper
+			.find(".preview-beta-wrapper")
+			.toggle(!is_first)
+			.addClass("is-loading")
+			.find("iframe")
+			.off("load");
+	}
+
+	end_preview_loading() {
+		const $preview = this.print_wrapper.find(".preview-beta-wrapper");
+		const $skeleton = this.print_wrapper.find(
+			".print-preview-wrapper:visible .print-format-skeleton"
+		);
+		if ($skeleton.length) {
+			$skeleton.remove();
+			this.print_wrapper.find(".print-preview-wrapper").hide();
+			$preview.show();
+		}
+		$preview.removeClass("is-loading");
 	}
 
 	handle_print_keys(e) {
@@ -739,8 +766,7 @@ frappe.ui.form.PrintView = class {
 		this.toggle_raw_printing();
 		let print_format = this.get_print_format();
 		if (!print_format.raw_printing) {
-			this.print_wrapper.find(".print-preview-wrapper").hide();
-			this.print_wrapper.find(".preview-beta-wrapper").show();
+			this.start_preview_loading();
 			if (this.renders_via_generator(print_format)) {
 				this.preview_beta();
 			} else {
@@ -798,8 +824,8 @@ frappe.ui.form.PrintView = class {
 		}
 		this._req?.abort();
 		iframe.off("load").on("load", () => this.on_preview_load(iframe.get(0)));
-		iframe.removeAttr("srcdoc");
 		iframe.prop("src", `/printpreview?${params.toString()}`);
+		iframe.removeAttr("srcdoc");
 		iframe.css("height", "calc(100vh - var(--page-head-height))");
 	}
 
