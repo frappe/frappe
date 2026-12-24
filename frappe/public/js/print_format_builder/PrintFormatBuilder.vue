@@ -699,7 +699,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-toolbar-right {
 	flex-shrink: 0;
-	margin-left: auto;
+	margin-inline-start: auto;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -721,7 +721,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 }
 
 .pfb-viewing-restore {
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .print-format-container.pfb-viewing {

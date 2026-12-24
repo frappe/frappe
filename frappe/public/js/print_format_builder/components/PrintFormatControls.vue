@@ -818,7 +818,7 @@ function handle_slash_key(e) {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	border-right: 1px solid var(--border-color);
+	border-inline-end: 1px solid var(--border-color);
 	background: var(--fg-color);
 }
 
@@ -1060,11 +1060,11 @@ function handle_slash_key(e) {
 /* a level of nesting is padding inside the row, so the row still spans the panel */
 .pfb-tree-children > .pfb-tree-row,
 .pfb-tree-children > .pfb-tree-node > .pfb-tree-row {
-	padding-left: 32px;
+	padding-inline-start: 32px;
 }
 
 .pfb-tree-children .pfb-tree-children > .pfb-tree-row {
-	padding-left: 56px;
+	padding-inline-start: 56px;
 }
 
 /* an empty column is a drop target only while a drag is running */
@@ -1075,7 +1075,7 @@ body.pfb-dragging .pfb-tree-fields {
 /* single-column sections have no Column row, so their fields sit directly
    under the section instead of indenting past a row that isn't there */
 .pfb-tree-children .pfb-tree-children.pfb-tree-fields--flush > .pfb-tree-row {
-	padding-left: 32px;
+	padding-inline-start: 32px;
 }
 
 .pfb-field-group {
