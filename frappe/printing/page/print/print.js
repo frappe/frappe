@@ -794,7 +794,7 @@ frappe.ui.form.PrintView = class {
 		this.$unsaved_notice = frappe.ui
 			.alert({
 				title: __(
-					"This document has unsaved changes. Print and PDF use the last saved version."
+					"This document has unsaved changes. Save it first, or they may be missing from Print and PDF."
 				),
 				theme: "yellow",
 				css_class: "print-unsaved-notice",
