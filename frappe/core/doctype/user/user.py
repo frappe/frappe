@@ -776,9 +776,11 @@ class User(Document):
 			invite_doc.save(ignore_permissions=True)
 
 	def before_rename(self, old_name, new_name, merge=False):
-		# if merging, delete the old user notification settings
+		# if merging, delete the old user's notification settings and desktop layout
 		if merge:
 			frappe.delete_doc("Notification Settings", old_name, ignore_permissions=True)
+			layout = frappe.db.get_value("Desktop Layout", {"user": old_name})
+			frappe.delete_doc("Desktop Layout", layout, ignore_permissions=True)
 
 		frappe.clear_cache(user=old_name)
 		new_name = new_name.strip().lower()
