@@ -1025,13 +1025,14 @@ frappe.ui.form.PrintView = class {
 
 	print_by_server() {
 		let me = this;
-		if (localStorage.getItem("network_printer")) {
+		const printer = localStorage.getItem("network_printer");
+		if (printer) {
 			frappe.call({
 				method: "frappe.utils.print_format.print_by_server",
 				args: {
 					doctype: me.frm.doc.doctype,
 					name: me.frm.doc.name,
-					printer_setting: localStorage.getItem("network_printer"),
+					printer_setting: printer,
 					print_format: me.selected_format(),
 					no_letterhead: me.with_letterhead() ? 0 : 1,
 					letterhead: me.get_letterhead(),
@@ -1039,7 +1040,11 @@ frappe.ui.form.PrintView = class {
 					settings: JSON.stringify(me.get_print_settings_param()),
 					_lang: me.lang_code,
 				},
-				callback: function () {},
+				callback: () =>
+					frappe.show_alert({
+						message: __("Sent to {0}", [frappe.utils.escape_html(printer)]),
+						indicator: "green",
+					}),
 			});
 		}
 	}
@@ -1048,7 +1053,22 @@ frappe.ui.form.PrintView = class {
 			method: "frappe.printing.doctype.network_printer_settings.network_printer_settings.get_network_printer_settings",
 			type: "GET",
 			callback: function (r) {
-				if (r.message) {
+				if (!r.message?.length) {
+					const can_add = frappe.model.can_create("Network Printer Settings");
+					frappe.msgprint({
+						title: __("No network printer yet"),
+						message: can_add
+							? __("Add a network printer to send documents to it from here.")
+							: __("Ask your system manager to add a network printer."),
+						primary_action: can_add && {
+							label: __("Add Network Printer"),
+							action: () => {
+								frappe.hide_msgprint();
+								frappe.new_doc("Network Printer Settings");
+							},
+						},
+					});
+				} else {
 					let d = new frappe.ui.Dialog({
 						title: __("Select Network Printer"),
 						fields: [
