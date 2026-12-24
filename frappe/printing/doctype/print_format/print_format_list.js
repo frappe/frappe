@@ -86,31 +86,9 @@ frappe.listview_settings["Print Format"] = {
 				label: __("What should it look like?"),
 				fieldname: "flow_message",
 				fieldtype: "Small Text",
+				max_height: "80px",
 				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
 				description: __("A few words are enough. Leave it empty to let Flow decide."),
-			},
-			{
-				label: __("Sample"),
-				fieldname: "flow_sample",
-				fieldtype: "Attach",
-				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
-				description: __("A PDF or photo of a print to follow."),
-				options: {
-					restrictions: { allowed_file_types: ["image/*", ".pdf"] },
-					disable_file_browser: true,
-					allow_web_link: false,
-					on_success(file) {
-						sample = file;
-						dialog.set_value("flow_sample", file.file_url);
-					},
-				},
-			},
-			{
-				label: __("Model"),
-				fieldname: "flow_model",
-				fieldtype: "Select",
-				hidden: 1,
-				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
 			},
 			{
 				label: __("Templating"),
@@ -121,11 +99,51 @@ frappe.listview_settings["Print Format"] = {
 				depends_on: 'eval:doc.print_format_for === "Report"',
 				description: __("JS renders in the browser. Jinja renders on the server."),
 			},
+			{
+				fieldtype: "Section Break",
+				hide_border: 1,
+				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
+			},
+			{
+				label: __("Sample"),
+				fieldname: "flow_sample",
+				fieldtype: "Attach",
+				description: __("A PDF or photo of a print to follow."),
+				options: {
+					restrictions: {
+						allowed_file_types: [
+							".pdf",
+							".png",
+							".jpg",
+							".jpeg",
+							".webp",
+							".bmp",
+							".tiff",
+							".tif",
+							".gif",
+						],
+					},
+					disable_file_browser: true,
+					allow_web_link: false,
+					on_success(file) {
+						sample = file;
+						dialog.set_value("flow_sample", file.file_url);
+					},
+				},
+			},
+			{ fieldtype: "Column Break" },
+			{
+				label: __("Model"),
+				fieldname: "flow_model",
+				fieldtype: "Select",
+				hidden: 1,
+			},
 		];
 
 		// Standard formats are saved as files in an app — a developer-only concern
 		if (dev) {
 			fields.push(
+				{ fieldtype: "Section Break", hide_border: 1 },
 				{
 					label: __("Standard"),
 					fieldname: "standard",
