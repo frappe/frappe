@@ -48,7 +48,7 @@ The Print Format's `copies` table, outside `format_data`, prints one copy per ro
 | `field_borders` | `1` prints the section as a grid of bordered cells. With it: `cell_padding` (px, default 8), `border_color`, and `grid_borders`: `all` (default), `rows` (no lines between columns) or `columns` (no lines between rows). This is for fields, not tables; a table has its own borders. |
 | `page_break` | `true` starts a new page before the section. |
 | `keep_together` | `true` keeps the section on one page. |
-| `visible_if` | Python expression on `doc`, for example `doc.discount_amount > 0`. |
+| `visible_if` | Python expression on `doc`, for example `doc.discount_amount > 0`. `doc` is a plain dict here, so read a child table with `doc.get("items")`, not `doc.items`. |
 | `custom_style` | Extra CSS declarations for the section. |
 
 ## Fields
@@ -68,7 +68,7 @@ Every field is a dict in a column's `fields`. Every block that is not a DocType 
 | `hide_colon` | `true` drops the colon after the label when the format shows colons (`show_label_colon`). |
 | `label_justify`, `label_gap` | Label placement and gap (px) when the label is beside the value. |
 | `show_empty` | `true` prints the label even when the value is empty. |
-| `date_format` | For Date and Datetime fields, for example `dd-mm-yyyy`. |
+| `date_format` | For Date and Datetime fields: `dd-mm-yyyy`, or `dd MMM yyyy` for a month name. `mmm` in small letters stops the print. |
 | `allow_page_break` | `true` lets a long text field split across pages. |
 | `visible_if` | Python expression on `doc`. |
 | `custom_style` | Extra CSS declarations, for example `"margin-top: 8px; color: #555;"`. |
@@ -108,7 +108,7 @@ In a Typst block, write `{{ doc.field_name }}` in text. Inside Typst code, use t
 
 | Key | Value |
 | --- | --- |
-| `table_columns` | Columns in order. `width` is a percent. Numbers are right aligned on their own; a column has no `align`. A column takes `date_format`, `column_condition` (Python on `doc`, hides the column), and `merged_fields` (more fields in the same cell, see below). An empty column to write in by hand is `{"fieldname": "__blank", "fieldtype": "Blank", "label": "Received", "width": 15}`. |
+| `table_columns` | Columns in order. `width` is a percent. Numbers are right aligned on their own; a column has no `align`. A column takes `date_format`, `column_condition` (Python on `doc`, hides the column), and `merged_fields` (more fields in the same cell, see below). The row number is `{"fieldname": "idx", "fieldtype": "Data", "label": "No.", "width": 5}`. An empty column to write in by hand is `{"fieldname": "__blank", "fieldtype": "Blank", "label": "Received", "width": 15}`. |
 | `table_style`, `table_bordered` | Together they set the look the editor offers. Grid (every cell boxed): `lined` and `true`. Rows (lines between rows only): `lined` and `false`. Striped: `striped` and `false`. None: `plain` and `false`. Defaults are `lined` and `true`. |
 | `table_header` | `styled` (default, shaded), `plain`, or `none` (no header row). |
 | `table_header_bg`, `table_border_color` | CSS colours. |
@@ -139,6 +139,67 @@ A column with no value in any row is left out of the print, and the remaining wi
 - `merge_direction`: `vertical` (default, one line per field) or `horizontal` (side by side, for example quantity and unit).
 - The first `Attach Image` or `Attach` field prints on the left as a thumbnail, `image_size` px wide (16 to 200, default 40). A row without an image prints its initials.
 - The whole column is left out when its own field is empty in every row, so lead with a field that always has a value.
+
+### Boxes that touch
+
+Tax forms and ledgers are one big box cut by lines. Copy this example and keep its `margin`, `gap` and `custom_style` values: they close the spaces and stop double lines.
+
+- Draw each line once. The first box keeps its top line. Every box below another box or a table takes `border-top: none;`. Only a box right above a table takes `border-bottom: none;`, because the table draws that line.
+- Side by side boxes are columns of one section. Each field is a cell with a line under it. Fields that share a cell, such as a name and its address, take `border-bottom: none; padding-bottom: 0;`, except the last one.
+- Set the format's `font_size` to 12. Cells next to each other line up through the same `min-height`.
+- When the sender is inside a box, set the layout's `letter_head` to `""`, or it prints twice.
+- A row under the table, such as a tax or a total, is a box with the table's column widths and Static Text `" "` in its empty cells. A table column that is empty in every row does not print, and then the widths no longer match, so leave such a column out of both.
+
+```json
+"letter_head": "",
+"sections": [
+	{
+		"margin": {"top": 0, "bottom": 0}, "gap": 0, "field_borders": 1, "border_color": "#000000", "cell_padding": 4,
+		"custom_style": "border-radius: 0; border-bottom: none;",
+		"columns": [
+			{"width": 50, "fields": [
+				{"fieldname": "company", "fieldtype": "Link", "label": "Company", "show_label": "hide", "bold": true, "custom_style": "border-bottom: none; padding-bottom: 0;"},
+				{"fieldname": "company_address", "fieldtype": "Small Text", "label": "Address", "show_label": "hide"},
+				{"fieldname": "buyer_text", "fieldtype": "Static Text", "custom": 1, "text": "Buyer", "custom_style": "border-bottom: none; padding-bottom: 0;"},
+				{"fieldname": "full_name", "fieldtype": "Data", "label": "Name", "show_label": "hide", "bold": true, "custom_style": "border-bottom: none; padding-bottom: 0;"},
+				{"fieldname": "address", "fieldtype": "Small Text", "label": "Address", "show_label": "hide"}
+			]},
+			{"width": 25, "fields": [
+				{"fieldname": "name", "fieldtype": "Data", "label": "Number", "show_empty": true, "custom_style": "min-height: 46px;"},
+				{"fieldname": "ref_text", "fieldtype": "Static Text", "custom": 1, "text": "A label with no field", "custom_style": "min-height: 46px;"}
+			]},
+			{"width": 25, "fields": [
+				{"fieldname": "order_date", "fieldtype": "Date", "label": "Dated", "show_empty": true, "custom_style": "min-height: 46px;"},
+				{"fieldname": "due_date", "fieldtype": "Date", "label": "Due", "show_empty": true, "custom_style": "min-height: 46px;"}
+			]}
+		]
+	},
+	{
+		"margin": {"top": 0, "bottom": 0},
+		"columns": [{"fields": [{
+			"fieldname": "items", "fieldtype": "Table", "label": "Items", "options": "Example Order Item", "show_label": "hide", "font_size": 11,
+			"table_style": "lined", "table_bordered": true, "table_header": "plain", "table_border_color": "#000000", "table_radius": 0, "table_cell_padding": 4,
+			"custom_style": "margin: 0;",
+			"table_columns": [
+				{"fieldname": "idx", "fieldtype": "Data", "label": "No.", "width": 6},
+				{"fieldname": "item_name", "fieldtype": "Data", "label": "Item", "width": 54},
+				{"fieldname": "qty", "fieldtype": "Float", "label": "Qty", "width": 15},
+				{"fieldname": "amount", "fieldtype": "Currency", "label": "Amount", "width": 25}
+			]
+		}]}]
+	},
+	{
+		"margin": {"top": 0, "bottom": 0}, "gap": 0, "field_borders": 1, "border_color": "#000000", "cell_padding": 4,
+		"custom_style": "border-radius: 0; border-top: none;",
+		"columns": [
+			{"width": 6, "fields": [{"fieldname": "blank_1", "fieldtype": "Static Text", "custom": 1, "text": " "}]},
+			{"width": 54, "fields": [{"fieldname": "total_text", "fieldtype": "Static Text", "custom": 1, "text": "Total", "align": "right"}]},
+			{"width": 15, "fields": [{"fieldname": "total_qty", "fieldtype": "Float", "label": "Qty", "show_label": "hide", "align": "right", "bold": true}]},
+			{"width": 25, "fields": [{"fieldname": "total", "fieldtype": "Currency", "label": "Total", "show_label": "hide", "align": "right", "bold": true}]}
+		]
+	}
+]
+```
 
 ## A full example
 
