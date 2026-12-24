@@ -15,6 +15,10 @@ const snapshot_of = (layout) => ({
 	ids: [...layout_nodes(layout)].map(id_of),
 });
 
+function keep_ids(nodes, ids) {
+	nodes.forEach((node, i) => node_ids.set(toRaw(node), ids[i]));
+}
+
 export function useLayoutHistory(
 	layoutRef,
 	{ selected_fields, selected_sections, set_selection }
@@ -24,6 +28,7 @@ export function useLayoutHistory(
 	let restoring = false;
 	let paused = false;
 	let last_snap = null;
+	let paused_ids = [];
 	const can_undo = ref(false);
 	const can_redo = ref(false);
 
@@ -48,14 +53,11 @@ export function useLayoutHistory(
 		restoring = true;
 		last_snap = snap;
 		layoutRef.value = JSON.parse(snap.json);
-		const nodes = new Map();
-		[...layout_nodes(layoutRef.value)].forEach((node, i) => {
-			node_ids.set(toRaw(node), snap.ids[i]);
-			nodes.set(snap.ids[i], node);
-		});
+		const nodes = [...layout_nodes(layoutRef.value)];
+		keep_ids(nodes, snap.ids);
 		if (selected_fields.value.length || selected_sections.value.length) {
 			const restored = (selected) =>
-				selected.map((n) => nodes.get(id_of(n))).filter(Boolean);
+				selected.map((n) => nodes[snap.ids.indexOf(id_of(n))]).filter(Boolean);
 			set_selection({
 				fields: restored(selected_fields.value),
 				sections: restored(selected_sections.value),
@@ -80,9 +82,16 @@ export function useLayoutHistory(
 		restore(redo_stack.pop());
 	}
 
-	function pause(value) {
-		paused = value;
-		if (!value) last_snap = snapshot_of(layoutRef.value);
+	function pause() {
+		paused = true;
+		paused_ids = snapshot_of(layoutRef.value).ids;
+	}
+
+	function resume({ same_layout = false } = {}) {
+		paused = false;
+		const nodes = [...layout_nodes(layoutRef.value)];
+		if (same_layout && nodes.length === paused_ids.length) keep_ids(nodes, paused_ids);
+		last_snap = snapshot_of(layoutRef.value);
 	}
 
 	function reset() {
@@ -104,5 +113,5 @@ export function useLayoutHistory(
 		{ deep: true }
 	);
 
-	return { undo, redo, reset, pause, can_undo, can_redo };
+	return { undo, redo, reset, pause, resume, can_undo, can_redo };
 }

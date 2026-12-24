@@ -243,6 +243,7 @@ export function getStore(print_format_name) {
 		redo,
 		reset: reset_history,
 		pause: pause_history,
+		resume: resume_history,
 		can_undo,
 		can_redo,
 	} = useLayoutHistory(layout, selection);
@@ -290,6 +291,7 @@ export function getStore(print_format_name) {
 		get_preview_format_doc,
 		adopt_layout,
 		pause_history,
+		resume_history,
 		clear_selection,
 	});
 	const { forget_version, exit_version, toggle_history, close_history, load_versions } =
