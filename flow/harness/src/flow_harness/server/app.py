@@ -132,6 +132,11 @@ def create_app(
 		"""The site's partition, made on first use and again if a reinstall deleted its folder."""
 		partition = partitions.get(tenant.site)
 		if partition is None or not os.path.isdir(partition.sessions_dir):
+
+			def read_site_token() -> str | None:
+				current = tenants.lookup(tenant.site) if tenants is not None else None
+				return current.token if current else None
+
 			partition = partitions[tenant.site] = store.for_site(
 				tenant.site,
 				tenant.allowed_roots,
@@ -140,6 +145,7 @@ def create_app(
 				data_dir=tenant.data_dir,
 				extensions=tenant.extensions,
 				callback_headers=tenant.callback_headers,
+				read_site_token=read_site_token,
 				relocate=partial(tenants.path_for_site, tenant.site) if tenants is not None else None,
 			)
 			partition.report_unconfirmed_run_ends()
