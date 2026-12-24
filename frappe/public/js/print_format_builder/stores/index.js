@@ -275,6 +275,8 @@ export function getStore(print_format_name) {
 		viewing_version,
 		get_preview_format_doc,
 		fetch,
+		get_edited_doc: () => history_panel.get_edited_doc(),
+		forget_version: () => history_panel.forget_version(),
 		after_replace: () => history_panel.refresh_if_open(),
 	});
 	const history_panel = useVersions({

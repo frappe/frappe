@@ -7,10 +7,11 @@ const LETTERHEAD_EDITED_FIELDS = [
 	"custom_css",
 ];
 
-export function call_format(name, method, args = {}) {
-	return frappe.call("frappe.printing.doctype.print_format.print_format." + method, {
-		name,
-		...args,
+export function call_format(name, method, args = {}, opts = {}) {
+	return frappe.call({
+		method: "frappe.printing.doctype.print_format.print_format." + method,
+		args: { name, ...args },
+		...opts,
 	});
 }
 
@@ -23,6 +24,8 @@ export function useDraftSave({
 	viewing_version,
 	get_preview_format_doc,
 	fetch,
+	get_edited_doc,
+	forget_version,
 	after_replace,
 }) {
 	// count, not a flag — autosave and a manual save can overlap
@@ -56,7 +59,84 @@ export function useDraftSave({
 	let autosave_promise = null;
 	let applying = false;
 
-	const call = (method, args) => call_format(name, method, args);
+	let conflict = null;
+
+	const call = (method, args) =>
+		call_format(name, method, args, {
+			error_handlers: { TimestampMismatchError: resolve_conflict },
+		});
+
+	function resolve_conflict() {
+		conflict ??= ask_which_to_keep(get_edited_doc()).finally(() => (conflict = null));
+	}
+	function ask_which_to_keep(mine) {
+		save_failed.value = true;
+		autosave_stopped = true;
+		dirty.value = true;
+		return new Promise((resolve) => {
+			const choose = (action) => () => {
+				dialog.hide();
+				action()
+					.catch(() => {})
+					.then(resolve);
+			};
+			const dialog = new frappe.ui.Dialog({
+				title: __("This print format was changed elsewhere"),
+				static: true,
+				primary_action_label: __("Keep my changes"),
+				primary_action: choose(() => keep_mine(mine)),
+				secondary_action_label: __("Load the latest version"),
+				secondary_action: choose(load_latest),
+			});
+			dialog.$body.append(
+				`<p>${__(
+					"{0} was saved in another tab or by another user while you were editing.",
+					[frappe.utils.bold(name)]
+				)}</p>
+				<p>${__(
+					"Keep my changes: your version becomes the draft. The other one is added to Version history, where you can restore it."
+				)}</p>
+				<p>${__(
+					"Load the latest version: the other version opens here and your changes since the last save are removed."
+				)}</p>`
+			);
+			dialog.show();
+		});
+	}
+	function keep_mine(mine) {
+		frappe.dom.freeze(__("Saving…"));
+		return frappe
+			.xcall("frappe.client.get", { doctype: "Print Format", name })
+			.then((latest) => {
+				const { modified, modified_by, draft_data } = latest;
+				return call("save_version", {
+					label:
+						modified_by === frappe.session.user
+							? __("Changes from another tab")
+							: __("Changes by {0}", [frappe.user.full_name(modified_by)]),
+					data: { ...latest, ...frappe.utils.parse_json(draft_data) },
+					modified,
+				}).then(() => call("save_draft", { data: mine, modified }));
+			})
+			.then((r) => {
+				print_format.value.modified = r.message;
+				has_draft.value = true;
+				autosave_stopped = false;
+				save_failed.value = false;
+				last_error.value = "";
+				after_replace();
+				frappe.show_alert({
+					message: __("Your changes are saved as the draft"),
+					indicator: "green",
+				});
+				return nextTick(() => (dirty.value = false));
+			})
+			.finally(() => frappe.dom.unfreeze());
+	}
+	function load_latest() {
+		forget_version();
+		return replace_from_server(__("Loading…"), () => {}, __("Latest version loaded"));
+	}
 
 	// an autosave already in flight will move `modified` on; wait it out so an
 	// explicit write reads the fresh stamp instead of being rejected as stale
@@ -232,6 +312,7 @@ export function useDraftSave({
 				}
 				return after_autosave();
 			})
+			.then(() => conflict)
 			.then(() => {
 				if (
 					save_failed.value ||
@@ -277,6 +358,10 @@ export function useDraftSave({
 			.catch((xhr) => {
 				// an apply landed first and moved the timestamp on — not a failure
 				if (epoch !== draft_epoch) return;
+				if (xhr.responseJSON?.exc_type === "TimestampMismatchError") {
+					resolve_conflict();
+					return;
+				}
 				autosave_stopped = true;
 				dirty.value = true;
 				report_failure(xhr);
