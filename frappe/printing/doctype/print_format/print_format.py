@@ -729,7 +729,8 @@ def clear_default_print_format(doctype: str) -> None:
 def make_default(name: str, doctype: str | None = None):
 	"""Set print format as default. "Standard" clears the default of `doctype`."""
 	if name == "Standard" and doctype:
-		frappe.has_permission("Print Format", "write", throw=True)
+		customized_in = "DocType" if frappe.get_meta(doctype).custom else "Customize Form"
+		frappe.has_permission(customized_in, "write", throw=True, ignore_share_permissions=True)
 		clear_default_print_format(doctype)
 		frappe.msgprint(
 			_("{0} is now default print format for {1} doctype").format(
