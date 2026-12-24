@@ -242,7 +242,7 @@ export function getStore(print_format_name) {
 		pause: pause_history,
 		can_undo,
 		can_redo,
-	} = useLayoutHistory(layout, clear_selection);
+	} = useLayoutHistory(layout, print_format, clear_selection);
 
 	function clear_selection() {
 		selected_field.value = null;

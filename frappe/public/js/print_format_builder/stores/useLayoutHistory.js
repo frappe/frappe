@@ -1,6 +1,7 @@
 import { ref, watch } from "vue";
+import { VERSION_FIELDS } from "./useVersions";
 
-export function useLayoutHistory(layoutRef, clearSelection) {
+export function useLayoutHistory(layoutRef, print_format, clearSelection) {
 	let history = [];
 	let redo_stack = [];
 	let restoring = false;
@@ -14,8 +15,16 @@ export function useLayoutHistory(layoutRef, clearSelection) {
 		can_redo.value = redo_stack.length > 0;
 	}
 
+	function snapshot() {
+		const settings = VERSION_FIELDS.map((f) => [f, print_format.value?.[f] ?? null]);
+		return JSON.stringify({
+			layout: layoutRef.value,
+			settings: Object.fromEntries(settings),
+		});
+	}
+
 	function take_snapshot() {
-		const snap = JSON.stringify(layoutRef.value);
+		const snap = snapshot();
 		if (snap === last_snap) return;
 		if (last_snap !== null) history.push(last_snap);
 		if (history.length > 50) history.shift();
@@ -29,7 +38,9 @@ export function useLayoutHistory(layoutRef, clearSelection) {
 	function restore(snap) {
 		restoring = true;
 		last_snap = snap;
-		layoutRef.value = JSON.parse(snap);
+		const { layout, settings } = JSON.parse(snap);
+		layoutRef.value = layout;
+		Object.assign(print_format.value, settings);
 		clearSelection();
 		sync();
 	}
@@ -52,18 +63,18 @@ export function useLayoutHistory(layoutRef, clearSelection) {
 
 	function pause(value) {
 		paused = value;
-		if (!value) last_snap = JSON.stringify(layoutRef.value);
+		if (!value) last_snap = snapshot();
 	}
 
 	function reset() {
 		history = [];
 		redo_stack = [];
-		last_snap = JSON.stringify(layoutRef.value);
+		last_snap = snapshot();
 		sync();
 	}
 
 	watch(
-		layoutRef,
+		[layoutRef, print_format],
 		() => {
 			if (restoring || paused) {
 				restoring = false;
