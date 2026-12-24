@@ -90,7 +90,7 @@ onMounted(() => {
 		options: () => field_menu_options(store, props.df),
 		on_open: (e) => {
 			e.stopPropagation();
-			store.select_field(props.df);
+			if (!is_selected.value) store.select_field(props.df);
 		},
 	});
 });

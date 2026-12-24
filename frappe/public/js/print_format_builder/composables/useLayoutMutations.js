@@ -113,6 +113,7 @@ export function useLayoutMutations(layout, selection) {
 		else sections.push(clone);
 		selected_field.value = null;
 		selected_section.value = clone;
+		return clone;
 	}
 	function insert_field(data) {
 		if (!data || !layout.value) return;
@@ -129,6 +130,7 @@ export function useLayoutMutations(layout, selection) {
 		}
 		selected_section.value = null;
 		selected_field.value = clone;
+		return clone;
 	}
 	function remove_section(section) {
 		const idx = layout.value.sections.indexOf(section);

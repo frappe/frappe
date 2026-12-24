@@ -598,8 +598,9 @@ const vNodeMenu = {
 			},
 			on_open: () => {
 				const { field, section } = el._pfb_node;
-				if (field) store.select_field(field);
-				else store.select_section(section);
+				if (field) {
+					if (!store.selected_fields.value.includes(field)) store.select_field(field);
+				} else store.select_section(section);
 			},
 		});
 	},
