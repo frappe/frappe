@@ -65,6 +65,11 @@ export function useFieldFormat(props, store, preview_doc) {
 		return parts.join("; ");
 	}
 
+	function long_word_style(col, row) {
+		const words = strip_html(row[col.fieldname]).split(/\s+/);
+		return words.some((word) => word.length > 20) ? "overflow-wrap: anywhere" : "";
+	}
+
 	function frame_style(df) {
 		return {
 			...(df.table_radius != null ? { "--pfb-radius": df.table_radius + "px" } : {}),
@@ -254,6 +259,7 @@ export function useFieldFormat(props, store, preview_doc) {
 		rating_stars,
 		is_image_field,
 		cell_style,
+		long_word_style,
 		frame_style,
 		repeater_cell,
 		multiselect_display,

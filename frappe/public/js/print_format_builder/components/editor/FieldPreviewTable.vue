@@ -38,7 +38,10 @@
 					:class="{ 'column-value--merged': has_merge(col) }"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="[
+						(col.width ? `width: ${col.width}%; ` : '') + cell_style(df),
+						long_word_style(col, row),
+					]"
 				>
 					<!-- Merged cell: image (if any) floats left, text lines stack -->
 					<div v-if="has_merge(col)" class="cell-merged">
@@ -79,7 +82,6 @@
 						/>
 						<div
 							v-else-if="cell_server_html(i, col)"
-							class="preview-table-html"
 							v-html="cell_server_html(i, col)"
 						></div>
 						<span v-else>{{ format_cell(row, col) }}</span>
@@ -120,6 +122,7 @@ const preview_doc = computed(() => store.preview_doc.value);
 
 const {
 	cell_style,
+	long_word_style,
 	frame_style,
 	is_image_field,
 	cell_server_html,
@@ -198,10 +201,5 @@ thead:hover .col-resize-handle::after {
 .preview-table-img {
 	max-width: 100%;
 	max-height: 100px;
-}
-
-.preview-table-html {
-	word-break: break-word;
-	white-space: normal;
 }
 </style>

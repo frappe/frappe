@@ -709,6 +709,10 @@ function remove_column(index) {
 	padding: 0;
 }
 
+.section--preview .column {
+	min-width: auto;
+}
+
 .section--preview .drag-container {
 	min-height: 0;
 }
