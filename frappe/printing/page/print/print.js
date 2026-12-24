@@ -616,7 +616,7 @@ frappe.ui.form.PrintView = class {
 			return;
 		}
 		this.end_preview_loading();
-		this.preview_bar.attach(iframe);
+		this.preview_bar.attach(iframe, { copies: this.get_copies_count() });
 		doc.addEventListener("keydown", (e) => this.handle_print_keys(e));
 	}
 
@@ -1054,7 +1054,7 @@ frappe.ui.form.PrintView = class {
 		} else if (
 			cint(me.print_settings.print_generated_pdf) ||
 			me.has_page_specific_zone() ||
-			me.has_copies()
+			me.get_copies_count() > 1
 		) {
 			me.print_pdf();
 		} else {
@@ -1075,9 +1075,9 @@ frappe.ui.form.PrintView = class {
 		}
 	}
 
-	has_copies() {
+	get_copies_count() {
 		const { __copies, copies } = this.get_print_format();
-		return (__copies ?? copies?.length) > 1;
+		return __copies ?? copies?.length;
 	}
 
 	print_by_server() {
