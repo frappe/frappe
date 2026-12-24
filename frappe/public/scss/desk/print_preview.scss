@@ -384,6 +384,17 @@
 		visibility: hidden;
 	}
 
+	.print-preview-error {
+		min-height: calc(100vh - var(--page-head-height));
+	}
+
+	&:has(> .print-preview-error) {
+		iframe,
+		.print-preview-bar {
+			display: none;
+		}
+	}
+
 	&.is-loading {
 		iframe {
 			opacity: 0.4;

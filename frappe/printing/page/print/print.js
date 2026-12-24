@@ -611,13 +611,17 @@ frappe.ui.form.PrintView = class {
 
 	on_preview_load(iframe) {
 		const doc = iframe.contentDocument;
-		if (!doc?.body) return;
+		if (!doc?.querySelector(".print-format, .print-format-doc")) {
+			this.show_preview_error(doc);
+			return;
+		}
 		this.end_preview_loading();
 		this.preview_bar.attach(iframe);
 		doc.addEventListener("keydown", (e) => this.handle_print_keys(e));
 	}
 
 	start_preview_loading() {
+		this.$preview_error?.remove();
 		const is_first = !!this.print_wrapper.find(".print-preview-wrapper .print-format-skeleton")
 			.length;
 		this.print_wrapper.find(".print-preview-wrapper").toggle(is_first);
@@ -640,6 +644,34 @@ frappe.ui.form.PrintView = class {
 			$preview.show();
 		}
 		$preview.removeClass("is-loading");
+	}
+
+	show_preview_error(error_page) {
+		const text_of = (selector) => error_page?.querySelector(selector)?.textContent.trim();
+		const traceback = text_of(".error-page .error-content");
+		this.end_preview_loading();
+		this.$preview_error?.remove();
+		this.$preview_error = frappe.ui
+			.empty_state({
+				icon: "triangle-alert",
+				title: __("Could not load the preview"),
+				description: text_of(".error-page .details p"),
+				actions: [
+					{ label: __("Try Again"), onclick: () => this.preview() },
+					traceback && {
+						label: __("Show Error"),
+						variant: "ghost",
+						onclick: () =>
+							frappe.msgprint({
+								title: __("Error"),
+								indicator: "red",
+								message: `<pre>${frappe.utils.escape_html(traceback)}</pre>`,
+							}),
+					},
+				],
+				css_class: "print-preview-error",
+			})
+			.appendTo(this.print_wrapper.find(".preview-beta-wrapper"));
 	}
 
 	handle_print_keys(e) {
@@ -1293,6 +1325,9 @@ frappe.ui.form.PrintView = class {
 					callback(r.message);
 				}
 			},
+		});
+		this._req.fail((xhr, status) => {
+			if (status !== "abort") this.show_preview_error();
 		});
 	}
 
