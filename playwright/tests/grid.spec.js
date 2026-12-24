@@ -22,8 +22,11 @@ test.describe("Grid", () => {
 		page.evaluate((enabled) => {
 			const grid = cur_frm.get_field("phone_nos").grid;
 			grid.meta.allow_bulk_edit = enabled;
-			grid.refresh_edit_rows_button();
+			grid.selection_bar.refresh();
 		}, enabled);
+
+	const row_action = (table, label) =>
+		table.locator(".grid-selection-bar").getByRole("button", { name: label });
 
 	test.describe("Touch selection", () => {
 		test.use({
@@ -204,7 +207,7 @@ test.describe("Grid", () => {
 		}
 	});
 
-	test("shows edit button only when child table allow_bulk_edit is enabled", async ({
+	test("shows edit action only when child table allow_bulk_edit is enabled", async ({
 		page,
 	}) => {
 		const table = get_table(page);
@@ -212,11 +215,11 @@ test.describe("Grid", () => {
 		await enable_bulk_edit(page, false);
 
 		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
-		await expect(table.locator(".grid-edit-rows")).toHaveClass(/(^|\s)hidden(\s|$)/);
+		await expect(row_action(table, "Edit")).toHaveCount(0);
 
 		await enable_bulk_edit(page, true);
 
-		await expect(table.locator(".grid-edit-rows")).not.toHaveClass(/(^|\s)hidden(\s|$)/);
+		await expect(row_action(table, "Edit")).toBeVisible();
 	});
 
 	test("bulk edit updates only selected child rows", async ({ page }) => {
@@ -239,7 +242,7 @@ test.describe("Grid", () => {
 		expect(phone_field_label).toBeTruthy();
 
 		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
-		await table.locator(".grid-edit-rows").click();
+		await row_action(table, "Edit").click();
 		await page.waitForFunction(() => window.cur_dialog);
 
 		await page.evaluate(
@@ -275,7 +278,7 @@ test.describe("Grid", () => {
 		});
 
 		await table.locator('.grid-row[data-idx="1"] .grid-row-check').click();
-		await table.locator(".grid-edit-rows").click();
+		await row_action(table, "Edit").click();
 
 		const dialog = page.locator(".modal-dialog:visible");
 		await expect(dialog.locator('.frappe-control[data-fieldname="field"]')).toBeVisible();

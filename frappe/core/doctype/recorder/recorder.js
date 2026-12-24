@@ -27,23 +27,16 @@ frappe.ui.form.on("Recorder", {
 		});
 
 		let index_grid = frm.fields_dict.suggested_indexes.grid;
-		index_grid.wrapper.find(".grid-footer").toggleClass("hidden", false);
 		index_grid.toggle_checkboxes(true);
 		index_grid.df.cannot_delete_rows = true;
-		index_grid.add_custom_button(__("Add Indexes"), function () {
-			let indexes_to_add = index_grid.get_selected_children().map((row) => {
-				return {
-					column: row.column,
-					table: row.table,
-				};
-			});
-			if (!indexes_to_add.length) {
-				frappe.toast(__("You need to select indexes you want to add first."));
-				return;
-			}
-			frappe.xcall("frappe.core.doctype.recorder.recorder.add_indexes", {
-				indexes: indexes_to_add,
-			});
+		index_grid.add_bulk_action({
+			label: __("Add Indexes"),
+			icon: "database-zap",
+			action: (rows) => {
+				frappe.xcall("frappe.core.doctype.recorder.recorder.add_indexes", {
+					indexes: rows.map((row) => ({ column: row.column, table: row.table })),
+				});
+			},
 		});
 	},
 
