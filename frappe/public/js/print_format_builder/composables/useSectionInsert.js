@@ -36,8 +36,6 @@ export function useSectionInsert({ layout, preview_doc }) {
 	function find_insert({ buttons, target, currentTarget, clientX, clientY }) {
 		if (buttons || !preview_doc.value || target.closest(".pfb-section-chrome")) return null;
 		const open = insert_at.value;
-		const field = target.closest("[data-field-uid]");
-		const reach = field ? Math.min(REACH, field.getBoundingClientRect().height / 3) : REACH;
 		const [nearest] = [...currentTarget.querySelectorAll(".section-insert")]
 			.map((row, index) => {
 				const box = row.getBoundingClientRect();
@@ -47,7 +45,7 @@ export function useSectionInsert({ layout, preview_doc }) {
 				return { index, row, y, distance, x: (clientX - box.left) / zoom };
 			})
 			.filter(
-				({ index, distance }) => distance < (index === open?.index ? OPEN_REACH : reach)
+				({ index, distance }) => distance < (index === open?.index ? OPEN_REACH : REACH)
 			)
 			.sort((a, b) => a.distance - b.distance);
 		if (!nearest) return null;
