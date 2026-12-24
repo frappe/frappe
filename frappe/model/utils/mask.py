@@ -1,6 +1,18 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import copy
 from typing import Any
+
+
+def as_aliased_field(df, alias: str | None):
+	"""Return the docfield keyed by the alias it is selected under, since masking matches
+	the result columns by fieldname (`items.rate as 'Item:rate'` lands under `Item:rate`)."""
+	if not alias:
+		return df
+
+	df = copy.copy(df)
+	df.fieldname = alias
+	return df
 
 
 def mask_field_value(field, val):
