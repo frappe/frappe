@@ -735,6 +735,12 @@ frappe.ui.form.PrintView = class {
 	}
 
 	set_default_letterhead() {
+		const { doc } = this.frm;
+		const set_value = (name) => {
+			if (this.frm.doc === doc && this.chosen_letterhead == null) {
+				this.set_letterhead_value(name);
+			}
+		};
 		const get_default = () =>
 			frappe.db
 				.get_value(
@@ -743,16 +749,14 @@ frappe.ui.form.PrintView = class {
 					"name"
 				)
 				.then(({ message }) => {
-					this.set_letterhead_value(message?.name || "");
+					set_value(message?.name || "");
 				});
 
-		if (!this.frm.doc.letter_head) return get_default();
+		if (!doc.letter_head) return get_default();
 
 		return frappe.db
-			.get_value("Letter Head", { name: this.frm.doc.letter_head, disabled: 0 }, "name")
-			.then(({ message }) =>
-				message?.name ? this.set_letterhead_value(message.name) : get_default()
-			);
+			.get_value("Letter Head", { name: doc.letter_head, disabled: 0 }, "name")
+			.then(({ message }) => (message?.name ? set_value(message.name) : get_default()));
 	}
 
 	set_user_lang() {
