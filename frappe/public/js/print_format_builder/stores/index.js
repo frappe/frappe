@@ -105,13 +105,14 @@ export function getStore(print_format_name) {
 	const { condition_state, is_visible } = useConditions(layout, preview_doc);
 
 	// methods
-	function fetch() {
+	function fetch({ keep_history = false } = {}) {
 		return new Promise((resolve) => {
 			frappe.model.clear_doc("Print Format", print_format_name);
 			frappe.model.with_doc("Print Format", print_format_name, () => {
 				let _print_format = frappe.get_doc("Print Format", print_format_name);
 				if (!_print_format) return frappe.show_not_found();
 				frappe.model.with_doctype(_print_format.doc_type, () => {
+					if (keep_history) pause_history(true);
 					meta.value = frappe.get_meta(_print_format.doc_type);
 					print_format.value = _print_format;
 					// the builder edits the draft; what prints stays on the format itself
@@ -133,7 +134,7 @@ export function getStore(print_format_name) {
 						selected_section.value = null;
 						selected_letterhead.value = false;
 						selected_lh_footer.value = false;
-						reset_history();
+						keep_history ? pause_history(false) : reset_history();
 						nextTick(() => (dirty.value = converted));
 
 						load_letterhead({ reload: true }).then(resolve);

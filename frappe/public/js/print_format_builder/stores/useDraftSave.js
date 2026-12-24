@@ -66,13 +66,13 @@ export function useDraftSave({
 	// a write that replaces the loaded format: freeze so an edit made during the
 	// round trip isn't silently erased when fetch() swaps the layout, then re-arm
 	// autosave the way a deliberate reset should
-	function replace_from_server(freeze_label, request, message) {
+	function replace_from_server(freeze_label, request, message, fetch_options) {
 		frappe.dom.freeze(freeze_label);
 		draft_epoch++;
 		applying = true;
 		return after_autosave()
 			.then(request)
-			.then(() => fetch())
+			.then(() => fetch(fetch_options))
 			.then(() => after_replace())
 			.then(() => {
 				autosave_stopped = false;
@@ -103,7 +103,8 @@ export function useDraftSave({
 						modified: print_format.value.modified,
 					})
 				),
-			__("Applied")
+			__("Applied"),
+			{ keep_history: true }
 		)
 			.catch(() => (save_failed.value = true))
 			.finally(() => saving_count.value--);

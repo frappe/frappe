@@ -62,8 +62,13 @@ export function useLayoutHistory(layoutRef, print_format, clearSelection) {
 	}
 
 	function pause(value) {
+		if (value) {
+			record_history.cancel();
+			take_snapshot();
+		} else {
+			last_snap = snapshot();
+		}
 		paused = value;
-		if (!value) last_snap = snapshot();
 	}
 
 	function reset() {
