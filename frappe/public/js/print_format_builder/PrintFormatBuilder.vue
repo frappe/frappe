@@ -616,10 +616,6 @@ onMounted(() => {
 
 	$store.fetch().then(() => {
 		nextTick(observe_canvas);
-		if ($store.print_format.value?.custom_format) {
-			frappe.set_route("Form", "Print Format", props.print_format_name);
-			return;
-		}
 		if (!$store.layout.value) {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();
