@@ -161,10 +161,7 @@ function edit_code({ title, key, field, clean }) {
 	});
 	d.set_value(key, props.df[key]);
 	d.show();
-	ask_before_discard(
-		d,
-		() => d.fields_dict[key].editor && d.get_value(key) !== (props.df[key] || "")
-	);
+	ask_before_discard(d, () => d.fields_dict[key], props.df[key]);
 }
 function edit_html() {
 	open_html_editor({

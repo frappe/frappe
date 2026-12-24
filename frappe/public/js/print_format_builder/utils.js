@@ -812,7 +812,15 @@ export function date_format_opts(sample) {
 	];
 }
 
-export function ask_before_discard(dialog, has_changed) {
+export function ask_before_discard(dialog, get_control, saved_code) {
+	const same_line_endings = (code) => (code || "").replace(/\r\n?/g, "\n");
+	const has_changed = () => {
+		const control = get_control();
+		return (
+			control?.editor &&
+			same_line_endings(control.get_value()) !== same_line_endings(saved_code)
+		);
+	};
 	const { modal } = dialog;
 	const hide = modal.hide.bind(modal);
 	modal.hide = (reason) => {

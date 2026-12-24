@@ -74,10 +74,7 @@ export function open_html_editor({
 		on_page_show: mount,
 	});
 	d.show();
-	ask_before_discard(
-		d,
-		() => d._html_ctrl?.editor && d._html_ctrl.get_value() !== (initial_html || "")
-	);
+	ask_before_discard(d, () => d._html_ctrl, initial_html);
 
 	function mount() {
 		const host = d.$wrapper.find(".pfb-html-ctrl-host")[0];
