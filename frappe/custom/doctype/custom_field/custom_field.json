@@ -14,7 +14,6 @@
   "module",
   "label",
   "placeholder",
-  "label_help",
   "fieldname",
   "insert_after",
   "length",
@@ -102,12 +101,6 @@
    "no_copy": 1,
    "oldfieldname": "label",
    "oldfieldtype": "Data"
-  },
-  {
-   "fieldname": "label_help",
-   "fieldtype": "HTML",
-   "label": "Label Help",
-   "oldfieldtype": "HTML"
   },
   {
    "fieldname": "fieldname",
@@ -574,7 +567,7 @@
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-24 12:54:37.864038",
+ "modified": "2026-12-13 17:01:16.804784",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",

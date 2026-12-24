@@ -68,24 +68,15 @@ frappe.ui.form.on("Custom Field", {
 							return v.value;
 						});
 
-						if (insert_after == null || !fieldnames.includes(insert_after)) {
-							insert_after = fieldnames[-1];
+						if (frm.is_new() && !fieldnames.includes(insert_after)) {
+							frm.set_value("insert_after", fieldnames.at(-1));
+						} else if (insert_after && !fieldnames.includes(insert_after)) {
+							frm.set_value("insert_after", "");
 						}
-
-						frm.set_value("insert_after", insert_after);
 					}
 				}
 			},
 		});
-	},
-	label: function (frm) {
-		if (frm.doc.label && frappe.utils.has_special_chars(frm.doc.label)) {
-			frm.fields_dict["label_help"].disp_area.innerHTML =
-				'<font color = "red">' + __("Special Characters are not allowed") + "</font>";
-			frm.set_value("label", "");
-		} else {
-			frm.fields_dict["label_help"].disp_area.innerHTML = "";
-		}
 	},
 	fieldtype: function (frm) {
 		if (frm.doc.fieldtype == "Link") {
@@ -125,15 +116,14 @@ frappe.ui.form.on("Custom Field", {
 					default: frm.doc.fieldname,
 				},
 				function (data) {
-					frappe
-						.xcall(
-							"frappe.custom.doctype.custom_field.custom_field.rename_fieldname",
-							{
-								custom_field: frm.doc.name,
-								fieldname: data.fieldname,
-							}
-						)
-						.then(() => frm.reload());
+					frappe.call({
+						method: "frappe.custom.doctype.custom_field.custom_field.rename_fieldname",
+						args: {
+							custom_field: frm.doc.name,
+							fieldname: data.fieldname,
+						},
+						callback: () => frm.reload_doc(),
+					});
 				},
 				__("Rename Fieldname"),
 				__("Rename")
@@ -141,13 +131,3 @@ frappe.ui.form.on("Custom Field", {
 		});
 	},
 });
-
-frappe.utils.has_special_chars = function (t) {
-	var iChars = "!@#$%^&*()+=-[]\\';,./{}|\":<>?";
-	for (var i = 0; i < t.length; i++) {
-		if (iChars.indexOf(t.charAt(i)) != -1) {
-			return true;
-		}
-	}
-	return false;
-};
