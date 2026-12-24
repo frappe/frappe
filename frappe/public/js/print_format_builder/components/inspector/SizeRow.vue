@@ -2,18 +2,33 @@
 	<SliderRow
 		:label="label"
 		:min="min"
-		:max="max"
-		:model-value="parseFloat(modelValue) || fallback"
+		:max="Math.max(max, field_width)"
+		:model-value="parseFloat(modelValue) || image_width || fallback"
 		@update:model-value="(v) => $emit('update:modelValue', v + 'px')"
 	>
-		<span v-if="placeholder" class="pfb-insp-hint text-muted">{{ placeholder }}</span>
+		<div class="pfb-size-value">
+			<span class="pfb-insp-hint text-muted">{{ hint }}</span>
+			<button
+				v-if="modelValue"
+				type="button"
+				class="es-button"
+				data-variant="ghost"
+				data-size="xs"
+				@click="$emit('update:modelValue', '')"
+			>
+				{{ __("Reset") }}
+			</button>
+		</div>
 	</SliderRow>
 </template>
 
 <script setup>
+import { computed, onUnmounted, ref, watch } from "vue";
 import SliderRow from "./SliderRow.vue";
+import { field_uid } from "../../utils";
+import { useSelectedField } from "./useSelectedField";
 
-defineProps({
+const props = defineProps({
 	label: { type: String, required: true },
 	modelValue: { type: String, default: "" },
 	fallback: { type: Number, default: 200 },
@@ -22,4 +37,30 @@ defineProps({
 	placeholder: { type: String, default: "" },
 });
 defineEmits(["update:modelValue"]);
+
+const { selected_field } = useSelectedField();
+const field_width = ref(0);
+const image_width = ref(0);
+const hint = computed(
+	() =>
+		props.placeholder ||
+		props.modelValue ||
+		(image_width.value ? image_width.value + "px" : __("auto"))
+);
+
+const observer = new ResizeObserver(([entry]) => {
+	field_width.value = entry.target.clientWidth;
+	image_width.value = entry.target.querySelector("img")?.clientWidth || 0;
+});
+watch(
+	selected_field,
+	(df) => {
+		observer.disconnect();
+		field_width.value = image_width.value = 0;
+		const field = df && document.querySelector(`[data-field-uid="${field_uid(df)}"]`);
+		if (field) observer.observe(field);
+	},
+	{ immediate: true }
+);
+onUnmounted(() => observer.disconnect());
 </script>
