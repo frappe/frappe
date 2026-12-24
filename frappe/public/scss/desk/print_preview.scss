@@ -28,6 +28,11 @@
 	}
 }
 
+.print-preview-wrapper:has(.print-format-skeleton) + .preview-beta-wrapper {
+	height: 0;
+	overflow: hidden;
+}
+
 .preview-beta-wrapper iframe {
 	display: block;
 	width: 100%;

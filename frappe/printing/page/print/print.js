@@ -627,7 +627,7 @@ frappe.ui.form.PrintView = class {
 		this.print_wrapper.find(".print-preview-wrapper").toggle(is_first);
 		this.print_wrapper
 			.find(".preview-beta-wrapper")
-			.toggle(!is_first)
+			.show()
 			.addClass("is-loading")
 			.find("iframe")
 			.off("load");
@@ -641,7 +641,6 @@ frappe.ui.form.PrintView = class {
 		if ($skeleton.length) {
 			$skeleton.remove();
 			this.print_wrapper.find(".print-preview-wrapper").hide();
-			$preview.show();
 		}
 		$preview.removeClass("is-loading");
 	}
