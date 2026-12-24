@@ -482,6 +482,8 @@ class TestFlowSessionOnTheServer(IntegrationTestCase):
 		# an image may go without a message
 		self.session.chat("", attachments=[file_doc.name])
 		self.assertEqual(self.daemon.calls[-1], ("run", self.session.name, "", ["a0"]))
+		self.session.reload()
+		self.assertEqual([a.mode for a in self.session.attachments], ["Image", "Image"])
 
 	def test_chat_drops_new_retrieval_chunks_when_the_server_refuses_the_turn(self):
 		file_doc = frappe.get_doc(

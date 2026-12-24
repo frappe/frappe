@@ -35,6 +35,8 @@ from frappe.utils.password import get_decrypted_password
 APPROVAL_MODES = {"Ask": "ask", "Auto": "auto", "Auto-approve": "auto_approve"}
 
 if TYPE_CHECKING:
+	from collections.abc import Callable
+
 	from frappe.flow.doctype.flow_run.flow_run import FlowRun
 
 COMPACT_INPUT = "/compact"  # a compaction's run has no message of its own
@@ -285,10 +287,10 @@ class FlowSession(Document):
 				}
 			).insert(ignore_permissions=True)
 		if turn.attachment_rows:
+			# inserted, not saved, as in sync
 			for row in turn.attachment_rows:
 				_claim_attachment_file(self.name, row["file"])
-				self.append("attachments", {**row, "run": run.name})
-			self.save(ignore_permissions=True)
+				self.append("attachments", {**row, "run": run.name}).db_insert()
 			session = self.name
 			frappe.db.after_commit.add(lambda: release_sent_files(session))
 		return run
@@ -425,22 +427,36 @@ class FlowSession(Document):
 				"Flow Run", filters={"session": self.name, "status": "Paused"}, pluck="name"
 			):
 				frappe.db.set_value("Flow Run", name, {"status": "Failed", "error": STOPPED})
-		if info["title"] and info["title"] != self.title:
-			self.title = info["title"]
-		self.flags.ignore_validate = True
-		# a model deleted since must not stop the transcript being recorded
-		self.flags.ignore_links = True
-		self.save(ignore_permissions=True)
+		# written row by row, not saved: a save locks the gaps of the child tables' parent index,
+		# so two sessions syncing at once deadlock when they insert their rows
+		for row in self.messages:
+			if row.is_new():
+				row.db_insert()
+		frappe.db.set_value(
+			self.doctype,
+			self.name,
+			{"last_synced_seq": self.last_synced_seq, "title": info["title"] or self.title},
+		)
+
+	def drop_rows(self, fieldname: str, keep: Callable[[Document], bool]) -> None:
+		"""Delete the `fieldname` rows that `keep` rejects, by name, which locks only those rows."""
+		dropped = [row.name for row in self.get(fieldname) if not keep(row) and not row.is_new()]
+		if dropped:
+			frappe.db.delete(self.meta.get_options(fieldname), {"name": ("in", dropped)})
+		self.set(fieldname, [row for row in self.get(fieldname) if keep(row)])
 
 	def _lock(self) -> None:
 		"""Lock this session's row for the transaction and re-read it."""
-		frappe.db.get_value("Flow Session", self.name, "name", for_update=True)
+		modified = frappe.db.get_value("Flow Session", self.name, "modified", for_update=True)
 		self.reload()
+		# the re-read is this transaction's snapshot, which can predate a sync committed since
+		if self.modified != modified:
+			raise frappe.TimestampMismatchError
 		files = {row.file for row in self.attachments if row.file}
 		if files:
 			existing = set(frappe.get_all("File", filters={"name": ("in", files)}, pluck="name"))
 			if existing != files:
-				self.set("attachments", [row for row in self.attachments if row.file in existing])
+				self.drop_rows("attachments", lambda row: row.file in existing)
 
 	def _active_run(self) -> FlowRun:
 		name = frappe.db.get_value(
