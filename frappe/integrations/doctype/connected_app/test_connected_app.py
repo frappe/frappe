@@ -1,11 +1,12 @@
 # Copyright (c) 2019, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 from unittest.mock import patch
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 
 import frappe
+from frappe.integrations.doctype.connected_app.connected_app import callback
 from frappe.integrations.doctype.social_login_key.test_social_login_key import (
 	create_or_update_social_login_key,
 )
@@ -13,6 +14,7 @@ from frappe.integrations.doctype.token_cache.token_cache import TokenCache
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
+from frappe.utils import set_request
 
 
 def get_user(usr, pwd):
@@ -134,6 +136,7 @@ class TestConnectedApp(IntegrationTestCase):
 
 		frappe.db.rollback()
 		self.token_cache.reload()
+		return authorization_url
 
 	def test_web_application_flow(self):
 		"""Simulate a logged in user who opens the authorization URL."""
@@ -148,6 +151,46 @@ class TestConnectedApp(IntegrationTestCase):
 				urljoin(self.base_url, "/api/method/frappe.auth.get_logged_user"), timeout=30
 			) as response:
 				self.assertEqual(response.json().get("message"), self.user.name)
+
+	def test_pkce_verifier_is_used_once(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.user.name)
+		self.connected_app.use_pkce = 1
+
+		authorization_url = self.complete_web_application_flow()
+
+		self.assertIn("code_challenge_method=S256", authorization_url)
+		self.assertTrue(self.token_cache.get_password("access_token"))
+		state = parse_qs(urlparse(authorization_url).query)["state"][0]
+		self.assertIsNone(
+			frappe.cache.get_value(
+				f"pkce_verifier:{self.connected_app.name}:{state}",
+				user=self.user.name,
+				use_local_cache=False,
+			)
+		)
+
+	def test_no_code_challenge_without_use_pkce(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.user.name)
+
+		authorization_url = self.complete_web_application_flow()
+
+		self.assertNotIn("code_challenge", authorization_url)
+
+	def test_callback_refuses_expired_code_verifier(self):
+		self.connected_app.use_pkce = 1
+		self.connected_app.save()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.user.name)
+		self.connected_app.initiate_web_application_flow()
+		self.token_cache = self.connected_app.get_token_cache(self.user.name)
+		state = self.token_cache.state
+		frappe.cache.delete_value(f"pkce_verifier:{self.connected_app.name}:{state}", user=self.user.name)
+
+		set_request(method="GET", path=urlparse(self.connected_app.redirect_uri).path)
+		with self.assertRaisesRegex(frappe.ValidationError, "Please connect again"):
+			callback(code="expired", state=state)
 
 	def test_concurrent_refresh_skips_redundant_call(self):
 		"""A refresh must be skipped if another worker already refreshed the token."""
