@@ -17,19 +17,20 @@
 		padding: 0;
 	}
 	.print-format {
-		display: flex;
 		flex: 1;
-		flex-direction: column;
 		max-width: none;
 		min-height: 0;
 		margin: 0;
 		padding: 0;
 		border-radius: 0;
 	}
-	.print-format .page-break {
+	.print-format:has(> .page-break, > #footer-html),
+	.print-format .page-break:has(> #footer-html) {
 		display: flex;
-		flex: 1;
 		flex-direction: column;
+	}
+	.print-format .page-break {
+		flex: 1;
 	}
 	#footer-html {
 		order: 1;
