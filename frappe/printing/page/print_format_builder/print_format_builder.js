@@ -83,7 +83,12 @@ function load_print_format_builder(wrapper) {
 	frappe.model.with_doc("Print Format", route[1], () => {
 		if (frappe.get_route()[1] !== route[1]) return;
 		const doc = frappe.get_doc("Print Format", route[1]);
-		if (doc?.__onload?.renders_from_file || doc?.custom_format || doc?.print_designer) {
+		if (
+			doc?.__onload?.renders_from_file ||
+			doc?.custom_format ||
+			doc?.print_designer ||
+			(doc?.standard === "Yes" && !frappe.boot.developer_mode)
+		) {
 			if (doc.__onload?.renders_from_file) {
 				frappe.msgprint(
 					__(
