@@ -279,19 +279,7 @@
 
 		<InspectorSection :label="__('Visibility')" :padded="false">
 			<VisibilitySection v-model="selected_field.visible_if" />
-			<TextRow
-				class="pfb-row-cond"
-				stacked
-				:label="__('Show row when')"
-				:placeholder="__('e.g. row.qty > 0')"
-				:model-value="selected_field.row_condition || ''"
-				@update:model-value="(v) => (selected_field.row_condition = v)"
-			>
-				<p class="pfb-insp-hint text-muted">
-					{{ __("Leave blank to show every row. Reference the row with") }}
-					<code>row.fieldname</code>.
-				</p>
-			</TextRow>
+			<RowConditionRow class="pfb-row-cond" v-model="selected_field.row_condition" />
 		</InspectorSection>
 	</div>
 </template>
@@ -309,6 +297,7 @@ import StepperRow from "./StepperRow.vue";
 import Stepper from "./Stepper.vue";
 import StyleSection from "./StyleSection.vue";
 import ColorField from "./ColorField.vue";
+import RowConditionRow from "./RowConditionRow.vue";
 import VisibilitySection from "./VisibilitySection.vue";
 import { useSelectedField } from "./useSelectedField";
 import { is_merge_html, is_merge_image } from "../../fieldtypes";

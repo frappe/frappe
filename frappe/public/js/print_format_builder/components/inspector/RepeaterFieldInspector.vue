@@ -76,7 +76,7 @@
 								v-model="col.align"
 								:options="align_opts"
 							/>
-							<ColorField :label="__('Colour')" v-model="col.color" />
+							<ColorField :label="__('Color')" v-model="col.color" />
 						</div>
 					</div>
 				</template>
@@ -92,6 +92,13 @@
 		<InspectorSection :label="__('Style')" :init-open="false" :padded="false">
 			<StyleSection v-model="selected_field.custom_style" />
 		</InspectorSection>
+
+		<InspectorSection :label="__('Visibility')" :padded="false">
+			<VisibilitySection v-model="selected_field.visible_if" />
+			<div class="pfb-insp-section-body">
+				<RowConditionRow v-model="selected_field.row_condition" />
+			</div>
+		</InspectorSection>
 	</div>
 </template>
 
@@ -106,6 +113,8 @@ import StepperRow from "./StepperRow.vue";
 import ColorField from "./ColorField.vue";
 import InspectorSection from "./InspectorSection.vue";
 import StyleSection from "./StyleSection.vue";
+import RowConditionRow from "./RowConditionRow.vue";
+import VisibilitySection from "./VisibilitySection.vue";
 import { align_opts } from "./align_opts";
 import { useSelectedField } from "./useSelectedField";
 import { table_field_opts, value_field_opts } from "../../utils";
