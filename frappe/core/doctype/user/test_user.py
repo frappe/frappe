@@ -598,6 +598,24 @@ class TestUser(IntegrationTestCase):
 
 			frappe.rename_doc("User", unrelated, "test_user_rename_pending_unrelated_new@example.com")
 
+	def test_user_merge_keeps_only_the_target_desktop_layout(self):
+		source, target = (
+			frappe.get_doc(doctype="User", email=f"test_user_merge_{role}@example.com", first_name=role)
+			.insert(ignore_permissions=True)
+			.name
+			for role in ("source", "target")
+		)
+		for user in (source, target):
+			frappe.get_doc(doctype="Desktop Layout", user=user, layout="{}").insert(ignore_permissions=True)
+
+		# a renamed user's layout keeps the user's old name as its own
+		renamed = frappe.rename_doc("User", source, "test_user_merge_renamed@example.com", force=True)
+		frappe.rename_doc("User", renamed, target, merge=True, force=True)
+
+		self.assertFalse(frappe.db.exists("User", renamed))
+		self.assertFalse(frappe.db.exists("Desktop Layout", source))
+		self.assertEqual(frappe.db.get_value("Desktop Layout", target, "user"), target)
+
 	def test_user_rename_updates_private_workspace(self):
 		old_name = "test_user_rename_ws@example.com"
 		new_name = "test_user_rename_ws_new@example.com"
