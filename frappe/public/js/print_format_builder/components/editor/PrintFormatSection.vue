@@ -269,8 +269,10 @@ function field_has_content(f) {
 	}
 	if (f.fieldtype === "Repeater") return !!(f.source && doc[f.source]?.length);
 	if (f.fieldtype === "Table") return !!(doc[f.fieldname]?.length && f.table_columns?.length);
-	return !!doc[f.fieldname];
+	const value = doc[f.fieldname];
+	return Array.isArray(value) ? value.length > 0 : !!value;
 }
+provide("field_has_content", field_has_content);
 let has_visible_fields = computed(
 	() =>
 		!props.section.label ||

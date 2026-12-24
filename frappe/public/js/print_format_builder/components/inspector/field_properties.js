@@ -260,7 +260,7 @@ export const FIELD_SECTIONS = [
 			{
 				key: "show_empty",
 				component: ToggleRow,
-				when: ft("Linked Field"),
+				when: is_text,
 				props: () => ({ label: __("Print if empty") }),
 				get: (df) => !!df.show_empty,
 				set: (df, v, ctx) => ctx.set(df, "show_empty", v ? 1 : 0, 0),

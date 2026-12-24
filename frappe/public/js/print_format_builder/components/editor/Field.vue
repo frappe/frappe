@@ -7,7 +7,7 @@
 				'field--selected': is_selected,
 				'field--layer-hover': store.hovered_node.value === df,
 				'field--preview': !!preview_doc,
-				'field--condition-hidden': preview_doc && !is_field_visible,
+				'field--condition-hidden': !!hidden_reason,
 			},
 		]"
 		:style="preview_doc ? preview_root.style : undefined"
@@ -15,7 +15,7 @@
 		:data-fieldtype="preview_data_attr(df.fieldtype)"
 		:data-field-uid="field_uid(df)"
 		v-show="!df.remove"
-		:title="section_hidden_reason || df.label || df.fieldname"
+		:title="section_hidden_reason || hidden_reason || df.label || df.fieldname"
 		:aria-label="df.label || df.fieldname"
 		tabindex="0"
 		@click.stop="select_field($event)"
@@ -40,19 +40,28 @@ import FieldPreview from "./FieldPreview.vue";
 import FieldChip from "./FieldChip.vue";
 import SectionRadiusHandle from "./SectionRadiusHandle.vue";
 import { field_uid } from "../../utils";
+import { is_text } from "../../fieldtypes";
 import { useFieldRoot } from "./useFieldRoot";
 import { field_menu_options } from "../../composables/useNodeMenu";
 
 const props = defineProps(["df", "field_orientation"]);
 const store = inject("$store");
 const section_hidden_reason = inject("section_hidden_reason", null);
+const field_has_content = inject("field_has_content", () => true);
 const chip = ref(null);
 
 const preview_doc = computed(() => store.preview_doc.value);
 const is_selected = computed(
 	() => store.selected_field.value === props.df || store.selected_fields.value.includes(props.df)
 );
-const is_field_visible = computed(() => store.is_visible(props.df.visible_if));
+const hidden_reason = computed(() => {
+	const df = props.df;
+	if (!preview_doc.value) return null;
+	if (!store.is_visible(df.visible_if)) return __("Hidden by its visibility condition");
+	if (section_hidden_reason?.value || df.show_empty) return null;
+	const skips_empty = is_text(df) || df.fieldtype === "Table" || df.fieldtype === "Repeater";
+	return skips_empty && !field_has_content(df) ? __("Not printed when empty") : null;
+});
 // a table draws its own frame, so it takes the same corner handle a section has
 const show_radius_handle = computed(
 	() =>
