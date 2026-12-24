@@ -42,7 +42,7 @@
 				@input="query = $event.target.value"
 				@focus="focused = true"
 				@blur="on_blur"
-				@keydown.escape="on_escape"
+				@keydown.escape.stop="on_escape"
 				@keydown.enter.prevent="confirm_highlight"
 				@keydown.down.prevent="highlight = Math.min(highlight + 1, filtered.length - 1)"
 				@keydown.up.prevent="highlight = Math.max(highlight - 1, 0)"

@@ -470,7 +470,11 @@ function handle_keydown(e) {
 	const dialog_open = Array.from(document.querySelectorAll(".frappe-dialog")).some(
 		(el) => el.offsetParent !== null
 	);
-	if (dialog_open) return;
+	if (dialog_open || e.defaultPrevented) return;
+	if (is_typing_context()) {
+		document.activeElement.blur();
+		return;
+	}
 
 	const sf = $store.selected_field.value;
 	const ss = $store.selected_section.value;
