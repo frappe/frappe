@@ -85,11 +85,12 @@ provide(fieldBoxKey, box);
 	rotate: none;
 	transition: none;
 }
-.field-box:not(:focus-within):not(:has([data-slot="trigger"][data-state="open"]))
+.field-box:not(:focus-within):not(:has(:is([data-slot="trigger"], [data-slot="country"])[data-state="open"]))
 	:deep([data-slot="chevron"]) {
 	visibility: hidden;
 }
-.field-box[data-error] :deep([data-slot="control"]) {
+.field-box[data-error] :deep([data-slot="control"]),
+.field-box[data-error] :deep([data-slot="isd"]) {
 	color: var(--ink-red-6);
 }
 </style>
