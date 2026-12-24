@@ -604,7 +604,7 @@ frappe.ui.form.PrintView = class {
 				return;
 			}
 			frm.doc = saved_doc;
-			this.refresh_print_format();
+			this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 		});
 	}
 
