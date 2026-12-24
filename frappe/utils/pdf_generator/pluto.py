@@ -19,10 +19,11 @@ JINJA_TAG = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.DOTALL)
 BASE_STYLE = (
 	"@page { size: auto !important; margin: auto !important; } * { font-variant-ligatures: no-contextual; }"
 )
-# PlutoPrint ignores break-after: avoid
+# PlutoPrint ignores break-after: avoid, but keeps a table caption with the first row
 KEEP_HEADING_STYLE = (
-	".print-format-doc .section:has(> .section-label)::before "
-	"{ content: ''; display: block; break-inside: avoid; height: 6em; margin-bottom: -6em; }"
+	".print-format-doc .section > .section-body "
+	"{ display: table !important; table-layout: fixed; width: 100%; border-spacing: 0; } "
+	".print-format-doc .section-body > .section-label { display: table-caption; }"
 )
 CSS_IN_HTML = re.compile(
 	r"(<style\b[^>]*>.*?</style>|\sstyle\s*=\s*(?:\"[^\"]*\"|'[^']*'))", re.IGNORECASE | re.DOTALL
