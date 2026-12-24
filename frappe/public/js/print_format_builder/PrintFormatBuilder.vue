@@ -86,7 +86,7 @@
 					{{ __("Restore this version") }}
 				</button>
 			</div>
-			<div v-if="$store.flow.editing_off.value" class="pfb-viewing-banner">
+			<div v-if="$store.flow.editing_off.value" class="pfb-viewing-banner pfb-flow-banner">
 				<span v-html="frappe.utils.icon('flow', 'sm')"></span>
 				<span>{{ $store.flow.editing_off.value }}</span>
 				<button
@@ -703,6 +703,7 @@ defineExpose({
 }
 
 .canvas-area {
+	position: relative;
 	flex: 1;
 	min-width: 0;
 	display: flex;
@@ -766,6 +767,21 @@ defineExpose({
 
 .pfb-viewing-restore {
 	margin-left: auto;
+}
+
+.pfb-flow-banner {
+	position: absolute;
+	top: 48px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 1;
+	max-width: 90%;
+	border-radius: var(--border-radius-lg);
+	box-shadow: var(--shadow-md);
+}
+
+.builder-root :deep(:is(.pfb-sidebar, .pfb-inspector)[inert]) {
+	opacity: 0.6;
 }
 
 .print-format-container.pfb-viewing {
