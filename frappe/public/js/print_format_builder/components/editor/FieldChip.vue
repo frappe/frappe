@@ -197,7 +197,7 @@ function edit_typst() {
 }
 
 .field-content {
-	flex: 1 1 50%;
+	flex: 1 1 0;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -209,6 +209,7 @@ function edit_typst() {
 	align-items: center;
 	gap: 0.25rem;
 	min-width: 0;
+	max-width: 68%;
 }
 
 .field-type {
