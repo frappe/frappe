@@ -122,7 +122,7 @@ async function render() {
 				message =
 					JSON.parse(JSON.parse(data._server_messages || "[]")[0] || "{}").message || "";
 			} catch {}
-			throw new Error(strip_html(message));
+			throw new Error(frappe.utils.unescape_html(strip_html(message)));
 		}
 		const blob = await res.blob();
 		if (seq !== render_seq) return;

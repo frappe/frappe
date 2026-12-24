@@ -1429,7 +1429,7 @@ class PrintFormatGenerator:
 		fieldtype = df.get("fieldtype", "Data")
 		df["renderer"] = self._FIELD_RENDERERS.get(fieldtype) or fieldtype.replace(" ", "")
 		df["section"] = section
-		self.prepare_html(df)
+		self.prepare_html(df, section)
 		self.prepare_barcode(df)
 		self.prepare_linked_field(df)
 		self.prepare_static_text(df)
@@ -1475,12 +1475,31 @@ class PrintFormatGenerator:
 				kept.append(row)
 		df["_rows"] = kept
 
-	def prepare_html(self, df):
-		if df.get("renderer") == "HTML" and not df.get("_hidden"):
-			rendered = frappe.render_template(  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-				df.get("html") or "", self.jinja_context
+	def prepare_html(self, df, section):
+		if df.get("renderer") != "HTML" or df.get("_hidden"):
+			return
+		from frappe.utils.jinja import get_jenv, safe_render_flags
+
+		template = df.get("html") or ""
+		messages = len(frappe.local.message_log)
+		try:
+			if ".__" in template:
+				frappe.throw(_("Illegal template"))
+			with safe_render_flags():
+				rendered = get_jenv().from_string(template).render(self.jinja_context)
+		except Exception as e:
+			del frappe.local.message_log[messages:]
+			frappe.log_error(title=f"HTML block failed: {self.print_format.name}", defer_insert=True)
+			block = df.get("label") or df.get("fieldname") or _("HTML")
+			if section.get("label"):
+				block = _("{0} in {1}").format(block, section["label"])
+			frappe.throw(
+				_("{0} has a mistake: {1}").format(
+					frappe.bold(frappe.utils.escape_html(block)), frappe.utils.escape_html(str(e)[:300])
+				),
+				title=_("Print Format Error"),
 			)
-			df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
+		df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
 
 	def prepare_barcode(self, df):
 		"""Draw Barcode layout elements on the server, so every renderer prints them."""
