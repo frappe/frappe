@@ -720,8 +720,7 @@ def discard_draft(name: str, modified: str | datetime):
 def clear_default_print_format(doctype: str) -> None:
 	if frappe.get_meta(doctype).custom:
 		frappe.db.set_value("DocType", doctype, "default_print_format", "")
-	else:
-		delete_property_setter(doctype, "default_print_format")
+	delete_property_setter(doctype, "default_print_format")
 
 	frappe.clear_cache(doctype=doctype)
 
@@ -746,6 +745,7 @@ def make_default(name: str, doctype: str | None = None):
 
 	doctype = frappe.get_doc("DocType", print_format.doc_type)
 	if doctype.custom:
+		delete_property_setter(doctype.name, "default_print_format")
 		doctype.default_print_format = name
 		doctype.save()
 	else:
