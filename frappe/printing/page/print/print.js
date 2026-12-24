@@ -472,7 +472,9 @@ frappe.ui.form.PrintView = class {
 	drop_choices_set_by_format() {
 		const layout = this.get_format_layout();
 		if (layout.letter_head != null) this.chosen_letterhead = null;
-		if (this.get_print_format().default_print_language) this.chosen_language = null;
+		if (!this.frm.doc.language && this.get_print_format().default_print_language) {
+			this.chosen_language = null;
+		}
 		if (!this.page_fields) return;
 		if (layout.page?.size) this.reset_page_override("pdf_page_size");
 		if (layout.page?.orientation) this.reset_page_override("page_orientation");
