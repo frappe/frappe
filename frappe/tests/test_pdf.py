@@ -534,6 +534,49 @@ class TestPdf(IntegrationTestCase):
 		)
 		self.assertEqual(requested, [])
 
+	def test_pdf_loads_external_images_only_from_allowed_hosts(self):
+		import threading
+		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+		from unittest.mock import patch
+
+		requested = []
+
+		class ImageHandler(BaseHTTPRequestHandler):
+			def do_GET(self):
+				requested.append(self.path)
+				self.send_response(404)
+				self.end_headers()
+
+			def log_message(self, *args):
+				pass
+
+		server = ThreadingHTTPServer(("127.0.0.1", 0), ImageHandler)
+		threading.Thread(target=server.serve_forever, daemon=True).start()
+		self.addCleanup(server.server_close)
+		self.addCleanup(server.shutdown)
+		image = f"http://127.0.0.1:{server.server_port}"
+		html = f'<img src="{image}/qr.png">'
+
+		with (
+			self.set_user("test@example.com"),
+			patch.dict(frappe.conf, {"host_name": "http://site.example.com", "domains": []}),
+		):
+			with patch.dict(frappe.conf, {"pdf_allowed_hosts": ["other.example.com"]}):
+				self.assertTrue(pdfgen.get_pdf(html))
+			self.assertEqual(requested, [])
+
+			with patch.dict(frappe.conf, {"pdf_allowed_hosts": [image]}):
+				self.assertTrue(pdfgen.get_pdf(html))
+			self.assertIn("/qr.png", requested)
+
+	def test_pdf_allowed_hosts_must_be_a_list(self):
+		from unittest.mock import patch
+
+		with patch.dict(frappe.conf, {"pdf_allowed_hosts": "qr.example.com"}):
+			self.assertRaisesRegex(
+				frappe.ValidationError, "pdf_allowed_hosts", pdfgen.get_pdf, "<p>Invoice</p>"
+			)
+
 	def test_pdf_generation_as_a_user(self):
 		frappe.set_user("Administrator")
 		pdf = pdfgen.get_pdf(self.html)
