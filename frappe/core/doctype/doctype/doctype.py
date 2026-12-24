@@ -218,6 +218,8 @@ class DocType(Document):
 					"print": 1,
 					"email": 1,
 					"submit": 1 if self.is_submittable else 0,
+					"cancel": 1 if self.is_submittable else 0,
+					"amend": 1 if self.is_submittable else 0,
 				},
 			)
 
@@ -249,6 +251,7 @@ class DocType(Document):
 		self.set_aside_removed_permissions()
 		self.check_submitted_records()
 		if not self.istable:
+			self.give_submit_rights()
 			validate_permissions(self)
 
 		self.make_amendable()
@@ -283,6 +286,20 @@ class DocType(Document):
 				),
 				title=_("Not Allowed"),
 			)
+
+	def give_submit_rights(self):
+		if self.is_new() or not self.is_submittable or not self.has_value_changed("is_submittable"):
+			return
+
+		for d in self.permissions:
+			if (
+				d.role == "System Manager"
+				and not d.permlevel
+				and d.write
+				and d.create
+				and not (d.submit or d.cancel or d.amend)
+			):
+				d.update({"submit": 1, "cancel": 1, "amend": 1})
 
 	def validate_field_name_conflicts(self):
 		"""Check if field names dont conflict with controller properties and methods"""
