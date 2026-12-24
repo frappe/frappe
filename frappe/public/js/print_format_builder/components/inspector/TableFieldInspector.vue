@@ -91,11 +91,7 @@
 									class="pfb-col-label-input"
 									type="text"
 									v-model="col.label"
-									:placeholder="
-										col.fieldtype === 'Blank'
-											? __('Blank column')
-											: col.fieldname
-									"
+									:placeholder="column_hint(col)"
 									:title="col.fieldname"
 								/>
 								<button
@@ -453,6 +449,11 @@ const merge_direction_opts = [
 
 function find_field(fieldname) {
 	return child_value_fields.value.find((f) => f.fieldname === fieldname);
+}
+
+function column_hint(col) {
+	if (col.fieldtype === "Blank") return __("Blank column");
+	return col.fieldname === "idx" ? __("Sr No.") : merge_field_label(col);
 }
 
 function merge_field_label(mf) {

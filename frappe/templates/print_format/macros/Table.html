@@ -34,7 +34,7 @@
 				{% for column in columns %}
 				{%- set _merged_col = column.merged_fields and column.merged_fields|length > 0 -%}
 				<th class="column-header{% if _merged_col %} column-value--merged{% endif %}" width="{{ column.width }}%"{% if _cell_style %} style="{{ _cell_style|e }}"{% endif %} {{ field_attributes(column) }}>
-					{{ _(column.label or ("" if column.fieldtype == "Blank" else column.fieldname))|e }}
+					{{ _(column.label if column.label is string else ("" if column.fieldtype == "Blank" else column.fieldname))|e }}
 				</th>
 				{% endfor %}
 			</tr>
