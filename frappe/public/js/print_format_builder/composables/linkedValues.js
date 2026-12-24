@@ -13,3 +13,14 @@ export function linked_target(df, meta, doc) {
 		key: `${link_df.options}:${name}:${fieldname}`,
 	};
 }
+
+// frappe.format has no plain text for these; the print shows the stored value
+const UNFORMATTED_FIELDTYPES = ["Check", "Rating"];
+
+export function format_linked_value(value, target, doc) {
+	const df = frappe.meta.get_docfield(target.doctype, target.fieldname);
+	if (value == null || value === "" || UNFORMATTED_FIELDTYPES.includes(df?.fieldtype)) {
+		return cstr(value);
+	}
+	return cstr(frappe.format(value, df, { only_value: true, always_show_decimals: true }, doc));
+}

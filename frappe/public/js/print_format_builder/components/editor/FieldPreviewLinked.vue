@@ -7,23 +7,25 @@
 	>
 		{{ df.label }}
 	</div>
-	<div v-if="is_image && value" class="value">
+	<div v-if="target_type === 'Attach Image' && value" class="value">
 		<img :style="{ maxWidth: '100%', width: df.width || '100%' }" :src="value" />
 	</div>
 	<div
 		v-else
 		class="value"
-		:class="{ 'text-muted': !value }"
+		:class="{ 'text-muted': !display_html }"
 		:style="df.value_color ? { color: df.value_color } : {}"
 	>
-		{{ value || placeholder }}
+		<span v-if="display_html" v-html="display_html"></span>
+		<template v-else>{{ placeholder }}</template>
 	</div>
 </template>
 
 <script setup>
 import { computed, inject, ref, watch, watchEffect } from "vue";
 import { useDoctypeFields } from "../../composables/useDoctypeFields";
-import { linked_target } from "../../composables/linkedValues";
+import { format_linked_value, linked_target } from "../../composables/linkedValues";
+import { sanitize_html } from "../../utils";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
@@ -40,9 +42,18 @@ let link_options = computed(() => {
 	)?.options;
 });
 let target_fields = useDoctypeFields(link_options);
-let is_image = computed(() => {
+let target_type = computed(() => {
 	const target = (props.df.link_path || "").split(".")[1];
-	return target_fields.value.find((f) => f.fieldname === target)?.fieldtype === "Attach Image";
+	return target_fields.value.find((f) => f.fieldname === target)?.fieldtype;
+});
+let display_html = computed(() => {
+	const doc = store.preview_doc.value;
+	const target = linked_target(props.df, store.meta.value, doc);
+	if (!target || value.value === "") return "";
+	if (target_type.value === "Check") {
+		return value.value ? __("Yes") : props.df.show_empty ? __("No") : "";
+	}
+	return sanitize_html(format_linked_value(value.value, target, doc));
 });
 
 const cache = {};
