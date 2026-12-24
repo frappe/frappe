@@ -19,6 +19,11 @@ JINJA_TAG = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.DOTALL)
 BASE_STYLE = (
 	"@page { size: auto !important; margin: auto !important; } * { font-variant-ligatures: no-contextual; }"
 )
+# PlutoPrint ignores break-after: avoid
+KEEP_HEADING_STYLE = (
+	".print-format-doc .section:has(> .section-label)::before "
+	"{ content: ''; display: block; break-inside: avoid; height: 6em; margin-bottom: -6em; }"
+)
 CSS_IN_HTML = re.compile(
 	r"(<style\b[^>]*>.*?</style>|\sstyle\s*=\s*(?:\"[^\"]*\"|'[^']*'))", re.IGNORECASE | re.DOTALL
 )
@@ -217,7 +222,7 @@ class PlutoPage:
 		html = CSS_IN_HTML.sub(
 			lambda css: resolve_container_queries(css.group(0), container_width), self.html
 		)
-		book.load_html(html, user_style=BASE_STYLE + user_style, base_url=get_host_url())
+		book.load_html(html, user_style=BASE_STYLE + KEEP_HEADING_STYLE + user_style, base_url=get_host_url())
 		return book
 
 
