@@ -44,7 +44,7 @@
 				<i class="text-muted" v-else>{{ __("No Label") }} ({{ df.fieldname }})</i>
 			</div>
 			<div class="field-meta">
-				<span class="es-badge">{{ short_fieldtype }}</span>
+				<span class="es-badge field-type" :title="type_name">{{ type_name }}</span>
 				<div class="field-actions">
 					<button
 						v-if="code_edit"
@@ -115,34 +115,12 @@ watch(editing, (value) => {
 });
 defineExpose({ edit: () => (editing.value = true) });
 
-const SHORT_FIELDTYPE = {
-	Data: "Data",
-	Currency: "₹",
-	Int: "Int",
-	Float: "Float",
-	Date: "Date",
-	Datetime: "DateTime",
-	Check: "Check",
-	Select: "Select",
-	Table: "Table",
-	"Table MultiSelect": "Multi",
-	"Long Text": "Text",
-	Text: "Text",
-	Link: "Link",
-	Signature: "Sign",
-	Attach: "File",
-	"Attach Image": "Img",
-	HTML: "HTML",
-	Spacer: "Space",
-	Divider: "Line",
-	Image: "Img",
-	Barcode: "Code",
-	"Field Template": "Tmpl",
-	Repeater: "Repeat",
+const BLOCK_NAMES = {
+	HTML: __("Custom HTML"),
+	"Static Text": __("Text"),
+	Repeater: __("Custom Table"),
 };
-const short_fieldtype = computed(
-	() => SHORT_FIELDTYPE[props.df.fieldtype] || props.df.fieldtype?.substring(0, 5) || ""
-);
+const type_name = computed(() => BLOCK_NAMES[props.df.fieldtype] || __(props.df.fieldtype));
 
 const code_edit = computed(() => {
 	if (props.df.fieldtype == "HTML") return { title: __("Edit HTML"), open: edit_html };
@@ -219,7 +197,7 @@ function edit_typst() {
 }
 
 .field-content {
-	flex: 1;
+	flex: 1 0 50%;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -230,10 +208,20 @@ function edit_typst() {
 	display: flex;
 	align-items: center;
 	gap: 0.25rem;
-	flex-shrink: 0;
+	min-width: 0;
+}
+
+.field-type {
+	display: block;
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	line-height: calc(var(--spacing) * 5 - 2px);
 }
 
 .field-actions {
+	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	gap: 2px;
