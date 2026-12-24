@@ -17,6 +17,10 @@ frappe.pages["print"].on_page_load = function (wrapper) {
 			frappe.model.with_doc(doctype, docname, () => {
 				let frm = { doctype: doctype, docname: docname };
 				frm.doc = frappe.get_doc(doctype, docname);
+				if (!frm.doc) {
+					frappe.show_not_found();
+					return;
+				}
 				frappe.model.with_doctype(doctype, () => {
 					frm.meta = frappe.get_meta(route[1]);
 					frm.meta.module &&
