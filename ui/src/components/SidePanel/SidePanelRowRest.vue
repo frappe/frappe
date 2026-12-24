@@ -4,13 +4,19 @@
 		ref="root"
 		class="flex min-h-7 min-w-0 flex-wrap items-center gap-x-1.5"
 		:class="[
-			interactive && pickable ? 'cursor-pointer' : '',
+			blocked
+				? 'cursor-not-allowed select-none'
+				: interactive && pickable
+				? 'cursor-pointer'
+				: '',
 			chips && interactive && pickable ? 'ps-2 pe-[30px]' : 'px-2',
 		]"
 		:data-fieldname="field.fieldname"
 		:role="imageUrl ? 'button' : undefined"
 		:tabindex="focusable ? 0 : undefined"
 		:aria-describedby="describedBy"
+		:aria-description="blocked || undefined"
+		@mousedown="blocked && $event.preventDefault()"
 	>
 		<slot :field="field" :value="value" :display="display" :placeholder="placeholder">
 			<span v-if="chips" class="flex min-w-0 flex-1 flex-wrap gap-1 py-1">
@@ -102,6 +108,8 @@ const props = defineProps<{
 	interactive: boolean;
 	/** A Table MultiSelect has its child table's Link field to pick from. */
 	pickable: boolean;
+	/** Why the row cannot open yet; it then takes no press, yet stays a tab stop. */
+	blocked?: string;
 	chips: boolean;
 	multiline: boolean;
 	imageUrl: string;
