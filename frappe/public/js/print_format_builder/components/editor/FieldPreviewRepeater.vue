@@ -49,11 +49,11 @@ import { useFieldFormat } from "../../composables/useFieldFormat";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
-const preview_doc = computed(() => store.preview_doc.value);
 const needs_fields = computed(
 	() =>
-		preview_doc.value[props.df.source]?.length &&
+		store.preview_doc.value[props.df.source]?.length &&
 		!(props.df.repeater_columns || []).some((col) => col.template?.some((tok) => tok.v))
 );
+const preview_doc = computed(() => store.preview_doc.value);
 const { repeater_cell } = useFieldFormat(props, store, preview_doc);
 </script>
