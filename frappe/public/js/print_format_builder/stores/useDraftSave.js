@@ -65,6 +65,7 @@ export function useDraftSave({
 	let applying = false;
 
 	let conflict = null;
+	let kept_modified = null;
 	let unconfirmed_draft = null;
 	let retry_timer = null;
 	let retry_delay = RETRY_DELAY;
@@ -81,7 +82,7 @@ export function useDraftSave({
 		dirty.value = true;
 		conflict = adopt_own_draft()
 			.then((adopted) => adopted || ask_which_to_keep(get_edited_doc()))
-			.catch(retry_later)
+			.catch(retry_if_possible)
 			.finally(() => (conflict = null));
 	}
 	function adopt_own_draft() {
@@ -107,13 +108,15 @@ export function useDraftSave({
 		});
 	}
 	function get_latest() {
-		return frappe.xcall("frappe.client.get", { doctype: "Print Format", name });
+		return frappe
+			.call("frappe.client.get", { doctype: "Print Format", name })
+			.then((r) => r.message);
 	}
 	function ask_which_to_keep(mine) {
 		return new Promise((resolve) => {
 			const choose = (action) => () => {
 				dialog.hide();
-				action().catch(retry_later).then(resolve);
+				action().catch(retry_if_possible).then(resolve);
 			};
 			const dialog = new frappe.ui.Dialog({
 				title: __("This print format was changed elsewhere"),
@@ -143,6 +146,8 @@ export function useDraftSave({
 		return get_latest()
 			.then((latest) => {
 				const { modified, modified_by, draft_data } = latest;
+				const save_mine = () => call("save_draft", { data: mine, modified });
+				if (kept_modified === modified) return save_mine();
 				return call("save_version", {
 					label:
 						modified_by === frappe.session.user
@@ -150,7 +155,10 @@ export function useDraftSave({
 							: __("Changes by {0}", [frappe.user.full_name(modified_by)]),
 					data: { ...latest, ...frappe.utils.parse_json(draft_data) },
 					modified,
-				}).then(() => call("save_draft", { data: mine, modified }));
+				}).then(() => {
+					kept_modified = modified;
+					return save_mine();
+				});
 			})
 			.then((r) => {
 				print_format.value.modified = r.message;
@@ -337,6 +345,12 @@ export function useDraftSave({
 	function can_retry(xhr) {
 		return RETRY_STATUSES.includes(xhr?.status);
 	}
+	function is_stale(xhr) {
+		return xhr?.responseJSON?.exc_type === "TimestampMismatchError";
+	}
+	function retry_if_possible(xhr) {
+		if (can_retry(xhr) || is_stale(xhr)) retry_later();
+	}
 	function retry_later() {
 		clearTimeout(retry_timer);
 		retry_timer = setTimeout(retry_failed_saves, retry_delay);
@@ -418,7 +432,7 @@ export function useDraftSave({
 				dirty.value = true;
 				// an apply landed first and moved the timestamp on — not a failure
 				if (epoch !== draft_epoch) return;
-				if (xhr.responseJSON?.exc_type === "TimestampMismatchError") {
+				if (is_stale(xhr)) {
 					resolve_conflict();
 					return;
 				}
