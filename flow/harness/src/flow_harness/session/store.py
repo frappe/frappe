@@ -106,6 +106,7 @@ class SessionStore:
 		tool_allowlist: Collection[str] | None = None,
 		callback_hosts: Collection[str] | None = None,
 		callback_headers: Mapping[str, str] | None = None,
+		read_site_token: Callable[[], str | None] | None = None,
 		relocate: Callable[[str], str] | None = None,
 		session_cache: SessionCache | None = None,
 	):
@@ -128,6 +129,7 @@ class SessionStore:
 		self.callback_hosts = frozenset(callback_hosts) if callback_hosts is not None else None
 		# (Tenant.callback_headers), over each session's own
 		self.callback_headers = dict(callback_headers or {})
+		self._read_site_token = read_site_token
 		self._relocate = relocate
 		self.credential_store = credential_store or CredentialStore(server_config.CREDENTIALS_PATH)
 		self._extension_paths = tuple(extension_paths or ())
@@ -179,6 +181,7 @@ class SessionStore:
 		data_dir: str | None = None,
 		extensions: Collection[str] = (),
 		callback_headers: Mapping[str, str] | None = None,
+		read_site_token: Callable[[], str | None] | None = None,
 		relocate: Callable[[str], str] | None = None,
 	) -> SessionStore:
 		"""One site's partition: its own sessions, credentials, fences and extensions
@@ -206,6 +209,7 @@ class SessionStore:
 			tool_allowlist=self.tool_allowlist,
 			callback_hosts=callback_hosts if callback_hosts is not None else self.callback_hosts,
 			callback_headers=callback_headers,
+			read_site_token=read_site_token,
 			relocate=relocate,
 			session_cache=self._session_cache,
 		)
@@ -524,6 +528,7 @@ class SessionStore:
 		skill_catalog: SkillCatalog,
 		server_tools: dict[str, Tool],
 	) -> Session:
+		config._read_site_token = self._read_site_token
 		return Session(
 			sid,
 			config,
