@@ -7,7 +7,7 @@ vi.mock("../../../composables/usePhone", () => ({ usePhone: () => onPhone }));
 
 import PhoneField from "../PhoneField.vue";
 import SidePanelRowRest from "../../SidePanel/SidePanelRowRest.vue";
-import { FieldActionsKey } from "../types";
+import { DocKey, FieldActionsKey } from "../types";
 
 const systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 let app: App | undefined;
@@ -38,7 +38,7 @@ async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function render(start: unknown = "", props: Record<string, unknown> = {}, actions?: any) {
+function render(start: unknown = "", props: Record<string, unknown> = {}, actions?: any, doc?: any) {
   const value = ref(start);
   const updates: unknown[] = [];
   const committed: unknown[] = [];
@@ -58,6 +58,7 @@ function render(start: unknown = "", props: Record<string, unknown> = {}, action
       }),
   });
   if (actions) app.provide(FieldActionsKey, actions);
+  if (doc) app.provide(DocKey, doc);
   app.mount(el);
   const input = el.querySelector<HTMLInputElement>("input[type=tel]")!;
   const country = el.querySelector<HTMLButtonElement>("[data-slot=country]")!;
@@ -168,20 +169,27 @@ describe("typing a number", () => {
     expect(committed).toEqual(["+91-7666980887"]);
   });
 
-	it("commits an edit when the control closes as focus leaves it", async () => {
-		const { input, committed } = render("");
+	it("commits an edit when its row closes before focus leaves", async () => {
+		const doc = ref<Record<string, unknown>>({ f: "" });
+		const { input, value, committed } = render("", {}, undefined, doc);
 		await type(input, "+91 7666980887");
-		input.blur();
+		doc.value.f = value.value;
 		app!.unmount();
-		await settle();
 		expect(committed).toEqual(["+91-7666980887"]);
 	});
 
-	it("commits nothing when it is removed in the middle of an edit", async () => {
-		const { input, committed } = render("");
+	it("commits nothing when a panel row's Escape put the old value back", async () => {
+		const doc = ref<Record<string, unknown>>({ f: "+91-1" });
+		const { input, committed } = render("+91-1", {}, undefined, doc);
 		await type(input, "7666980887");
 		app!.unmount();
-		await settle();
+		expect(committed).toEqual([]);
+	});
+
+	it("commits nothing when its grid row is removed in the middle of an edit", async () => {
+		const { input, committed } = render("", { row: { f: "" } });
+		await type(input, "7666980887");
+		app!.unmount();
 		expect(committed).toEqual([]);
 	});
 });

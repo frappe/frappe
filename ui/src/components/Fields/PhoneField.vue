@@ -7,7 +7,7 @@
 		:required="field.reqd"
 		:disabled="field.readOnly"
 		@update:modelValue="(value) => emit('update:modelValue', value)"
-		@change="(value) => emit('change', value)"
+		@change="onChange"
 	>
 		<template v-if="!panel && field.description && !error?.length" #description>
 			<FieldDescription :html="field.description" />
@@ -21,10 +21,10 @@
 
 <script setup lang="ts">
 // Saves desk's `"<dial code>-<number>"`; Frappe refuses a Phone value with no dial code.
-import { inject } from "vue";
+import { inject, onBeforeUnmount } from "vue";
 import Phone from "../Phone/Phone.vue";
 import FieldActionButtons from "./FieldActionButtons.vue";
-import { FieldActionsKey } from "./types";
+import { DocKey, FieldActionsKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
 import FieldDescription from "./FieldDescription.vue";
 import { useInputFrame } from "./inputFrame";
@@ -33,4 +33,22 @@ const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
 const frame = useInputFrame(props);
 const actions = inject(FieldActionsKey, null);
+const doc = inject(DocKey, null);
+
+let isClosing = false;
+onBeforeUnmount(() => (isClosing = true));
+
+function onChange(value: string) {
+	if (isClosing && isDropped(value)) return;
+	emit("change", value);
+}
+
+// The control commits as it closes. A grid cell only closes with its row, which may be gone; a panel
+// row's Escape has put the old value back on the record.
+function isDropped(value: string) {
+	if (props.row) return true;
+	const record = doc?.value;
+	const { fieldname } = props.field;
+	return !!record && fieldname in record && record[fieldname] !== value;
+}
 </script>
