@@ -4,7 +4,7 @@
 		v-model="model"
 		v-model:open="open"
 		class="group !gap-1 [&_[data-slot=input]:disabled]:text-ink-gray-4"
-		:class="{ 'w-full': panel }"
+		:class="{ 'w-full': panel, [DISABLED]: disabled }"
 		:variant="panel ? 'ghost' : undefined"
 		:size="panel ? 'sm' : undefined"
 		:label="panel ? undefined : label"
@@ -116,6 +116,10 @@ const props = withDefaults(defineProps<LinkProps>(), {
 	disabled: false,
 	extraOptions: () => [],
 });
+
+// frappe-ui keeps a disabled Combobox's chevron as dark as an enabled one, and its cursor an arrow.
+const DISABLED =
+	"[&_[data-slot=input]]:cursor-not-allowed [&_[data-slot=chevron]]:cursor-not-allowed [&_[data-slot=chevron]_span]:!text-ink-gray-4";
 
 const model = defineModel<string | null>({ default: null });
 const open = defineModel<boolean>("open", { default: false });
