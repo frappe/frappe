@@ -476,7 +476,7 @@ function handle_keydown(e) {
 		(el) => el.offsetParent !== null
 	);
 	if (dialog_open || e.defaultPrevented) return;
-	if (is_typing_context()) {
+	if (is_typing_context() && !document.activeElement.matches("[type=checkbox], [type=range]")) {
 		document.activeElement.blur();
 		return;
 	}
