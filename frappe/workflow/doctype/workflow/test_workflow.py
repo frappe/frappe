@@ -434,6 +434,19 @@ class TestWorkflow(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			get_workflow_state_count(doctype="ToDo", workflow_state_field="workflow_state", states=[])
 
+	def test_get_workflow_state_count_without_read_on_doctype(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.workflow.doctype.workflow.workflow import get_workflow_state_count
+
+		doctype = new_doctype(permissions=[{"role": "Administrator", "read": 1}]).insert().name
+		self.addCleanup(drop_test_doctypes, doctype)
+
+		frappe.set_user(get_user_by_email("test@example.com"))
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.assertEqual(
+			get_workflow_state_count(doctype=doctype, workflow_state_field="workflow_state", states=[]), []
+		)
+
 	# app-defined workflow task tests start here
 	def test_sync_tasks(self, doc=None):
 		"""test workflow with workflow tasks (server scripts, webhooks and app-defined methods)"""
