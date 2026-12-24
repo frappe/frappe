@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import json
 from unittest import skipIf
 
 import frappe
@@ -13,7 +14,8 @@ from frappe.custom.doctype.custom_field.custom_field import (
 )
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests import IntegrationTestCase
-from frappe.tests.utils import drop_test_doctypes
+from frappe.tests.utils import delete_committed_docs, drop_test_doctypes
+from frappe.utils.password import get_decrypted_password
 
 
 class TestCustomField(IntegrationTestCase):
@@ -263,7 +265,123 @@ class TestCustomField(IntegrationTestCase):
 
 	@skipIf(frappe.conf and frappe.conf.db_type != "postgres", "Only for Postgres")
 	def test_fieldname_fits_postgres_identifier(self):
+		self.addCleanup(frappe.db.rollback)
 		field = frappe.get_doc(
 			{"doctype": "Custom Field", "dt": "ToDo", "label": "é" * 40, "fieldtype": "Data"}
 		)
 		self.assertRaises(frappe.ValidationError, field.insert)
+
+	def test_deleting_a_field_moves_the_fields_placed_after_it(self):
+		self.enterContext(self.set_user("test@example.com"))
+		for insert_after, *sibling_idx in (("status", 4, 3), ("status", 6, 4), (None, 6, 7)):
+			doctype = self.make_doctype("status")
+			anchor, *siblings = (
+				create_custom_field(doctype, {"label": label, "insert_after": insert_after})
+				for label in ("Anchor", "Sibling", "Other Sibling")
+			)
+			placed, placed_next = (
+				create_custom_field(doctype, {"label": label, "insert_after": anchor.fieldname})
+				for label in ("Placed", "Placed Next")
+			)
+			for field, idx in zip(
+				(anchor, *siblings, placed, placed_next), (5, *sibling_idx, 0, 1), strict=True
+			):
+				frappe.db.set_value("Custom Field", field.name, "idx", idx)
+			fieldnames = [df.fieldname for df in frappe.get_meta(doctype, cached=False).fields]
+
+			anchor.delete()
+			self.assertEqual(
+				[df.fieldname for df in frappe.get_meta(doctype, cached=False).fields],
+				[fieldname for fieldname in fieldnames if fieldname != anchor.fieldname],
+			)
+
+		placed.reload()
+		placed.insert_after = placed.fieldname
+		self.assertRaisesRegex(frappe.ValidationError, "Insert After cannot be set as", placed.save)
+
+	def test_deleting_a_field_follows_the_saved_field_order(self):
+		self.enterContext(self.set_user("test@example.com"))
+		for order, insert_after in (
+			(["anchor", "placed", "status"], None),
+			(["status", "placed", "anchor"], "status"),
+		):
+			doctype = self.make_doctype("status")
+			anchor = create_custom_field(
+				doctype, {"fieldname": "anchor", "label": "Anchor", "insert_after": "status"}
+			)
+			placed = create_custom_field(
+				doctype, {"fieldname": "placed", "label": "Placed", "insert_after": "anchor"}
+			)
+			make_property_setter(doctype, None, "field_order", json.dumps(order), "Data", for_doctype=True)
+
+			anchor.delete()
+			self.assertEqual(frappe.db.get_value("Custom Field", placed.name, "insert_after"), insert_after)
+
+	def test_deleting_a_field_of_a_deleted_doctype(self):
+		self.enterContext(self.set_user("test@example.com"))
+		doctype = self.make_doctype("status")
+		anchor = create_custom_field(
+			doctype, {"fieldname": "anchor", "label": "Anchor", "insert_after": "status"}
+		)
+		placed = create_custom_field(
+			doctype, {"fieldname": "placed", "label": "Placed", "insert_after": "anchor"}
+		)
+		frappe.delete_doc("DocType", doctype)
+
+		anchor.delete()
+		self.assertEqual(frappe.db.get_value("Custom Field", placed.name, "insert_after"), "status")
+
+	def test_renaming_a_field_moves_its_rows_and_settings(self):
+		self.enterContext(self.set_user("test@example.com"))
+		doctype = self.make_doctype("status")
+		field, table, secret, queries = (
+			create_custom_field(doctype, df, is_system_generated=False)
+			for df in (
+				{"fieldname": "old", "label": "Ref"},
+				{"fieldname": "old_table", "label": "Refs", "fieldtype": "Table", "options": "Dynamic Link"},
+				{"fieldname": "old_secret", "label": "Secret", "fieldtype": "Password"},
+				{
+					"fieldname": "old_queries",
+					"label": "Queries",
+					"fieldtype": "Table",
+					"options": "Recorder Query",
+					"is_virtual": 1,
+				},
+			)
+		)
+		make_property_setter(
+			doctype, None, "field_order", json.dumps(["old", "status", "new"]), "Data", for_doctype=True
+		)
+		layout = frappe.get_doc(
+			{
+				"doctype": "DocType Layout",
+				"title": f"_Test Layout {doctype}",
+				"document_type": doctype,
+				"fields": [{"fieldname": "old"}],
+			}
+		).insert()
+		self.addCleanup(delete_committed_docs, "DocType Layout", layout.name)
+		doc = frappe.get_doc(
+			{
+				"doctype": doctype,
+				"old_table": [{"link_doctype": "User", "link_name": "Administrator"}],
+				"old_secret": "_Test Secret",
+			}
+		).insert(ignore_permissions=True)
+		self.addCleanup(delete_committed_docs, doctype, doc.name)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "already exists"):
+			rename_fieldname(table.name, "old_queries")
+
+		rename_fieldname(field.name, "new")
+		rename_fieldname(table.name, "new_table")
+		rename_fieldname(secret.name, "new_secret")
+		rename_fieldname(queries.name, "new_queries")
+
+		order = frappe.db.get_value(
+			"Property Setter", {"doc_type": doctype, "property": "field_order"}, "value"
+		)
+		self.assertEqual(json.loads(order), ["new", "status"])
+		self.assertEqual(len(frappe.get_doc(doctype, doc.name).new_table), 1)
+		self.assertEqual(get_decrypted_password(doctype, doc.name, "new_secret"), "_Test Secret")
+		self.assertEqual(frappe.get_doc("DocType Layout", layout.name).fields[0].fieldname, "new")

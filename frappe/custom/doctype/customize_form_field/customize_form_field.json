@@ -201,7 +201,8 @@
    "in_list_view": 1,
    "label": "Options",
    "oldfieldname": "options",
-   "oldfieldtype": "Text"
+   "oldfieldtype": "Text",
+   "read_only_depends_on": "eval:(!doc.is_custom_field || doc.is_system_generated) && !['Read Only', 'HTML', 'Data'].includes(doc.fieldtype)"
   },
   {
    "fieldname": "fetch_from",
@@ -579,7 +580,7 @@
  "idx": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-24 12:54:38.076937",
+ "modified": "2026-12-14 07:13:07.694536",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form Field",
