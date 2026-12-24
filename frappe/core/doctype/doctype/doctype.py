@@ -47,7 +47,7 @@ from frappe.permissions import (
 	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
-from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils import cint, comma_and, cstr, flt, get_datetime, is_a_property, random_string
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -247,6 +247,7 @@ class DocType(Document):
 		self.validate_decimal_lengths()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
+		self.check_submitted_records()
 		if not self.istable:
 			validate_permissions(self)
 
@@ -269,6 +270,19 @@ class DocType(Document):
 
 		if self.default_print_format and not self.custom:
 			frappe.throw(_("Standard DocType cannot have default print format, use Customize Form"))
+
+	def check_submitted_records(self):
+		before = self.get_doc_before_save()
+		if self.is_submittable or not before or not before.is_submittable or before.istable:
+			return
+
+		if frappe.db.table_exists(self.name) and frappe.db.exists(self.name, {"docstatus": ("!=", 0)}):
+			frappe.throw(
+				_("{0} has submitted or cancelled records, so it must stay submittable").format(
+					frappe.bold(self.name)
+				),
+				title=_("Not Allowed"),
+			)
 
 	def validate_field_name_conflicts(self):
 		"""Check if field names dont conflict with controller properties and methods"""
@@ -2185,23 +2199,15 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 				).format(get_txt(d))
 			)
 
-	def check_if_submittable(d):
-		if issubmittable:
+	roles_without_submit = []
+
+	def remove_rights_for_non_submittable(d):
+		if issubmittable or not (d.get("submit") or d.get("cancel") or d.get("amend")):
 			return
 
-		if d.submit:
-			frappe.throw(
-				_("{0}: The 'Submit' permission cannot be granted for a non-submittable DocType.").format(
-					get_txt(d)
-				)
-			)
-
-		if d.amend:
-			frappe.throw(
-				_("{0}: The 'Amend' permission cannot be granted for a non-submittable DocType.").format(
-					get_txt(d)
-				)
-			)
+		d.update({"submit": 0, "cancel": 0, "amend": 0})
+		if d.role not in roles_without_submit:
+			roles_without_submit.append(d.role)
 
 	def check_if_importable(d):
 		if d.get("import") and not isimportable:
@@ -2257,15 +2263,23 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 	for d in permissions:
 		if not d.permlevel:
 			d.permlevel = 0
+		if not for_remove:
+			remove_rights_for_non_submittable(d)
 		check_atleast_one_set(d)
 		if not for_remove:
 			check_double(d)
 			check_permission_dependency(d)
-			check_if_submittable(d)
 			check_if_importable(d)
 		check_level_zero_is_set(d)
 		remove_rights_for_single(d)
 		validate_permission_for_all_role(d)
+
+	if roles_without_submit:
+		frappe.msgprint(
+			_(
+				"The 'Submit', 'Cancel' and 'Amend' permissions were removed for {0} because they cannot be granted for a non-submittable DocType."
+			).format(comma_and([frappe.bold(_(role)) for role in roles_without_submit], add_quotes=False))
+		)
 
 
 def make_module_and_roles(doc, perm_fieldname="permissions"):
