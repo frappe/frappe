@@ -886,6 +886,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-search-icon {
+	display: flex;
 	flex-shrink: 0;
 	/* frappe icons paint with --icon-stroke, which the desk sets to gray-700;
 	   `color` alone leaves the glyph almost black next to the placeholder */
