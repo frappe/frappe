@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, ref, watchPostEffect } from "vue";
 import SliderRow from "./SliderRow.vue";
 import { field_uid } from "../../utils";
 import { useSelectedField } from "./useSelectedField";
@@ -54,19 +54,16 @@ const hint = computed(
 		(image_width.value ? image_width.value + "px" : __("auto"))
 );
 
-const observer = new ResizeObserver(([entry]) => {
-	field_width.value = entry.target.clientWidth;
-	image_width.value = entry.target.querySelector("img")?.clientWidth || 0;
+watchPostEffect((onCleanup) => {
+	const df = selected_field.value;
+	field_width.value = image_width.value = 0;
+	const field = df && document.querySelector(`[data-field-uid="${field_uid(df)}"]`);
+	if (!field) return;
+	const observer = new ResizeObserver(() => {
+		field_width.value = field.clientWidth;
+		image_width.value = field.querySelector("img")?.clientWidth || 0;
+	});
+	observer.observe(field);
+	onCleanup(() => observer.disconnect());
 });
-watch(
-	selected_field,
-	(df) => {
-		observer.disconnect();
-		field_width.value = image_width.value = 0;
-		const field = df && document.querySelector(`[data-field-uid="${field_uid(df)}"]`);
-		if (field) observer.observe(field);
-	},
-	{ immediate: true }
-);
-onUnmounted(() => observer.disconnect());
 </script>
