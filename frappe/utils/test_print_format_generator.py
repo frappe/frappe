@@ -1427,6 +1427,20 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertIn("pfb-repeater", html)
 		self.assertIn('Email: <span dir="ltr">pfg@example.com</span>', html)
 
+	def test_left_to_right_values_keep_their_order_in_a_right_to_left_print(self):
+		from frappe.utils.jinja_globals import isolate_direction
+
+		html = "<div><p>14-inch <b>laptop</b>.</p><p>فاتورة 14</p></div>"
+		self.assertEqual(isolate_direction(html), html)
+		self.addCleanup(setattr, frappe.local, "lang", frappe.local.lang)
+		frappe.local.lang = "ar"
+		self.assertEqual(
+			isolate_direction(html),
+			'<div><p><span dir="ltr">14-inch <b>laptop</b>.</span></p><p>فاتورة 14</p></div>',
+		)
+		self.assertEqual(isolate_direction("-14.00"), '<span dir="ltr">-14.00</span>')
+		self.assertEqual(isolate_direction("a &lt;b&gt;"), '<span dir="ltr">a &lt;b&gt;</span>')
+
 	def test_repeater_with_missing_columns_key_does_not_crash(self):
 		"""A repeater whose source is set but with no repeater_columns key must not raise."""
 		from frappe.utils.print_format_generator import get_html
