@@ -17,18 +17,19 @@
 		<template v-if="$slots.description" #description>
 			<slot name="description" />
 		</template>
-		<!-- Selected links as white chips, replacing the default "N selected" summary. -->
+		<!-- Selected links as white chips, replacing the default "N selected" summary. The form's
+		     border and 3px padding inset a chip by 4px, so its 8px corners sit inside the box's 12px ones. -->
 		<template #trigger="{ open, selectedOptions, toggleOpen }">
 			<button
 				ref="trigger"
 				type="button"
 				:disabled="disabled"
 				:data-state="open ? 'open' : 'closed'"
-				class="flex min-h-7 w-full cursor-pointer items-center gap-1.5 text-left text-ink-gray-7 outline-none disabled:cursor-not-allowed disabled:text-ink-gray-4"
+				class="flex w-full cursor-pointer items-center gap-1.5 text-left text-ink-gray-7 outline-none disabled:cursor-not-allowed disabled:text-ink-gray-4"
 				:class="
 					panel
-						? 'rounded-4 px-2 py-1'
-						: 'rounded-4 border border-[--surface-gray-2] bg-surface-gray-2 px-1.5 py-1 transition-colors hover:border-outline-elevation-2 hover:bg-surface-gray-3 focus-visible:ring-2 data-[state=open]:ring-2 ring-outline-gray-3 disabled:bg-surface-gray-1'
+						? 'min-h-7 rounded-4 px-2 py-1'
+						: 'min-h-9 rounded-6 border border-[--surface-gray-2] bg-surface-gray-2 py-[3px] pe-2 ps-[3px] transition-colors hover:border-outline-elevation-2 hover:bg-surface-gray-3 focus-visible:ring-2 data-[state=open]:ring-2 ring-outline-gray-3 disabled:bg-surface-gray-1'
 				"
 				@click="toggleOpen"
 			>
@@ -44,8 +45,8 @@
 
 					<span
 						v-if="!selectedOptions.length"
-						class="text-base text-ink-gray-4"
-						:class="panel ? 'leading-5' : 'px-1'"
+						class="text-base leading-5 text-ink-gray-4"
+						:class="panel ? '' : 'px-[5px]'"
 					>
 						{{ placeholder ?? "Select" }}
 					</span>
