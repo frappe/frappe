@@ -512,7 +512,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 	doc.name = name
 	doc.print_format_builder_beta = 1
 	from frappe.printing.doctype.print_format.classic_converter import (
-		create_default_layout,
+		create_standard_copy_layout,
 		renders_from_file,
 	)
 
@@ -536,7 +536,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 		doc.set("copies", [{"label": label} for label in get_copy_labels(source)])
 	else:
 		# seed the layout so the format prints something before its first Save & Apply
-		doc.format_data = frappe.as_json(create_default_layout(frappe.get_meta(doctype)))
+		doc.format_data = frappe.as_json(create_standard_copy_layout(frappe.get_meta(doctype)))
 	doc.insert()
 	return doc
 
