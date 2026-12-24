@@ -39,7 +39,9 @@ jobs:
       shard_total: ${{ steps.check-build.outputs.shard_total }}
     steps:
       - name: Clone
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download UI test impact map
         run: |
           for run_id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ui-tests.yml --event schedule --branch "${BRANCH#refs/heads/}" --limit 3 --json databaseId --jq '.[].databaseId'); do
@@ -129,7 +131,7 @@ jobs:
         id: bench-cache
         name: Restore the Pilot bench
         background: true
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/pilot
           key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
@@ -154,7 +156,7 @@ jobs:
                 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
               git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
           - name: Set up Python
-            uses: actions/setup-python@v6
+            uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
             with:
               python-version: '3.14'
           # Node 24 from the tool cache, downloaded only if missing.
@@ -171,7 +173,7 @@ jobs:
               fi
               echo "$node_dir/bin" >> "$GITHUB_PATH"
           - name: Set up uv
-            uses: astral-sh/setup-uv@v6
+            uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
             with:
               enable-cache: false
 
@@ -183,7 +185,7 @@ jobs:
         id: system
         name: Install system packages
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
 
@@ -222,7 +224,7 @@ jobs:
       - name: Restore Playwright browsers
         id: playwright-cache
         background: true
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
@@ -233,7 +235,7 @@ jobs:
       - &built-assets
         name: Restore built assets
         id: built-assets
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -291,19 +293,22 @@ jobs:
         id: ui-tests
         run: |
           bench --site test_site \
-            run-ui-tests ${{ github.event.repository.name }} \
+            run-ui-tests $REPO_NAME \
               --headless \
               --parallel-site test_site_2 \
-              --shard=${{ matrix.index }}/${{ needs.checkrun.outputs.shard_total || 4 }} \
+              --shard=$SHARD_INDEX/$SHARD_TOTAL \
               $MAX_FAILURES $SELECTED_SPECS
         env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          SHARD_INDEX: ${{ matrix.index }}
+          SHARD_TOTAL: ${{ needs.checkrun.outputs.shard_total || 4 }}
           SELECTED_SPECS: ${{ needs.checkrun.outputs.specs }}
           MAX_FAILURES: ${{ github.event_name != 'schedule' && '--max-failures=1' || '' }}
           UI_IMPACT_MAP_DIR: ${{ github.event_name == 'schedule' && format('{0}/ui-impact-map', github.workspace) || '' }}
 
       - name: Save Playwright browsers
         if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && steps.playwright-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
@@ -312,14 +317,14 @@ jobs:
 
       - name: Upload UI test impact map
         if: ${{ github.event_name == 'schedule' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-impact-map-${{ matrix.index }}
           path: ui-impact-map/*.json
 
       - name: Upload Playwright Report
         if: always() && steps.ui-tests.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.index }}
           path: |
@@ -327,7 +332,7 @@ jobs:
             ${{ env.BENCH }}/apps/frappe/test-results
 
       - name: Setup tmate session
-        uses: mxschmitt/action-tmate@v3
+        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3
         if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
 
       - name: Show bench output
@@ -372,7 +377,7 @@ jobs:
         run: bash .github/helper/server_tests.sh web
 
       - name: Cache Cypress binary
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/Cypress
           key: ${{ runner.os }}-cypress-${{ hashFiles('studio/frontend/yarn.lock') }}
@@ -399,7 +404,7 @@ jobs:
 
       - name: Upload Cypress screenshots
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cypress-screenshots
           path: ${{ env.BENCH }}/apps/frappe/studio/frontend/cypress/screenshots
@@ -416,9 +421,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: yarn
@@ -445,14 +452,16 @@ jobs:
     if: ${{ github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ui-impact-map-*
       - name: Merge UI test impact maps
         run: python .github/helper/impact_map.py merge ui-impact-map.json ui-impact-map-*/*.json
       - name: Publish UI test impact map
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-impact-map
           path: ui-impact-map.json
@@ -497,8 +506,9 @@ jobs:
       statuses: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/helper
       - run: python .github/helper/develop_status.py refresh
