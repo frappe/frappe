@@ -8,6 +8,8 @@
 			'show-label-colon': !!print_format.show_label_colon,
 			'pfb-has-background': !!background,
 		}"
+		@mousemove="on_mousemove"
+		@mouseleave="insert_at = null"
 	>
 		<component :is="'style'" v-if="color_css">{{ color_css }}</component>
 		<component :is="'style'" v-if="user_css">{{ user_css }}</component>
@@ -47,13 +49,17 @@
 			>
 				<template #item="{ element, index }">
 					<div class="section-with-insert">
-						<SectionInsert @insert="add_section_at(index)" />
+						<SectionInsert
+							v-bind="insert_props(index)"
+							@insert="add_section_at(index)"
+						/>
 						<PrintFormatSection :section="element" />
 					</div>
 				</template>
 				<template #footer>
 					<SectionInsert
 						v-if="layout.sections && layout.sections.length"
+						v-bind="insert_props(layout.sections.length)"
 						@insert="add_section_at(layout.sections.length)"
 					/>
 				</template>
@@ -83,6 +89,7 @@ import draggable from "vuedraggable";
 import LetterHeadZoneEditor from "../letterhead/LetterHeadZoneEditor.vue";
 import PrintFormatSection from "./PrintFormatSection.vue";
 import SectionInsert from "./SectionInsert.vue";
+import { useSectionInsert } from "../../composables/useSectionInsert";
 import { DRAG_OPTIONS, setDragging, field_uid } from "../../utils";
 import { computed, inject, watch, nextTick, onMounted, onUnmounted, ref } from "vue";
 
@@ -164,7 +171,10 @@ watch(
 	}
 );
 
+const { insert_at, insert_props, on_mousemove } = useSectionInsert(store);
+
 function add_section_at(index) {
+	insert_at.value = null;
 	layout.value.sections.splice(index, 0, {
 		label: "",
 		columns: [{ label: "", fields: [] }],
