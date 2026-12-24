@@ -541,15 +541,21 @@ def check_conditions(
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
 	distinct expressions are evaluated per call. Each [table fieldname, expression] pair in
-	row_conditions adds "rows": {table: [positions of the rows that print]} to its expression."""
+	row_conditions adds "rows": {table: [names of the rows that print]} to its expression."""
+	from frappe.www.printview import run_before_print
+
 	frappe.has_permission("Print Format", "write", throw=True)
 	conditions = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
 	row_conditions = frappe.parse_json(row_conditions) or []
 	if not all(isinstance(v, str) for v in (doctype, name)) or not isinstance(conditions, list):
 		frappe.throw(_("Invalid arguments"), frappe.ValidationError)
 	conditions = list(dict.fromkeys(c for c in conditions if c.strip() and len(c) <= 2000))[:MAX_CONDITIONS]
-	doc = frappe.read_doc(doctype, name)
-	eval_locals = condition_locals(doc, frappe.get_cached_doc("Print Settings"))
+	print_settings = frappe.get_cached_doc("Print Settings")
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("read")
+	run_before_print(doc, print_settings.as_dict())
+	doc.apply_fieldlevel_read_permissions()
+	eval_locals = condition_locals(doc, print_settings)
 
 	def evaluate(condition, eval_locals):
 		try:
@@ -563,8 +569,8 @@ def check_conditions(
 		if table not in tables or len(condition) > 2000:
 			continue
 		out.setdefault(condition, {}).setdefault("rows", {})[table] = [
-			position
-			for position, row in enumerate(doc.get(table))
+			row.name
+			for row in doc.get(table) or []
 			if evaluate(condition, {**eval_locals, "row": row.as_dict()}).get("visible", True)
 		]
 	return out

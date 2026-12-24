@@ -800,9 +800,10 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				["first_name", "row.idx"],
 			],
 		)
-		self.assertEqual(result["row.email_id == 'pfg@example.com'"], {"rows": {"email_ids": [0]}})
+		printed = {"rows": {"email_ids": [contact.email_ids[0].name]}}
+		self.assertEqual(result["row.email_id == 'pfg@example.com'"], printed)
 		self.assertEqual(result["row.email_id == 'other@example.com'"], {"rows": {"email_ids": []}})
-		self.assertEqual(result["row.nope("], {"rows": {"email_ids": [0]}})
+		self.assertEqual(result["row.nope("], printed)
 		self.assertNotIn("row.idx", result)
 
 	# ------------------------------------------------------------------ #

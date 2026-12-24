@@ -53,8 +53,8 @@ export function useConditions(layout, preview_doc) {
 		const rows = (preview_doc.value?.[table] || []).map((row, i) => ({ row, i }));
 		const printed = condition_state(df.row_condition).rows?.[table];
 		if (!printed) return rows;
-		const positions = new Set(printed);
-		return rows.filter(({ i }) => positions.has(i));
+		const names = new Set(printed);
+		return rows.filter(({ row }) => names.has(row.name));
 	};
 	return { condition_state, is_visible, printed_rows };
 }
