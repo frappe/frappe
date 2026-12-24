@@ -50,7 +50,7 @@ const text = computed(() => {
 			const target = linked_target({ link_path: path }, store.meta.value, doc);
 			value = target ? format_linked_value(linked.value[target.key], target, doc) : "";
 		}
-		return frappe.utils.html2text(String(value));
+		return frappe.utils.html2text(String(value).replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, " "));
 	});
 });
 </script>

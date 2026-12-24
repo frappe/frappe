@@ -14,7 +14,6 @@ export function linked_target(df, meta, doc) {
 	};
 }
 
-// frappe.format has no plain text for these; the print shows the stored value
 const UNFORMATTED_FIELDTYPES = ["Check", "Rating"];
 
 export function format_linked_value(value, target, doc) {
