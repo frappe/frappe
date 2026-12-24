@@ -141,10 +141,44 @@ const zone_size_max = computed(() => {
 });
 
 function set_source(val) {
-	if (!letterhead.value) return;
+	const lh = letterhead.value;
+	if (!lh) return;
+	const shown_source = zone_source.value;
 	picked_source.value = val;
-	letterhead.value[source_field.value] = val;
-	letterhead.value._dirty = true;
+	const apply = () => {
+		lh[source_field.value] = val;
+		lh._dirty = true;
+	};
+	if (val === "Image" && lh[image_field.value]) {
+		confirm_replace(apply, () => (picked_source.value = shown_source));
+	} else {
+		apply();
+	}
+}
+
+function confirm_replace(replace, cancel) {
+	const lh = letterhead.value;
+	const content = lh[html_content_field.value];
+	if (!content?.trim() || is_generated_image_markup(content, lh[image_field.value])) {
+		replace();
+		return;
+	}
+	const name = frappe.utils.bold(lh.name);
+	frappe.confirm(
+		props.zone === "header"
+			? __(
+					"Replace the header of {0} with the picture? Its current content will be removed. Other print formats that use this letter head will change too.",
+					[name]
+			  )
+			: __(
+					"Replace the footer of {0} with the picture? Its current content will be removed. Other print formats that use this letter head will change too.",
+					[name]
+			  ),
+		replace,
+		cancel,
+		__("Replace"),
+		__("Cancel")
+	);
 }
 
 function set_align(val) {
@@ -184,27 +218,32 @@ function set_image(url) {
 		letterhead.value._dirty = true;
 		return;
 	}
+	const lh = letterhead.value;
 	get_image_dimensions(url)
-		.then(({ width, height }) => {
-			aspect_ratio.value = width / height;
-			range_field.value = aspect_ratio.value > 1 ? width_field.value : height_field.value;
-			let new_width = width > 200 ? 200 : width;
-			let new_height = new_width / aspect_ratio.value;
-			if (new_height > 80) {
-				new_height = 80;
-				new_width = aspect_ratio.value * new_height;
-			}
-			letterhead.value[image_field.value] = url;
-			letterhead.value[width_field.value] = new_width;
-			letterhead.value[height_field.value] = new_height;
-			if (props.zone === "footer" && zone_source.value === "Image") {
-				letterhead.value[source_field.value] = "Image";
-			}
-			letterhead.value._dirty = true;
+		.then((dimensions) => {
+			if (lh === letterhead.value) confirm_replace(() => use_image(lh, url, dimensions));
 		})
 		.catch(() => {
 			frappe.show_alert({ message: __("Could not load this image"), indicator: "orange" });
 		});
+}
+
+function use_image(lh, url, { width, height }) {
+	aspect_ratio.value = width / height;
+	range_field.value = aspect_ratio.value > 1 ? width_field.value : height_field.value;
+	let new_width = width > 200 ? 200 : width;
+	let new_height = new_width / aspect_ratio.value;
+	if (new_height > 80) {
+		new_height = 80;
+		new_width = aspect_ratio.value * new_height;
+	}
+	lh[image_field.value] = url;
+	lh[width_field.value] = new_width;
+	lh[height_field.value] = new_height;
+	if (props.zone === "footer" && zone_source.value === "Image") {
+		lh[source_field.value] = "Image";
+	}
+	lh._dirty = true;
 }
 
 function edit_html() {
