@@ -521,7 +521,7 @@ function confirmSelectedRemoval() {
 		size: "sm",
 		message: deleteMessage(deletingTrigger),
 		confirmLabel: __("Delete"),
-		cancelLabel: __("Cancel"),
+		cancelLabel: __("Cancel", [], "Secondary button in warning dialog"),
 		onConfirm: ({ close }) => {
 			if (deletingTrigger) resetTrigger();
 			else removeSelectedStep();

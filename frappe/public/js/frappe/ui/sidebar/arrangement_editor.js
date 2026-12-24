@@ -298,7 +298,7 @@ frappe.ui.ArrangementEditor = class ArrangementEditor {
 			$more,
 			`<span class="ws-foot-spacer"></span>`,
 			frappe.ui.button({
-				label: __("Cancel"),
+				label: __("Cancel", null, "Secondary button in warning dialog"),
 				variant: "ghost",
 				onclick: () => this.cancel(),
 			}),

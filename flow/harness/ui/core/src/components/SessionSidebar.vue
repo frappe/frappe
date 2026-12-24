@@ -464,7 +464,7 @@ function confirmDelete({ cwd, name }) {
 		size: "lg",
 		message: __("“{0}” leaves the sidebar. Its folder and chats are kept, and the chats move to Ungrouped.", [name]),
 		actions: [
-			{ label: __("Cancel"), variant: "outline" },
+			{ label: __("Cancel", [], "Secondary button in warning dialog"), variant: "outline" },
 			{
 				label: __("Delete"),
 				variant: "solid",

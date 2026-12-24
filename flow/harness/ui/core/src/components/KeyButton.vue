@@ -21,7 +21,7 @@
 		<template #actions>
 			<div class="flex items-center gap-2">
 				<a v-if="link" :href="link" target="_blank" rel="noopener" class="text-sm text-ink-gray-6 underline">{{ __("Get a key") }}</a>
-				<Button :label="__('Cancel')" class="ml-auto" @click="open = false" />
+				<Button :label="__('Cancel', [], 'Secondary button in warning dialog')" class="ml-auto" @click="open = false" />
 				<Button type="submit" form="key-form" variant="solid" :label="__('Save')" :disabled="!key.trim() || key === MASK" />
 			</div>
 		</template>

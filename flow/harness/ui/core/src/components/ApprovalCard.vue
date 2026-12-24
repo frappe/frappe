@@ -63,7 +63,7 @@
 			/>
 			<div class="mt-2 flex items-center gap-2">
 				<span class="min-w-0 flex-1 truncate text-xs text-ink-gray-4">{{ __("⏎ send · esc cancel") }}</span>
-				<Button variant="ghost" :label="__('Cancel')" @click="cancelAsk" />
+				<Button variant="ghost" :label="__('Cancel', [], 'Secondary button in warning dialog')" @click="cancelAsk" />
 				<Button variant="solid" :label="__('Send')" :disabled="!askText.trim()" @click="sendAsk" />
 			</div>
 		</div>

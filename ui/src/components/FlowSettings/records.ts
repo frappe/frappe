@@ -141,7 +141,7 @@ export function confirmTurnOff(title: string, message?: string) {
 			size: "lg",
 			message,
 			confirmLabel: __("Turn off"),
-			cancelLabel: __("Cancel"),
+			cancelLabel: __("Cancel", [], "Secondary button in warning dialog"),
 			onConfirm: () => resolve(true),
 			onCancel: () => resolve(false),
 		});
@@ -299,7 +299,7 @@ export function useRecord(
 				message: ask.message,
 				actions: [
 					{
-						label: __("Cancel"),
+						label: __("Cancel", [], "Secondary button in warning dialog"),
 						variant: "outline",
 						onClick: () => resolve(false),
 					},

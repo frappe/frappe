@@ -35,7 +35,11 @@
 					class="text-sm text-ink-gray-6 underline"
 					>{{ __("Get a key") }}</a
 				>
-				<Button :label="__('Cancel')" class="ml-auto" @click="open = false" />
+				<Button
+					:label="__('Cancel', [], 'Secondary button in warning dialog')"
+					class="ml-auto"
+					@click="open = false"
+				/>
 				<Button
 					type="submit"
 					form="key-form"
