@@ -443,6 +443,11 @@ def page_size_mm(print_settings) -> tuple[float, float]:
 	return tuple(known) if known else (210, 297)
 
 
+def landscape_size_mm(print_settings) -> tuple[float, float]:
+	width, height = page_size_mm(print_settings)
+	return max(width, height), min(width, height)
+
+
 BACKGROUND_IMAGE_URL = re.compile(r"(/|https?://)[^\r\n]+|data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+")
 
 
@@ -519,8 +524,9 @@ def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
 	settings = frappe.get_cached_doc("Print Settings").as_dict()
 	settings.update(layout_page_settings({"page": frappe.parse_json(page) if page else None}))
-	width, height = page_size_mm(settings)
-	return (height, width) if settings.get("page_orientation") == "Landscape" else (width, height)
+	if settings.get("page_orientation") == "Landscape":
+		return landscape_size_mm(settings)
+	return page_size_mm(settings)
 
 
 STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
@@ -644,9 +650,8 @@ class PrintFormatGenerator:
 	def apply_page_overrides(self):
 		settings = self.print_settings
 		if settings.get("page_orientation") == "Landscape":
-			width, height = page_size_mm(settings)
+			settings.pdf_page_width, settings.pdf_page_height = landscape_size_mm(settings)
 			settings.pdf_page_size = "Custom"
-			settings.pdf_page_width, settings.pdf_page_height = height, width
 		if settings.get("print_font"):
 			self.print_format.font = settings.get("print_font")
 
