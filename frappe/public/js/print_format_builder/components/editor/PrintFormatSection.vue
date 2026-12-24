@@ -119,6 +119,8 @@
 								data-icon-button="true"
 								:title="__('Remove column')"
 								@click.stop="remove_column(i)"
+								@keydown.enter.stop
+								@keydown.space.stop
 								v-html="frappe.utils.icon('x', 'xs')"
 							></button>
 							<div class="empty-drop-zone-hint">
@@ -608,7 +610,8 @@ function remove_column(index) {
 	pointer-events: auto;
 }
 
-.empty-drop-zone:hover .empty-col-remove {
+.empty-drop-zone:hover .empty-col-remove,
+.empty-col-remove:focus-visible {
 	opacity: 1;
 }
 

@@ -73,10 +73,17 @@ export function useTreeNavigation({ layout, letterhead, selection, scroll_target
 		else select_section(node.section);
 		scroll_target.value = node.field || node.section;
 		const tree_focused = !!document.activeElement?.closest(".pfb-tree");
+		const canvas_focused = !!document.activeElement?.closest(".print-format-container");
 		nextTick(() => {
 			const row = document.querySelector(".pfb-tree-row.active");
 			row?.scrollIntoView({ block: "nearest" });
 			if (tree_focused) row?.focus({ preventScroll: true });
+			if (canvas_focused)
+				document
+					.querySelector(
+						".print-format-container .field--selected, .pfb-section-active > .print-format-section"
+					)
+					?.focus({ preventScroll: true });
 		});
 	}
 
