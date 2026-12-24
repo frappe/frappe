@@ -141,12 +141,12 @@ import { read_json, sanitize_html, write_json } from "../utils";
 const STEP_ICONS = { running: "loader", done: "check", failed: "x" };
 
 const store = inject("$store");
-const { open, page, first_message, close } = store.flow;
+const { open, page, first_request, close } = store.flow;
 
 const chat_key = `pfb:flow_chat:${store.print_format.value.name}`;
 const chat = useChat({
 	page,
-	stored_session: first_message.value ? null : read_json(chat_key),
+	stored_session: first_request.value ? null : read_json(chat_key),
 	on_session: (session) => write_json(chat_key, session),
 });
 const { turns, partial, running, starting, status, replies, approval, models, model } = chat;
@@ -223,8 +223,8 @@ watch(open, (is_open) => is_open && nextTick(() => input_ref.value?.focus()));
 
 onMounted(async () => {
 	input_ref.value?.focus();
-	const message = first_message.value;
-	first_message.value = "";
+	const request = first_request.value;
+	first_request.value = null;
 	try {
 		await chat.load();
 	} catch {
@@ -232,7 +232,16 @@ onMounted(async () => {
 		frappe.show_alert({ message: __("Flow could not start"), indicator: "red" });
 		return;
 	}
-	if (message) send(message);
+	if (!request) return;
+	if (request.file) {
+		try {
+			files.value.push(await chat.attach_uploaded(request.file));
+		} catch {
+			text.value = request.message;
+			return;
+		}
+	}
+	send(request.message);
 });
 
 onUnmounted(chat.close);

@@ -98,7 +98,7 @@
 				<component :is="PrintFormat" v-else />
 			</div>
 		</div>
-		<FieldInspector v-if="!$store.needs_setup.value" />
+		<FieldInspector v-if="!$store.needs_setup.value || $store.flow.open.value" />
 		<Preview v-if="show_preview" @close="show_preview = false" />
 		<Teleport to="body">
 			<div
@@ -127,7 +127,7 @@ import { field_uid } from "./utils";
 import { section_of } from "./layout";
 import { computed, nextTick, ref, onMounted, onUnmounted, provide, watch } from "vue";
 
-const props = defineProps(["print_format_name", "flow_message"]);
+const props = defineProps(["print_format_name", "flow_request"]);
 
 const ZOOM_KEY = "pfb_canvas_zoom";
 const ZOOM_LEVELS = [50, 60, 70, 80, 90, 100, 125, 150];
@@ -172,9 +172,13 @@ function toggle_preview() {
 }
 
 function toggle_flow() {
-	if ($store.needs_setup.value) on_start_default();
 	$store.flow.toggle();
 }
+
+watch(
+	() => $store.flow.open.value && $store.flow.ready.value,
+	(chatting) => chatting && $store.needs_setup.value && on_start_default()
+);
 
 function toggle_history() {
 	$store.flow.close();
@@ -630,10 +634,7 @@ onMounted(() => {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();
 		}
-		if (props.flow_message) {
-			if ($store.needs_setup.value) on_start_default();
-			$store.flow.start(props.flow_message);
-		}
+		if (props.flow_request) $store.flow.start(props.flow_request);
 	});
 });
 

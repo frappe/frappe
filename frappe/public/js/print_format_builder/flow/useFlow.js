@@ -20,6 +20,8 @@ const SETTINGS = [
 	"pdf_standard",
 ];
 
+const can_chat = () => frappe.flow.is_enabled() && frappe.model.can_create("Flow Session");
+
 export const EDIT_METHOD = "frappe.printing.doctype.print_format.print_format.edit_draft";
 const HOW_TO_CHANGE = `Load the print-formats skill and the files it names. Then call call_api with method ${EDIT_METHOD} and args {"name": the print format, "edits": [...]}. It changes the draft that the Print Format Editor shows: the user can undo it there, and nothing prints differently until they click Save & Apply. Never change the Print Format record another way while it is open.
 Don't ask before you call it; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
@@ -43,7 +45,8 @@ export function useFlow({
 	clear_selection,
 }) {
 	const open = ref(false);
-	const first_message = ref("");
+	const ready = ref(can_chat());
+	const first_request = ref(null);
 
 	const selected = computed(() => {
 		const nodes = [...selection.selected_sections.value, ...selection.selected_fields.value];
@@ -107,16 +110,22 @@ export function useFlow({
 		load_letterhead();
 	}
 
+	async function show() {
+		open.value = true;
+		if (frappe.flow.is_enabled()) return;
+		frappe.boot.flow_enabled = await frappe.xcall("frappe.flow.api.is_enabled", {}, "GET");
+		ready.value = can_chat();
+	}
 	function toggle() {
-		open.value = !open.value;
+		return open.value ? close() : show();
 	}
 	function close() {
 		open.value = false;
 	}
-	function start(message) {
-		first_message.value = message;
-		open.value = true;
+	function start(request) {
+		first_request.value = request;
+		show();
 	}
 
-	return { open, page, first_message, toggle, close, start };
+	return { open, ready, page, first_request, toggle, close, start };
 }

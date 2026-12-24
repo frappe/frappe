@@ -280,8 +280,11 @@ export function useChat({ page, stored_session, on_session }) {
 			body,
 		});
 		if (!response.ok) throw new Error(__("The file could not be uploaded"));
-		const uploaded = (await response.json()).message;
-		const staged = await api("attach_file", { file: uploaded.name, model: model.value });
+		return attach_uploaded((await response.json()).message.name);
+	}
+
+	async function attach_uploaded(name) {
+		const staged = await api("attach_file", { file: name, model: model.value });
 		return { id: staged.file, name: staged.file_name };
 	}
 
@@ -326,6 +329,7 @@ export function useChat({ page, stored_session, on_session }) {
 		open,
 		send,
 		attach,
+		attach_uploaded,
 		set_model,
 		stop,
 		decide,

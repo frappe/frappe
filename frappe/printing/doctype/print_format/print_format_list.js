@@ -19,7 +19,14 @@ frappe.listview_settings["Print Format"] = {
 
 	primary_action() {
 		const dev = !!frappe.boot.developer_mode;
-		const with_flow = Boolean(window.flow);
+		const with_flow = frappe.flow.is_enabled() && frappe.model.can_create("Flow Session");
+		const start_with = with_flow ? "Flow" : "Print Format Editor";
+		const start_help = {
+			Flow: __("Describe it and Flow makes the first version. You can edit it after."),
+			"Print Format Editor": __("Build it yourself by placing fields on the page."),
+			HTML: __("Write the template by hand."),
+		};
+		let sample = null;
 		// carry the list's active doc_type/report filter into the dialog, like New does
 		const active = Object.fromEntries(
 			(cur_list?.filter_area?.get() || [])
@@ -65,16 +72,15 @@ frappe.listview_settings["Print Format"] = {
 				label: __("Start with"),
 				fieldname: "start_with",
 				fieldtype: "Select",
-				options: ["Print Format Editor", with_flow && "Flow", "HTML"]
+				options: [with_flow && "Flow", "Print Format Editor", "HTML"]
 					.filter(Boolean)
 					.join("\n"),
-				default: "Print Format Editor",
+				default: start_with,
 				depends_on: 'eval:doc.print_format_for !== "Report"',
-				description: with_flow
-					? __(
-							"The Print Format Editor is visual. Flow designs it for you there. HTML is hand-written."
-					  )
-					: __("The Print Format Editor is visual. HTML is hand-written."),
+				description: start_help[start_with],
+				onchange() {
+					this.set_description(start_help[this.get_value()]);
+				},
 			},
 			{
 				label: __("What should it look like?"),
@@ -82,6 +88,22 @@ frappe.listview_settings["Print Format"] = {
 				fieldtype: "Small Text",
 				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
 				description: __("A few words are enough. Leave it empty to let Flow decide."),
+			},
+			{
+				label: __("Sample"),
+				fieldname: "flow_sample",
+				fieldtype: "Attach",
+				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
+				description: __("A PDF or photo of a print to follow."),
+				options: {
+					restrictions: { allowed_file_types: ["image/*", ".pdf"] },
+					disable_file_browser: true,
+					allow_web_link: false,
+					on_success(file) {
+						sample = file;
+						dialog.set_value("flow_sample", file.file_url);
+					},
+				},
 			},
 			{
 				label: __("Templating"),
@@ -150,10 +172,14 @@ frappe.listview_settings["Print Format"] = {
 					// only builder formats open the builder; HTML/Report go to the form
 					if (doc.print_format_builder_beta) {
 						if (values.start_with === "Flow") {
-							frappe.route_options = {
-								flow_message:
-									values.flow_message ||
-									__("Design a print format for {0}", [__(doc.doc_type)]),
+							const file = values.flow_sample ? sample.name : null;
+							const message = file
+								? __("Make it look like the attached sample.")
+								: __("Design a print format for {0}", [__(doc.doc_type)]);
+							frappe.provide("frappe.printing").flow_request = {
+								print_format: saved.name,
+								message: values.flow_message || message,
+								file,
 							};
 						}
 						frappe.set_route("print-format-builder", saved.name);

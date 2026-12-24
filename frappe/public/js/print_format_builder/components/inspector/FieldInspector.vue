@@ -6,6 +6,7 @@
 			</div>
 			<div class="pfb-inspector-actions">
 				<button
+					v-if="flow_ready"
 					class="es-button"
 					data-size="xs"
 					data-variant="ghost"
@@ -25,7 +26,8 @@
 				></button>
 			</div>
 		</div>
-		<FlowPanel v-if="flow_opened" v-show="show_flow" ref="flow_ref" />
+		<FlowPanel v-if="flow_opened && flow_ready" v-show="show_flow" ref="flow_ref" />
+		<FlowSetup v-else-if="show_flow" />
 		<template v-if="show_history && !show_flow">
 			<div class="pfb-inspector-head">
 				<div class="pfb-inspector-title">
@@ -117,11 +119,12 @@ import TableFieldInspector from "./TableFieldInspector.vue";
 import FieldPropertiesPanel from "./FieldPropertiesPanel.vue";
 import VersionHistory from "../VersionHistory.vue";
 import FlowPanel from "../FlowPanel.vue";
+import FlowSetup from "../FlowSetup.vue";
 import PrintSettingsPanel from "../PrintSettingsPanel.vue";
 
 let store = inject("$store");
 let { open: show_history } = store.versions;
-let { open: show_flow } = store.flow;
+let { open: show_flow, ready: flow_ready } = store.flow;
 
 const flow_opened = ref(false);
 const flow_ref = ref(null);

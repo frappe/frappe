@@ -4,7 +4,7 @@ import "./inspector.css";
 import "../../../templates/print_format/print_format_doc.css";
 
 class PrintFormatBuilder {
-	constructor({ wrapper, page, print_format, flow_message }) {
+	constructor({ wrapper, page, print_format, flow_request }) {
 		this.$wrapper = $(wrapper);
 		this.page = page;
 		this.print_format = print_format;
@@ -24,9 +24,7 @@ class PrintFormatBuilder {
 			description: __("Save & Apply Print Format"),
 			page: this.page,
 		});
-		if (window.flow) {
-			this.page.add_action_icon("flow", () => this.$component.toggle_flow(), "", __("Flow"));
-		}
+		this.page.add_action_icon("flow", () => this.$component.toggle_flow(), "", __("Flow"));
 		this.page.add_action_icon(
 			"rotate-ccw-clock",
 			() => this.$component.toggle_history(),
@@ -58,7 +56,7 @@ class PrintFormatBuilder {
 
 		let app = createApp(PrintFormatBuilderComponent, {
 			print_format_name: print_format,
-			flow_message,
+			flow_request,
 		});
 		SetVueGlobals(app);
 		this.app = app;
