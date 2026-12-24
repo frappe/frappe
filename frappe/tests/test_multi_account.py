@@ -4,6 +4,7 @@ from http.cookies import SimpleCookie
 
 import frappe
 from frappe.core.doctype.user.user import generate_keys
+from frappe.installer import update_site_config
 from frappe.multi_account import PARKED_COOKIE_PATH, PARKED_COOKIE_PREFIX
 from frappe.sessions import delete_session, hash_sid
 from frappe.tests import IntegrationTestCase
@@ -399,6 +400,43 @@ class TestMultiAccount(IntegrationTestCase):
 		self.assertEqual(morsel.value, "")
 		self.assertEqual(morsel["path"], PARKED_COOKIE_PATH)
 		self.assertEqual(morsel["max-age"], "0")
+
+	def test_secure_session_cookie(self):
+		self.addCleanup(update_site_config, "secure_session_cookie", "None")
+		update_site_config("secure_session_cookie", 1)
+		browser = Browser()
+		browser.login(self.a, self.password)
+		self.assertFalse(browser.sid)
+		self.assertEqual(browser.user, self.a)
+		browser.add_account(self.b, self.password)
+		self.assertEqual(browser.user, self.b)
+		self.assertEqual(browser.switch(0).status_code, 200)
+		self.assertEqual(browser.user, self.a)
+
+		other_cookie = Browser()
+		other_cookie.client.set_cookie("sid", browser.client.get_cookie("__Host-sid").value)
+		self.assertEqual(other_cookie.user, "Guest")
+
+		browser.call("sign_out", {"n": 0})
+		self.assertEqual([row["user"] for row in browser.accounts()], [self.a])
+		self.assertEqual(browser.request("/api/method/logout").status_code, 200)
+		self.assertEqual(browser.user, "Guest")
+		self.assertFalse(browser.accounts())
+
+		# A browser drops a `__Host-` cookie, or its deletion, without `Secure` or with another path or a domain.
+		cookies = [
+			morsel
+			for response in browser.responses
+			for header in response.headers.getlist("Set-Cookie")
+			for morsel in SimpleCookie(header).values()
+			if "sid" in morsel.key
+		]
+		self.assertEqual({cookie.key for cookie in cookies}, {"__Host-sid", "__Host-parked_sid_0"})
+		for cookie in cookies:
+			self.assertTrue(cookie["secure"])
+			self.assertTrue(cookie["httponly"] or not cookie.value)
+			self.assertEqual(cookie["path"], "/")
+			self.assertFalse(cookie["domain"])
 
 	def test_no_raw_sid_is_exposed(self):
 		browser = self.browser_with_a_and_b()

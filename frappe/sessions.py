@@ -26,6 +26,17 @@ from frappe.utils.change_log import has_app_update_notifications
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.island import get_ui_islands
 
+HOST_COOKIE_PREFIX = "__Host-"
+
+
+def get_session_cookie_name(name: str = "sid") -> str:
+	"""The name of the cookie that holds a session key.
+
+	`secure_session_cookie` in the site config adds the `__Host-` prefix. Browsers then accept the cookie
+	only from this exact host and over HTTPS, so another site on the same domain cannot replace it.
+	"""
+	return f"{HOST_COOKIE_PREFIX}{name}" if cint(frappe.conf.secure_session_cookie) else name
+
 
 def hash_sid(sid: str) -> str:
 	"""Return the stored form of a session id.
@@ -267,7 +278,9 @@ class Session:
 		request = getattr(frappe.local, "request", None)
 		self.sid = cstr(
 			frappe.form_dict.pop("sid", None)
-			or unquote(request.cookies.get("sid", "Guest") if request is not None else "Guest")
+			or unquote(
+				request.cookies.get(get_session_cookie_name(), "Guest") if request is not None else "Guest"
+			)
 		)
 		assert isinstance(self.sid, str), "sid must be a string after cstr normalization"
 		self.user = user
