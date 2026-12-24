@@ -177,23 +177,6 @@ $gantt-panel-width: 22rem;
 	@include get_textstyle("sm", "regular");
 }
 
-.gantt-panel-field.has-slider .control-input-wrapper {
-	display: flex;
-	align-items: center;
-	gap: var(--padding-sm);
-
-	.control-input {
-		flex: 0 0 72px;
-	}
-}
-
-.gantt-panel-slider {
-	flex: 1;
-	min-width: 0;
-	accent-color: var(--ink-gray-8);
-	cursor: pointer;
-}
-
 .gantt-panel-title {
 	margin: 0;
 	color: var(--ink-gray-9);
@@ -206,34 +189,52 @@ $gantt-panel-width: 22rem;
 	column-gap: var(--padding-sm);
 
 	.gantt-panel-field.wide,
-	.gantt-panel-duration,
 	.gantt-panel-field:last-child:nth-child(odd) {
 		grid-column: 1 / -1;
 	}
 }
 
-.gantt-panel-duration {
-	margin: calc(-1 * var(--padding-xs)) 0 var(--padding-sm);
-	color: var(--ink-gray-5);
-	@include get_textstyle("sm", "regular");
-}
-
 .gantt-panel-details {
 	display: grid;
-	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-	gap: var(--padding-xs) var(--padding-sm);
-	margin: 0 0 var(--padding-md);
-	@include get_textstyle("sm", "regular");
+	grid-template-columns: calc(var(--spacing) * 28) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--padding-sm);
+	margin: 0;
 
 	dt {
 		color: var(--ink-gray-5);
 		font-weight: inherit;
+		@include get_textstyle("sm", "regular");
+	}
+
+	dt,
+	dd {
+		min-height: calc(var(--spacing) * 9);
+		line-height: calc(var(--spacing) * 9);
 	}
 
 	dd {
 		margin: 0;
 		color: var(--ink-gray-8);
+		@include get_textstyle("base", "regular");
 	}
+}
+
+.gantt-panel-more {
+	padding-top: var(--padding-sm);
+	border-top: 1px solid var(--border-color);
+}
+
+// the Schedule button lines its text up with the other values
+.gantt-panel-details .gantt-panel-link {
+	width: calc(100% + var(--padding-sm) * 2);
+	margin-inline: calc(-1 * var(--padding-sm));
+}
+
+.gantt-panel-progress-value {
+	min-width: calc(var(--spacing) * 9);
+	text-align: end;
+	font-variant-numeric: tabular-nums;
 }
 
 .gantt-panel-extra .title {
@@ -362,7 +363,6 @@ $gantt-panel-width: 22rem;
 	background: var(--surface-gray-3);
 }
 
-.gantt-panel-duration:empty,
 .gantt-panel-details:empty,
 .gantt-panel-extra:empty,
 .gantt-panel-history:empty {
@@ -382,12 +382,14 @@ $gantt-panel-width: 22rem;
 }
 
 // in a low window the list's least height would cover the footer
-body[data-route$="/Gantt"] .frappe-list .result {
+body[data-route$="/Gantt"] .frappe-list .result,
+.gantt-embed .frappe-list .result {
 	min-height: 0;
 }
 
 // one row: `fit_footer` adds a class for each step that it is too narrow for
-body[data-route$="/Gantt"] .list-paging-area {
+body[data-route$="/Gantt"] .list-paging-area,
+.gantt-embed .list-paging-area {
 	flex-wrap: nowrap;
 	justify-content: flex-start;
 
@@ -423,17 +425,38 @@ body[data-route$="/Gantt"] .list-paging-area {
 	}
 }
 
-// the Gantt's Group button and its editor
-.page-form .gantt-group-selector {
+// the Gantt's Group and Settings buttons, and the Group editor
+.page-form .gantt-group-selector,
+.page-form .gantt-settings-button {
 	margin: var(--margin-xs);
 }
 
 .page-form.list-page-form {
 	@media (max-width: 767.98px) {
 		// the same gap as between Reload and Filter
-		.gantt-group-selector {
+		.gantt-group-selector,
+		.gantt-settings-button {
 			margin: var(--margin-xs) 0 var(--margin-xs) var(--spacing);
 		}
+	}
+}
+
+// the switches in Settings, a list rather than a form
+.gantt-footer-settings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing);
+
+	.frappe-control.form-group {
+		margin: 0;
+	}
+}
+
+// phones hide its label: a square, like the Group button
+@media (max-width: 575.98px) {
+	.page-form .gantt-settings-button {
+		padding-inline: 0;
+		width: var(--es-bt-h);
 	}
 }
 
@@ -700,4 +723,23 @@ body[data-route$="/Gantt"] .list-paging-area {
 
 .gantt-go-to .air-datepicker-cell.gantt-no-rows:not(.-selected-) {
 	color: var(--ink-gray-4);
+}
+
+// inside another page: the host has the title and toolbar, and the chart fills its element
+.gantt-embed {
+	height: 100%;
+	min-height: 0;
+
+	> .page-head {
+		display: none;
+	}
+
+	.page-body {
+		max-width: none;
+		padding: 0;
+	}
+
+	.frappe-list {
+		margin: 0;
+	}
 }
