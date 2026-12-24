@@ -7,7 +7,14 @@ from contextlib import contextmanager
 import frappe
 from frappe import _
 from frappe.automation_engine import settings
-from frappe.automation_engine.actions.base import StopAutomation, get_action_registry
+from frappe.automation_engine.actions.base import (
+	StopAutomation,
+	evaluate_condition,
+	get_action_registry,
+	is_trusted_flow,
+	plain_values,
+	untrusted_author,
+)
 from frappe.automation_engine.conditions import condition_values, evaluate_related_condition
 from frappe.automation_engine.dispatch import matches_rule
 from frappe.automation_engine.events import get_wait_outcome, schedule_event_wait
@@ -48,6 +55,8 @@ def execute_automation(queue_name: str):
 	rule = frappe.get_cached_doc("Automation Flow", row.automation)
 	doc = _load_target(row)
 	run, steps, snapshot = _run_state(rule, row, doc)
+	if row.resume_run:
+		rule = rule_as_started(rule, run)
 
 	if doc is None and row.ref_doctype and row.ref_name:
 		return _finalize(run, rule, row, "Skipped", steps, error="Target document not found")
@@ -78,6 +87,13 @@ def _execute_plan(rule, row, run, doc, steps, snapshot, event):
 	finally:
 		frappe.flags.automation_depth = previous_depth
 		frappe.flags.in_automation_run = previous_run
+
+
+def rule_as_started(rule, run):
+	"""A run that started untrusted resumes untrusted, even if a System Manager saved the flow
+	while it waited: the steps it resumes are the ones its untrusted author saved."""
+	author = (frappe.parse_json(run.run_state) if run.run_state else {}).get("untrusted_author")
+	return frappe._dict(rule.as_dict(), owner=author, modified_by=author) if author else rule
 
 
 def _run_state(rule, row, doc):
@@ -165,6 +181,7 @@ def _context(row, run, rule, doc, event=None) -> dict:
 		"queue_row": row,
 		"run": run,
 		"rule": rule,
+		"untrusted_author": None if is_trusted_flow(rule) else untrusted_author(rule),
 		"trigger_doc": doc,
 		"steps": state.get("step_outputs") or {},
 		"records": state.get("records") or resolve_relationships(doc, frappe.parse_json(run.relationships)),
@@ -189,6 +206,8 @@ def _execution_identity(rule, row, doc):
 
 
 def _execution_user(rule, row, doc):
+	if not is_trusted_flow(rule):
+		return untrusted_author(rule)
 	if rule.run_as == "Triggering User":
 		return row.triggered_by or rule.owner
 	if rule.run_as == "Document Owner" and doc:
@@ -373,11 +392,19 @@ def _run_one(registry, step, doc, context, idx):
 			doc.reload()
 
 
+def _target_permission(handler, context) -> str:
+	"""What the step needs on its target. An untrusted flow's step needs what it declared, so a
+	step its author could save can also run."""
+	if not handler or is_trusted_flow(context.get("rule")):
+		return "write"
+	return handler.required_permission or "read"
+
+
 def _try_action(handler, step, doc, context, params, savepoint, idx, started):
 	frappe.db.savepoint(savepoint)
 	messages_before = len(frappe.local.message_log)
 	try:
-		target = _target_doc(step, doc, context, permission_type="write")
+		target = _target_doc(step, doc, context, permission_type=_target_permission(handler, context))
 		if not handler:
 			raise ValueError(f"Unknown action type: {step.get('action_type')}")
 		handler.validate(params, target.doctype if target else None)
@@ -402,11 +429,14 @@ def _skip_detail(step, doc, context) -> dict:
 	"""Why a gated step was passed over: the condition source, and the values it read."""
 	condition = step.get("step_condition") or ""
 	target = _target_doc(step, doc, context, permission_type="read") if condition else None
+	scope = {"doc": doc, "target": target}
+	if not is_trusted_flow(context.get("rule")):
+		scope = plain_values(scope, context.get("rule"))
 	return {
 		"note": True,
 		"detail": _("Step condition did not match"),
 		"condition": condition or step.get("related_condition") or "",
-		"condition_values": condition_values(condition, {"doc": doc, "target": target}),
+		"condition_values": condition_values(condition, scope),
 	}
 
 
@@ -440,7 +470,7 @@ def _step_condition_matches(step, doc, context) -> bool:
 	if not condition:
 		return True
 	target = _target_doc(step, doc, context, permission_type="read")
-	return bool(frappe.safe_eval(condition, None, {"doc": doc, "target": target, "context": context}))
+	return evaluate_condition(context["rule"], condition, {"doc": doc, "target": target, "context": context})
 
 
 def _append_step(steps, step, idx, status, detail, duration):
@@ -547,6 +577,7 @@ def _run_values(status, steps, error_summary, context=None) -> dict:
 				"step_outputs": context["steps"],
 				"records": context["records"],
 				"branches": context["branches"],
+				"untrusted_author": context.get("untrusted_author"),
 			}
 		)
 	if status != "Waiting":
