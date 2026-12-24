@@ -144,7 +144,7 @@
 							:name="snip.name"
 							:desc="grp.desc"
 							:title="__('Drag into the layout, or click to insert')"
-							@click="store.insert_snippet(snip.name)"
+							@click="add_snippet(snip)"
 						>
 							<template #action>
 								<button
@@ -540,7 +540,9 @@ function add_to_layout(df) {
 	const selected_field = store.selected_field.value;
 	const column = selected_field && !selected_field.remove && column_of(lv, selected_field);
 	if (column) {
-		column.fields.splice(column.fields.indexOf(selected_field) + 1, 0, clone_field(df));
+		const index = column.fields.indexOf(selected_field) + 1;
+		column.fields.splice(index, 0, clone_field(df));
+		select_field(column.fields[index]);
 		return;
 	}
 
@@ -558,6 +560,7 @@ function add_to_layout(df) {
 	const last_column = target_section.columns.slice(-1)[0];
 	if (!last_column) return;
 	last_column.fields.push(clone_field(df));
+	select_field(last_column.fields.at(-1));
 }
 
 function build_field(df) {
@@ -723,6 +726,12 @@ function clone_section_block(block) {
 function add_section_block(block) {
 	if (!layout.value) return;
 	store.insert_section(block.fieldname === "page_break" ? clone_as_section() : new_section());
+	select_section(store.selected_section.value);
+}
+
+function add_snippet(snip) {
+	store.insert_snippet(snip.name);
+	store.scroll_target.value = store.selected_field.value || store.selected_section.value;
 }
 
 // ── computed: field groups (by section break labels) ────────
