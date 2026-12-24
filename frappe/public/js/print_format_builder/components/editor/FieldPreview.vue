@@ -15,11 +15,13 @@
 	<i v-else-if="df.fieldtype == 'Spacer' || df.fieldtype == 'Divider'" v-show="false"></i>
 	<template v-else-if="df.fieldtype == 'Image'">
 		<img
-			v-if="df.image_url || preview_doc[df.fieldname]"
-			:src="df.image_url || preview_doc[df.fieldname]"
+			v-if="image_src && image_src !== failed_src"
+			:src="image_src"
 			:style="{ maxWidth: '100%', ...(df.width ? { width: df.width } : {}) }"
 			:alt="df.label || ''"
+			@error="failed_src = image_src"
 		/>
+		<span v-else-if="image_src" class="text-muted">{{ __("Could not load this image") }}</span>
 		<span v-else class="text-muted">{{ __("No image — set one in the panel") }}</span>
 	</template>
 	<FieldPreviewBarcode v-else-if="df.fieldtype == 'Barcode'" :df="df" />
@@ -136,6 +138,9 @@ const { preview_value, preview_value_html, rating_stars, multiselect_display } =
 	store,
 	preview_doc
 );
+
+const image_src = computed(() => props.df.image_url || preview_doc.value?.[props.df.fieldname]);
+const failed_src = ref(null);
 
 const label_text_style = (df) => (df.label_color ? { color: df.label_color } : {});
 const value_text_style = (df) => (df.value_color ? { color: df.value_color } : {});
