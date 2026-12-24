@@ -101,7 +101,8 @@ async def notify_run_ended(
 async def _post(config: SessionConfig, url: str, payload: dict) -> dict:
 	headers = httpx.Headers(config.callback_headers)
 	if config.callback_token:
-		headers["X-Harness-Token"] = config.callback_token
+		site_token = config._read_site_token() if config._read_site_token else None
+		headers["X-Harness-Token"] = site_token or config.callback_token
 	async with httpx.AsyncClient(timeout=config.callback_timeout) as client:
 		response = await client.post(url, json=payload, headers=headers)
 		response.raise_for_status()
