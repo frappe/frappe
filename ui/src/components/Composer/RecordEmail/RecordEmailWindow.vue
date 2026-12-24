@@ -17,6 +17,9 @@
 					<template v-if="$slots.emoji" #emoji="slotProps">
 						<slot name="emoji" v-bind="slotProps" />
 					</template>
+					<template v-if="$slots.actions" #actions="slotProps">
+						<slot name="actions" v-bind="slotProps" />
+					</template>
 				</RecordEmailWriter>
 			</div>
 		</BottomSheet>
@@ -47,6 +50,9 @@
 				<RecordEmailWriter v-if="ready" ref="writer" :key="revision" v-bind="writerProps">
 					<template v-if="$slots.emoji" #emoji="slotProps">
 						<slot name="emoji" v-bind="slotProps" />
+					</template>
+					<template v-if="$slots.actions" #actions="slotProps">
+						<slot name="actions" v-bind="slotProps" />
 					</template>
 				</RecordEmailWriter>
 			</div>

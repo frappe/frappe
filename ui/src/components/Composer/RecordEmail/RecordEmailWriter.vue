@@ -191,6 +191,7 @@
 									@click="insert(':')"
 								/>
 							</slot>
+							<slot name="actions" :insert="insert" />
 						</div>
 						<div class="flex items-center gap-2">
 							<Button
@@ -289,6 +290,8 @@ const props = defineProps<{
 defineSlots<{
 	/** Replaces the emoji button; `insert` puts text at the cursor. */
 	emoji?: (props: { insert: (text: string) => void }) => any;
+	/** The app's own buttons after the emoji button; `insert` puts text at the cursor, sending nothing to telemetry. */
+	actions?: (props: { insert: (text: string) => void }) => any;
 }>();
 
 const hooks = inject(EmailComposerHostKey, {});

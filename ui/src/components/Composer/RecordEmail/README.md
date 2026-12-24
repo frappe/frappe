@@ -22,3 +22,18 @@ openEmailTemplates("CRM Lead", lead.name);
 ## Drafts
 
 `getEmailDraft`, `setEmailDraft`, `hasEmailDraft` and `emailDraftPreview` read and seed a record's draft. `emailWriterState` is the writer's record and whether it shows (read-only).
+
+## Toolbar slots
+
+| Slot | What it does |
+| --- | --- |
+| `emoji` | Replaces the emoji button. Its `insert` records the inserted text as an emoji in telemetry. |
+| `actions` | Adds the app's own buttons after the emoji button. Its `insert` puts text at the cursor and sends nothing to telemetry, so use it for links and other private text. |
+
+```vue
+<EmailComposerHost v-bind="hooks">
+	<template #actions="{ insert }">
+		<Button variant="ghost" icon="lucide-calendar-plus" @click="insert(link)" />
+	</template>
+</EmailComposerHost>
+```

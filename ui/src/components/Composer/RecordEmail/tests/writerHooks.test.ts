@@ -209,6 +209,25 @@ describe("telemetry", () => {
   });
 });
 
+describe("actions", () => {
+  it("puts an app's action after the emoji button, inserting without telemetry", async () => {
+    await mount(
+      {},
+      {
+        actions: ({ insert }: { insert: (text: string) => void }) =>
+          h("button", { "data-action": "", onClick: () => insert("Book a time") }),
+      }
+    );
+    await openWith({ to: ["ada@example.com"] });
+    const action = find("[data-action]")!;
+    expect(action.previousElementSibling?.getAttribute("aria-label")).toBe("Insert Emoji");
+    action.click();
+    await settle();
+    expect(find("[data-email-body]")!.textContent).toContain("Book a time");
+    expect(capture).not.toHaveBeenCalled();
+  });
+});
+
 describe("createTemplate", () => {
   async function openPicker() {
     await openWith({ to: ["ada@example.com"] });
