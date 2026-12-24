@@ -381,7 +381,7 @@ frappe.ui.form.PrintView = class {
 	setup_menu() {
 		this.page.clear_menu();
 
-		this.page.add_menu_item(__("Full Page"), () =>
+		this.page.add_menu_item(__("Open in Browser"), () =>
 			this.render_page("/printview?", false, this.get_print_format()?.pdf_generator)
 		);
 		this.page.add_menu_item(
