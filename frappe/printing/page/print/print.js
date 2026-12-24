@@ -29,12 +29,11 @@ frappe.pages["print"].on_page_load = function (wrapper) {
 				});
 			});
 		} else {
-			print_view.frm = frappe.route_options.frm.doctype
+			const frm = frappe.route_options.frm.doctype
 				? frappe.route_options.frm
 				: frappe.route_options.frm.frm;
 			delete frappe.route_options.frm;
-			let meta = print_view.frm.meta;
-			print_view.show(print_view.frm);
+			print_view.show(frm);
 		}
 	});
 };
