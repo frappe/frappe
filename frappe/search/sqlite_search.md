@@ -166,7 +166,7 @@ INDEX_SCHEMA = {
 
 ### INDEXABLE_DOCTYPES
 
-Specifies which doctypes to index and how to map their fields:
+Specifies which doctypes to index and how to map their fields. Define it on the class and list every doctype there: the save and delete hooks read it without building the class, so a doctype added only in `__init__` gets no live index updates.
 
 ```python
 INDEXABLE_DOCTYPES = {
