@@ -133,12 +133,10 @@ export function getStore(print_format_name) {
 						selected_section.value = null;
 						selected_letterhead.value = false;
 						selected_lh_footer.value = false;
+						reset_history();
+						nextTick(() => (dirty.value = converted));
 
-						load_letterhead({ reload: true }).then(() => {
-							reset_history();
-							nextTick(() => (dirty.value = converted));
-							resolve();
-						});
+						load_letterhead({ reload: true }).then(resolve);
 					});
 				});
 			});
