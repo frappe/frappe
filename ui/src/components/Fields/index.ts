@@ -38,6 +38,7 @@ export {
   CodeErrorsKey,
   DocKey,
   FieldErrorsKey,
+  FieldLabelKey,
   LinkTitlesKey,
   ParentDocKey,
   TableSettingsKey,
@@ -53,6 +54,7 @@ export { default as FieldBox } from "./FieldBox.vue";
 export { default as LinkMark } from "./LinkMark.vue";
 export { useLinkMark } from "./useLinkMark";
 export { useRecordLink } from "./useRecordLink";
+export { useDynamicLinkType } from "./useDynamicLinkType";
 export { default as SelectedChip } from "../TableMultiSelect/SelectedChip.vue";
 export type { CreateRecord, LinkMarkSource, RecordLink } from "./types";
 export { CreateRecordKey, LinkMarksKey, RecordLinkKey } from "./types";

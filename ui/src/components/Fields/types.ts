@@ -160,6 +160,14 @@ export const ParentDocKey: InjectionKey<Ref<Record<string, any>> | null> =
 export const LinkTitlesKey: InjectionKey<Ref<Record<string, string>>> =
   Symbol("FormLayoutLinkTitles");
 
+/**
+ * A field's label by its fieldname, for a control that names a sibling field. `FormLayout` and
+ * `TableField` provide their own fields and ask the provider above for the rest; a host that
+ * draws side panel rows provides its record's.
+ */
+export const FieldLabelKey: InjectionKey<((fieldname: string) => string | undefined) | null> =
+  Symbol("FieldLabel");
+
 /** The mark values a `Link` value shows before it, keyed `Doctype::name`: a colour or an image address. */
 export const LinkMarksKey: InjectionKey<Ref<Record<string, string>>> = Symbol("FormLayoutLinkMarks");
 
