@@ -196,6 +196,17 @@ test("a record that comes with an app has no Delete; one made on the site has", 
 	assert.ok(await menu({ is_system_generated: 0 }));
 });
 
+test("a record page's menu holds the items its panel gives, before Delete", async (t) => {
+	transport.answers["frappe.client.get"] = () => ({ name: "source-1", title: "ToDo" });
+	const menuItems = [{ label: "Set as default", icon: "lucide-star", onClick() {} }];
+	const el = mount(t, DocForm, { spec: sourceSpec, name: "source-1", menuItems });
+	await until(() => el.querySelector("[aria-label='More actions']"));
+	el.querySelector("[aria-label='More actions']").click();
+	await nextTick();
+	const items = [...el.querySelectorAll("[role=menuitem]")].map((b) => b.textContent);
+	assert.deepEqual(items, ["Set as default", "Delete"]);
+});
+
 test("link and multilink search the server, keeping their options while it loads and the selection always", async (t) => {
 	for (const typeName of ["link", "multilink"]) {
 		transport.calls.length = 0;
@@ -861,6 +872,58 @@ test("a provider is deleted from its menu with its models", async (t) => {
 	await asked.onConfirm({ close() {} });
 	assert.deepEqual(removed, ["gateway"]);
 	await until(() => !el.textContent.includes("gateway.example.com"));
+});
+
+test("every model row has a menu; a chat model that is on is made the default from it", async (t) => {
+	const ModelsPanel = await loadComponent("@framework/ui/components/FlowSettings/ModelsPanel.vue");
+	const saved = { ...transport.answers };
+	t.after(() => Object.assign(transport.answers, saved));
+	transport.answers["frappe.flow.api.setup.services"] = () => ({
+		services: [
+			{
+				name: "openai",
+				label: "OpenAI",
+				enabled: 1,
+				models: [
+					{ name: "Big", title: "Big", model_id: "openai/big", enabled: 1 },
+					{ name: "Small", title: "Small", model_id: "openai/small", enabled: 1 },
+					{ name: "Old", title: "Old", model_id: "openai/old", enabled: 0 },
+					{ name: "Embed", title: "Embed", model_id: "openai/embed", enabled: 1, embedding: 1 },
+				],
+			},
+		],
+		other: [],
+	});
+	let set;
+	transport.answers["frappe.client.set_value"] = (args) => void (set = args);
+	changes.length = 0;
+	const el = mount(t, ModelsPanel, {}, { boot: { default_model: "Big" } });
+	await until(() => el.textContent.includes("Small"));
+	const items = async (title) => {
+		const menu = el.querySelector(`[aria-label='${title} settings']`).closest("[data-stub=Dropdown]");
+		menu.firstChild.click();
+		await nextTick();
+		const shown = [...menu.querySelectorAll("[role=menuitem]")];
+		menu.firstChild.click();
+		await nextTick();
+		return shown.map((b) => b.textContent);
+	};
+	assert.deepEqual(await items("Big"), ["Edit"]);
+	assert.deepEqual(await items("Old"), ["Edit"]);
+	assert.deepEqual(await items("Embed"), ["Edit"]);
+	assert.deepEqual(await items("Small"), ["Set as default", "Edit"]);
+	el.querySelector("[aria-label='Small settings']").click();
+	await nextTick();
+	el.querySelector("[role=menuitem]").click();
+	await until(() => changes.length);
+	assert.deepEqual(set, {
+		doctype: "Flow Settings",
+		name: "Flow Settings",
+		fieldname: "default_model",
+		value: "Small",
+	});
+	assert.deepEqual(changes, ["Flow Settings"]);
+
 });
 
 test("a key names its provider only by a prefix no other provider's keys share", async () => {
