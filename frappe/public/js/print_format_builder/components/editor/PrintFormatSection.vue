@@ -445,14 +445,14 @@ function remove_column(index) {
 
 .section-drag-handle {
 	cursor: grab;
-	color: var(--gray-400);
+	color: var(--gray-600);
 	display: flex;
 	align-items: center;
 	padding: 2px;
 }
 
 .section-drag-handle:hover {
-	color: var(--gray-600);
+	color: var(--gray-800);
 }
 
 .input-section-label {
@@ -480,7 +480,7 @@ function remove_column(index) {
 .input-section-label::placeholder {
 	font-style: italic;
 	font-weight: normal;
-	color: var(--gray-400);
+	color: var(--gray-700);
 }
 
 /* Section title — hidden in editor (toolbar shows it), revealed via parent :deep() */
@@ -596,7 +596,7 @@ function remove_column(index) {
 }
 
 .empty-drop-zone-hint {
-	color: var(--gray-500);
+	color: var(--gray-700);
 }
 
 .empty-col-remove {

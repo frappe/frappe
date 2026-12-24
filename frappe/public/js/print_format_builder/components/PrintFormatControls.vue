@@ -875,7 +875,7 @@ function handle_slash_key(e) {
 	flex-shrink: 0;
 	font-family: inherit;
 	font-size: var(--text-tiny);
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-6);
 	/* a hint, not a control: an outline on the field's own fill, never a white chip */
 	background: transparent;
 	border: 1px solid var(--outline-gray-2);
@@ -890,8 +890,8 @@ function handle_slash_key(e) {
 	flex-shrink: 0;
 	/* frappe icons paint with --icon-stroke, which the desk sets to gray-700;
 	   `color` alone leaves the glyph almost black next to the placeholder */
-	--icon-stroke: var(--ink-gray-4);
-	color: var(--ink-gray-4);
+	--icon-stroke: var(--ink-gray-5);
+	color: var(--ink-gray-5);
 }
 
 .pfb-search {
@@ -906,7 +906,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-search::placeholder {
-	color: var(--ink-gray-3);
+	color: var(--ink-gray-6);
 }
 
 /* ── Group label ─────────────────────────────────────────── */
@@ -951,7 +951,7 @@ function handle_slash_key(e) {
 
 .pfb-field-type {
 	font-size: var(--text-tiny);
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-6);
 	padding: 2px 0;
 	white-space: nowrap;
 	flex-shrink: 0;
@@ -999,7 +999,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-tree-row--conditional .pfb-tree-label {
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-6);
 }
 
 .pfb-tree-chevron {
@@ -1012,7 +1012,7 @@ function handle_slash_key(e) {
 	border: none;
 	background: transparent;
 	cursor: pointer;
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-5);
 	flex-shrink: 0;
 	transition: transform 0.12s ease;
 }
@@ -1029,7 +1029,7 @@ function handle_slash_key(e) {
 .pfb-tree-icon {
 	display: flex;
 	align-items: center;
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-5);
 	flex-shrink: 0;
 }
 
@@ -1055,7 +1055,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-tree-eye {
-	--icon-stroke: var(--ink-gray-4);
+	--icon-stroke: var(--ink-gray-5);
 }
 
 /* a level of nesting is padding inside the row, so the row still spans the panel */

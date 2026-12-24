@@ -537,20 +537,16 @@ function set_image_size(col, value) {
 	border-bottom: 1px solid var(--border-color);
 }
 
-.pfb-col-editor .pfb-merge-drag {
-	color: var(--gray-400);
-}
-
 .pfb-merge-drag {
 	cursor: grab;
-	color: var(--gray-300);
+	color: var(--ink-gray-5);
 	display: flex;
 	align-items: center;
 	flex-shrink: 0;
 }
 
 .pfb-merge-drag:hover {
-	color: var(--gray-500);
+	color: var(--ink-gray-7);
 }
 
 .pfb-merge-direction {
