@@ -2,10 +2,10 @@
 # License: MIT. See LICENSE
 
 import json
-from itertools import pairwise
 
 import frappe
 from frappe.model import no_value_fields
+from frappe.printing.layout import iter_fields
 from frappe.utils import cint, flt
 from frappe.utils.print_format_generator import layout_page_settings
 
@@ -406,14 +406,12 @@ def create_default_layout(meta) -> dict:
 def create_standard_copy_layout(meta) -> dict:
 	"""Default layout with the section spacing the Standard print gets from its own stylesheet."""
 	layout = create_default_layout(meta)
-	for previous, section in pairwise(layout["sections"]):
-		gap = STANDARD_SECTION_GAP_PX
-		if any(
-			column["fields"] and column["fields"][-1]["fieldtype"] == "Table"
-			for column in previous["columns"]
-		):
-			gap += STANDARD_TABLE_GAP_PX
-		section["margin"] = {"top": gap, "right": 0, "bottom": 0, "left": 0}
+	for index, section in enumerate(layout["sections"]):
+		if index:
+			section["margin"] = {"top": STANDARD_SECTION_GAP_PX, "right": 0, "bottom": 0, "left": 0}
+		for field in iter_fields(section):
+			if field["fieldtype"] == "Table":
+				field["custom_style"] = f"margin: {STANDARD_TABLE_GAP_PX}px 0"
 	return layout
 
 
