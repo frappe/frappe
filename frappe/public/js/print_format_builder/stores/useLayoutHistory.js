@@ -1,22 +1,19 @@
-import { ref, watch } from "vue";
-import { fields, zones } from "../layout";
+import { ref, toRaw, watch } from "vue";
+import { layout_nodes } from "../layout";
 
-const all_zones = (layout) => [...zones(layout)];
-const all_fields = (layout) => all_zones(layout).flatMap((zone) => [...fields(zone)]);
-const node_key = (node) =>
-	node.columns ? [...fields(node)].map((df) => df.fieldname).join() : node.fieldname;
+const node_ids = new WeakMap();
+let last_id = 0;
 
-function find_again(nodes, before, after) {
-	return nodes
-		.map((node) => {
-			const key = node_key(node);
-			const at = after[before.indexOf(node)];
-			if (at && node_key(at) === key) return at;
-			const moved = key && after.find((other) => node_key(other) === key);
-			return moved || (before.length === after.length ? at : null);
-		})
-		.filter(Boolean);
+function id_of(node) {
+	const raw = toRaw(node);
+	if (!node_ids.has(raw)) node_ids.set(raw, ++last_id);
+	return node_ids.get(raw);
 }
+
+const snapshot_of = (layout) => ({
+	json: JSON.stringify(layout),
+	ids: [...layout_nodes(layout)].map(id_of),
+});
 
 export function useLayoutHistory(
 	layoutRef,
@@ -36,8 +33,8 @@ export function useLayoutHistory(
 	}
 
 	function take_snapshot() {
-		const snap = JSON.stringify(layoutRef.value);
-		if (snap === last_snap) return;
+		const snap = snapshot_of(layoutRef.value);
+		if (snap.json === last_snap?.json) return;
 		if (last_snap !== null) history.push(last_snap);
 		if (history.length > 50) history.shift();
 		last_snap = snap;
@@ -50,13 +47,18 @@ export function useLayoutHistory(
 	function restore(snap) {
 		restoring = true;
 		last_snap = snap;
-		const before = layoutRef.value;
-		layoutRef.value = JSON.parse(snap);
+		layoutRef.value = JSON.parse(snap.json);
+		const nodes = new Map();
+		[...layout_nodes(layoutRef.value)].forEach((node, i) => {
+			node_ids.set(toRaw(node), snap.ids[i]);
+			nodes.set(snap.ids[i], node);
+		});
 		if (selected_fields.value.length || selected_sections.value.length) {
-			const after = layoutRef.value;
+			const restored = (selected) =>
+				selected.map((n) => nodes.get(id_of(n))).filter(Boolean);
 			set_selection({
-				fields: find_again(selected_fields.value, all_fields(before), all_fields(after)),
-				sections: find_again(selected_sections.value, all_zones(before), all_zones(after)),
+				fields: restored(selected_fields.value),
+				sections: restored(selected_sections.value),
 			});
 		}
 		sync();
@@ -80,13 +82,13 @@ export function useLayoutHistory(
 
 	function pause(value) {
 		paused = value;
-		if (!value) last_snap = JSON.stringify(layoutRef.value);
+		if (!value) last_snap = snapshot_of(layoutRef.value);
 	}
 
 	function reset() {
 		history = [];
 		redo_stack = [];
-		last_snap = JSON.stringify(layoutRef.value);
+		last_snap = snapshot_of(layoutRef.value);
 		sync();
 	}
 
