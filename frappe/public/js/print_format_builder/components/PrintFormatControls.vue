@@ -787,12 +787,15 @@ watch(activeTab, (tab) => {
 
 // ── computed: misc ─────────────────────────────────────────
 // ── lifecycle ──────────────────────────────────────────────
+const tablist_observer = new ResizeObserver(move_indicator);
 onMounted(() => {
+	tablist_observer.observe(tablist.value);
 	document.addEventListener("keydown", handle_slash_key);
 	nextTick(move_indicator);
 });
 
 onUnmounted(() => {
+	tablist_observer.disconnect();
 	document.removeEventListener("keydown", handle_slash_key);
 });
 
@@ -820,6 +823,12 @@ function handle_slash_key(e) {
 	flex-direction: column;
 	border-inline-end: 1px solid var(--border-color);
 	background: var(--fg-color);
+}
+
+@media (max-width: 1200px) {
+	.pfb-sidebar {
+		width: 220px;
+	}
 }
 
 /* the tab bar itself is styled by espresso/components/tabs.css; the sidebar is
