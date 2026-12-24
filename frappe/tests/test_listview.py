@@ -100,18 +100,16 @@ class TestListView(IntegrationTestCase):
 		)
 
 	def _assigned_jobs(self, *assignees: list[str]) -> list[str]:
-		"""One MapReduce Job per list of users, each assigned to those users; returns the names."""
+		"""One Note per list of users, each assigned to those users; returns the names."""
 		names = []
 		for users in assignees:
-			job = frappe.get_doc(
-				doctype="MapReduce Job", job_name="Test assignee groups", map="m", reduce="r", data="[]"
-			).insert()
+			job = frappe.get_doc(doctype="Note", title="Test assignee groups").insert()
 			for user in users:
 				frappe.get_doc(
 					doctype="ToDo",
 					description="Test assignee groups",
 					allocated_to=user,
-					reference_type="MapReduce Job",
+					reference_type="Note",
 					reference_name=job.name,
 				).insert()
 			names.append(job.name)
@@ -120,7 +118,7 @@ class TestListView(IntegrationTestCase):
 	def test_assignee_groups_count_a_record_under_each_assignee(self):
 		names = self._assigned_jobs(["Administrator", "Guest"], ["Administrator"], [])
 		rows = get_assignee_groups(
-			"MapReduce Job",
+			"Note",
 			["_assign", {"COUNT": "name", "as": "_aggregate_0"}],
 			"_assign",
 			[["name", "in", names]],
@@ -137,9 +135,9 @@ class TestListView(IntegrationTestCase):
 	def test_assignee_groups_leave_out_closed_assignments(self):
 		names = self._assigned_jobs(["Administrator"], ["Guest"])
 		frappe.db.set_value(
-			"ToDo", {"reference_name": names[1], "reference_type": "MapReduce Job"}, "status", "Closed"
+			"ToDo", {"reference_name": names[1], "reference_type": "Note"}, "status", "Closed"
 		)
-		rows = get_assignee_groups("MapReduce Job", ["_assign"], "_assign", [["name", "in", names]])
+		rows = get_assignee_groups("Note", ["_assign"], "_assign", [["name", "in", names]])
 		self.assertCountEqual(rows, [{"_assign": "Administrator"}, {"_assign": None}])
 
 	def test_assignee_groups_leave_out_tasks_without_an_assignee(self):
@@ -147,25 +145,25 @@ class TestListView(IntegrationTestCase):
 		frappe.get_doc(
 			doctype="ToDo",
 			description="Test assignee groups",
-			reference_type="MapReduce Job",
+			reference_type="Note",
 			reference_name=names[0],
 		).insert()
-		rows = get_assignee_groups("MapReduce Job", ["_assign"], "_assign", [["name", "in", names]])
+		rows = get_assignee_groups("Note", ["_assign"], "_assign", [["name", "in", names]])
 		self.assertEqual(rows, [{"_assign": "Administrator"}])
 
 	def test_assignee_groups_sort_and_page_in_the_query(self):
 		names = self._assigned_jobs(["Guest"], ["Administrator", "Guest"])
 		rows = get_assignee_groups(
-			"MapReduce Job",
-			["job_name", "_assign", {"COUNT": "name", "as": "_aggregate_0"}],
-			"job_name, _assign",
+			"Note",
+			["title", "_assign", {"COUNT": "name", "as": "_aggregate_0"}],
+			"title, _assign",
 			[["name", "in", names]],
 			"_aggregate_0 desc, _assign asc",
 			limit_page_length=1,
 		)
-		self.assertEqual(rows, [{"job_name": "Test assignee groups", "_assign": "Guest", "_aggregate_0": 2}])
+		self.assertEqual(rows, [{"title": "Test assignee groups", "_assign": "Guest", "_aggregate_0": 2}])
 		next_page = get_assignee_groups(
-			"MapReduce Job",
+			"Note",
 			["_assign"],
 			"_assign",
 			[["name", "in", names]],
@@ -183,7 +181,7 @@ class TestListView(IntegrationTestCase):
 			(["_assign"], "_assign", "creation desc"),
 		):
 			with self.assertRaises(frappe.ValidationError):
-				get_assignee_groups("MapReduce Job", fields, group_by, order_by=order_by)
+				get_assignee_groups("Note", fields, group_by, order_by=order_by)
 
 	def test_list_view_comment_count(self):
 		frappe.form_dict.doctype = "DocType"
