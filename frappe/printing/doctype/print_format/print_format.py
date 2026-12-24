@@ -192,6 +192,8 @@ class PrintFormat(Document):
 
 		self.validate_colors()
 		self.validate_conditions()
+		if self.has_value_changed("format_data"):
+			self.validate_templates()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
 		self.validate_save_pdf_on_submit()
@@ -650,7 +652,6 @@ def apply_draft(name: str, modified: str | datetime, data: str | dict | None = N
 		row.pop("name", None)
 	for field, value in payload.items():
 		doc.set(field, value)
-	doc.validate_templates()
 	doc.draft_data = None
 	doc.save()
 	_record_version(doc, "Save & Apply", {field: doc.get(field) for field in BUILDER_DRAFT_FIELDS})
