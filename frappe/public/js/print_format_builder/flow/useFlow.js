@@ -28,6 +28,7 @@ const NEW_FORMAT =
 export const EDIT_METHOD = "frappe.printing.doctype.print_format.print_format.edit_draft";
 const HOW_TO_CHANGE = `Load the print-formats skill and the files it names. Then call call_api with method ${EDIT_METHOD} and args {"name": the print format, "edits": [...]}. It changes the draft that the Print Format Editor shows: the user can undo it there, and nothing prints differently until they click Save & Apply. Never change the Print Format record another way while it is open.
 Don't ask before you call it; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
+The user does not know tools, methods or field names: talk about the page they see, and use the labels on it.
 The edits run in order, and either all of them apply or none. Each is one of:
 - {"path": "layout.sections.0.columns.1.fields.2.font_size", "value": 14}: set a key
 - {"path": "layout.sections.2", "remove": true}: remove a key or a list item

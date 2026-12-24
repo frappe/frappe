@@ -69,10 +69,10 @@ const has_quantities = (table) =>
 export function block_ideas(node, layout) {
 	if (is_zone(layout, node)) return section_ideas(node, layout);
 	if (node.fieldtype === "Table") return table_ideas(node);
-	const ideas = [__("Make it bigger"), __("Make it smaller")];
-	if (node.align !== "right") ideas.push(__("Align it to the right"));
+	const ideas = [__("Make bigger"), __("Make smaller")];
+	if (node.align !== "right") ideas.push(__("Align to the right"));
 	const has_label = !node.custom && !is_image(node) && node.show_label !== "hide";
-	if (has_label) ideas.push(__("Hide its label"));
+	if (has_label) ideas.push(__("Hide the label"));
 	return ideas;
 }
 
@@ -98,10 +98,10 @@ function section_ideas(section, layout) {
 	const is_body = layout.sections.includes(section);
 	const ideas = [];
 	if (section.columns?.length === 1 && [...fields(section)].length > 3) {
-		ideas.push(__("Split it into two columns"));
+		ideas.push(__("Split into two columns"));
 	}
-	if (is_body && !section.keep_together) ideas.push(__("Keep it together on one page"));
-	ideas.push(__("Add more space around it"));
-	if (is_body) ideas.push(__("Give it a light background"));
+	if (is_body && !section.keep_together) ideas.push(__("Keep together on one page"));
+	ideas.push(__("Add more space around"));
+	if (is_body) ideas.push(__("Add a light background"));
 	return ideas;
 }

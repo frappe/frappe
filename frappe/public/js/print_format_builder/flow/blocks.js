@@ -28,7 +28,8 @@ export function list_blocks(layout, doctype) {
 const zone_text = (zone, place) => (zone.label ? `${zone.label} (${place})` : place);
 
 function block_name(df, doctype) {
-	if (df.fieldtype === "Static Text") return shorten(df.text) || __("Text");
+	if (df.fieldtype === "Static Text")
+		return shorten(with_labels(df.text, doctype)) || __("Text");
 	if (df.fieldtype === "Barcode")
 		return df.barcode_format === "QR" || is_qr_barcode_options(df.options)
 			? __("QR Code")
@@ -36,6 +37,11 @@ function block_name(df, doctype) {
 	if (df.custom) return df.label || __(df.fieldtype);
 	return df.label || frappe.meta.get_label(doctype, df.fieldname) || df.fieldname;
 }
+
+const with_labels = (text, doctype) =>
+	String(text || "").replace(/{(\w+)}/g, (tag, fieldname) =>
+		frappe.meta.has_field(doctype, fieldname) ? frappe.meta.get_label(doctype, fieldname) : tag
+	);
 
 function shorten(text) {
 	const line = String(text || "")

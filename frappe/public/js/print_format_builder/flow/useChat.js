@@ -11,9 +11,33 @@ const APPENDED = [
 ];
 const QUOTE = /\n\n((?:> [^\n]*\n?)+)$/;
 const STEP_LABELS = {
-	read_screen: [__("Reading the print format"), __("Read the print format")],
-	load_skill: [__("Reading the print format guide"), __("Read the print format guide")],
+	read_screen: [
+		__("Reading the print format"),
+		__("Read the print format"),
+		__("Could not read the print format"),
+	],
+	load_skill: [
+		__("Reading the print format guide"),
+		__("Read the print format guide"),
+		__("Could not read the print format guide"),
+	],
+	describe: [
+		__("Checking the fields"),
+		__("Checked the fields"),
+		__("Could not check the fields"),
+	],
+	read_records: [
+		__("Reading records"),
+		__("Read some records"),
+		__("Could not read the records"),
+	],
 };
+const EDIT_LABELS = [
+	__("Changing the print format"),
+	__("Changed the print format"),
+	__("Could not change the print format"),
+];
+const OTHER_LABELS = [__("Working"), __("Finished a step"), __("A step did not work")];
 
 function user_turn(content) {
 	const parts = Array.isArray(content) ? content : [{ type: "text", text: content }];
@@ -68,13 +92,12 @@ export function useChat({ page, stored_session, on_session }) {
 
 	function add_step(call) {
 		const edits = call.name === "call_api" && call.arguments?.method === EDIT_METHOD;
-		const [doing, done] = edits
-			? [__("Changing the print format"), __("Changed the print format")]
-			: STEP_LABELS[call.name] || [];
+		const [doing, done, failed] = edits ? EDIT_LABELS : STEP_LABELS[call.name] || OTHER_LABELS;
 		const step = {
 			role: "step",
-			doing: doing || __("Working"),
-			done: done || frappe.unscrub(call.name),
+			running: doing,
+			done,
+			failed,
 			state: "running",
 			edits,
 		};
