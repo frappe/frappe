@@ -173,12 +173,18 @@ frappe.listview_settings["Print Format"] = {
 					if (doc.print_format_builder_beta) {
 						if (values.start_with === "Flow") {
 							const file = values.flow_sample ? sample.name : null;
-							const message = file
-								? __("Make it look like the attached sample.")
-								: __("Design a print format for {0}", [__(doc.doc_type)]);
+							const target = [saved.name, __(doc.doc_type), values.flow_message];
+							const message = values.flow_message
+								? __("Design the print format {0} for {1}: {2}", target)
+								: file
+								? __(
+										"Design the print format {0} for {1} like the attached sample",
+										target
+								  )
+								: __("Design the print format {0} for {1}", target);
 							frappe.provide("frappe.printing").flow_request = {
 								print_format: saved.name,
-								message: values.flow_message || message,
+								message,
 								file,
 							};
 						}

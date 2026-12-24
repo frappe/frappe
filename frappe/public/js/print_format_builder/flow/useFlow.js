@@ -22,6 +22,9 @@ const SETTINGS = [
 
 const can_chat = () => frappe.flow.is_enabled() && frappe.model.can_create("Flow Session");
 
+const NEW_FORMAT =
+	" It was just created and shows only the default list of fields, which nobody chose. Design the whole layout now with one edit that replaces it: pick the fields a reader of this document needs and leave out the rest. Do not ask which ones; the user will say what to change after they see it.";
+
 export const EDIT_METHOD = "frappe.printing.doctype.print_format.print_format.edit_draft";
 const HOW_TO_CHANGE = `Load the print-formats skill and the files it names. Then call call_api with method ${EDIT_METHOD} and args {"name": the print format, "edits": [...]}. It changes the draft that the Print Format Editor shows: the user can undo it there, and nothing prints differently until they click Save & Apply. Never change the Print Format record another way while it is open.
 Don't ask before you call it; ask only for a fact you need and cannot find, or when the request could mean very different things. A block quoted in the message, such as "Customer Name (Section 2, column 1, block 2)", is the only one to change: leave every other block and all settings as they are.
@@ -50,6 +53,7 @@ export function useFlow({
 	const open = ref(false);
 	const ready = ref(can_chat());
 	const first_request = ref(null);
+	const is_new = ref(false);
 	const chat_key = `pfb:flow_chat:${name}`;
 	const chat_state = ref("");
 	const adopting = ref(0);
@@ -69,7 +73,11 @@ export function useFlow({
 	});
 
 	const page = computed(() => ({
-		context: `Print format ${print_format.value.name}, open in the Print Format Editor. Call read_screen before you change it.`,
+		context: `Print format ${
+			print_format.value.name
+		}, open in the Print Format Editor. Call read_screen before you change it.${
+			is_new.value ? NEW_FORMAT : ""
+		}`,
 		blocks: selected.value.map(({ node, name, label }) => ({
 			name,
 			label,
@@ -128,6 +136,7 @@ export function useFlow({
 		clear_selection();
 		needs_setup.value = false;
 		has_draft.value = true;
+		is_new.value = false;
 		await load_letterhead();
 		await nextTick();
 		dirty.value = false;
@@ -155,6 +164,7 @@ export function useFlow({
 	}
 	function start(request) {
 		first_request.value = request;
+		is_new.value = true;
 		show();
 	}
 
