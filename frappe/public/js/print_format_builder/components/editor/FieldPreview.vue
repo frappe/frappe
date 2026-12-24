@@ -73,6 +73,11 @@
 				:src="preview_doc[df.fieldname]"
 				:alt="df.label || df.fieldname"
 			/>
+			<img
+				v-else-if="df.fieldtype == 'Signature' && preview_doc[df.fieldname]"
+				:src="preview_doc[df.fieldname]"
+				:alt="df.label || df.fieldname"
+			/>
 			<a
 				v-else-if="df.fieldtype == 'Attach' && preview_doc[df.fieldname]"
 				:href="preview_doc[df.fieldname]"
