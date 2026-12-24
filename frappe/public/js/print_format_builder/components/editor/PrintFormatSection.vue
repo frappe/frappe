@@ -268,7 +268,8 @@ function field_has_content(f) {
 		return value != null && value !== "";
 	}
 	if (f.fieldtype === "Repeater") return !!(f.source && doc[f.source]?.length);
-	if (f.fieldtype === "Table") return !!(doc[f.fieldname]?.length && f.table_columns?.length);
+	if (f.fieldtype === "Table")
+		return !!(store.printed_rows(f).length && f.table_columns?.length);
 	const value = doc[f.fieldname];
 	return Array.isArray(value) ? value.length > 0 : !!value;
 }

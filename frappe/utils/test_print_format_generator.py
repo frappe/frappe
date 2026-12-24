@@ -783,6 +783,28 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		flood = [f"doc.idx == {i}" for i in range(MAX_CONDITIONS + 50)]
 		self.assertEqual(len(check_conditions("ToDo", todo.name, flood)), MAX_CONDITIONS)
 
+	def test_check_conditions_lists_the_rows_that_print(self):
+		"""A row condition answers with the rows the print keeps: a broken one keeps every
+		row, and anything that is not a table of the document is ignored."""
+		from frappe.utils.print_format_generator import check_conditions
+
+		contact = self._make_contact_with_email()
+		result = check_conditions(
+			"Contact",
+			contact.name,
+			[],
+			[
+				["email_ids", "row.email_id == 'pfg@example.com'"],
+				["email_ids", "row.email_id == 'other@example.com'"],
+				["email_ids", "row.nope("],
+				["first_name", "row.idx"],
+			],
+		)
+		self.assertEqual(result["row.email_id == 'pfg@example.com'"], {"rows": {"email_ids": [0]}})
+		self.assertEqual(result["row.email_id == 'other@example.com'"], {"rows": {"email_ids": []}})
+		self.assertEqual(result["row.nope("], {"rows": {"email_ids": [0]}})
+		self.assertNotIn("row.idx", result)
+
 	# ------------------------------------------------------------------ #
 	# PrintFormatGenerator: section / zone rendering
 	# ------------------------------------------------------------------ #

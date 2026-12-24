@@ -535,23 +535,38 @@ MAX_CONDITIONS = 200
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def check_conditions(doctype: str, name: str, conditions: list[str] | str):
+def check_conditions(
+	doctype: str, name: str, conditions: list[str] | str, row_conditions: list[list[str]] | str | None = None
+):
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
-	distinct expressions are evaluated per call."""
+	distinct expressions are evaluated per call. Each [table fieldname, expression] pair in
+	row_conditions adds "rows": {table: [positions of the rows that print]} to its expression."""
 	frappe.has_permission("Print Format", "write", throw=True)
 	conditions = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
+	row_conditions = frappe.parse_json(row_conditions) or []
 	if not all(isinstance(v, str) for v in (doctype, name)) or not isinstance(conditions, list):
 		frappe.throw(_("Invalid arguments"), frappe.ValidationError)
 	conditions = list(dict.fromkeys(c for c in conditions if c.strip() and len(c) <= 2000))[:MAX_CONDITIONS]
 	doc = frappe.read_doc(doctype, name)
 	eval_locals = condition_locals(doc, frappe.get_cached_doc("Print Settings"))
-	out = {}
-	for condition in conditions:
+
+	def evaluate(condition, eval_locals):
 		try:
-			out[condition] = {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
+			return {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
 		except Exception:
-			out[condition] = {"error": _("This condition could not be evaluated")}
+			return {"error": _("This condition could not be evaluated")}
+
+	out = {condition: evaluate(condition, eval_locals) for condition in conditions}
+	tables = {df.fieldname for df in doc.meta.get_table_fields()}
+	for table, condition in row_conditions[:MAX_CONDITIONS]:
+		if table not in tables or len(condition) > 2000:
+			continue
+		out.setdefault(condition, {}).setdefault("rows", {})[table] = [
+			position
+			for position, row in enumerate(doc.get(table))
+			if evaluate(condition, {**eval_locals, "row": row.as_dict()}).get("visible", True)
+		]
 	return out
 
 

@@ -9,7 +9,11 @@
 					v-for="(col, ci) in df.table_columns"
 					:key="col.fieldname"
 					class="column-header"
-					:class="{ 'column-value--merged': has_merge(col) }"
+					:class="{
+						'column-value--merged': has_merge(col),
+						'column--hidden': !column_prints(col),
+					}"
+					:title="column_title(col)"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
 					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
@@ -27,15 +31,19 @@
 		</thead>
 		<tbody>
 			<tr
-				v-for="(row, i) in (preview_doc[df.fieldname] || []).slice(0, 4)"
+				v-for="({ row, i }, ri) in printed_rows.slice(0, 4)"
 				:key="i"
-				:class="i % 2 === 0 ? 'odd' : 'even'"
+				:class="ri % 2 === 0 ? 'odd' : 'even'"
 			>
 				<td
 					v-for="col in df.table_columns"
 					:key="col.fieldname"
 					class="column-value"
-					:class="{ 'column-value--merged': has_merge(col) }"
+					:class="{
+						'column-value--merged': has_merge(col),
+						'column--hidden': !column_prints(col),
+					}"
+					:title="column_title(col)"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
 					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
@@ -100,13 +108,7 @@
 	<div v-if="!preview_doc[df.fieldname]?.length" class="text-muted pfb-table-note">
 		{{ __("No rows") }}
 	</div>
-	<div v-else-if="preview_doc[df.fieldname].length > 4" class="text-muted pfb-table-note">
-		{{
-			__("+ {0} more rows in this document — all print in the real output", [
-				preview_doc[df.fieldname].length - 4,
-			])
-		}}
-	</div>
+	<div v-else-if="rows_note(4)" class="text-muted pfb-table-note">{{ rows_note(4) }}</div>
 </template>
 
 <script setup>
@@ -131,7 +133,13 @@ const {
 	cell_image,
 	thumb_box,
 	thumb,
+	printed_rows,
+	rows_note,
 } = useFieldFormat(props, store, preview_doc);
+
+const column_prints = (col) => store.is_visible(col.column_condition);
+const column_title = (col) =>
+	column_prints(col) ? null : __("Hidden by its visibility condition");
 
 const { start: start_column_resize } = useColumnResize();
 
@@ -161,6 +169,10 @@ function start_col_resize(e, ci) {
 
 .column-header {
 	position: relative;
+}
+
+.column--hidden {
+	opacity: 0.35;
 }
 
 .col-resize-handle {
