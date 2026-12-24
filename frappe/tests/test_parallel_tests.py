@@ -293,32 +293,26 @@ class TestParallelTests(UnitTestCase):
 				)
 				self.assertEqual(fake_dbman.drop_database.call_count, 2)
 
-			fake_pg_conn, fake_pg_drop, fake_pg_owner = MagicMock(), MagicMock(), MagicMock()
+			fake_pg_conn = MagicMock()
 			fake_pg_setup = ModuleType("frappe.database.postgres.setup_db")
 			fake_pg_setup.get_root_connection = lambda: fake_pg_conn
-			fake_pg_setup._get_server_version = lambda _conn: 160000
-			fake_pg_setup._drop_database = fake_pg_drop
-			fake_pg_setup._set_database_owner = fake_pg_owner
-			fake_psycopg = ModuleType("psycopg")
-			fake_psycopg.sql = MagicMock()
+
+			def pg_statements(start: str) -> int:
+				return sum(call.args[0].startswith(start) for call in fake_pg_conn.sql.call_args_list)
+
 			pg_workers: list[WorkerSite] = []
 			pg_creds: dict[str, str | None] = {}
 			with (
 				patch("frappe.testing.parallel._start_ephemeral_redis", side_effect=fake_start_redis),
-				patch.dict(
-					sys.modules, {"psycopg": fake_psycopg, "frappe.database.postgres.setup_db": fake_pg_setup}
-				),
+				patch.dict(sys.modules, {"frappe.database.postgres.setup_db": fake_pg_setup}),
 				patch.object(frappe, "init"),
 				patch.object(frappe, "destroy"),
 			):
 				provision_worker_sites("pg1.local", 3, sites_path, temp_sites, root, pg_workers, pg_creds)
-				self.assertEqual(
-					(len(pg_workers), fake_pg_conn.execute_query.call_count, fake_pg_owner.call_count),
-					(3, 2, 2),
-				)
+				self.assertEqual((len(pg_workers), pg_statements("CREATE DATABASE")), (3, 2))
 				self.assertTrue(all(ws.db_user is None for ws in pg_workers[1:]))
 				cleanup_worker_sites(pg_workers, sites_path, "pg1.local", root_creds=pg_creds)
-				self.assertEqual(fake_pg_drop.call_count, 2)
+				self.assertEqual(pg_statements("DROP DATABASE"), 2)
 
 	def test_filter_mariadb_dump_strips_sandbox_and_definer(self):
 		src = io.BytesIO(
