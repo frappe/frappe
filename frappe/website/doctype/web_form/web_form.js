@@ -1190,7 +1190,11 @@ function open_page_preview(frm) {
 	const url = () => `/${frm.doc.route}/new?preview=1`;
 	// an unpublished form gets no route on save, so the preview would be a 404
 	if (!frm.doc.route) {
-		frappe.msgprint(__("Set a Route in Settings to preview this web form."));
+		frappe.msgprint({
+			title: __("Route Required"),
+			message: __("Set a Route in Settings to preview this web form."),
+			indicator: "orange",
+		});
 		return;
 	}
 	if (!frm.is_new() && !frm.is_dirty()) {
