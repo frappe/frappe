@@ -174,15 +174,16 @@ class TestRenameDoc(IntegrationTestCase):
 		self.assertEqual(merged_todo_doc.priority, second_todo_doc.priority)
 
 	def test_merge_after_assignment_is_removed(self):
-		unassigned, assigned = (
-			frappe.get_doc(doctype=self.test_doctype, description="merge").insert().name for _ in range(2)
-		)
 		user = "test@example.com"
-		for name in (unassigned, assigned):
-			assign_to.add({"doctype": self.test_doctype, "name": name, "assign_to": [user]})
-		assign_to.remove(self.test_doctype, unassigned, user)
+		with self.set_user(user):
+			unassigned, assigned = (
+				frappe.get_doc(doctype=self.test_doctype, description="merge").insert().name for _ in range(2)
+			)
+			for name in (unassigned, assigned):
+				assign_to.add({"doctype": self.test_doctype, "name": name, "assign_to": [user]})
+			assign_to.remove(self.test_doctype, unassigned, user)
 
-		frappe.rename_doc(self.test_doctype, unassigned, assigned, merge=True, force=True)
+			frappe.rename_doc(self.test_doctype, unassigned, assigned, merge=True, force=True)
 
 		self.assertFalse(frappe.db.exists(self.test_doctype, unassigned))
 		self.assertEqual(
