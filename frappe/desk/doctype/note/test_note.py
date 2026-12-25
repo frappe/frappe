@@ -79,6 +79,7 @@ class TestNote(FrappeTestCase):
 		# self.assertTrue(('title', 'test note', 'test note 1'), data['changed'])
 		# self.assertTrue(('content', 'test note content', '1'), data['changed'])
 
+<<<<<<< HEAD
 
 class TestMarkAsSeen(FrappeAPITestCase):
 	def login(self, user: str) -> str:
@@ -115,3 +116,18 @@ class TestMarkAsSeen(FrappeAPITestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(self.stored_session_data(sid), session_data)
 		self.assertEqual(frappe.get_doc("Note", note.name).seen_by[0].user, user)
+=======
+	def test_pasted_image_is_saved_as_file(self):
+		png = (
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+		)
+		note = frappe.get_doc(
+			doctype="Note", title="image note", content=f'<p><img src="data:image/png;base64,{png}"></p>'
+		).insert()
+
+		self.assertNotIn("data:", note.content)
+		self.assertRegex(note.content, r'<img src="/private/files/[^"]+\.png')
+		self.assertTrue(
+			frappe.db.exists("File", {"attached_to_doctype": "Note", "attached_to_name": note.name})
+		)
+>>>>>>> 0e199e7 (Merge pull request #46523 from akhtarmohsin/fix-note-image-lost-on-save)
