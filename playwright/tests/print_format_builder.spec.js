@@ -133,7 +133,9 @@ function tree_row(page, label) {
 }
 
 async function click_section_insert(insert) {
-	await insert.hover();
+	await insert.scrollIntoViewIfNeeded();
+	const { x, y, width, height } = await insert.boundingBox();
+	await insert.page().mouse.move(x + width / 4, y + height / 2);
 	await insert.locator(".section-insert-btn").click();
 }
 

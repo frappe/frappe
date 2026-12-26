@@ -1,7 +1,15 @@
 <template>
-	<div class="section-insert">
-		<div class="section-insert-line"></div>
-		<button class="section-insert-btn" @click="$emit('insert')">
+	<div
+		class="section-insert"
+		:class="{ 'section-insert--floating': floating, 'section-insert--open': at }"
+		:style="floating && { marginTop: `${-overlap}px` }"
+	>
+		<div class="section-insert-line" :style="at && { top: `${at.y}px` }"></div>
+		<button
+			class="section-insert-btn"
+			:style="at && { left: `${at.x}px`, top: `${at.y}px` }"
+			@click="$emit('insert')"
+		>
 			<span v-html="frappe.utils.icon('plus', 'xs')"></span>
 			{{ __("Add Section") }}
 		</button>
@@ -10,6 +18,11 @@
 </template>
 
 <script setup>
+defineProps({
+	floating: Boolean,
+	overlap: { type: Number, default: 0 },
+	at: { type: Object, default: null },
+});
 defineEmits(["insert"]);
 </script>
 
@@ -54,5 +67,34 @@ defineEmits(["insert"]);
 .section-insert:hover .section-insert-btn {
 	border-color: var(--gray-400);
 	color: var(--text-color);
+}
+
+.section-insert--floating {
+	position: relative;
+	z-index: 4;
+	height: 0;
+	pointer-events: none;
+}
+
+.section-insert--open {
+	opacity: 1;
+}
+
+.section-insert--floating .section-insert-line {
+	position: absolute;
+	inset-inline: 0;
+}
+
+.section-insert--floating .section-insert-line:last-child {
+	display: none;
+}
+
+.section-insert--floating .section-insert-btn {
+	position: absolute;
+	transform: translateY(-50%);
+}
+
+.section-insert--open .section-insert-btn {
+	pointer-events: auto;
 }
 </style>
