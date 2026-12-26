@@ -249,6 +249,25 @@ class CustomizeForm(Document):
 		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
+		# the schema update commits every change before it fails, so keep the rows to put back
+		customizations = {
+			"Custom Field": {"dt": self.doc_type},
+			"Property Setter": {"doc_type": self.doc_type},
+			"DocType Link": {"parent": self.doc_type, "custom": 1},
+			"DocType Action": {"parent": self.doc_type, "custom": 1},
+			"DocType State": {"parent": self.doc_type, "custom": 1},
+			"Translation": {"source_text": self.doc_type},
+			"DocType Layout Field": {
+				"parent": (
+					"in",
+					frappe.get_all("DocType Layout", {"document_type": self.doc_type}, pluck="name"),
+				)
+			},
+		}
+		started = frappe.utils.now_datetime()
+		previous = {
+			doctype: frappe.get_all(doctype, filters, "*") for doctype, filters in customizations.items()
+		}
 		self.update_custom_fields()
 		self.set_property_setters()
 		self.set_name_translation()
@@ -259,6 +278,25 @@ class CustomizeForm(Document):
 			try:
 				frappe.db.updatedb(self.doc_type)
 			except Exception as e:
+				frappe.db.rollback()
+				removed = {row.name for row in previous["Custom Field"]} - set(
+					frappe.get_all("Custom Field", {"dt": self.doc_type}, pluck="name")
+				)
+				for doctype, filters in customizations.items():
+					frappe.db.delete(doctype, filters)
+					for row in previous[doctype]:
+						frappe.get_doc(doctype=doctype, **row).db_insert()
+				frappe.db.delete(
+					"Deleted Document",
+					{
+						"deleted_doctype": "Custom Field",
+						"deleted_name": ("in", list(removed)),
+						"creation": (">=", started),
+					},
+				)
+				frappe.db.updatedb(self.doc_type)
+				frappe.db.commit()
+				frappe.translate.clear_cache()
 				if frappe.db.is_db_table_size_limit(e):
 					frappe.throw(
 						_("You have hit the row size limit on database table: {0}").format(
@@ -517,7 +555,12 @@ class CustomizeForm(Document):
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
 
-		d.insert()
+		# save_customization updates the schema after every check, as this DDL would commit the field
+		frappe.flags.in_create_custom_fields = True
+		try:
+			d.insert()
+		finally:
+			frappe.flags.in_create_custom_fields = False
 		df.fieldname = d.fieldname
 
 		if df.get("in_global_search"):

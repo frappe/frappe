@@ -238,7 +238,18 @@ class CustomField(Document):
 		# clear cache and update the schema
 		if not frappe.flags.in_create_custom_fields:
 			frappe.clear_cache(doctype=self.dt)
-			frappe.db.updatedb(self.dt)
+			try:
+				frappe.db.updatedb(self.dt)
+			except Exception:
+				# the schema update commits this field before it fails, so put the previous one back
+				frappe.db.rollback()
+				if previous := self.get_doc_before_save():
+					previous.db_update()
+				else:
+					frappe.db.delete(self.doctype, self.name)
+				frappe.db.updatedb(self.dt)
+				frappe.db.commit()
+				raise
 
 	def on_trash(self):
 		# check if Admin owned field
