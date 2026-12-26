@@ -4,10 +4,21 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls v-if="!$store.needs_setup.value" />
+		<PrintFormatControls v-if="!$store.needs_setup.value && show_controls" />
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
+				<button
+					type="button"
+					class="es-button"
+					data-variant="ghost"
+					data-size="sm"
+					data-icon-button="true"
+					:title="show_controls ? __('Hide fields panel') : __('Show fields panel')"
+					:aria-pressed="show_controls"
+					@click="toggle_controls"
+					v-html="frappe.utils.icon('panel-left', 'sm')"
+				></button>
 				<div class="canvas-toolbar-center">
 					<DeskControl
 						v-if="doc_picker_df"
@@ -52,7 +63,10 @@
 						:title="__('Zoom')"
 					>
 						<span class="es-button__label">{{ canvas_zoom }}%</span>
-						<span v-html="frappe.utils.icon('chevron-down', 'xs')"></span>
+						<span
+							class="canvas-zoom-icon"
+							v-html="frappe.utils.icon('chevron-down', 'xs')"
+						></span>
 					</button>
 				</div>
 			</div>
@@ -130,6 +144,7 @@ import { computed, nextTick, ref, onMounted, onUnmounted, provide, watch } from 
 const props = defineProps(["print_format_name"]);
 
 const ZOOM_KEY = "pfb_canvas_zoom";
+const CONTROLS_KEY = "pfb_hide_controls";
 const ZOOM_LEVELS = [50, 60, 70, 80, 90, 100, 125, 150];
 
 let show_preview = ref(false);
@@ -491,6 +506,13 @@ function handle_keydown(e) {
 	}
 }
 
+const show_controls = ref(!localStorage.getItem(CONTROLS_KEY));
+function toggle_controls() {
+	show_controls.value = !show_controls.value;
+	if (show_controls.value) localStorage.removeItem(CONTROLS_KEY);
+	else localStorage.setItem(CONTROLS_KEY, "1");
+}
+
 function nearest_zoom(value) {
 	return ZOOM_LEVELS.reduce((best, z) =>
 		Math.abs(z - value) < Math.abs(best - value) ? z : best
@@ -699,7 +721,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-toolbar-right {
 	flex-shrink: 0;
-	margin-left: auto;
+	margin-inline-start: auto;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -707,6 +729,10 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-zoom-trigger {
 	font-variant-numeric: tabular-nums;
+}
+
+.canvas-zoom-icon {
+	display: flex;
 }
 
 /* ── Canvas scroll area ──────────────────────────────────── */
@@ -721,7 +747,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 }
 
 .pfb-viewing-restore {
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .print-format-container.pfb-viewing {

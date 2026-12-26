@@ -119,6 +119,8 @@
 								data-icon-button="true"
 								:title="__('Remove column')"
 								@click.stop="remove_column(i)"
+								@keydown.enter.stop
+								@keydown.space.stop
 								v-html="frappe.utils.icon('x', 'xs')"
 							></button>
 							<div class="empty-drop-zone-hint">
@@ -445,14 +447,14 @@ function remove_column(index) {
 
 .section-drag-handle {
 	cursor: grab;
-	color: var(--gray-400);
+	color: var(--gray-600);
 	display: flex;
 	align-items: center;
 	padding: 2px;
 }
 
 .section-drag-handle:hover {
-	color: var(--gray-600);
+	color: var(--gray-800);
 }
 
 .input-section-label {
@@ -460,6 +462,7 @@ function remove_column(index) {
 	border-radius: var(--radius);
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
+	color: inherit;
 	background: transparent;
 	padding: 2px 4px;
 	flex: 1;
@@ -479,7 +482,7 @@ function remove_column(index) {
 .input-section-label::placeholder {
 	font-style: italic;
 	font-weight: normal;
-	color: var(--gray-400);
+	color: var(--gray-700);
 }
 
 /* Section title — hidden in editor (toolbar shows it), revealed via parent :deep() */
@@ -595,7 +598,7 @@ function remove_column(index) {
 }
 
 .empty-drop-zone-hint {
-	color: var(--gray-500);
+	color: var(--gray-700);
 }
 
 .empty-col-remove {
@@ -607,7 +610,8 @@ function remove_column(index) {
 	pointer-events: auto;
 }
 
-.empty-drop-zone:hover .empty-col-remove {
+.empty-drop-zone:hover .empty-col-remove,
+.empty-col-remove:focus-visible {
 	opacity: 1;
 }
 

@@ -52,6 +52,10 @@
 						<div
 							class="pfb-field-row"
 							:title="element.fieldname"
+							role="button"
+							tabindex="0"
+							@keydown.enter.self.prevent="$event.currentTarget.click()"
+							@keydown.space.self.prevent="$event.currentTarget.click()"
 							@click="add_to_layout(element)"
 						>
 							<span class="pfb-field-label">{{ element.label }}</span>
@@ -787,12 +791,15 @@ watch(activeTab, (tab) => {
 
 // ── computed: misc ─────────────────────────────────────────
 // ── lifecycle ──────────────────────────────────────────────
+const tablist_observer = new ResizeObserver(move_indicator);
 onMounted(() => {
+	tablist_observer.observe(tablist.value);
 	document.addEventListener("keydown", handle_slash_key);
 	nextTick(move_indicator);
 });
 
 onUnmounted(() => {
+	tablist_observer.disconnect();
 	document.removeEventListener("keydown", handle_slash_key);
 });
 
@@ -818,8 +825,14 @@ function handle_slash_key(e) {
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	border-right: 1px solid var(--border-color);
+	border-inline-end: 1px solid var(--border-color);
 	background: var(--fg-color);
+}
+
+@media (max-width: 1200px) {
+	.pfb-sidebar {
+		width: 220px;
+	}
 }
 
 /* the tab bar itself is styled by espresso/components/tabs.css; the sidebar is
@@ -870,12 +883,16 @@ function handle_slash_key(e) {
 	background: var(--surface-gray-2);
 }
 
+.pfb-search-wrap:focus-within {
+	box-shadow: var(--focus-default);
+}
+
 /* the field is a plain fill, so the shortcut badge sits on the panel colour to stay legible */
 .pfb-search-kbd {
 	flex-shrink: 0;
 	font-family: inherit;
 	font-size: var(--text-tiny);
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-6);
 	/* a hint, not a control: an outline on the field's own fill, never a white chip */
 	background: transparent;
 	border: 1px solid var(--outline-gray-2);
@@ -886,11 +903,12 @@ function handle_slash_key(e) {
 }
 
 .pfb-search-icon {
+	display: flex;
 	flex-shrink: 0;
 	/* frappe icons paint with --icon-stroke, which the desk sets to gray-700;
 	   `color` alone leaves the glyph almost black next to the placeholder */
-	--icon-stroke: var(--ink-gray-4);
-	color: var(--ink-gray-4);
+	--icon-stroke: var(--ink-gray-5);
+	color: var(--ink-gray-5);
 }
 
 .pfb-search {
@@ -905,7 +923,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-search::placeholder {
-	color: var(--ink-gray-3);
+	color: var(--ink-gray-6);
 }
 
 /* ── Group label ─────────────────────────────────────────── */
@@ -950,8 +968,8 @@ function handle_slash_key(e) {
 
 .pfb-field-type {
 	font-size: var(--text-tiny);
-	color: var(--ink-gray-4);
-	padding: 2px 6px;
+	color: var(--ink-gray-6);
+	padding: 2px 0;
 	white-space: nowrap;
 	flex-shrink: 0;
 }
@@ -989,6 +1007,11 @@ function handle_slash_key(e) {
 	outline: none;
 }
 
+.pfb-tree-row.active:focus-visible {
+	outline: 2px solid var(--ink-gray-5);
+	outline-offset: -2px;
+}
+
 .pfb-tree-row.active {
 	font-weight: 500;
 }
@@ -998,7 +1021,7 @@ function handle_slash_key(e) {
 }
 
 .pfb-tree-row--conditional .pfb-tree-label {
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-6);
 }
 
 .pfb-tree-chevron {
@@ -1011,7 +1034,7 @@ function handle_slash_key(e) {
 	border: none;
 	background: transparent;
 	cursor: pointer;
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-5);
 	flex-shrink: 0;
 	transition: transform 0.12s ease;
 }
@@ -1028,7 +1051,7 @@ function handle_slash_key(e) {
 .pfb-tree-icon {
 	display: flex;
 	align-items: center;
-	color: var(--ink-gray-4);
+	color: var(--ink-gray-5);
 	flex-shrink: 0;
 }
 
@@ -1054,17 +1077,17 @@ function handle_slash_key(e) {
 }
 
 .pfb-tree-eye {
-	--icon-stroke: var(--ink-gray-4);
+	--icon-stroke: var(--ink-gray-5);
 }
 
 /* a level of nesting is padding inside the row, so the row still spans the panel */
 .pfb-tree-children > .pfb-tree-row,
 .pfb-tree-children > .pfb-tree-node > .pfb-tree-row {
-	padding-left: 32px;
+	padding-inline-start: 32px;
 }
 
 .pfb-tree-children .pfb-tree-children > .pfb-tree-row {
-	padding-left: 56px;
+	padding-inline-start: 56px;
 }
 
 /* an empty column is a drop target only while a drag is running */
@@ -1075,7 +1098,7 @@ body.pfb-dragging .pfb-tree-fields {
 /* single-column sections have no Column row, so their fields sit directly
    under the section instead of indenting past a row that isn't there */
 .pfb-tree-children .pfb-tree-children.pfb-tree-fields--flush > .pfb-tree-row {
-	padding-left: 32px;
+	padding-inline-start: 32px;
 }
 
 .pfb-field-group {

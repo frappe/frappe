@@ -9,15 +9,14 @@
 					@select="(o) => (print_format.font = o.value)"
 				/>
 			</InspectorRow>
-			<InspectorRow :label="__('Font size')">
-				<input
-					type="number"
-					class="form-control form-control-sm pfb-insp-input"
-					placeholder="14"
-					:value="print_format.font_size"
-					@change="(e) => (print_format.font_size = parseFloat(e.target.value) || 14)"
-				/>
-			</InspectorRow>
+			<StepperRow
+				:label="__('Font size')"
+				:model-value="print_format.font_size || null"
+				:base="14"
+				placeholder="14"
+				allow-empty
+				@update:model-value="(v) => (print_format.font_size = v || 14)"
+			/>
 			<InspectorRow v-for="c in color_settings" :key="c.fieldname" :label="c.label">
 				<ColorInput
 					:fieldname="c.fieldname"
@@ -35,15 +34,14 @@
 
 		<InspectorSection :label="__('Page')">
 			<InspectorRow :label="__('Paper size')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="layout.page?.size || ''"
 					@change="set_page('size', $event.target.value)"
 				>
 					<option v-for="p in paper_sizes" :key="p.value" :value="p.value">
 						{{ p.label }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<template v-if="layout.page?.size === 'Custom'">
 				<StepperRow
@@ -66,14 +64,13 @@
 				/>
 			</template>
 			<InspectorRow :label="__('Orientation')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="layout.page?.orientation || 'Portrait'"
 					@change="set_page('orientation', $event.target.value)"
 				>
 					<option value="Portrait">{{ __("Portrait") }}</option>
 					<option value="Landscape">{{ __("Landscape") }}</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<SpacingRow
 				:label="__('Margins (mm)')"
@@ -113,11 +110,7 @@
 						></span>
 					</span>
 				</template>
-				<select
-					class="form-control form-control-sm pfb-insp-select"
-					:value="renderer"
-					@change="set_renderer($event.target.value)"
-				>
+				<SelectInput :value="renderer" @change="set_renderer($event.target.value)">
 					<option value="chrome" :disabled="has_typst_block">
 						{{ __("Chromium") }}
 					</option>
@@ -127,18 +120,17 @@
 					<option value="Typst" :disabled="typst_blockers.length > 0">
 						{{ __("Typst (fast)") }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<InspectorRow v-if="renderer === 'Typst'" :label="__('PDF standard')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
+				<SelectInput
 					:value="print_format.pdf_standard || ''"
 					@change="print_format.pdf_standard = $event.target.value"
 				>
 					<option value="">{{ __("None") }}</option>
 					<option value="PDF/A-2b">PDF/A-2b</option>
 					<option value="PDF/A-3b">PDF/A-3b</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 			<InspectorRow :label="__('Letter head')">
 				<DeskControl
@@ -148,14 +140,14 @@
 				/>
 			</InspectorRow>
 			<InspectorRow :label="__('Page numbers')">
-				<select
-					class="form-control form-control-sm pfb-insp-select"
-					v-model="print_format.page_number"
+				<SelectInput
+					:value="print_format.page_number"
+					@change="print_format.page_number = $event.target.value"
 				>
 					<option v-for="p in page_number_positions" :value="p.value">
 						{{ p.label }}
 					</option>
-				</select>
+				</SelectInput>
 			</InspectorRow>
 		</InspectorSection>
 
@@ -206,6 +198,7 @@ import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import Autocomplete from "../../vue-components/Autocomplete.vue";
 import ToggleRow from "./inspector/ToggleRow.vue";
 import InspectorRow from "./inspector/InspectorRow.vue";
+import SelectInput from "./inspector/SelectInput.vue";
 import SpacingRow from "./inspector/SpacingRow.vue";
 import InspectorSection from "./inspector/InspectorSection.vue";
 import ColorInput from "./inspector/ColorInput.vue";
@@ -362,10 +355,6 @@ onMounted(() => {
 .pfb-hint-icon {
 	display: inline-flex;
 	color: var(--ink-gray-6);
-}
-
-.pfb-settings :deep(.pfb-insp-row:not(.pfb-insp-row--toggle)) {
-	grid-template-columns: 104px 1fr;
 }
 
 .pfb-settings :deep(.frappe-control) {
