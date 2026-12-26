@@ -179,15 +179,21 @@ def _extract_pdf(data: bytes, max_ocr_pages: int | None = None) -> str:
 def _extract_pdf_page(page, ocr: bool = True) -> str:
 	parts = []
 
-	tables = page.find_tables()
-	for table in tables:
+	# find_tables() can return boxes partly or wholly outside the page.
+	tables = []
+	for table in page.find_tables():
+		bbox = _clip_bbox(table.bbox, page.bbox)
+		if bbox:
+			tables.append((table, bbox))
+
+	for table, _bbox in tables:
 		markdown = _table_to_markdown(table.extract())
 		if markdown:
 			parts.append(markdown)
 
 	body = page
-	for table in tables:
-		body = body.outside_bbox(table.bbox)
+	for _table, bbox in tables:
+		body = body.outside_bbox(bbox)
 	prose = _clean_pdf_text(body.extract_text() or "")
 	if prose:
 		parts.append(prose)
@@ -199,6 +205,15 @@ def _extract_pdf_page(page, ocr: bool = True) -> str:
 		parts.append(_ocr_image(_render_page_png(page)))
 
 	return "\n\n".join(part for part in parts if part)
+
+
+def _clip_bbox(bbox, bounds):
+	"""Intersect two (x0, top, x1, bottom) boxes; None if they do not overlap."""
+	x0, top = max(bbox[0], bounds[0]), max(bbox[1], bounds[1])
+	x1, bottom = min(bbox[2], bounds[2]), min(bbox[3], bounds[3])
+	if x0 >= x1 or top >= bottom:
+		return None
+	return (x0, top, x1, bottom)
 
 
 def _table_to_markdown(table) -> str:
