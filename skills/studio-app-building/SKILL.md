@@ -93,6 +93,8 @@ name one type.
   file to match `frappe.scrub(page_title)`.
 - In exported resource rows, fields such as `fields` and `filters` contain
   JSON-encoded strings.
+- Set `"data_source_version": "v2"` in the app JSON of a new app. An app
+  without the field runs its data sources as v1.
 
 ### Sync and run
 
@@ -176,6 +178,12 @@ is slow to produce, can time out, and loses all of the pages when one fails.
   fields before configuring a Document List or Document source. A list exposes
   `{{ source.data }}`. A document exposes `{{ source.doc }}`. Repeater children
   use `dataItem` for the current row.
+- The app's `data_source_version` selects the object behind each source. Read
+  it before you write a script. In v2, a list is a `useList` object, a document
+  a `useDoc` object, and an API Resource a `useCall` object: `submit(params)`
+  returns a promise and takes no callbacks, and an error has `message`, not
+  `messages`. In v1 they are the `createResource` family. The differences are in
+  `studio/frontend/docs/migrate-data-sources-to-v2.md`.
 - Filters accept `{"status": "Open"}` or `{"status": ["!=", "Closed"]}`.
   Use `["in", [...]]` for multiple values. Do not use a bare list.
 
@@ -273,14 +281,13 @@ uses.
 
 ```js
 import { ref, onMounted } from "vue"
-import { createListResource, toast } from "frappe-ui"
+import { useList, toast } from "frappe-ui"
 
 export default function setup({ router }) {
 	const search = ref("")
-	const tasks = createListResource({
+	const tasks = useList({
 		doctype: "ToDo",
 		fields: ["name", "description"],
-		auto: true,
 	})
 
 	function openTask(name) {
@@ -309,7 +316,7 @@ Studio differs from Vue in these points:
 - Vue and Frappe UI APIs are not injected. Import them, including `call` and
   `toast`.
 - The page renders nothing until an async `setup()` resolves. Load data with an
-  auto-fetching resource such as `createListResource` and return it. Use
+  auto-fetching composable such as `useList` and return it. Use
   `await` only if the page cannot render without the result.
 - Keep state in code instead of Studio variables.
 - Store shared code in the app's files and import it with `@app/...`. This

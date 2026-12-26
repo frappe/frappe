@@ -773,12 +773,21 @@ const useStudioStore = defineStore("store", () => {
 		if (!page) return
 		// re-resolve data sources with the new value, then re-run the page script so bindings that
 		// derive from a resource (e.g. refs seeded from note.doc via a watcher) re-bind to the new doc.
-		await pageScope.setPageResources(page, true)
+		await pageScope.setPageResources(page)
 		await pageScope.loadPageScript(page)
 	}, 300)
 
 	const codeStore = useCodeStore()
 	const pageScope = usePageScope()
+	watch(
+		() => activeApp.value?.data_source_version,
+		(version) => {
+			codeStore.dataSourceVersion = version
+			if (activePage.value) resetState()
+		},
+		// sync: the value must be set before the app's first page loads its data sources
+		{ immediate: true, flush: "sync" },
+	)
 	codeStore.setRouteObject(routeObject)
 	// Keep currentRoute as a ref so scripts can use router.currentRoute.value.
 	// A deep readonly proxy would unwrap it.
@@ -805,7 +814,7 @@ const useStudioStore = defineStore("store", () => {
 	// (studioPageScripts caches the latest setup).
 	async function setPageData(page: StudioPage) {
 		await pageScope.setPageVariables(page)
-		await pageScope.setPageResources(page, true)
+		await pageScope.setPageResources(page)
 	}
 
 	const variableConfigs = computed<Record<string, Variable>>(() => {

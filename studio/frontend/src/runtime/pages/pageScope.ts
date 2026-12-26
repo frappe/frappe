@@ -1,8 +1,9 @@
 import {
-	ref, computed, watch, reactive, toRefs, unref, isRef, shallowRef,
-	type ComputedRef, type WatchStopHandle, h,
+	ref, computed, reactive, toRefs, unref, isRef, shallowRef, effectScope,
+	type ComputedRef, h,
 } from "vue"
-import { createDocumentResource, createListResource, createResource, call } from "frappe-ui"
+import { createDataSource } from "@/runtime/pages/dataSources"
+import type { DataSourceOptions, DataSourceVersion } from "@/runtime/pages/dataSources/types"
 import { studioPageResources } from "@/runtime/data/studioResources"
 import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
@@ -16,9 +17,6 @@ import { getPathParts, isFunctionExpression, toOptionalChaining } from "@/runtim
 import type {
 	Filters,
 	Resource,
-	DocumentResource,
-	DocumentListResource,
-	APIResource,
 	DataResult,
 } from "@/runtime/types/Studio/StudioResource"
 import type { StudioPage } from "@/runtime/types/Studio/StudioPage"
@@ -31,6 +29,7 @@ import type { Router, RouteLocationNormalized } from "vue-router"
 export function createPageScope(
 	routeObject: Ref<ComputedRef | RouteLocationNormalized | undefined>,
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
+	dataSourceVersion: Ref<DataSourceVersion | undefined>,
 	registeredComponents: Record<string, any> = {},
 	socket: Socket | null = null,
 	boot?: Record<string, unknown>,
@@ -52,155 +51,31 @@ export function createPageScope(
 	const pageSetup = shallowRef<Function | null>(null)
 	const pageScriptVersion = ref(0)
 	const pageScriptReady = ref(false)
-	let resourceWatchers: WatchStopHandle[] = []
+	// Owns the watchers of the page's resources, so leaving the page stops them. Each load gets a new
+	// scope, and a load whose scope has stopped must not change the page.
+	let resourceScope = effectScope(true)
 
 	// RESOURCES
-	let pendingResources: Record<string, any> | null = null
-	async function setPageResources(
-		page: StudioPage,
-		setResourceConfig: boolean = false,
-		preloadedResources?: Resource[],
-	) {
-		stopResourceWatchers()
-		// Each load uses its own map, so old async updates cannot change the current page resources.
-		const pageResources = reactive({}) as Record<string, any>
-		pendingResources = pageResources
+	async function setPageResources(page: StudioPage, preloadedResources?: Resource[]) {
+		resourceScope.stop()
+		const scope = (resourceScope = effectScope(true))
 
 		let resourceRows = preloadedResources
 		if (!resourceRows) {
 			studioPageResources.filters = { parent: page.name }
 			await studioPageResources.reload()
-			if (pendingResources !== pageResources) return
+			if (!scope.active) return
 			resourceRows = studioPageResources.data as Resource[]
 		}
 
-		await Promise.all(
-			resourceRows.map(async (resource: Resource) => {
-				await addPageResource(resource, pageResources)
-				const newResource = pageResources[resource.resource_name]
-				if (setResourceConfig && newResource) {
-					newResource.resource_id = resource.resource_id
-					newResource.resource_type = resource.resource_type
-				}
-			}),
+		const version = dataSourceVersion.value
+		const sources = await Promise.all(
+			resourceRows.map(async (resource: Resource) => [
+				resource.resource_name,
+				await scope.run(() => createDataSource(getDataSourceOptions(resource), version)),
+			]),
 		)
-
-		if (pendingResources === pageResources) {
-			resources.value = pageResources
-		}
-	}
-
-	async function addPageResource(resource: Resource, pageResources: Record<string, any>) {
-		switch (resource.resource_type) {
-			case "Document":
-				return addDocumentResource(resource, pageResources)
-			case "Document List":
-				pageResources[resource.resource_name] = getListResource(resource)
-				break
-			case "API Resource":
-				pageResources[resource.resource_name] = getAPIResource(resource)
-				break
-		}
-	}
-
-	function getListResource(resource: DocumentListResource) {
-		let fields = []
-		if ("fields" in resource && typeof resource.fields === "string") {
-			fields = JSON.parse(resource.fields)
-		}
-
-		const params: any = {
-			doctype: resource.document_type,
-			fields: fields.length ? fields : "*",
-			filters: useDynamicParams(
-				() => getEvaluatedFilters(resource.filters),
-				(filters) => {
-					listResource.update({ filters })
-					if (listResource.auto) listResource.reload()
-				},
-			),
-			pageLength: resource.limit,
-			auto: resource.auto,
-			...getTransforms(resource),
-			...getSuccessErrorHandlers(resource),
-		}
-		if (resource.sort_field) {
-			params["orderBy"] = `${resource.sort_field} ${resource.sort_order}`
-		}
-		const listResource = createListResource(params)
-		// initialize listResource.data to an empty array to avoid undefined errors in the UI, frappe-ui sets data to null by default
-		listResource.data = []
-		return listResource
-	}
-
-	function getAPIResource(resource: APIResource) {
-		const apiResource = createResource({
-			url: resource.url,
-			method: resource.method,
-			params: useDynamicParams(
-				() => getAPIParams(resource.params),
-				(params) => {
-					apiResource.update({ params })
-					if (apiResource.auto) apiResource.reload()
-				},
-			),
-			auto: resource.auto,
-			...getTransforms(resource),
-			...getSuccessErrorHandlers(resource),
-		})
-		return apiResource
-	}
-
-	const addDocumentResource = async (resource: DocumentResource, pageResources: Record<string, any>) => {
-		const params = {
-			doctype: resource.document_type,
-			auto: resource.auto,
-			...getTransforms(resource),
-			...getSuccessErrorHandlers(resource),
-			...getWhitelistedMethods(resource),
-		}
-
-		if (!resource.fetch_document_using_filters || !resource.filters) {
-			pageResources[resource.resource_name] = createDocumentResource({ ...params, name: resource.document_name })
-			return
-		}
-
-		// The docname can't change on an existing document resource (frappe-ui caches them by
-		// doctype+name), so a filter change means re-resolving the docname and replacing the entry.
-		// loadDoc is the entry's only writer; latestRequest keeps only the newest lookup's result.
-		let latestRequest = 0
-		async function loadDoc(currentFilters: Partial<Filters>) {
-			const request = ++latestRequest
-			const docname = await resolveDocnameFromFilters(resource, currentFilters)
-			if (request !== latestRequest) return
-			if (!docname) {
-				pageResources[resource.resource_name] = undefined
-				return
-			}
-			const doc = createDocumentResource({ ...params, name: docname })
-			// carry over the editor's config stamps (see setResourceConfig in setPageResources)
-			const oldDoc = pageResources[resource.resource_name]
-			if (oldDoc?.resource_id) {
-				doc.resource_id = oldDoc.resource_id
-				doc.resource_type = oldDoc.resource_type
-			}
-			pageResources[resource.resource_name] = doc
-		}
-
-		const filters = useDynamicParams(() => getEvaluatedFilters(resource.filters) || {}, loadDoc)
-		await loadDoc(filters)
-	}
-
-	// Evaluate a resource's dynamic input ({{ }} filters/params) and return the initial value,
-	// then call onChange whenever a route/variable change alters the result
-	function useDynamicParams<T>(evaluate: () => T, onChange: (value: T) => void): T {
-		const evaluated = computed(evaluate)
-		const stop = watch(
-			() => JSON.stringify(evaluated.value),
-			() => onChange(evaluated.value),
-		)
-		resourceWatchers.push(stop)
-		return evaluated.value
+		if (scope.active) resources.value = Object.fromEntries(sources)
 	}
 
 	const getEvaluatedFilters = (filters: Filters | null = null) => {
@@ -257,80 +132,73 @@ export function createPageScope(
 		return evaluated
 	}
 
-	const resolveDocnameFromFilters = async (resource: DocumentResource, filters: Partial<Filters>) => {
-		// the common `name = {{ route.params.id }}` case resolves to the docname itself — no server lookup needed
-		const keys = Object.keys(filters)
-		if (keys.length === 1 && keys[0] === "name") {
-			const name = filters.name as unknown
-			if (typeof name === "string") return name
-			if (Array.isArray(name) && name[0] === "=") return name[1]
-		}
-		// other filters (e.g. category = tech) need a lookup for one matching doc's name
-		const doc = await call("frappe.client.get_value", {
-			doctype: resource.document_type,
-			fieldname: "name",
-			filters,
-		})
-		return doc?.name
-	}
-
-	const getTransforms = (resource: Resource) => {
-		if (!resource.transform) return {}
-		return {
-			transform: (data: any) => {
-				try {
-					const context = { ...scriptContext.value, data }
-					const transformFn = new Function(
-						"ctx",
-						`with(ctx) {
-							${resource.transform}
-							return transform(data);
-						}`,
-					)
-					return transformFn(context)
-				} catch (error) {
-					console.error(`Error executing transform: ${resource.transform}`, error)
-					return data
+	function getDataSourceOptions(resource: Resource): DataSourceOptions {
+		const scripts = getDataSourceScripts(resource)
+		const auto = Boolean(resource.auto)
+		switch (resource.resource_type) {
+			case "Document List":
+				return {
+					type: resource.resource_type,
+					doctype: resource.document_type,
+					fields: parseList(resource.fields),
+					filters: () => getEvaluatedFilters(resource.filters),
+					orderBy: resource.sort_field ? `${resource.sort_field} ${resource.sort_order}` : undefined,
+					limit: resource.limit ?? undefined,
+					auto,
+					...scripts,
 				}
-			},
+			case "Document": {
+				const findsByFilters = resource.fetch_document_using_filters && resource.filters
+				return {
+					type: resource.resource_type,
+					doctype: resource.document_type,
+					name: resource.document_name,
+					filters: findsByFilters ? () => getEvaluatedFilters(resource.filters) : undefined,
+					methods: Object.fromEntries(parseList(resource.whitelisted_methods).map((method) => [method, method])),
+					auto,
+					...scripts,
+				}
+			}
+			case "API Resource":
+				return {
+					type: resource.resource_type,
+					url: resource.url,
+					method: resource.method,
+					params: () => getAPIParams(resource.params) ?? undefined,
+					auto,
+					...scripts,
+				}
 		}
 	}
 
-	const getSuccessErrorHandlers = (resource: Resource) => {
-		const handlers: Record<string, Function> = {}
-		if (resource.on_success) {
-			handlers["onSuccess"] = (data: DataResult) => {
-				return handleSuccess(resource.on_success!, data)
-			}
+	function getDataSourceScripts(resource: Resource) {
+		const { transform, on_success, on_error } = resource
+		return {
+			transform: transform ? (data: any) => runTransform(transform, data) : undefined,
+			onSuccess: on_success ? (data: DataResult) => handleSuccess(on_success, data) : undefined,
+			onError: on_error ? (error: any) => handleError(on_error, error) : undefined,
 		}
-		if (resource.on_error) {
-			handlers["onError"] = (error: any) => {
-				return handleError(resource.on_error!, error)
-			}
-		}
-		return handlers
 	}
 
-	const getWhitelistedMethods = (resource: DocumentResource) => {
-		if (resource.whitelisted_methods) {
-			let whitelisted_methods = resource.whitelisted_methods
-			if (typeof resource.whitelisted_methods === "string") {
-				whitelisted_methods = JSON.parse(resource.whitelisted_methods)
-			}
-			const methods: Record<string, string> = {}
-			whitelisted_methods.forEach((method: string) => methods[method] = method)
-			return { whitelistedMethods: methods }
+	function runTransform(script: string, data: any) {
+		try {
+			const context = { ...scriptContext.value, data }
+			const transformFn = new Function(
+				"ctx",
+				`with(ctx) {
+					${script}
+					return transform(data);
+				}`,
+			)
+			return transformFn(context)
+		} catch (error) {
+			console.error(`Error executing transform: ${script}`, error)
+			return data
 		}
-		return {}
-	}
-
-	function stopResourceWatchers() {
-		resourceWatchers.forEach((stop) => stop())
-		resourceWatchers = []
 	}
 
 	function teardownPage() {
-		stopResourceWatchers()
+		resourceScope.stop()
 		// Changing the setup version unmounts the host and cleans up the script's effects.
 		setPageSetup(null)
 		pageScriptLoaded = false
@@ -794,6 +662,11 @@ export function createPageScope(
 }
 
 export type PageScope = ReturnType<typeof createPageScope>
+
+// a saved row holds its lists as JSON
+function parseList(value?: string[] | string | null): string[] {
+	return (typeof value === "string" ? JSON.parse(value) : value) || []
+}
 
 // Prefer the first source that owns the name; fall back to Object.prototype
 // for inherited names such as toString, as a plain object would.
