@@ -1325,14 +1325,23 @@ frappe.views.CommunicationComposer = class {
 		}
 	}
 
+	get_print_page_options(print_format) {
+		if (!print_format || print_format !== this.print_format) return {};
+		return { print_style: this.print_style, print_settings: this.print_settings };
+	}
+
 	render_print_card_meta() {
 		const $meta = this.$composer?.find(".email-composer-print-card__meta");
 		if (!$meta?.length) return;
 
 		const fields = this.dialog.fields_dict;
 		const lang = fields.print_language?.get_value() || "";
+		const print_format = fields.select_print_format?.get_value();
+		const { print_settings } = this.get_print_page_options(print_format);
 		const parts = [
-			__(fields.select_print_format?.get_value()),
+			__(print_format),
+			print_settings?.pdf_page_size,
+			__(print_settings?.page_orientation),
 			fields.select_letter_head?.get_value(),
 			this._language_labels?.[lang] || lang,
 		];
@@ -1361,8 +1370,12 @@ frappe.views.CommunicationComposer = class {
 			_lang: fields.print_language?.get_value() || frappe.boot.lang,
 		};
 
+		const { print_style, print_settings } = this.get_print_page_options(params.format);
+		if (print_style) params.style = print_style;
+		if (print_settings) params.settings = JSON.stringify(print_settings);
+
 		const letterhead = fields.select_letter_head?.get_value();
-		if (letterhead) {
+		if (letterhead && this.is_print_letterhead_checked()) {
 			params.letterhead = letterhead;
 		} else {
 			params.no_letterhead = 1;
@@ -1734,7 +1747,7 @@ frappe.views.CommunicationComposer = class {
 			return;
 		}
 
-		const same_print_format = print_format && print_format === me.print_format;
+		const { print_style, print_settings } = me.get_print_page_options(print_format);
 
 		return frappe.call({
 			method: "frappe.core.doctype.communication.email.make",
@@ -1759,11 +1772,8 @@ frappe.views.CommunicationComposer = class {
 				letterhead: letterhead || null,
 				send_after: form_values.send_after ? form_values.send_after : null,
 				print_language: form_values.print_language,
-				print_style: same_print_format ? me.print_style : undefined,
-				print_settings:
-					same_print_format && me.print_settings
-						? JSON.stringify(me.print_settings)
-						: undefined,
+				print_style: print_style,
+				print_settings: print_settings ? JSON.stringify(print_settings) : undefined,
 				raw_html: form_values.use_html,
 				in_reply_to: (this.is_a_reply && this.last_email?.name) || null,
 			},

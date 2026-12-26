@@ -374,6 +374,27 @@
 	background-color: var(--gray-200);
 }
 
+.layout-main-section:has(> .print-unsaved-notice) {
+	display: flex;
+	flex-direction: column;
+	min-height: calc(100vh - var(--page-head-height));
+
+	.preview-beta-wrapper {
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 0;
+		min-height: 0;
+	}
+
+	.preview-beta-wrapper iframe {
+		min-height: 0;
+	}
+}
+
+.print-unsaved-notice {
+	margin: calc(var(--spacing) * 3);
+}
+
 .print-preview-bar {
 	position: absolute;
 	left: 50%;
