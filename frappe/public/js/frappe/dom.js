@@ -51,13 +51,13 @@ frappe.dom = {
 		let found = !!doc.head.innerHTML;
 
 		for (const tag of evil_tags) {
-			for (const element of body.getElementsByTagName(tag)) {
+			for (const element of [...body.getElementsByTagName(tag)]) {
 				found = true;
 				element.parentNode.removeChild(element);
 			}
 		}
 
-		for (const element of body.getElementsByTagName("link")) {
+		for (const element of [...body.getElementsByTagName("link")]) {
 			const relation = element.getAttribute("rel");
 			if (relation && relation.toLowerCase().trim() === "stylesheet") {
 				found = true;

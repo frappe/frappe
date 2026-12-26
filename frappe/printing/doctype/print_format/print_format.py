@@ -192,6 +192,8 @@ class PrintFormat(Document):
 
 		self.validate_colors()
 		self.validate_conditions()
+		if self.has_value_changed("format_data"):
+			self.validate_templates()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
 		self.validate_save_pdf_on_submit()
@@ -372,6 +374,33 @@ class PrintFormat(Document):
 					title=_("Invalid Condition"),
 				)
 
+	def validate_templates(self):
+		"""Refuse a layout whose Jinja cannot compile, since every print would fail."""
+		from jinja2 import TemplateSyntaxError
+
+		from frappe.utils.jinja import get_jenv
+
+		try:
+			layout = frappe.parse_json(self.format_data) if self.format_data else None
+		except ValueError:
+			return
+		if not isinstance(layout, dict):
+			return
+
+		jenv = get_jenv()
+		for where, template in _iter_templates(layout):
+			try:
+				jenv.from_string(template)
+			except TemplateSyntaxError as e:
+				frappe.throw(
+					_("{0} has a mistake on line {1}: {2}").format(
+						frappe.bold(frappe.utils.escape_html(where)),
+						e.lineno,
+						frappe.utils.escape_html(e.message),
+					),
+					title=_("Invalid Template"),
+				)
+
 	def validate_colors(self):
 		for fieldname in ("label_color", "value_color"):
 			value = self.get(fieldname)
@@ -482,6 +511,24 @@ def _iter_conditions(layout):
 			for col in table_columns if isinstance(table_columns, list) else []:
 				if isinstance(col, dict):
 					yield from _condition(col, col.get("label") or label, "column_condition")
+
+
+def _iter_templates(layout):
+	"""Yield (label, template) for the Jinja that a beta layout renders."""
+	global_variables = layout.get("global_variables")
+	if isinstance(global_variables, str):
+		yield _("Global variables"), global_variables
+	for where, df in iter_nodes(layout):
+		template = None
+		if df.get("fieldtype") == "HTML":
+			template = df.get("html")
+		elif df.get("fieldtype") == "Field Template" and df.get("field_template"):
+			template = frappe.db.get_value(
+				"Print Format Field Template", {"name": df["field_template"], "standard": 0}, "template"
+			)
+		if isinstance(template, str):
+			label = df.get("label") or df.get("fieldname") or _("Field")
+			yield _("{0} in {1}").format(label, where), template
 
 
 def _condition(holder, label, key):

@@ -5,7 +5,7 @@
 			class="form-control form-control-sm pfb-insp-input"
 			:placeholder="__('Image URL')"
 			:value="modelValue"
-			@change="$emit('update:modelValue', $event.target.value.trim())"
+			@change="set_url($event.target)"
 		/>
 		<button
 			class="es-button"
@@ -19,11 +19,17 @@
 </template>
 
 <script setup>
-defineProps({
+const props = defineProps({
 	modelValue: { type: String, default: "" },
 });
 
 const emit = defineEmits(["update:modelValue"]);
+
+function set_url(input) {
+	const url = input.value.trim();
+	input.value = props.modelValue;
+	emit("update:modelValue", url);
+}
 
 function upload() {
 	new frappe.ui.FileUploader({

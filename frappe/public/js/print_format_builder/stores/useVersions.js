@@ -93,6 +93,9 @@ export function useVersions({
 			show_version_fields(fields);
 		});
 	}
+	function get_edited_doc() {
+		return edit_state || get_preview_format_doc();
+	}
 	function forget_version() {
 		edit_state = null;
 		viewing_version.value = null;
@@ -125,6 +128,7 @@ export function useVersions({
 		delete_version,
 		restore_version,
 		view_version,
+		get_edited_doc,
 		forget_version,
 		exit_version,
 		toggle_history,

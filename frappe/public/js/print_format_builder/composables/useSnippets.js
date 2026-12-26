@@ -120,7 +120,11 @@ export function useSnippets({ insert_section, insert_field, doc_type }) {
 
 	init().catch((e) => console.error("Could not load print format snippets", e));
 
-	function prompt_snippet(node, snippet_type) {
+	function prompt_snippet(
+		node,
+		snippet_type,
+		default_name = node.label || (snippet_type === "Field" && node.fieldname) || ""
+	) {
 		const is_field = snippet_type === "Field";
 		frappe.prompt(
 			{
@@ -128,21 +132,32 @@ export function useSnippets({ insert_section, insert_field, doc_type }) {
 				fieldname: "name",
 				fieldtype: "Data",
 				reqd: 1,
-				default: node.label || (is_field ? node.fieldname : "") || "",
+				default: default_name,
 			},
 			({ name }) => {
-				save_snippet(name, node, snippet_type).then(
-					() =>
-						frappe.show_alert(
-							{
-								message: is_field
-									? __("Field saved as snippet")
-									: __("Section saved as snippet"),
-								indicator: "green",
-							},
-							3
-						),
-					() => {}
+				const save = () =>
+					save_snippet(name, node, snippet_type).then(
+						() =>
+							frappe.show_alert(
+								{
+									message: is_field
+										? __("Field saved as snippet")
+										: __("Section saved as snippet"),
+									indicator: "green",
+								},
+								3
+							),
+						() => {}
+					);
+				if (!snippets.value.some((s) => s.name === name.trim())) return save();
+				frappe.confirm(
+					__("A snippet named {0} already exists. Do you want to replace it?", [
+						frappe.utils.bold(name.trim()),
+					]),
+					save,
+					() => prompt_snippet(node, snippet_type, name),
+					__("Replace"),
+					__("Change name")
 				);
 			},
 			is_field ? __("Save Field as Snippet") : __("Save Section as Snippet"),

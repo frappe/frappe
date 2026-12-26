@@ -6,7 +6,7 @@
 				:model-value="selected_field.source"
 				:options="repeater_source_opts"
 				:placeholder="__('Select table…')"
-				@update:model-value="(v) => (selected_field.source = v)"
+				@update:model-value="set_source"
 			/>
 			<template v-if="selected_field.source">
 				<LabelField
@@ -122,6 +122,33 @@ let repeater_field_opts = computed(() => {
 	const child_meta = src?.options ? frappe.get_meta(src.options) : null;
 	return value_field_opts(child_meta?.fields).filter((o) => o.value !== "name");
 });
+
+function set_source(source) {
+	selected_field.value.source = source;
+	const known = new Set(repeater_field_opts.value.map((o) => o.value));
+	let removed = 0;
+	for (const col of selected_field.value.repeater_columns || []) {
+		const kept = [];
+		for (const tok of col.template || []) {
+			const last = kept.at(-1);
+			if (tok.t === "f" && !known.has(tok.v)) removed++;
+			else if (tok.t === "s" && last?.t === "s") last.v += tok.v;
+			else kept.push({ ...tok });
+		}
+		col.template = kept;
+	}
+	if (!removed) return;
+	const table = frappe.utils.bold(
+		__(repeater_source_opts.value.find((o) => o.value === source)?.label)
+	);
+	frappe.show_alert({
+		message:
+			removed === 1
+				? __("1 field was removed because {0} does not have it.", [table])
+				: __("{0} fields were removed because {1} does not have them.", [removed, table]),
+		indicator: "orange",
+	});
+}
 
 function add_repeater_column() {
 	if (!selected_field.value.repeater_columns) selected_field.value.repeater_columns = [];
