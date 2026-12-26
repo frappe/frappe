@@ -734,6 +734,17 @@ class TestPermissions(IntegrationTestCase):
 		# delete the created doc
 		frappe.delete_doc("Test Blog Post", "_Test Blog Post Title")
 
+	def test_update_targets_rule_with_matching_if_owner(self):
+		update("Test Blog Post", "Blogger", 0, "if_owner", 1)
+		update("Test Blog Post", "Blogger", 0, "delete", 0, if_owner=1)
+		add_permission("Test Blog Post", "Blogger")
+
+		update("Test Blog Post", "Blogger", 0, "delete", 1, if_owner=1)
+
+		filters = {"parent": "Test Blog Post", "role": "Blogger", "permlevel": 0}
+		self.assertEqual(frappe.db.get_value("Custom DocPerm", {**filters, "if_owner": 1}, "delete"), 1)
+		self.assertEqual(frappe.db.get_value("Custom DocPerm", {**filters, "if_owner": 0}, "delete"), 0)
+
 	def test_if_owner_permission_on_getdoc(self):
 		update("Test Blog Post", "Blogger", 0, "if_owner", 1)
 		update("Test Blog Post", "Blogger", 0, "read", 1)
