@@ -26,20 +26,19 @@ class GlobalSearchSettings(Document):
 	def validate(self):
 		dts = [dt.document_type for dt in self.allowed_in_global_search]
 		unique_dts = list({dt for dt in dts if dt})
-		is_mariadb = frappe.db.db_type == "mariadb"
-
-		rows = (
-			frappe.get_all(
-				"DocType",
-				filters={"name": ["in", unique_dts]},
-				fields=["name", "module"],
-				order_by=None,
-				as_list=True,
+		doctype_modules = (
+			dict(
+				frappe.get_all(
+					"DocType",
+					filters={"name": ["in", unique_dts]},
+					fields=["name", "module"],
+					order_by=None,
+					as_list=True,
+				)
 			)
 			if unique_dts
-			else ()
+			else {}
 		)
-		doctype_modules = {name.casefold() if is_mariadb else name: module for name, module in rows}
 
 		seen, core_dts, repeated_dts = set(), [], []
 
@@ -47,14 +46,10 @@ class GlobalSearchSettings(Document):
 			if doctype in seen:
 				repeated_dts.append(doctype)
 
-			lookup = doctype.casefold() if is_mariadb and isinstance(doctype, str) else doctype
-			if not doctype or lookup not in doctype_modules:
-				frappe.throw(
-					_("{0} {1} not found").format(_("DocType"), doctype),
-					frappe.DoesNotExistError(doctype="DocType"),
-				)
-
-			if doctype_modules[lookup] == "Core":
+			module = (
+				doctype_modules[doctype] if doctype in doctype_modules else frappe.get_meta(doctype).module
+			)
+			if module == "Core":
 				core_dts.append(doctype)
 
 			seen.add(doctype)

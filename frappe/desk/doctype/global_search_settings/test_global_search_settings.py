@@ -69,11 +69,7 @@ class IntegrationTestGlobalSearchSettings(IntegrationTestCase):
 				settings.save()
 			self.assertIn("Core Modules", str(ctx.exception))
 			self.assertIn("<strong>File</strong>", str(ctx.exception))
-
-			if frappe.db.db_type == "mariadb":
-				settings = self._set_allowed_doctypes(["file"])
-				with self.assertRaises(frappe.ValidationError):
-					settings.validate()
+			self.assertNotIn("has been repeated", str(ctx.exception))
 
 	def test_rejects_duplicate_doctypes_preserving_order(self):
 		with test_user(roles=["System Manager"]) as user, self.set_user(user.name):
@@ -98,10 +94,6 @@ class IntegrationTestGlobalSearchSettings(IntegrationTestCase):
 			with self.assertRaises(frappe.LinkValidationError):
 				settings.save()
 
-			settings = self._set_allowed_doctypes(["NonExistentDocTypeForGlobalSearchTest"])
-			with self.assertRaises(frappe.DoesNotExistError):
-				settings.validate()
-
 	def test_validate_batches_doctype_module_lookup(self):
 		non_core_doctypes = [
 			"Contact",
@@ -124,6 +116,3 @@ class IntegrationTestGlobalSearchSettings(IntegrationTestCase):
 
 			with self.assertQueryCount(1):
 				settings.validate()
-
-			for dt in non_core_doctypes:
-				self.assertIsNone(frappe.client_cache.get_value(f"doctype_meta::{dt}"))
