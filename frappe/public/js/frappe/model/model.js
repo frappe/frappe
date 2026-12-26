@@ -759,8 +759,8 @@ $.extend(frappe.model, {
 		title = frappe.utils.escape_html(title);
 		// destructive: red primary via frappe.warn, not a neutral confirm
 		frappe.warn(
-			__("Confirm"),
-			__("Permanently delete {0}?", [title.bold()]),
+			__("Delete {0}?", [frappe.utils.escape_html(docname)]),
+			__("This deletes {0}. You can't undo this.", [frappe.utils.escape_html(title).bold()]),
 			function () {
 				const path = `${encodeURIComponent(doctype)}/${encodeURIComponent(docname)}`;
 				return frappe.call({
@@ -778,7 +778,9 @@ $.extend(frappe.model, {
 					},
 				});
 			},
-			__("Delete")
+			__("Delete"),
+			false,
+			__("Don't delete")
 		);
 	},
 

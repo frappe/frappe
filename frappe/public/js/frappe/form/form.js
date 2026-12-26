@@ -1194,36 +1194,57 @@ frappe.ui.form.Form = class FrappeForm {
 			});
 	}
 
-	_linked_docs_list_html(links) {
-		// never render an absurdly long list; the count carries the scale
-		const max_names_per_doctype = 10;
-		let links_text = "";
-		const doctypes = Array.from(new Set(links.map((link) => link.doctype)));
+	_set_linked_docs_message(dialog, message, links) {
+		const rows = links
+			.map(
+				(link) => `<a class="linked-docs-row" href="${frappe.utils.get_form_link(
+					link.doctype,
+					link.name
+				)}">
+					<span class="linked-docs-name" title="${frappe.utils.escape_html(
+						link.name
+					)}">${frappe.utils.escape_html(link.name)}</span>
+					<span class="linked-docs-type">${__(link.doctype)}</span>
+				</a>`
+			)
+			.join("");
 
-		for (let doctype of doctypes) {
-			const of_doctype = links.filter((link) => link.doctype == doctype);
-			let docnames = of_doctype
-				.slice(0, max_names_per_doctype)
-				.map((link) => frappe.utils.get_form_link(link.doctype, link.name, true))
-				.join(", ");
-			if (of_doctype.length > max_names_per_doctype) {
-				docnames += ", " + __("and {0} more", [of_doctype.length - max_names_per_doctype]);
-			}
-			links_text += `<li><strong>${__(doctype)}</strong>: ${docnames}</li>`;
-		}
-		return `<ul>${links_text}</ul>`;
+		const $wrapper = dialog.fields_dict.message.$wrapper;
+		$wrapper.html(`
+			<p class="frappe-confirm-message">${message}</p>
+			<button type="button" class="es-button linked-docs-toggle" data-variant="ghost" data-size="sm" aria-expanded="true">
+				<span>${
+					links.length === 1
+						? __("1 linked document")
+						: __("{0} linked documents", [links.length])
+				}</span>
+				${frappe.utils.icon("chevron-down", "sm")}
+			</button>
+			<div class="linked-docs-list is-open">
+				<div><div class="linked-docs-scroll">${rows}</div></div>
+			</div>
+		`);
+
+		const $list = $wrapper.find(".linked-docs-list");
+		$wrapper.find(".linked-docs-toggle").on("click", function () {
+			const open = $(this).attr("aria-expanded") !== "true";
+			$(this).attr("aria-expanded", open);
+			$list.toggleClass("is-open", open).prop("inert", !open);
+		});
 	}
 
 	_cancel_all_in_background(btn, on_error) {
 		const me = this;
 		const d = frappe.warn(
-			__("Confirm"),
+			__("Cancel {0} and its linked documents?", [frappe.utils.escape_html(me.doc.name)]),
 			__(
-				"{0} {1} is linked with too many submitted documents to list. Cancel all of them in the background along with {1}? You will be notified when it completes.",
-				[__(me.doc.doctype).bold(), cstr(me.doc.name).bold()]
+				"{0} is linked to too many submitted documents to list. They are all cancelled in the background, and you will be notified when it is done. You can't undo this.",
+				[cstr(me.doc.name).bold()]
 			),
 			() => me._cancel_with_linked_docs(null, btn, null, on_error),
-			__("Cancel All")
+			__("Cancel all"),
+			false,
+			__("Don't cancel")
 		);
 		d.onhide = () => {
 			if (!d.primary_action_fulfilled) {
@@ -1240,43 +1261,48 @@ frappe.ui.form.Form = class FrappeForm {
 
 		me.ignore_doctypes_on_cancel_all = me.ignore_doctypes_on_cancel_all || [];
 
-		let links_text = me._linked_docs_list_html(
-			links.filter((link) => !me.ignore_doctypes_on_cancel_all.includes(link.doctype))
+		const links_to_cancel = links.filter(
+			(link) => !me.ignore_doctypes_on_cancel_all.includes(link.doctype)
 		);
-
-		let confirm_message = __("{0} {1} is linked with the following submitted documents: {2}", [
-			__(me.doc.doctype).bold(),
-			me.doc.name,
-			links_text,
-		]);
-
 		let can_cancel = links.every((link) => frappe.model.can_cancel(link.doctype));
-		if (can_cancel) {
-			confirm_message += __("Do you want to cancel all linked documents?");
-		} else {
-			confirm_message += __("You do not have permissions to cancel all linked documents.");
-		}
+		const doc_name = frappe.utils.escape_html(me.doc.name);
 
-		// generate dialog box to cancel all linked docs
 		let d = new frappe.ui.Dialog(
 			{
-				title: __("Cancel All Documents"),
+				title: can_cancel
+					? __("Cancel {0}?", [doc_name])
+					: __("Can't cancel {0}", [doc_name]),
 				fields: [{ fieldtype: "HTML", fieldname: "message" }],
 			},
 			() => me.handle_save_fail(btn, on_error)
 		);
-		// set directly: HTML field options get template-rendered, and names are user input
-		d.fields_dict.message.$wrapper.html(
-			`<p class="frappe-confirm-message">${confirm_message}</p>`
-		);
 
-		// if user can cancel all linked docs, add action to the dialog
 		if (can_cancel) {
-			d.set_primary_action(__("Cancel All"), () => {
+			me._set_linked_docs_message(
+				d,
+				__("Cancelling this {0} also cancels the documents linked to it.", [
+					__(me.doc.doctype),
+				]) + ` <span class="linked-docs-warning">${__("You can't undo this.")}</span>`,
+				links_to_cancel
+			);
+			d.set_primary_action(__("Cancel {0} documents", [links_to_cancel.length + 1]), () => {
 				d.hide();
 				me._cancel_with_linked_docs(links, btn, callback, on_error);
 			});
+			d.get_primary_btn().attr("data-theme", "red");
+			d.set_secondary_action_label(__("Don't cancel"));
+		} else {
+			me._set_linked_docs_message(
+				d,
+				__(
+					"You don't have permission to cancel some of the documents linked to this {0}.",
+					[__(me.doc.doctype)]
+				),
+				links_to_cancel
+			);
+			d.set_secondary_action_label(__("Close"));
 		}
+		d.set_secondary_action(() => d.hide());
 
 		d.show();
 	}
@@ -1354,12 +1380,16 @@ frappe.ui.form.Form = class FrappeForm {
 		} else {
 			// destructive: red primary via frappe.warn
 			const d = frappe.warn(
-				__("Confirm"),
-				__("Permanently Cancel {0}?", [this.docname]),
+				__("Cancel {0}?", [frappe.utils.escape_html(this.docname)]),
+				me.perm[0].amend
+					? __(
+							"It stays in the list marked Cancelled. You can't undo this, but you can amend a copy."
+					  )
+					: __("It stays in the list marked Cancelled. You can't undo this."),
 				cancel_doc,
-				__("Yes"),
+				__("Cancel {0}", [__(this.doctype)]),
 				false,
-				__("No")
+				__("Don't cancel")
 			);
 			// declined (No / Escape / close): re-enable the button. A
 			// confirmed-but-failed cancellation calls handle_save_fail from
@@ -1410,11 +1440,21 @@ frappe.ui.form.Form = class FrappeForm {
 		if (skip_confirm) {
 			discard_doc();
 		} else {
-			frappe.confirm(
-				__("Permanently Discard {0}?", [this.docname]),
+			const d = frappe.warn(
+				__("Discard {0}?", [frappe.utils.escape_html(this.docname)]),
+				__(
+					"The draft stays in the list marked Cancelled and can't be edited. You can't undo this."
+				),
 				discard_doc,
-				me.handle_save_fail(btn, on_error)
+				__("Discard draft"),
+				false,
+				__("Keep draft")
 			);
+			d.onhide = () => {
+				if (!d.primary_action_fulfilled) {
+					me.handle_save_fail(btn, on_error);
+				}
+			};
 		}
 	}
 
@@ -1455,13 +1495,13 @@ frappe.ui.form.Form = class FrappeForm {
 	_delete_all_in_background() {
 		const me = this;
 		frappe.warn(
-			__("Confirm"),
+			__("Delete {0} and its linked documents?", [frappe.utils.escape_html(me.docname)]),
 			__(
-				"{0} {1} is linked with too many documents to list. Delete all of them in the background along with {1}? You will be notified when it completes.",
-				[__(me.doctype).bold(), cstr(me.docname).bold()]
+				"{0} is linked to too many documents to list. They are all deleted in the background, and you will be notified when it is done. You can't undo this.",
+				[cstr(me.docname).bold()]
 			),
 			() => me._delete_with_linked_docs(null),
-			__("Delete All")
+			__("Delete all")
 		);
 	}
 
@@ -1502,28 +1542,23 @@ frappe.ui.form.Form = class FrappeForm {
 		const me = this;
 		const links = r.message.docs;
 
-		let confirm_message = __("{0} {1} is linked with the following documents: {2}", [
-			__(me.doctype).bold(),
-			me.docname,
-			me._linked_docs_list_html(links),
-		]);
-		confirm_message += __("Do you want to delete {0} along with all linked documents?", [
-			cstr(me.docname).bold(),
-		]);
+		const confirm_message =
+			__("Deleting this {0} also deletes the documents linked to it.", [__(me.doctype)]) +
+			` <span class="linked-docs-warning">${__("You can't undo this.")}</span>`;
 
 		const d = new frappe.ui.Dialog({
-			title: __("Delete All Documents"),
+			title: __("Delete {0}?", [frappe.utils.escape_html(me.docname)]),
 			fields: [{ fieldtype: "HTML", fieldname: "message" }],
 		});
-		// set directly: HTML field options get template-rendered, and names are user input
-		d.fields_dict.message.$wrapper.html(
-			`<p class="frappe-confirm-message">${confirm_message}</p>`
-		);
+		me._set_linked_docs_message(d, confirm_message, links);
 
-		d.set_primary_action(__("Delete All"), () => {
+		d.set_primary_action(__("Delete {0} documents", [links.length + 1]), () => {
 			d.hide();
 			me._delete_with_linked_docs(links);
 		});
+		d.get_primary_btn().attr("data-theme", "red");
+		d.set_secondary_action_label(__("Don't delete"));
+		d.set_secondary_action(() => d.hide());
 
 		d.show();
 	}
