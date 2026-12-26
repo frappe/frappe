@@ -15,7 +15,7 @@ from frappe.desk.doctype.notification_log.notification_log import (
 	get_title_html,
 )
 from frappe.desk.form.document_follow import _follow_document
-from frappe.utils import get_user_display_id
+from frappe.utils import get_user_display_id, is_endpoint_call
 from frappe.utils.data import strip_html
 
 
@@ -57,15 +57,6 @@ def add(args: dict[str, Any] | None = None):
 		ignore_permissions=False,
 		validate_assignees=is_endpoint_call("frappe.desk.form.assign_to.add"),
 	)
-
-
-def is_endpoint_call(method: str) -> bool:
-	"""True when `method` is the API endpoint being served, not a Python call from other code."""
-	request = getattr(frappe.local, "request", None)
-	return bool(request) and method in {
-		request.path.removesuffix("/").rpartition("/")[2],
-		frappe.form_dict.cmd,
-	}
 
 
 def _add(

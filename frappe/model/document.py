@@ -68,6 +68,7 @@ from frappe.utils import (
 	flt,
 	get_table_name,
 	is_a_property,
+	is_doc_method_endpoint,
 	now,
 	sanitize_html,
 	strip_html,
@@ -2236,6 +2237,8 @@ class Document(_DocumentBase):
 		"""Rename the document to `name`. This transforms the current object."""
 		if not self.flags.ignore_permissions:
 			frappe.has_permission(self.doctype, "write", self.name, throw=True)
+		if is_doc_method_endpoint("rename"):
+			force = False
 		return self._rename(name=name, merge=merge, force=force)
 
 	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
