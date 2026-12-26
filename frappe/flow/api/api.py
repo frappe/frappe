@@ -119,13 +119,14 @@ def create_session(
 	title: str | None = None,
 	approval_mode: str | None = None,
 ) -> dict[str, Any]:
-	"""Start a session with `agent` (the Assistant by default); `approval_mode` defaults to Auto."""
+	"""Start a session with `agent` (the Assistant by default); `approval_mode` defaults to the
+	mode the user keeps for new chats, else Auto."""
 	frappe.has_permission("Flow Session", "create", throw=True)
 	doc = new_session(
 		agent or None,
 		model=model or None,
 		title=(title or "").strip() or None,
-		approval_mode=approval_mode or None,
+		approval_mode=approval_mode or _saved_approval_mode(),
 	)
 	return _session_payload(doc)
 
@@ -350,14 +351,27 @@ def set_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
 	return saved
 
 
+def _saved_approval_mode() -> str | None:
+	from frappe.flow.doctype.flow_session.flow_session import APPROVAL_MODES
+
+	mode = _user_prefs().get("mode")
+	return next((label for label, key in APPROVAL_MODES.items() if key == mode), None)
+
+
 def _user_prefs() -> dict[str, Any]:
 	saved = frappe.parse_json(frappe.defaults.get_user_default(USER_PREFS_KEY) or "{}")
 	return {key: value for key, value in saved.items() if key in USER_PREFS}
 
 
 @frappe.whitelist(methods=["POST"])
-def delete_session(session: str) -> dict[str, str]:
-	_load_session(session, "delete").delete()
+def delete_session(session: str, only_if_empty: bool = False) -> dict[str, str]:
+	"""Delete a chat; with `only_if_empty`, only one the flow server never ran a turn of."""
+	doc = _load_session(session, "delete")
+	if only_if_empty:
+		sync_with_retry(doc)  # records a turn the server took though its answer was lost
+		if frappe.db.exists("Flow Run", {"session": doc.name}):
+			return {"status": "kept"}
+	doc.delete()
 	return {"status": "deleted"}
 
 
