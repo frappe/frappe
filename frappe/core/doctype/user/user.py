@@ -37,6 +37,7 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
+	get_email_address,
 	get_fullname,
 	get_mail_sender,
 	get_user_by_email,
@@ -388,6 +389,9 @@ class User(Document):
 		frappe.clear_cache(user=self.name)
 		self.send_password_notification(self.__new_password)
 		self.__new_password = None
+		if old_email:
+			self.notify_email_change(old_email)
+
 		if sync_contact:
 			frappe.enqueue(
 				"frappe.core.doctype.user.user.create_contact",
@@ -467,24 +471,7 @@ class User(Document):
 				update_modified=False,
 			)
 
-			if frappe.session.user != self.name:
-				from frappe.desk.doctype.notification_log.notification_log import (
-					enqueue_create_notification,
-				)
-				from frappe.utils import get_fullname
-
-				enqueue_create_notification(
-					[self.name],
-					{
-						"type": "Alert",
-						"document_type": "User",
-						"document_name": self.name,
-						"from_user": frappe.session.user,
-						"subject": _("Your password was changed by {0}").format(
-							get_fullname(frappe.session.user)
-						),
-					},
-				)
+			self._alert_if_changed_by_others(_("Your password was changed by {0}"))
 
 			outgoing_email_exists = frappe.db.exists(
 				"Email Account", {"default_outgoing": 1, "awaiting_password": 0}
@@ -499,6 +486,57 @@ class User(Document):
 					subject=_("Security Alert: Your password has been changed."),
 					content=email_message,
 				)
+
+	def notify_email_change(self, old_email: str) -> None:
+		"""Mailed also when users change their own email, unless they confirmed it with codes: the old email already got one."""
+		if (
+			self.flags.email_change_verified
+			or not self.enabled
+			or frappe.flags.in_import
+			or frappe.flags.in_patch
+			or frappe.flags.in_install
+			or frappe.flags.in_migrate
+		):
+			return
+
+		self._alert_if_changed_by_others(_("Your email was changed by {0}"))
+
+		if not _can_send_email():
+			return
+
+		from frappe.email.email_body import get_brand_name
+
+		frappe.sendmail(
+			recipients=[old_email],
+			subject=_("Security Alert: Your email has been changed."),
+			template="email_changed_notice",
+			args={
+				"changed_by": escape_html(f"{get_fullname(frappe.session.user)} ({get_email_address()})"),
+				"new_email": escape_html(self.email),
+				"app_name": get_brand_name() or _("Frappe"),
+			},
+			with_container=True,
+			wrapper="templates/emails/auth_email.html",
+			map_user_ids=False,
+		)
+
+	def _alert_if_changed_by_others(self, subject: str) -> None:
+		"""`subject` gets the changer's name as {0}."""
+		if frappe.session.user == self.name:
+			return
+
+		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+		enqueue_create_notification(
+			[self.name],
+			{
+				"type": "Alert",
+				"document_type": "User",
+				"document_name": self.name,
+				"from_user": frappe.session.user,
+				"subject": subject.format(get_fullname(frappe.session.user)),
+			},
+		)
 
 	def set_system_user(self):
 		"""For the standard users like admin and guest, the user type is fixed."""
@@ -1695,6 +1733,7 @@ def confirm_email_change(current_email_code: str, new_email_code: str) -> None:
 	_validate_email_change(user, request["new_email"])
 	user.email = request["new_email"]
 	user.flags.ignore_permissions = True
+	user.flags.email_change_verified = True
 	user.save()
 
 
@@ -1771,11 +1810,12 @@ def _send_email_change_code(request: dict, step: str, code: str) -> None:
 			"code": code,
 			"minutes": EMAIL_CHANGE_CODE_EXPIRY_MINUTES,
 			"app_name": app_name,
-			"new_email": request["new_email"],
+			"new_email": escape_html(request["new_email"]),
 		},
 		with_container=True,
 		wrapper="templates/emails/auth_email.html",
 		now=True,
+		map_user_ids=False,
 	)
 
 

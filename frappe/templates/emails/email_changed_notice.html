@@ -1,0 +1,5 @@
+<h1 class="email-title">{{ _("Your email was changed") }}</h1>
+<div class="email-body">
+	<p>{{ _("{0} changed the email of your {1} account to {2}. This address won't get its emails anymore.").format(changed_by, app_name, new_email) }}</p>
+	<p class="email-ignore">{{ _("If you didn't expect this, someone may have access to your account. Contact your site administrator.") }}</p>
+</div>

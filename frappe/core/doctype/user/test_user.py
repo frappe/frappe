@@ -1666,6 +1666,58 @@ class TestUserEmailHelpers(IntegrationTestCase):
 
 			self.assertFalse(frappe.db.get_value("User", user.name, "reset_password_key"))
 
+	def test_email_change_is_mailed_to_the_old_email(self):
+		def mails_to(email):
+			return frappe.db.count("Email Queue Recipient", {"recipient": email})
+
+		def change_email(user, new_email):
+			"""Change the email; returns whether a mail went to the old email."""
+			user.reload()
+			old_email = user.email
+			sent_before = mails_to(old_email)
+			user.email = new_email
+			user.save(ignore_permissions=True)
+			return mails_to(old_email) > sent_before
+
+		def alerts(user):
+			return frappe.db.count(
+				"Notification Log", {"for_user": user.name, "subject": ("like", "Your email was changed%")}
+			)
+
+		with test_user(roles=[], generated_id=True) as user:
+			self.assertTrue(change_email(user, "_test_changed_by_admin@example.com"))
+			self.assertEqual(alerts(user), 1)
+
+			with self.set_user(user.name):
+				self.assertTrue(change_email(user, "_test_changed_myself@example.com"))
+			self.assertEqual(alerts(user), 1)
+
+			current_code, new_code = self.request_email_change_codes(
+				user, "_test_changed_with_codes@example.com"
+			)
+			sent_before = mails_to(user.email)
+			with self.set_user(user.name):
+				confirm_email_change(current_code, new_code)
+			self.assertEqual(mails_to(user.email), sent_before)
+
+			frappe.flags.in_import = True
+			try:
+				self.assertFalse(change_email(user, "_test_changed_by_import@example.com"))
+			finally:
+				frappe.flags.in_import = False
+
+			user.enabled = 0
+			user.save()
+			self.assertFalse(change_email(user, "_test_changed_while_disabled@example.com"))
+
+	def test_email_change_notice_reaches_an_old_email_that_is_the_user_id(self):
+		with test_user(roles=[], email_as_id=True) as user:
+			user.email = "_test_new_for_old_id@example.com"
+			user.save()
+
+			email_queue = frappe.get_last_doc("Email Queue")
+			self.assertEqual([r.recipient for r in email_queue.recipients], [user.name])
+
 	def test_email_cant_be_another_users_id(self):
 		with (
 			test_user(roles=[], email="_test_old_id@example.com") as old,

@@ -408,6 +408,17 @@ class TestEmail(IntegrationTestCase):
 
 		self.assertEqual([r.recipient for r in email_queue.recipients], [user.email])
 
+	def test_sendmail_sends_to_an_old_email_that_is_a_user_id_as_given(self):
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], email_as_id=True) as user:
+			frappe.db.set_value("User", user.name, "email", "_test_new_email@example.com")
+			email_queue = frappe.sendmail(
+				recipients=[user.name], subject="Testing", message="Hello", map_user_ids=False
+			)
+
+		self.assertEqual([r.recipient for r in email_queue.recipients], [user.name])
+
 	def test_sendmail_sends_from_the_email_of_a_user_id(self):
 		from frappe.core.doctype.user.test_user import test_user
 
