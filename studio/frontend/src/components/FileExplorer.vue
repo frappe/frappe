@@ -11,6 +11,7 @@
 					icon="lucide-file-plus"
 					@click="openNewEntryDialog('file')"
 					title="New file"
+					label="New file"
 				/>
 				<Button
 					v-if="!store.isDbApp"
@@ -18,6 +19,7 @@
 					icon="lucide-folder-plus"
 					@click="openNewEntryDialog('folder')"
 					title="New folder"
+					label="New folder"
 				/>
 				<Button
 					variant="ghost"
@@ -25,6 +27,7 @@
 					:loading="loading"
 					@click="loadTree"
 					title="Refresh"
+					label="Refresh"
 				/>
 			</div>
 		</div>
@@ -180,7 +183,7 @@
 		<template #actions>
 			<Popover v-if="isPageScript || openComponentId" side="bottom" align="end" :offset="6" bare>
 				<template #trigger>
-					<Button size="xs" variant="ghost" icon="lucide-circle-help" title="How to write this script" />
+					<Button size="xs" variant="ghost" icon="lucide-circle-help" title="How to write this script" label="How to write this script" />
 				</template>
 				<div class="max-w-sm rounded-4 border border-outline-gray-2 bg-surface-base p-3 shadow-lg">
 					<PageScriptHelp v-if="isPageScript" />
@@ -188,10 +191,10 @@
 				</div>
 			</Popover>
 			<template v-if="!openFileReadOnly">
-				<Button size="xs" variant="ghost" icon="lucide-trash-2" @click="removeFile" title="Delete file" />
+				<Button size="xs" variant="ghost" icon="lucide-trash-2" @click="removeFile" title="Delete file" label="Delete file" />
 				<Button size="xs" variant="solid" :loading="saving" :disabled="!dirty" @click="save">Save</Button>
 			</template>
-			<Button size="xs" variant="ghost" icon="lucide-x" @click="closeFile" title="Close editor" />
+			<Button size="xs" variant="ghost" icon="lucide-x" @click="closeFile" title="Close editor" label="Close editor" />
 		</template>
 
 		<template #banner>

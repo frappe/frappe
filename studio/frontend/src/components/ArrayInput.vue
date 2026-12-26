@@ -42,6 +42,7 @@
 					variant="ghost"
 					icon="lucide-x"
 					title="Remove"
+					label="Remove"
 					@click="removeItem(index)"
 				/>
 			</div>

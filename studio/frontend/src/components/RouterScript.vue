@@ -19,6 +19,7 @@
 						variant="ghost"
 						icon="lucide-circle-help"
 						title="How to write the router script"
+						label="How to write the router script"
 					/>
 				</template>
 				<div class="max-w-sm rounded-4 border border-outline-gray-2 bg-surface-base p-3 shadow-lg">
@@ -31,10 +32,11 @@
 				variant="ghost"
 				icon="lucide-trash-2"
 				title="Delete router script"
+				label="Delete router script"
 				@click="remove"
 			/>
 			<Button size="xs" variant="solid" :loading="saving" :disabled="!dirty" @click="save">Save</Button>
-			<Button size="xs" variant="ghost" icon="lucide-x" title="Close editor" @click="close" />
+			<Button size="xs" variant="ghost" icon="lucide-x" title="Close editor" label="Close editor" @click="close" />
 		</template>
 		<template #banner>
 			<ErrorMessage v-if="error" class="border-b border-outline-gray-2 px-3 py-2" :message="error" />

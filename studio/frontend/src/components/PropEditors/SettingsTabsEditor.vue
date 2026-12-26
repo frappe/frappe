@@ -36,6 +36,7 @@
 					variant="ghost"
 					icon="lucide-x"
 					title="Remove tab"
+					label="Remove tab"
 					@click="removeTab(tab)"
 				/>
 			</div>

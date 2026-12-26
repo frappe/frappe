@@ -9,7 +9,7 @@
 				</div>
 			</div>
 			<Dropdown :options="componentMenu">
-				<Button variant="ghost" icon="lucide-ellipsis" title="Component actions" />
+				<Button variant="ghost" icon="lucide-ellipsis" title="Component actions" label="Component actions" />
 			</Dropdown>
 		</div>
 
@@ -25,7 +25,7 @@
 						class="!w-auto"
 					>
 						<template #trigger>
-							<Button size="sm" variant="ghost" icon="lucide-plus" title="Add prop" />
+							<Button size="sm" variant="ghost" icon="lucide-plus" title="Add prop" label="Add prop" />
 						</template>
 					</Combobox>
 				</template>

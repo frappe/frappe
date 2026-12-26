@@ -64,7 +64,7 @@
 								:aria-label="getExpressionToggleLabel(filter)"
 								@click="toggleExpression(filter)"
 							/>
-							<Button variant="ghost" icon="lucide-x" @click="removeFilter(i)" />
+							<Button variant="ghost" icon="lucide-x" label="Remove filter" @click="removeFilter(i)" />
 						</div>
 					</template>
 				</div>

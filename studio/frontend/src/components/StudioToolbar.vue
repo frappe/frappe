@@ -97,6 +97,7 @@
 					<Button
 						variant="ghost"
 						:icon="mode.icon"
+						:label="mode.description"
 						class="text-ink-gray-7 hover:bg-surface-gray-2 focus:!bg-surface-gray-3 [&[active='true']]:bg-surface-gray-3 [&[active='true']]:text-ink-gray-9"
 						@click="() => (store.mode = mode.mode as StudioMode)"
 						:active="store.mode === mode.mode"
