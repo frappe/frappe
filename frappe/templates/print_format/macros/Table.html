@@ -76,7 +76,7 @@
 								{%- endif -%}
 							{%- endif -%}
 							<div class="cell-lines{% if column.merge_direction == 'horizontal' %} cell-lines--horizontal{% endif %}">
-								{%- for mf in _merged -%}{%- if mf.fieldname and mf.fieldname != ns.img_fn and not (mf.show_label and not (cell_value(row, mf)|striptags|trim)) -%}<div class="cell-line cell-line--{{ (mf.style or 'primary')|e }}">{% if mf.show_label %}<span class="cell-line-label">{{ _(row.meta.get_label(mf.fieldname) or mf.fieldname, context=row.doctype)|e }}:</span> {% endif %}{% if mf.fieldtype in ("Text Editor", "HTML Editor") %}{{ row.get_formatted(mf.fieldname) }}{% elif (row.meta.get_field(mf.fieldname) or {}).options == "Email" %}<span dir="ltr">{{ cell_value(row, mf)|striptags|e }}</span>{% else %}{{ cell_value(row, mf)|striptags|e }}{% endif %}</div>{%- endif -%}{%- endfor -%}
+								{%- for mf in _merged -%}{%- if mf.fieldname and mf.fieldname != ns.img_fn and not (mf.show_label and not (cell_value(row, mf)|striptags|trim)) -%}{%- set _line -%}{% if mf.show_label %}<span class="cell-line-label">{{ _(row.meta.get_label(mf.fieldname) or mf.fieldname, context=row.doctype)|e }}:</span> {% endif %}{% if mf.fieldtype in ("Text Editor", "HTML Editor") %}{{ isolate_direction(row.get_formatted(mf.fieldname)) }}{% elif (row.meta.get_field(mf.fieldname) or {}).options == "Email" %}<span dir="ltr">{{ cell_value(row, mf)|striptags|e }}</span>{% else %}{{ isolate_direction(cell_value(row, mf)|striptags|e) }}{% endif %}{%- endset -%}<div class="cell-line cell-line--{{ (mf.style or 'primary')|e }}">{{ isolate_direction(_line) }}</div>{%- endif -%}{%- endfor -%}
 							</div>
 						</div>
 					{%- else -%}
@@ -88,7 +88,7 @@
 						{%- if _is_image and _safe -%}
 							<img src="{{ frappe.utils.get_image_thumbnail_uri(_src)|e }}" alt="{{ _(column.label or '')|e }}" style="max-width: 100%; max-height: 100px;" />
 						{%- else -%}
-							{{ cell_value(row, column) }}
+							{{ isolate_direction(cell_value(row, column)) }}
 						{%- endif -%}
 					{%- endif -%}
 				</td>

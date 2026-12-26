@@ -53,6 +53,7 @@
 	{%- endif -%}
 	{%- endif -%}
 	{%- endif -%}
+	<div>
 	{%- if doc.meta.is_submittable and doc.docstatus == 0 and (not print_settings or print_settings.add_draft_heading) -%}
 	<div document-status="draft"><h4>{{ _("DRAFT") }}</h4></div>
 	{%- elif doc.meta.is_submittable and doc.docstatus == 2 -%}
@@ -83,7 +84,7 @@
 				{%- if _tr and df.table_columns -%}
 					{%- set ns.has_content = true -%}
 				{%- endif -%}
-			{%- elif df.get('_value') or doc.get(df.fieldname) -%}
+			{%- elif df.get('_value') or doc.get(df.fieldname) or df.show_empty -%}
 				{%- set ns.has_content = true -%}
 			{%- endif -%}
 		{%- endfor -%}
@@ -150,6 +151,7 @@
 	{%- endif -%}
 	{%- endif -%}
 	{% endfor %}
+	</div>
 	{%- if repeat_frame -%}
 	</td></tr></tbody></table>
 	{%- if frame_footer -%}<div class="print-frame-footer">{{ frame_footer }}</div>{%- endif -%}

@@ -191,6 +191,8 @@ class PlutoPage:
 		document_width = book.get_document_width()
 		if document_width > content_width + 1 and CONTAINER_QUERY.search(self.html):
 			book = self._book(width, height, margins, page_style, container_width=document_width)
+		if not book.get_page_count():
+			book = self._book(width, height, margins, f"{page_style} html {{ min-height: 1px; }}")
 		stream = BytesIO()
 		book.write_to_pdf_stream(stream)
 		return stream.getvalue() if raw else PdfReader(stream)

@@ -248,7 +248,18 @@ export function useFieldFormat(props, store, preview_doc) {
 		};
 	}
 
+	const printed_rows = computed(() => store.printed_rows(props.df));
+
+	function rows_note(shown) {
+		const printed = printed_rows.value.length;
+		const total = preview_doc.value?.[props.df.source || props.df.fieldname]?.length;
+		if (printed < total) return __("{0} of {1} rows print", [printed, total]);
+		return printed > shown ? __("+ {0} more rows print", [printed - shown]) : "";
+	}
+
 	return {
+		printed_rows,
+		rows_note,
 		preview_value,
 		preview_value_html,
 		rating_stars,

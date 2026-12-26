@@ -102,7 +102,7 @@ export function getStore(print_format_name) {
 		load_preview_doc,
 		persisted_preview_doc_name,
 	} = usePreviewDoc(print_format, print_format_name);
-	const { condition_state, is_visible } = useConditions(layout, preview_doc);
+	const { condition_state, is_visible, printed_rows } = useConditions(layout, preview_doc);
 
 	// methods
 	function fetch() {
@@ -460,6 +460,7 @@ export function getStore(print_format_name) {
 		preview_doc_name,
 		condition_state,
 		is_visible,
+		printed_rows,
 		preview_values,
 		preview_child_values,
 		linked_values,

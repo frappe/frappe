@@ -174,6 +174,53 @@ def is_rtl(rtl=None):
 	return lang in rtl_languages or parent_lang in rtl_languages
 
 
+def isolate_direction(html: str | None) -> str | None:
+	"""In a right to left language, let left to right values keep their own reading order.
+
+	The direction is set on inline spans, one per line, so the text stays aligned the way the page aligns it."""
+	if not html or not is_rtl():
+		return html
+
+	from unicodedata import bidirectional
+
+	from bs4 import BeautifulSoup
+	from bs4.builder import HTMLTreeBuilder
+
+	soup = BeautifulSoup(str(html), "html.parser")
+	block_tags = [*HTMLTreeBuilder.DEFAULT_BLOCK_ELEMENTS, "thead", "tbody", "tr", "th", "td", "br"]
+
+	for br in soup.find_all("br"):
+		while (parent := br.parent) is not soup and parent.name not in block_tags:
+			next_line = soup.new_tag(parent.name, attrs=dict(parent.attrs))
+			next_line.extend(list(br.next_siblings))
+			parent.insert_after(br, next_line)
+
+	def is_block(node):
+		return node.name and (node.name in block_tags or node.find(block_tags))
+
+	def is_left_to_right(text):
+		directions = (bidirectional(char) for char in text)
+		return next((d for d in directions if d in ("L", "R", "AL", "AN")), "L") == "L"
+
+	def isolate(parent):
+		inline_nodes = []
+		for node in [*parent.children, None]:
+			if node is not None and not is_block(node):
+				inline_nodes.append(node)
+				continue
+			text = "".join(inline.get_text() for inline in inline_nodes)
+			if text.strip() and is_left_to_right(text):
+				span = soup.new_tag("span", dir="ltr")
+				inline_nodes[0].insert_before(span)
+				span.extend(inline_nodes)
+			inline_nodes = []
+			if node is not None:
+				isolate(node)
+
+	isolate(soup)
+	return str(soup)
+
+
 def get_qr_code(value: str | int | float | None) -> str:
 	"""Return `value` as a QR code SVG data URI, or "" when it cannot be encoded.
 

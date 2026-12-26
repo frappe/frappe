@@ -260,7 +260,7 @@ function field_has_content(f) {
 	const doc = preview_doc.value;
 	if (!doc) return true;
 	if (!store.is_visible(f.visible_if)) return false;
-	if (always_has_content(f)) return true;
+	if (always_has_content(f) || f.show_empty) return true;
 	if (f.fieldtype === "Static Text") return !!f.text?.trim();
 	if (f.fieldtype === "Typst") return !!f.typst?.trim();
 	if (f.fieldtype === "Linked Field") {
@@ -268,9 +268,12 @@ function field_has_content(f) {
 		return value != null && value !== "";
 	}
 	if (f.fieldtype === "Repeater") return !!(f.source && doc[f.source]?.length);
-	if (f.fieldtype === "Table") return !!(doc[f.fieldname]?.length && f.table_columns?.length);
-	return !!doc[f.fieldname];
+	if (f.fieldtype === "Table")
+		return !!(store.printed_rows(f).length && f.table_columns?.length);
+	const value = doc[f.fieldname];
+	return Array.isArray(value) ? value.length > 0 : !!value;
 }
+provide("field_has_content", field_has_content);
 let has_visible_fields = computed(
 	() =>
 		!props.section.label ||
