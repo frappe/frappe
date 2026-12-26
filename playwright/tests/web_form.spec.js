@@ -1,5 +1,5 @@
 import { test, expect } from "../support";
-import { open_details } from "../support/web_form";
+import { fill_title, open_settings_tab } from "../support/web_form";
 
 async function set_web_form_fields_without_fieldname(api, fields) {
 	const { data } = await api.get_doc("Web Form", "note");
@@ -69,20 +69,19 @@ test.describe("Web Form", () => {
 
 	test("Create Web Form", async ({ page, desk }) => {
 		await page.goto("/desk/web-form/new");
-		await open_details(page);
+		await fill_title(page, "Note");
+		await open_settings_tab(page);
 
-		await desk.fill_field("title", "Note");
 		await desk.fill_field("doc_type", "Note", "Link");
-		await desk.fill_field("module", "Website", "Link");
-		await desk.click_custom_action_button("Get Fields");
+		await desk.click_menu_button("Get Fields");
 		await desk.get_open_dialog().locator('[data-action="select_all"]').click();
 		await desk.click_modal_primary_button("Update");
 		await expect(page.locator('[data-fieldname="web_form_fields"] .grid-row')).not.toHaveCount(
 			0
 		);
 
-		// Update lands on the Form tab, and route lives on Details
-		await open_details(page);
+		// Update lands on the Form tab, and route lives on Settings
+		await open_settings_tab(page);
 		const saved = page.waitForResponse(
 			(res) =>
 				res.request().method() === "POST" &&
