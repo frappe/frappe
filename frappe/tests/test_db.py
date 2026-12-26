@@ -3801,3 +3801,123 @@ class TestBacktickIdentifierConversion(UnitTestCase):
 				self.assertTrue(body.startswith('"') and body.endswith('"'), body)
 				for run in body[1:-1].split('""'):  # every quote char must be in an escaped pair
 					self.assertNotIn('"', run, f"identifier closed early: {body}")
+
+
+class TestChainedTransactionWithoutConnection(IntegrationTestCase):
+	@staticmethod
+	def _new_idle_db():
+		conf = frappe.local.conf
+		return get_db(
+			socket=conf.db_socket,
+			host=conf.db_host,
+			port=conf.db_port,
+			user=conf.db_user or conf.db_name,
+			password=conf.db_password,
+			cur_db_name=conf.db_name,
+		)
+
+	def test_chained_rollback_and_commit_skip_connecting_when_idle(self):
+		for method, before_attr, after_attr in (
+			("rollback", "before_rollback", "after_rollback"),
+			("commit", "before_commit", "after_commit"),
+		):
+			with self.subTest(method=method):
+				db = self._new_idle_db()
+				self.addCleanup(db.close)
+				db.value_cache[("User", "Administrator", "name")] = "Administrator"
+				events = []
+				getattr(db, before_attr).add(lambda: events.append("before"))
+				getattr(db, after_attr).add(lambda: events.append("after"))
+
+				with patch.object(db, "connect", wraps=db.connect) as mock_connect:
+					getattr(db, method)(chain=True)
+
+				mock_connect.assert_not_called()
+				self.assertIsNone(db._conn)
+				self.assertEqual(db.value_cache, {})
+				self.assertEqual(events, ["before", "after"])
+
+	def test_chained_end_still_runs_if_before_callback_opens_connection(self):
+		for method, before_attr, after_attr in (
+			("rollback", "before_rollback", "after_rollback"),
+			("commit", "before_commit", "after_commit"),
+		):
+			with self.subTest(method=method):
+				db = self._new_idle_db()
+				self.addCleanup(db.close)
+				events = []
+
+				def open_connection():
+					events.append("before")
+					db.sql("select 1")
+
+				getattr(db, before_attr).add(open_connection)
+				getattr(db, after_attr).add(lambda: events.append("after"))
+
+				getattr(db, method)(chain=True)
+
+				self.assertIsNotNone(db._conn)
+				self.assertEqual(events, ["before", "after"])
+
+
+class TestSQLiteChainedTransactionWithoutConnection(UnitTestCase):
+	def test_sqlite_chained_rollback_and_commit_skip_connecting_when_idle(self):
+		from pathlib import Path
+		from tempfile import TemporaryDirectory
+
+		from frappe.database.sqlite.database import SQLiteDatabase
+
+		with TemporaryDirectory() as tmpdir:
+			db_path = Path(tmpdir) / "test.db"
+			for method, before_attr, after_attr in (
+				("rollback", "before_rollback", "after_rollback"),
+				("commit", "before_commit", "after_commit"),
+			):
+				with self.subTest(method=method):
+					db = SQLiteDatabase(cur_db_name="test")
+					self.addCleanup(db.close)
+					db.get_db_path = lambda: db_path
+					db.value_cache[("User", "Administrator", "name")] = "Administrator"
+					events = []
+					getattr(db, before_attr).add(lambda: events.append("before"))
+					getattr(db, after_attr).add(lambda: events.append("after"))
+
+					with patch.object(db, "connect", wraps=db.connect) as mock_connect:
+						getattr(db, method)(chain=True)
+
+					mock_connect.assert_not_called()
+					self.assertIsNone(db._conn)
+					self.assertEqual(db.value_cache, {})
+					self.assertEqual(events, ["before", "after"])
+
+	def test_sqlite_chained_end_runs_if_before_callback_opens_connection(self):
+		from pathlib import Path
+		from tempfile import TemporaryDirectory
+
+		from frappe.database.sqlite.database import SQLiteDatabase
+
+		with TemporaryDirectory() as tmpdir:
+			db_path = Path(tmpdir) / "test.db"
+			for method, before_attr, after_attr in (
+				("rollback", "before_rollback", "after_rollback"),
+				("commit", "before_commit", "after_commit"),
+			):
+				with self.subTest(method=method):
+					db = SQLiteDatabase(cur_db_name="test")
+					self.addCleanup(db.close)
+					db.get_db_path = lambda: db_path
+					events = []
+
+					def open_connection():
+						events.append("before")
+						db.sql("select 1")
+
+					getattr(db, before_attr).add(open_connection)
+					getattr(db, after_attr).add(lambda: events.append("after"))
+
+					getattr(db, method)(chain=True)
+
+					self.assertIsNotNone(db._conn)
+					self.assertEqual(events, ["before", "after"])
+					db.close()
+

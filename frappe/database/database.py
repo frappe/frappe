@@ -1301,7 +1301,9 @@ class Database:
 		self.before_commit.run()
 
 		if chain:
-			self.sql("commit and chain")
+			# A connection that has not opened yet has no transaction to end.
+			if self._conn:
+				self.sql("commit and chain")
 		else:
 			self.sql("commit")
 			self.begin()
@@ -1335,8 +1337,9 @@ class Database:
 			self.before_rollback.run()
 
 			if chain:
-				self.sql("rollback and chain")
-				self.value_cache.clear()
+				# A connection that has not opened yet has no transaction to end.
+				if self._conn:
+					self.sql("rollback and chain")
 			else:
 				self.sql("rollback")
 				self.begin()

@@ -691,11 +691,8 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 	def commit(self, chain=None):
 		"""Commit current transaction. Calls SQL `COMMIT`."""
-		if not self._conn:
-			self.connect()
-
 		if self.in_read_only_transaction:
-			return self.rollback()
+			return self.rollback(chain=chain)
 
 		if self._disable_transaction_control:
 			warnings.warn(message=TRANSACTION_DISABLED_MSG, stacklevel=2)
@@ -705,6 +702,14 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 		self.after_rollback.reset()
 
 		self.before_commit.run()
+
+		if chain and not self._conn:
+			self.value_cache.clear()
+			self.run_after_transaction_callbacks(self.after_commit)
+			return
+
+		if not self._conn:
+			self.connect()
 
 		self._conn.commit()
 		self.transaction_writes = 0
@@ -731,9 +736,9 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 
 	def rollback(self, *, save_point=None, chain=None):
 		"""`ROLLBACK` current transaction. Optionally rollback to a known save_point."""
-		if not self._conn:
-			self.connect()
 		if save_point:
+			if not self._conn:
+				self.connect()
 			self.sql(f"rollback to savepoint {save_point}")
 			self._invalidate_transactional_schema_cache()
 			self.value_cache.clear()
@@ -742,6 +747,14 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 			self.after_commit.reset()
 
 			self.before_rollback.run()
+
+			if chain and not self._conn:
+				self.value_cache.clear()
+				self.run_after_transaction_callbacks(self.after_rollback)
+				return
+
+			if not self._conn:
+				self.connect()
 
 			self._conn.rollback()
 			self.transaction_writes = 0
