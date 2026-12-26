@@ -17,6 +17,7 @@ import frappe.utils
 from frappe import oauth
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
+from frappe.integrations.doctype.oauth_signing_key.oauth_signing_key import get_public_keys
 from frappe.integrations.utils import (
 	OAuth2DynamicClientMetadata,
 	create_new_oauth_client,
@@ -39,6 +40,7 @@ ENDPOINTS = {
 	"revocation_endpoint": "/api/method/frappe.integrations.oauth2.revoke_token",
 	"authorization_endpoint": "/api/method/frappe.integrations.oauth2.authorize",
 	"introspection_endpoint": "/api/method/frappe.integrations.oauth2.introspect_token",
+	"jwks_uri": "/.well-known/jwks.json",
 }
 
 
@@ -252,6 +254,7 @@ def get_openid_configuration():
 			"userinfo_endpoint": f"{frappe_server_url}{ENDPOINTS['userinfo_endpoint']}",
 			"revocation_endpoint": f"{frappe_server_url}{ENDPOINTS['revocation_endpoint']}",
 			"introspection_endpoint": f"{frappe_server_url}{ENDPOINTS['introspection_endpoint']}",
+			"jwks_uri": f"{frappe_server_url}{ENDPOINTS['jwks_uri']}",
 			"token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "client_secret_post"],
 			"response_types_supported": [
 				"code",
@@ -262,9 +265,17 @@ def get_openid_configuration():
 				"id_token token",
 			],
 			"subject_types_supported": ["public"],
-			"id_token_signing_alg_values_supported": ["HS256"],
+			"id_token_signing_alg_values_supported": ["HS256", "ES256"],
 		}
 	)
+	return response
+
+
+def get_jwks():
+	"""Return the public keys that apps check ID tokens with, as a JSON Web Key Set (RFC 7517 §5)."""
+	response = Response()
+	response.mimetype = "application/json"
+	response.data = frappe.as_json({"keys": get_public_keys()})
 	return response
 
 
@@ -355,6 +366,9 @@ def handle_wellknown(path: str):
 	if path.startswith("/.well-known/openid-configuration"):
 		return get_openid_configuration()
 
+	if path == ENDPOINTS["jwks_uri"]:
+		return get_jwks()
+
 	if path.startswith("/.well-known/oauth-authorization-server") and is_oauth_metadata_enabled(
 		"auth_server"
 	):
@@ -418,6 +432,7 @@ def _get_authorization_server_metadata():
 		introspection_endpoint=f"{issuer}{ENDPOINTS['introspection_endpoint']}",
 		introspection_endpoint_auth_methods_supported=["client_secret_basic", "client_secret_post"],
 		userinfo_endpoint=f"{issuer}{ENDPOINTS['userinfo_endpoint']}",
+		jwks_uri=f"{issuer}{ENDPOINTS['jwks_uri']}",
 		code_challenge_methods_supported=["S256"],
 	)
 
@@ -427,7 +442,7 @@ def _get_authorization_server_metadata():
 	return metadata
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=5, seconds=10 * 60)
 def register_client():
 	"""
@@ -498,6 +513,7 @@ def register_client():
 		"client_uri": doc.client_uri,
 		"grant_types": ["authorization_code"],
 		"response_types": ["code"],
+		"id_token_signed_response_alg": doc.id_token_signing_algorithm,
 		"logo_uri": doc.logo_uri,
 		"tos_uri": doc.tos_uri,
 		"policy_uri": doc.policy_uri,

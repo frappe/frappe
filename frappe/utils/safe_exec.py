@@ -963,7 +963,7 @@ def check_safe_sql_query(query: str, throw: bool = True) -> bool:
 
 	Safe queries:
 	        1. Read only 'select' or 'explain' (without analyze) queries
-	        2. That do not read __Auth (password hashes and encrypted secrets)
+	        2. That do not read __Auth (password hashes and encrypted secrets) or __OAuthSigningKey
 	"""
 
 	query = query.strip().lower()
@@ -977,7 +977,7 @@ def check_safe_sql_query(query: str, throw: bool = True) -> bool:
 	if query.startswith("explain") and re.search(r"analy[sz]e", query):
 		return _reject_sql_query(_("Read-Only queries are allowed"), throw)
 
-	if "__auth" in query:
+	if "__auth" in query or "__oauthsigningkey" in query:
 		return _reject_sql_query(_("Reading passwords is not allowed"), throw)
 
 	return True

@@ -635,6 +635,15 @@ class PostgresDatabase(PostgresExceptionUtil, Database):
 			)"""
 		)
 
+	def create_signing_key_table(self):
+		self.sql_ddl(
+			"""create table if not exists "__OAuthSigningKey" (
+				"name" VARCHAR(140) NOT NULL,
+				"private_key" TEXT NOT NULL,
+				PRIMARY KEY ("name")
+			)"""
+		)
+
 	def create_global_search_table(self):
 		if "__global_search" not in self.get_tables():
 			self.sql(

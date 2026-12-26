@@ -7,6 +7,7 @@ import time
 import frappe
 import frappe.utils
 from frappe import _
+from frappe.integrations.doctype.oauth_signing_key import oauth_signing_key
 from frappe.mcp import access
 from frappe.model.document import Document
 from frappe.permissions import SYSTEM_USER_ROLE
@@ -35,6 +36,7 @@ class OAuthClient(Document):
 		contacts: DF.SmallText | None
 		default_redirect_uri: DF.Data
 		grant_type: DF.Literal["Authorization Code", "Implicit"]
+		id_token_signing_algorithm: DF.Literal["ES256", "HS256"]
 		is_dynamic_client: DF.Check
 		logo_uri: DF.Data | None
 		policy_uri: DF.Data | None
@@ -61,6 +63,10 @@ class OAuthClient(Document):
 			self.scopes = access.MCP_SCOPE
 		else:
 			self.add_default_role()
+
+	def on_update(self):
+		if self.id_token_signing_algorithm == oauth_signing_key.ALGORITHM:
+			oauth_signing_key.get_or_create_signing_key()
 
 	def validate_grant_and_response(self):
 		if (self.grant_type == "Authorization Code" and self.response_type != "Code") or (

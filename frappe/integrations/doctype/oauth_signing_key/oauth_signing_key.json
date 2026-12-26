@@ -1,0 +1,54 @@
+{
+ "actions": [],
+ "creation": "2026-12-21 21:40:54.090990",
+ "description": "The newest key signs the ID tokens of apps that use ES256. Older keys stay listed so that apps can still check tokens signed with them. Delete a key only if it has leaked: the site then makes a new one at the next sign-in.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "algorithm",
+  "public_key"
+ ],
+ "fields": [
+  {
+   "fieldname": "algorithm",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Algorithm",
+   "read_only": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Apps read it at <code>/.well-known/jwks.json</code>. The newest key signs. Older keys stay so that apps can check tokens they signed. The private key is never shown.",
+   "fieldname": "public_key",
+   "fieldtype": "Code",
+   "label": "Public Key",
+   "options": "JSON",
+   "read_only": 1,
+   "set_only_once": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "in_create": 1,
+ "link_display_mode": "Search",
+ "links": [],
+ "modified": "2026-12-21 21:50:53.623555",
+ "modified_by": "Administrator",
+ "module": "Integrations",
+ "name": "OAuth Signing Key",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
