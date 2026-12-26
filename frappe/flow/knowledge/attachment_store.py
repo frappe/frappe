@@ -63,9 +63,14 @@ def add(session: str, attachment: str, chunks: list[str], vectors: list[list[flo
 
 
 def search(
-	vector: list[float], *, session: str, text: str | None = None, limit: int = 8
+	vector: list[float],
+	*,
+	session: str,
+	text: str | None = None,
+	limit: int = 8,
+	attachments: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-	"""Best-matching chunks within one session, most relevant first.
+	"""Best-matching chunks within one session, most relevant first, of only `attachments` when given.
 
 	With `text`, runs hybrid search (vector + full-text, rank-fused); otherwise
 	vector-only. Returns [{attachment, content, score}] with higher score = better match. Scoping
@@ -73,15 +78,30 @@ def search(
 	"""
 	if not session:
 		raise ValueError("search requires a session scope")
+	if attachments is not None and not attachments:
+		return []
 	limit = max(1, min(int(limit), MAX_SEARCH_LIMIT))
+	where, values = "session = ?", [session]
+	if attachments is not None:
+		where += f" and attachment in ({_placeholders(attachments)})"
+		values += attachments
 
 	with _connect() as db:
 		if _shape(db, TABLE_NAME) is None:
 			return []
-		hits = _search(db, TABLE_NAME, "attachment, content", "session = ?", [session], vector, text, limit)
+		hits = _search(db, TABLE_NAME, "attachment, content", where, values, vector, text, limit)
 	return [
 		{"attachment": attachment, "content": content, "score": score} for attachment, content, score in hits
 	]
+
+
+def attachments(session: str) -> list[str]:
+	"""The attachments indexed for `session`."""
+	with _connect() as db:
+		if _shape(db, TABLE_NAME) is None:
+			return []
+		rows = db.execute(f"select distinct attachment from {TABLE_NAME} where session = ?", [session])
+		return [attachment for (attachment,) in rows]
 
 
 def delete(*, session: str | list[str] | None = None, attachment: str | None = None) -> None:

@@ -118,6 +118,20 @@ class TestLoadAttachment(IntegrationTestCase):
 		data, _file_doc = load_attachment(own.name)
 		self.assertEqual(data["extracted_text"], "my own notes")
 
+	def test_another_users_file_is_attached_only_when_it_belongs_to_a_document(self):
+		user = _ensure_user("attach-other@example.com")
+		frappe.set_user(user)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		theirs = _file(content="their notes", attached_to_doctype="ToDo", attached_to_name=todo.name)
+		loose = _file(content="public notes", is_private=0)
+		frappe.set_user(user)
+
+		data, _file_doc = load_attachment(theirs.name)
+		self.assertEqual(data["extracted_text"], "their notes")
+		with self.assertRaisesRegex(frappe.PermissionError, "only attach files you uploaded"):
+			load_attachment(loose.name)
+
 
 class TestStageAttachment(IntegrationTestCase):
 	def setUp(self):
@@ -210,6 +224,22 @@ class TestBuildTurn(IntegrationTestCase):
 			)
 		)
 		return self.enterContext(patch("frappe.flow.knowledge.attachment_store.add"))
+
+	def test_only_a_file_the_chat_keeps_saves_its_text_on_its_row(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "files"}).insert()
+		loose = _file(content="loose body")
+		theirs = _file(
+			file_name="theirs.txt",
+			content="their body",
+			attached_to_doctype="ToDo",
+			attached_to_name=todo.name,
+		)
+		turn = build_turn(self.session, "read", [loose.name, theirs.name])
+		self.assertIn("their body", turn.message)
+		self.assertEqual(
+			{row["file"]: row["extracted_text"] for row in turn.attachment_rows},
+			{loose.name: "loose body", theirs.name: None},
+		)
 
 	def test_text_is_inlined_once_with_the_servers_file_marker(self):
 		file_doc = _file(file_name="q&a.txt", content="the body")
@@ -513,6 +543,35 @@ class TestReadAttachment(IntegrationTestCase):
 		frappe.set_user(self.user)
 		with self.assertRaises(frappe.PermissionError):
 			read_attachment(self.session.name, private.name)
+
+	def test_a_file_sent_while_attached_elsewhere_stays_readable(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		theirs = _file(content="their notes", attached_to_doctype="ToDo", attached_to_name=todo.name)
+		frappe.set_user(self.user)
+		with self.assertRaises(frappe.PermissionError):
+			read_attachment(self.session.name, theirs.name)
+
+		self.session.append(
+			"attachments", {"file": theirs.name, "file_name": theirs.file_name, "file_size": theirs.file_size}
+		)
+		self.session.save(ignore_permissions=True)
+		self.assertEqual(read_attachment(self.session.name, theirs.name), "their notes\n[Lines 1-1 of 1.]")
+
+	def test_an_image_of_another_document_sent_as_text_is_ocred_again(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "mine"}).insert()
+		frappe.set_user("Administrator")
+		scan = _file(
+			file_name="scan.png", content=png_bytes(), attached_to_doctype="ToDo", attached_to_name=todo.name
+		)
+		frappe.set_user(self.user)
+		self.session.append(
+			"attachments",
+			{"file": scan.name, "file_name": scan.file_name, "file_size": scan.file_size, "mode": "Inline"},
+		)
+		self.session.save(ignore_permissions=True)
+		with patch(f"{MODULE}.extract_file", return_value="OCR"):
+			self.assertEqual(read_attachment(self.session.name, scan.name), "OCR\n[Lines 1-1 of 1.]")
 
 	def test_a_file_being_sent_is_readable_before_its_claim_commits(self):
 		loose = _file(content="first turn")

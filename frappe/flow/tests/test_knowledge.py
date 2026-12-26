@@ -1465,9 +1465,12 @@ class TestRetrieveAttachments(IntegrationTestCase):
 		self.model = _make_model()
 		_set_settings(embedding_model=self.model.name, embedding_dimension=DIM, search_type="Hybrid")
 		attachment_store.ensure_table(DIM)
+		self.file = frappe.get_doc(
+			{"doctype": "File", "file_name": "refunds.txt", "content": "refunds", "is_private": 1}
+		).insert(ignore_permissions=True)
 		attachment_store.add(
 			"SES-x",
-			"ATT-1",
+			self.file.name,
 			["the refund policy allows returns within thirty days"],
 			[[1.0, 0.0, 0.0, 0.0]],
 		)
@@ -1490,6 +1493,30 @@ class TestRetrieveAttachments(IntegrationTestCase):
 		with patch(EMBED) as mocked:
 			self.assertEqual(retrieve_attachments("   ", session="SES-x"), [])
 		mocked.assert_not_called()  # no embedding call for an empty query
+
+	def test_retrieval_leaves_out_a_file_the_user_cannot_read(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		with patch(EMBED, side_effect=self._fake_embed):
+			self.assertEqual(
+				[hit["attachment"] for hit in retrieve_attachments("refund", session="SES-x")],
+				[self.file.name],
+			)
+			frappe.set_user("test@example.com")
+			self.assertEqual(retrieve_attachments("refund", session="SES-x"), [])
+
+	def test_a_file_the_user_cannot_read_does_not_crowd_out_one_they_can(self):
+		public = frappe.get_doc(
+			{"doctype": "File", "file_name": "public.txt", "content": "refunds", "is_private": 0}
+		).insert(ignore_permissions=True)
+		# more unreadable chunks than one search returns, each a better match than the readable one
+		many = attachment_store.MAX_SEARCH_LIMIT + 1
+		attachment_store.add("SES-x", self.file.name, ["refund rules"] * many, self._fake_embed([""] * many))
+		attachment_store.add("SES-x", public.name, ["refunds in short"], [[1.0, 0.0, 0.0, 0.0]])
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		with patch(EMBED, side_effect=self._fake_embed):
+			hits = retrieve_attachments("refund", session="SES-x", limit=1)
+		self.assertEqual([hit["attachment"] for hit in hits], [public.name])
 
 	def test_the_search_type_decides_whether_text_is_searched(self):
 		for search_type, text in (("Vector", None), ("Hybrid", "refund")):

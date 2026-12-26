@@ -111,8 +111,16 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 	turn = Turn(message=input)
 	text_files: list[tuple[dict[str, Any], str]] = []
 	file_docs: dict[str, Document] = {}
+	shared = _is_shared(session)
 	for file in files:
 		data, file_doc = load_attachment(file)
+		if shared and file_doc.is_private and _attached_elsewhere(file_doc, session.name):
+			frappe.throw(
+				_("{0} belongs to another document, so it cannot be sent to a shared chat.").format(
+					file_doc.file_name
+				),
+				frappe.PermissionError,
+			)
 		file_docs[file] = file_doc
 		row = {key: data[key] for key in ("file", "file_name", "file_size")}
 		text = data["extracted_text"]
@@ -152,7 +160,9 @@ def build_turn(session: FlowSession, input: str, files: list[str]) -> Turn:
 				body = f"{text[:remaining]}\n{TRUNCATED}"
 				remaining = 0
 			turn.message += "\n" + _file_block(file_doc, body)
-			turn.attachment_rows.append({**row, "mode": mode, "extracted_text": text})
+			# another document's file keeps its text behind that document's permission, not the chat's
+			saved = None if _attached_elsewhere(file_doc, session.name) else text
+			turn.attachment_rows.append({**row, "mode": mode, "extracted_text": saved})
 
 		if retrieval:
 			turn.message += _excerpts(input, session.name)
@@ -188,12 +198,12 @@ def cleanup_indexed_files(session: str, files: list[str]) -> None:
 
 
 def load_attachment(file: str) -> tuple[dict[str, Any], Document]:
-	"""A File the caller uploaded, with its extraction: the one staged at upload, else a
-	fresh one. Raises for another user's file or an unsupported type. Whether images
+	"""A File the caller may read, with its extraction: the one staged at upload, else a
+	fresh one. Raises for another user's loose file or an unsupported type. Whether images
 	are sent directly or as OCR text, cached or fresh, is decided on send."""
 	file_doc = _readable_file(file)
-	# the chat takes over a sent file, so only your own
-	if file_doc.owner != frappe.session.user:
+	# the chat takes over a sent loose file, so only your own. One attached elsewhere stays there.
+	if not file_doc.attached_to_doctype and file_doc.owner != frappe.session.user:
 		frappe.throw(_("You can only attach files you uploaded."), frappe.PermissionError)
 	return staged_attachment(file) or _extract(file_doc), file_doc
 
@@ -201,6 +211,52 @@ def load_attachment(file: str) -> tuple[dict[str, Any], Document]:
 def staged_attachment(file: str) -> dict[str, Any] | None:
 	"""Read the extraction staged at upload time. None if it has expired."""
 	return frappe.cache.get_value(_cache_key(file))
+
+
+def _is_shared(session: Document) -> bool:
+	# locking reads see a share committed while this send waited on the session's row
+	general_access = frappe.db.get_value(ATTACHMENT_DOCTYPE, session.name, "general_access", for_update=True)
+	return general_access == "Everyone" or bool(
+		frappe.db.get_value(
+			"DocShare",
+			{"share_doctype": ATTACHMENT_DOCTYPE, "share_name": session.name, "read": 1},
+			for_update=True,
+		)
+	)
+
+
+def holds_private_file_of_another_document(session: str) -> bool:
+	"""A viewer of the chat could read such a file's text, though the file's document is closed to them."""
+	files = frappe.db.get_values(
+		"Flow Session Attachment",
+		{"parenttype": ATTACHMENT_DOCTYPE, "parent": session},
+		"file",
+		pluck=True,
+		for_update=True,
+	)
+	if not files:
+		return False
+	File = frappe.qb.DocType("File")
+	return bool(
+		frappe.qb.from_(File)
+		.select(File.name)
+		.where(
+			File.name.isin(files)
+			& (File.is_private == 1)
+			& (File.attached_to_doctype != "")
+			& ((File.attached_to_doctype != ATTACHMENT_DOCTYPE) | (File.attached_to_name != session))
+		)
+		.limit(1)
+		.for_update()
+		.run()
+	)
+
+
+def _attached_elsewhere(file_doc: Document, session: str) -> bool:
+	return bool(file_doc.attached_to_doctype) and (
+		file_doc.attached_to_doctype,
+		file_doc.attached_to_name,
+	) != (ATTACHMENT_DOCTYPE, session)
 
 
 def _readable_file(file: str) -> Document:
@@ -395,8 +451,7 @@ def read_attachment(session: str, file: str | None, offset: int = 1, limit: int 
 	if not frappe.db.exists("File", file):  # the model may name the file as the user does
 		file = _session_file_named(session, held, file) or file
 	file_doc = _readable_file(file)
-	attached = (file_doc.attached_to_doctype, file_doc.attached_to_name) == (ATTACHMENT_DOCTYPE, session)
-	if not attached and file not in held:
+	if file not in _session_files(session, held):
 		frappe.throw(_("{0} is not attached to this chat.").format(file), frappe.PermissionError)
 	rows = _table_rows(file_doc)
 	if rows is not None:
@@ -437,11 +492,15 @@ def _session_file_named(session: str, held: list[str], file_name: str) -> str | 
 
 
 def _session_files(session: str, held: list[str]) -> list[str]:
-	"""The Files attached to `session`, and those of its turn being sent."""
+	"""The Files attached to `session`, those sent to it while attached elsewhere, and those of
+	its turn being sent."""
 	attached = frappe.get_all(
 		"File", filters={"attached_to_doctype": ATTACHMENT_DOCTYPE, "attached_to_name": session}, pluck="name"
 	)
-	return [*attached, *held] or [""]
+	sent = frappe.get_all(
+		"Flow Session Attachment", filters={"parenttype": ATTACHMENT_DOCTYPE, "parent": session}, pluck="file"
+	)
+	return list(dict.fromkeys([*attached, *sent, *held])) or [""]
 
 
 def hold_sent_files(session: str, files: list[str]) -> None:
@@ -463,14 +522,20 @@ def _sending_key(session: str) -> str:
 def _attachment_text(session: str, file_doc: Document) -> str | None:
 	"""The text sent for this File: its saved row's, else the extraction staged at upload or a
 	fresh one (the first turn's tool calls can come before the rows are saved)."""
-	text = frappe.db.get_value(
-		"Flow Session Attachment", {"parent": session, "file": file_doc.name}, "extracted_text"
+	row = frappe.db.get_value(
+		"Flow Session Attachment",
+		{"parent": session, "file": file_doc.name},
+		["extracted_text", "mode"],
+		as_dict=True,
 	)
-	if text:
-		return text
+	if row and row.extracted_text:
+		return row.extracted_text
 	data = staged_attachment(file_doc.name) or _extract(file_doc)
 	if data["extracted_text"] is not None:
 		return data["extracted_text"]
+	if data.get("ocr_text") is None and row and row.mode != "Image":
+		# an image of another document sent as text: its row keeps none, and the upload's has expired
+		return extract_file(file_doc)
 	return data.get("ocr_text")
 
 

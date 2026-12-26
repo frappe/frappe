@@ -28,7 +28,7 @@ from frappe.flow.lib.session import (
 	throw_server_error,
 )
 from frappe.model.document import Document
-from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
+from frappe.utils import cstr, get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
 from frappe.utils.password import get_decrypted_password
 
 # the session's Approval Mode, as the flow server names it
@@ -75,6 +75,10 @@ class FlowSession(Document):
 	def validate(self):
 		self._validate_agent_unchanged()
 		self._validate_model_enabled()
+		self._validate_attachments_kept()
+		# stripped as Frappe strips a Select value after validate
+		if cstr(self.general_access).strip() == "Everyone" and self.has_value_changed("general_access"):
+			self.validate_shareable()
 		if self.source == "Trigger":
 			self.approval_mode = "Auto-approve"
 
@@ -109,12 +113,37 @@ class FlowSession(Document):
 		"""Shared to view only: whoever writes to a session acts as its owner, and only they share it."""
 		if docshare.write or docshare.share:
 			frappe.throw(_("A chat can only be shared to view."), title=_("View Only"))
+		if docshare.read:
+			self.validate_shareable()
 		# Frappe's everyone reaches portal users too; General access keeps it to Flow users
 		if docshare.everyone and docshare.read:
 			frappe.throw(
 				_("To share a chat with everyone, use General access in its Share dialog."),
 				title=_("Not Allowed"),
 			)
+
+	def validate_shareable(self):
+		from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import (
+			holds_private_file_of_another_document,
+		)
+
+		# a send holds this row until its files are saved: wait for it, then read them
+		frappe.db.get_value("Flow Session", self.name, "name", for_update=True)
+		if holds_private_file_of_another_document(self.name):
+			frappe.throw(
+				_(
+					"This chat holds a private file of another document, so it cannot be shared: people without access to that document could read it."
+				),
+				title=_("Cannot Share"),
+			)
+
+	def _validate_attachments_kept(self):
+		"""Whether a chat can be shared depends on these rows: one goes only when its file is deleted."""
+		if not (before := self.get_doc_before_save()):
+			return
+		dropped = {row.file for row in before.attachments} - {row.file for row in self.attachments}
+		if dropped and frappe.db.exists("File", {"name": ("in", dropped)}):
+			frappe.throw(_("A file sent to a chat cannot be removed from it."), title=_("Not Allowed"))
 
 	def _validate_model_enabled(self):
 		if not self.model:
