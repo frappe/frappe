@@ -38,6 +38,32 @@ test.describe("Filter Group", () => {
 		expect(filters).toEqual([["Currency", "smallest_currency_fraction_value", "=", 7.95]]);
 	});
 
+	test("keeps a numeric 0 filter value on a non-numeric field", async ({ page, desk }) => {
+		await page.goto("/desk/website");
+		await desk.ready();
+
+		const filters = await page.evaluate(async () => {
+			await frappe.model.with_doctype("DuckDB Sync");
+
+			const $parent = $("<div>").appendTo("body");
+			try {
+				const filter_group = new frappe.ui.FilterGroup({
+					parent: $parent,
+					doctype: "DuckDB Sync",
+					on_change: () => {},
+				});
+
+				await filter_group.add_filters([["DuckDB Sync", "docstatus", "=", 0]]);
+
+				return filter_group.get_filters();
+			} finally {
+				$parent.remove();
+			}
+		});
+
+		expect(filters).toEqual([["DuckDB Sync", "docstatus", "=", "0"]]);
+	});
+
 	test("applies a combobox MultiSelect pick in a filter row", async ({ page, desk }) => {
 		await page.goto("/desk/website");
 		await desk.ready();
