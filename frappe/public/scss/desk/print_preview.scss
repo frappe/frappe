@@ -28,6 +28,11 @@
 	}
 }
 
+.print-preview-wrapper:has(.print-format-skeleton) + .preview-beta-wrapper {
+	height: 0;
+	overflow: hidden;
+}
+
 .preview-beta-wrapper iframe {
 	display: block;
 	width: 100%;
@@ -372,6 +377,45 @@
 .preview-beta-wrapper {
 	position: relative;
 	background-color: var(--gray-200);
+
+	> .es-spinner {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: 24px;
+		height: 24px;
+		margin: -12px 0 0 -12px;
+		color: var(--ink-gray-8);
+		visibility: hidden;
+	}
+
+	.print-preview-error {
+		min-height: calc(100vh - var(--page-head-height));
+	}
+
+	&:has(> .print-preview-error) {
+		iframe,
+		.print-preview-bar {
+			display: none;
+		}
+	}
+
+	&.is-loading {
+		iframe {
+			opacity: 0.4;
+			transition: opacity 0.2s 0.2s;
+		}
+
+		> .es-spinner {
+			visibility: visible;
+			transition: visibility 0s 0.2s;
+		}
+
+		.print-preview-bar {
+			visibility: hidden;
+			transition: visibility 0s 0.2s;
+		}
+	}
 }
 
 .print-preview-bar {

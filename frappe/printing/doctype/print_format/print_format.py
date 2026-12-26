@@ -422,16 +422,10 @@ class PrintFormat(Document):
 		)
 
 	def clear_default_print_format(self) -> bool:
-		meta = frappe.get_meta(self.doc_type)
-		if meta.default_print_format != self.name:
+		if frappe.get_meta(self.doc_type).default_print_format != self.name:
 			return False
 
-		if meta.custom:
-			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
-		else:
-			delete_property_setter(self.doc_type, "default_print_format")
-
-		frappe.clear_cache(doctype=self.doc_type)
+		clear_default_print_format(self.doc_type)
 		return True
 
 	def before_rename(self, old: str, new: str, merge: bool = False) -> None:
@@ -518,7 +512,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 	doc.name = name
 	doc.print_format_builder_beta = 1
 	from frappe.printing.doctype.print_format.classic_converter import (
-		create_default_layout,
+		create_standard_copy_layout,
 		renders_from_file,
 	)
 
@@ -542,7 +536,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 		doc.set("copies", [{"label": label} for label in get_copy_labels(source)])
 	else:
 		# seed the layout so the format prints something before its first Save & Apply
-		doc.format_data = frappe.as_json(create_default_layout(frappe.get_meta(doctype)))
+		doc.format_data = frappe.as_json(create_standard_copy_layout(frappe.get_meta(doctype)))
 	doc.insert()
 	return doc
 
@@ -723,14 +717,36 @@ def discard_draft(name: str, modified: str | datetime):
 	return doc.modified
 
 
+def clear_default_print_format(doctype: str) -> None:
+	if frappe.get_meta(doctype).custom:
+		frappe.db.set_value("DocType", doctype, "default_print_format", "")
+	delete_property_setter(doctype, "default_print_format")
+
+	frappe.clear_cache(doctype=doctype)
+
+
 @frappe.whitelist(methods=["POST"])
-def make_default(name: str):
-	"""Set print format as default"""
+def make_default(name: str, doctype: str | None = None):
+	"""Set print format as default. "Standard" clears the default of `doctype`."""
+	if name == "Standard" and doctype:
+		customized_in = "DocType" if frappe.get_meta(doctype).custom else "Customize Form"
+		frappe.has_permission(customized_in, "write", throw=True, ignore_share_permissions=True)
+		clear_default_print_format(doctype)
+		frappe.msgprint(
+			_("{0} is now default print format for {1} doctype").format(
+				frappe.bold(_("Standard")), frappe.bold(_(doctype))
+			)
+		)
+		return
+
 	print_format = frappe.get_doc("Print Format", name)
 	print_format.check_permission("write")
+	if print_format.disabled:
+		frappe.throw(_("Enable {0} before you make it the default.").format(frappe.bold(name)))
 
 	doctype = frappe.get_doc("DocType", print_format.doc_type)
 	if doctype.custom:
+		delete_property_setter(doctype.name, "default_print_format")
 		doctype.default_print_format = name
 		doctype.save()
 	else:

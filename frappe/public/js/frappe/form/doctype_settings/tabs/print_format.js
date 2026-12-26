@@ -66,7 +66,7 @@ frappe.doctype_settings.register("print-format", function (panel, doctype) {
 		Promise.all([
 			frappe.db.get_list("Print Format", {
 				filters: { doc_type: doctype },
-				fields: ["name", "standard"],
+				fields: ["name", "standard", "disabled"],
 				order_by: "standard asc, name asc",
 				limit: 0,
 			}),
@@ -177,6 +177,8 @@ frappe.doctype_settings.register("print-format", function (panel, doctype) {
 		if (is_default) {
 			$card.addClass("is-default");
 			$star.attr("title", __("Default")).on("click", (e) => e.stopPropagation());
+		} else if (f.disabled) {
+			$star.remove();
 		} else {
 			$star.attr("title", __("Set as default")).on("click", (e) => {
 				e.stopPropagation();
