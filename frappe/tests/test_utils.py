@@ -1536,6 +1536,10 @@ class TestDateUtils(IntegrationTestCase):
 		self.assertEqual(parsed.replace(tzinfo=None), original.replace(tzinfo=None))
 		self.assertEqual(parsed.utcoffset(), original.utcoffset())
 
+	def test_get_datetime_from_sequence(self):
+		self.assertEqual(get_datetime([2026, 1, 2]), datetime(2026, 1, 2))
+		self.assertEqual(get_datetime((2026, 1, 2, 14, 30)), datetime(2026, 1, 2, 14, 30))
+
 	def test_pretty_date(self):
 		from frappe import _
 
