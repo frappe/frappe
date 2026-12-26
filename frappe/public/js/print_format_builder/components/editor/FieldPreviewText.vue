@@ -6,7 +6,7 @@
 
 <script setup>
 import { computed, inject, ref, watchEffect } from "vue";
-import { linked_target } from "../../composables/linkedValues";
+import { format_linked_value, linked_target } from "../../composables/linkedValues";
 import { text_field_paths } from "../../utils";
 
 const props = defineProps(["df", "style"]);
@@ -48,9 +48,9 @@ const text = computed(() => {
 		let value = store.preview_values.value?.[path] ?? doc[path] ?? "";
 		if (path.includes(".")) {
 			const target = linked_target({ link_path: path }, store.meta.value, doc);
-			value = target ? linked.value[target.key] ?? "" : "";
+			value = target ? format_linked_value(linked.value[target.key], target, doc) : "";
 		}
-		return frappe.utils.html2text(String(value));
+		return frappe.utils.html2text(String(value).replace(/<br\s*\/?>|<\/(?:p|div|li)>/gi, " "));
 	});
 });
 </script>

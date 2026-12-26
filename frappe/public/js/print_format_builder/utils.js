@@ -716,6 +716,10 @@ export function text_field_paths(text, meta) {
 		});
 }
 
+export function opens_field_menu(text) {
+	return /(^|[\s(])\/$/.test(text);
+}
+
 export function value_field_opts(fields) {
 	return (fields || [])
 		.filter((f) => !frappe.model.no_value_type.includes(f.fieldtype))

@@ -217,6 +217,12 @@
 	width: 100%;
 	accent-color: var(--primary);
 }
+.pfb-size-value {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: calc(var(--spacing) * 6);
+}
 
 .pfb-table-note {
 	text-align: center;

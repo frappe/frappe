@@ -31,7 +31,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watchEffect } from "vue";
-import { value_field_opts } from "../../utils";
+import { opens_field_menu, value_field_opts } from "../../utils";
 import { useSelectedField } from "./useSelectedField";
 
 const { store, selected_field } = useSelectedField();
@@ -69,10 +69,16 @@ function on_input(e) {
 	const value = e.target.value;
 	const caret = e.target.selectionStart;
 	selected_field.value.text = value;
-	if (slash.value && value[slash.value.start] === "/" && caret > slash.value.start) {
-		slash.value.query = value.slice(slash.value.start + 1, caret);
+	const query = slash.value && value.slice(slash.value.start + 1, caret);
+	if (
+		slash.value &&
+		value[slash.value.start] === "/" &&
+		caret > slash.value.start &&
+		!query.startsWith(" ")
+	) {
+		slash.value.query = query;
 		slash.value.highlight = 0;
-	} else if (value[caret - 1] === "/") {
+	} else if (opens_field_menu(value.slice(0, caret))) {
 		slash.value = { start: caret - 1, query: "", highlight: 0 };
 	} else {
 		slash.value = null;

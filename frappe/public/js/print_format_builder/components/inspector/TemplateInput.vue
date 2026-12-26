@@ -49,6 +49,7 @@
 
 <script setup>
 import { computed, ref, nextTick, watch } from "vue";
+import { opens_field_menu } from "../../utils";
 
 const row = ref(null);
 const slash = ref(null);
@@ -101,10 +102,16 @@ let slash_matches = computed(() => {
 function on_input(e, i) {
 	const value = e.target.value;
 	const caret = e.target.selectionStart;
-	if (slash.value && slash.value.i === i && value[slash.value.start] === "/") {
-		slash.value.query = value.slice(slash.value.start + 1, caret);
+	const query = slash.value && value.slice(slash.value.start + 1, caret);
+	if (
+		slash.value &&
+		slash.value.i === i &&
+		value[slash.value.start] === "/" &&
+		!query.startsWith(" ")
+	) {
+		slash.value.query = query;
 		slash.value.highlight = 0;
-	} else if (props.fields.length && value[caret - 1] === "/") {
+	} else if (props.fields.length && opens_field_menu(value.slice(0, caret))) {
 		slash.value = { i, start: caret - 1, query: "", highlight: 0 };
 	} else {
 		slash.value = null;

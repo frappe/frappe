@@ -1530,6 +1530,9 @@ class PrintFormatGenerator:
 			df["renderer"] = "Code"
 			df["_value"] = value
 			return
+		if target_df.fieldtype == "Check" and (value or df.get("show_empty")):
+			df["_value"] = _("Yes") if value else _("No")
+			return
 		df["options"] = target_df.options
 		df["_value"] = frappe.format_value(value, df=target_df, doc=self.doc)
 
