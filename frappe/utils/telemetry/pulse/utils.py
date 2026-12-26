@@ -1,10 +1,18 @@
 import hashlib
+import hmac
 import re
+import secrets
 from datetime import UTC, datetime
 
 import frappe
+from frappe.utils import cint, get_file_json
+from frappe.utils.caching import site_cache
+from frappe.utils.password import get_decrypted_password, set_encrypted_password
 
 DEFAULT_PULSE_HOST = "https://pulse.m.frappe.cloud"
+WEBSITE_ANALYTICS = "pulse_website_analytics"
+
+_site_secrets: dict[str, str] = {}
 
 
 def pulse_host() -> str:
@@ -14,28 +22,73 @@ def pulse_host() -> str:
 	return ensure_http(frappe.conf.get("pulse_host") or DEFAULT_PULSE_HOST).rstrip("/")
 
 
+def site_id() -> str:
+	"""The ID this site is known by in Pulse. Unless it is a public website, it says nothing about which site it is."""
+	if website_analytics():
+		return frappe.local.site
+
+	return f"site_{_keyed_hash('site')}"
+
+
+def website_analytics() -> bool:
+	# Also sends this site's real name; set only on a public website such as frappe.io.
+	# Only the site's own site_config.json counts: a common_site_config.json value would name
+	# every site on the bench.
+	return bool(cint(frappe.conf.get(WEBSITE_ANALYTICS))) and _set_in_site_config()
+
+
+@site_cache(ttl=60)
+def _set_in_site_config() -> bool:
+	path = frappe.get_site_path("site_config.json")
+	try:
+		return bool(cint(get_file_json(path).get(WEBSITE_ANALYTICS)))
+	except Exception:
+		return False
+
+
 def anonymize_user(user):
-	"""
-	Create consistent anonymous ID from user email.
-	Same email always produces same anonymous ID.
-	"""
+	"""The ID `user` is known by in Pulse: stable on this site, different on every other."""
 	if not user or user in frappe.STANDARD_USERS:
 		return user
 
 	# if already anonymized, return as-is
-	pattern = r"^user_[a-f0-9]{12}$"
-	if re.match(pattern, user):
+	if re.match(r"^user_[a-f0-9]{16}$", user):
 		return user
 
-	# Use site-specific salt for additional security
-	site_salt = frappe.local.site or "default"
+	# a website's users are not the users of the site's anonymous series
+	kind = "website-user" if website_analytics() else "user"
+	return f"user_{_keyed_hash(f'{kind}:{user}')}"
 
-	# Create deterministic hash
-	hash_input = f"{user}:{site_salt}".encode()
-	user_hash = hashlib.sha256(hash_input).hexdigest()
 
-	# Return first 12 characters for readability
-	return f"user_{user_hash[:12]}"
+def _keyed_hash(message: str) -> str:
+	# The site's name is mixed in so that a copy of the site gets IDs of its own.
+	keyed = f"{frappe.local.site}:{message}".encode()
+	return hmac.new(site_secret().encode(), keyed, hashlib.sha256).hexdigest()[:16]
+
+
+def site_secret() -> str | None:
+	"""The secret behind this site's Pulse IDs, or None before install or migrate made it."""
+	site = frappe.local.site
+	if secret := _site_secrets.get(site):
+		return secret
+	if secret := _stored_secret():
+		_site_secrets[site] = secret
+	return secret
+
+
+def create_site_secret():
+	"""Make the site's Pulse secret, unless it has one. Runs after install and migrate."""
+	# Not in site config: Frappe Cloud keeps a copy of that next to the site's team.
+	if not _stored_secret():
+		set_encrypted_password(
+			"System Settings", "System Settings", secrets.token_hex(32), fieldname="pulse_secret"
+		)
+
+
+def _stored_secret() -> str | None:
+	return get_decrypted_password(
+		"System Settings", "System Settings", fieldname="pulse_secret", raise_exception=False
+	)
 
 
 def parse_interval(interval):

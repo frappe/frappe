@@ -153,6 +153,7 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 
 		this.cycle_hello();
 		this.capture("viewed_setup_intro", {
+			// a private app's name goes as "custom"
 			apps: apps.map((app) => app.name),
 			browser_language: navigator.language,
 		});
@@ -242,8 +243,8 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 			this.capture_step_completed(from);
 		} else if (this.current_id < from && this.slides[from]) {
 			this.capture("went_back_in_setup", {
-				from_step: this.slides[from].name,
-				to_step: this.slides[this.current_id].name,
+				from_step: this.step_name(this.slides[from]),
+				to_step: this.step_name(this.slides[this.current_id]),
 			});
 		}
 		this.step_shown_at = Date.now();
@@ -255,9 +256,15 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 		frappe.telemetry?.capture(event, "setup", properties);
 	}
 
+	// A slide an app adds is named by that app, which may be private: only the framework's
+	// own slides keep their names.
+	step_name(slide) {
+		return frappe.setup.framework_slides.has(slide.name) ? slide.name : "custom";
+	}
+
 	capture_step_completed(index) {
 		this.capture("completed_setup_step", {
-			step: this.slides[index].name,
+			step: this.step_name(this.slides[index]),
 			step_number: index + 1,
 			total_steps: this.slides.length,
 			duration_seconds: this.seconds_on_step(),
@@ -274,7 +281,9 @@ frappe.setup.SetupWizard = class SetupWizard extends frappe.ui.Slides {
 		window.addEventListener("pagehide", () => {
 			if (this.setup_submitted) return;
 			this.capture("left_setup", {
-				step: this.$intro ? "intro" : this.current_slide?.name || "setup_failed",
+				step: this.$intro
+					? "intro"
+					: (this.current_slide && this.step_name(this.current_slide)) || "setup_failed",
 				duration_seconds: this.seconds_on_step(),
 			});
 		});
@@ -672,6 +681,9 @@ frappe.setup.slides_settings = [
 		},
 	},
 ];
+
+// the slides above, before any app adds its own
+frappe.setup.framework_slides = new Set(frappe.setup.slides_settings.map((s) => s.name));
 
 frappe.setup.utils = {
 	load_prefilled_data: function (slide, callback) {

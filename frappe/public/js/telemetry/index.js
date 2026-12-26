@@ -26,6 +26,14 @@ class TelemetryManager {
 		}
 	}
 
+	// `name` if a public app ships it, else "custom": the only way a doctype, app, onboarding
+	// or step name may go in an event. `kind` is one of doctypes, apps, onboardings, steps.
+	async public_name(kind, name) {
+		if (!this.enabled || !this.providers.length) return "custom";
+		const names = await pulse_provider.public_names();
+		return pulse_provider.pick(names, kind, name);
+	}
+
 	disable() {
 		this.enabled = false;
 		this.providers = [];

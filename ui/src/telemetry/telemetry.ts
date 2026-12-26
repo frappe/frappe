@@ -3,10 +3,12 @@ import type { Router, RouteLocationNormalized } from "vue-router";
 
 import {
   fetchBootConfig,
+  fetchPublicNames,
   loadPulseClient,
   type BootConfig,
   type PulseAnonymousMode,
   type PulseClient,
+  type PublicNames,
   type PulseContext,
 } from "./pulse";
 
@@ -21,6 +23,16 @@ let askAgainRun = 0;
 // A host can answer "off" for a moment while it finishes setting up a new site, and a page
 // asks only once. The first page a new site's owner opens (setup) asks again a few times.
 const ASK_AGAIN_AFTER_MS = [3_000, 10_000, 30_000];
+
+// What the site's public apps ship, asked for once and only when an event is sent.
+let publicNames: Promise<PublicNames> | null = null;
+const CUSTOM = "custom";
+// Names the app's own code chose: they go only if the app is a public one.
+const APP_NAMED = ["route", "step", "from_step", "to_step"];
+// The events the plugin sends for any app. Another event of an app that is not public is not
+// sent: its name says what the app is.
+const OWN_EVENTS = ["pageview"];
+const OWN_PROPERTIES = ["route"];
 
 const appName = ref<string>();
 const isEnabled = ref(false);
@@ -46,7 +58,7 @@ export function useTelemetry() {
     askAgainWhileOff: () => askAgainWhileOff(0),
     capture: (event_name: string, data: Record<string, any> = {}) => {
       if (!isEnabled.value || !appName.value) return;
-      client?.capture(event_name, appName.value, data);
+      send(event_name, data);
     },
     getDistinctId: () => client?.getDistinctId?.() ?? "",
   });
@@ -56,6 +68,8 @@ export interface TelemetryPluginOptions {
   app_name: string;
   host?: string;
   apiKey?: string;
+  // `site` and `getContext` apply only with your own `host` and `apiKey`; otherwise
+  // the backend's anonymous IDs are sent.
   site?: string;
   enabled?: boolean;
   getContext?: () => PulseContext;
@@ -68,9 +82,43 @@ export interface TelemetryPluginOptions {
   scrubRoute?: (to: RouteLocationNormalized) => string;
 }
 
+// A name goes out only if a public app ships it, else as "custom". An install with its own host
+// and key sends what it says.
+function send(event: string, data: Record<string, any>) {
+  const app = appName.value;
+  if (!app) return;
+  if (lastOptions && hasOwnConfig(lastOptions)) return client?.capture(event, app, data);
+
+  // in the order the events happened: the names are one promise
+  publicNames ??= fetchPublicNames();
+  publicNames.then((names) => {
+    const isPublic = names.apps?.includes(app);
+    if (!isPublic && !OWN_EVENTS.includes(event)) return;
+    client?.capture(event, isPublic ? app : CUSTOM, withPublicNames(data, names, isPublic));
+  });
+}
+
+function withPublicNames(data: Record<string, any>, names: PublicNames, isPublic: boolean) {
+  const pick = (kind: string, name: unknown) =>
+    typeof name === "string" && names[kind]?.includes(name) ? name : CUSTOM;
+
+  // an app that is not public sends only the properties the plugin's own event has
+  const scrubbed = isPublic
+    ? { ...data }
+    : Object.fromEntries(Object.entries(data).filter(([key]) => OWN_PROPERTIES.includes(key)));
+  if ("doctype" in scrubbed) scrubbed.doctype = pick("doctypes", scrubbed.doctype);
+  if ("app" in scrubbed) scrubbed.app = pick("apps", scrubbed.app);
+  if (Array.isArray(scrubbed.apps)) scrubbed.apps = scrubbed.apps.map((a) => pick("apps", a));
+  for (const key of APP_NAMED) {
+    if (key in scrubbed && !isPublic) scrubbed[key] = CUSTOM;
+  }
+  return scrubbed;
+}
+
 function defaultScrubRoute(to: RouteLocationNormalized): string {
   const matched = to.matched[to.matched.length - 1];
-  return matched?.path || to.path || "";
+  // no `to.path` fallback: an unmatched path still has its names in it
+  return matched?.path || "";
 }
 
 export const telemetryPlugin = {
@@ -93,15 +141,14 @@ async function installTelemetry(options: TelemetryPluginOptions) {
     return;
   }
 
-  // Explicit options win; fetch the rest from the backend (skip when self-sufficient).
-  const fetched: BootConfig =
-    options.host != null && options.apiKey != null
-      ? {}
-      : await fetchBootConfig();
+  // An install with its own host and key says who it sends as. Otherwise the backend
+  // does, and `site` and `getContext` are ignored so no app can send either by name.
+  const ownConfig = hasOwnConfig(options);
+  const fetched: BootConfig = ownConfig ? {} : await fetchBootConfig();
+  publicNames = null;
 
   const getContext =
-    options.getContext ||
-    (() => ({ user: fetched.user, team: fetched.team }));
+    (ownConfig && options.getContext) || (() => ({ user: fetched.user }));
 
   // Reinstalls (tests, HMR, SSR-per-request) reuse the module singletons, so tear
   // down the previous client's flush timer and router hook before replacing them.
@@ -112,7 +159,7 @@ async function installTelemetry(options: TelemetryPluginOptions) {
   client = await loadPulseClient({
     host: options.host ?? fetched.host,
     apiKey: options.apiKey ?? fetched.key,
-    site: options.site ?? fetched.site,
+    site: ownConfig ? options.site : fetched.site,
     enabled: options.enabled ?? fetched.enabled ?? false,
     getContext,
     anonymousMode: options.anonymousMode,
@@ -126,12 +173,15 @@ async function installTelemetry(options: TelemetryPluginOptions) {
   }
 }
 
+function hasOwnConfig(options: TelemetryPluginOptions) {
+  return options.host != null && options.apiKey != null;
+}
+
 function askAgainWhileOff(attempt: number) {
   stopAskingAgain();
   const run = askAgainRun;
   const options = lastOptions;
-  const ownConfig = options?.host != null && options?.apiKey != null;
-  if (isEnabled.value || !options || options.enabled === false || ownConfig) return;
+  if (isEnabled.value || !options || options.enabled === false || hasOwnConfig(options)) return;
   if (attempt >= ASK_AGAIN_AFTER_MS.length) return;
 
   askAgainTimer = setTimeout(async () => {
@@ -163,7 +213,7 @@ function setupPageviewTracking(
     if (!isEnabled.value || !appName.value || to.fullPath === lastFullPath)
       return;
     lastFullPath = to.fullPath;
-    client?.capture("pageview", appName.value, { route: scrub(to) });
+    send("pageview", { route: scrub(to) });
   };
 
   // afterEach missed the initial navigation if it resolved during install's awaits,

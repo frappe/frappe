@@ -44,7 +44,6 @@ export interface BootConfig {
   key?: string;
   site?: string;
   user?: string;
-  team?: string;
   client_url?: string;
   site_age?: number;
 }
@@ -57,6 +56,22 @@ export const BOOT_CONFIG_METHOD =
 export async function fetchBootConfig(): Promise<BootConfig> {
   try {
     return (await call(BOOT_CONFIG_METHOD)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+// What the site's public apps ship, by kind: the names an event may carry as they are.
+export type PublicNames = Partial<Record<"apps" | "doctypes", string[]>> &
+  Record<string, string[] | undefined>;
+
+export const PUBLIC_NAMES_METHOD =
+  "frappe.utils.telemetry.pulse.client.public_names";
+
+// Degrades to {} on any error, so every name goes as "custom".
+export async function fetchPublicNames(): Promise<PublicNames> {
+  try {
+    return (await call(PUBLIC_NAMES_METHOD)) || {};
   } catch (error) {
     return {};
   }
@@ -91,6 +106,14 @@ export async function loadPulseClient(
   const { clientUrl, ...clientOptions } = options;
   try {
     const url = trustedClientUrl(clientUrl, clientOptions.host);
+    // preloaded this way, the script's request has no Referer naming this site
+    document.head.appendChild(
+      Object.assign(document.createElement("link"), {
+        rel: "modulepreload",
+        href: url,
+        referrerPolicy: "no-referrer",
+      }),
+    );
     const mod = await import(/* @vite-ignore */ url);
     return new mod.PulseClient(clientOptions) as PulseClient;
   } catch (error) {

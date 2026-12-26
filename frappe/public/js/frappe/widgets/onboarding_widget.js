@@ -526,19 +526,37 @@ export default class OnboardingWidget extends Widget {
 					localStorage.setItem("dismissed-onboarding", JSON.stringify(dismissed));
 
 					this.hide();
-					frappe.telemetry.capture("onboarding_dismissed", "frappe_onboarding", {
-						onboarding: this.label,
-					});
+					frappe.telemetry
+						.public_name("onboardings", this.onboarding_name)
+						.then((onboarding) => {
+							frappe.telemetry.capture("onboarding_dismissed", "frappe_onboarding", {
+								onboarding,
+							});
+						});
 				},
 			})
 		);
 	}
 
 	// What people open from a step, so the funnel shows whether its videos and docs get used
-	capture_step_event(event, step, properties = {}) {
+	async capture_step_event(event, step, properties = {}) {
+		// a step or an onboarding this site made is named by its users
+		const step_name = await frappe.telemetry.public_name("steps", step.name);
+
+		// a link into this site carries its address and document names, and a link of a step
+		// this site made says where the site's own people go
+		const { url } = properties;
+		if (
+			url &&
+			(step_name === "custom" ||
+				new URL(url, window.location.href).origin === window.location.origin)
+		) {
+			delete properties.url;
+		}
+
 		frappe.telemetry.capture(event, "frappe_onboarding", {
-			step: step.name,
-			onboarding: this.label,
+			step: step_name,
+			onboarding: await frappe.telemetry.public_name("onboardings", this.onboarding_name),
 			...properties,
 		});
 	}
