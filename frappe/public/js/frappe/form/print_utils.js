@@ -1,8 +1,7 @@
 frappe.ui.get_report_letter_head = function () {
 	const company = locals[":Company"]?.[frappe.defaults.get_default("company")];
-	if (!company) return "";
 	return (
-		company.default_letter_head_report ||
+		company?.default_letter_head_report ||
 		frappe.defaults.get_default("letter_head_report") ||
 		""
 	);
