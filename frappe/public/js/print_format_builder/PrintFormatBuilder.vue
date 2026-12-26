@@ -4,7 +4,10 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls v-if="!$store.needs_setup.value" />
+		<PrintFormatControls
+			v-if="!$store.needs_setup.value"
+			:inert="Boolean($store.flow.editing_off.value)"
+		/>
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
@@ -28,7 +31,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Undo')"
-						:disabled="!$store.can_undo.value"
+						:disabled="
+							!$store.can_undo.value || Boolean($store.flow.editing_off.value)
+						"
 						@click="$store.undo()"
 						v-html="frappe.utils.icon('undo-2', 'sm')"
 					></button>
@@ -39,7 +44,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Redo')"
-						:disabled="!$store.can_redo.value"
+						:disabled="
+							!$store.can_redo.value || Boolean($store.flow.editing_off.value)
+						"
 						@click="$store.redo()"
 						v-html="frappe.utils.icon('redo-2', 'sm')"
 					></button>
@@ -79,6 +86,19 @@
 					{{ __("Restore this version") }}
 				</button>
 			</div>
+			<div v-if="$store.flow.editing_off.value" class="pfb-viewing-banner pfb-flow-banner">
+				<span v-html="frappe.utils.icon('flow', 'sm')"></span>
+				<span>{{ $store.flow.editing_off.value }}</span>
+				<button
+					v-if="!$store.flow.open.value"
+					class="es-button pfb-viewing-restore"
+					data-variant="subtle"
+					data-size="sm"
+					@click="toggle_flow"
+				>
+					{{ __("Show chat") }}
+				</button>
+			</div>
 			<div
 				ref="canvas_ref"
 				class="print-format-container"
@@ -95,10 +115,14 @@
 					@start-default="on_start_default"
 					@start-blank="on_start_blank"
 				/>
-				<component :is="PrintFormat" v-else />
+				<component
+					:is="PrintFormat"
+					v-else
+					:inert="Boolean($store.flow.editing_off.value)"
+				/>
 			</div>
 		</div>
-		<FieldInspector v-if="!$store.needs_setup.value" />
+		<FieldInspector v-if="!$store.needs_setup.value || $store.flow.open.value" />
 		<Preview v-if="show_preview" @close="show_preview = false" />
 		<Teleport to="body">
 			<div
@@ -127,7 +151,7 @@ import { field_uid } from "./utils";
 import { section_of } from "./layout";
 import { computed, nextTick, ref, onMounted, onUnmounted, provide, watch } from "vue";
 
-const props = defineProps(["print_format_name"]);
+const props = defineProps(["print_format_name", "flow_request"]);
 
 const ZOOM_KEY = "pfb_canvas_zoom";
 const ZOOM_LEVELS = [50, 60, 70, 80, 90, 100, 125, 150];
@@ -171,7 +195,18 @@ function toggle_preview() {
 	show_preview.value = !show_preview.value;
 }
 
+function toggle_flow() {
+	if ($store.versions.open.value) $store.versions.close();
+	$store.flow.toggle();
+}
+
+watch(
+	() => $store.flow.open.value && $store.flow.ready.value,
+	(chatting) => chatting && $store.needs_setup.value && on_start_default()
+);
+
 function toggle_history() {
+	if (!$store.flow.editing_off.value) $store.flow.close();
 	$store.versions.toggle();
 }
 
@@ -366,7 +401,8 @@ function is_typing_context() {
 }
 
 function handle_keydown(e) {
-	if (show_preview.value || $store.versions.viewing.value) return;
+	if (show_preview.value || $store.versions.viewing.value || $store.flow.editing_off.value)
+		return;
 	// Zoom shortcuts: Ctrl+= / Ctrl+- / Ctrl+0
 	if (e.ctrlKey || e.metaKey) {
 		if (e.key === "z" || e.key === "Z" || e.key === "y") {
@@ -624,6 +660,7 @@ onMounted(() => {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();
 		}
+		if (props.flow_request) $store.flow.start(props.flow_request);
 	});
 });
 
@@ -636,7 +673,14 @@ onUnmounted(() => {
 	window.removeEventListener("pointerup", on_canvas_pointerup);
 });
 
-defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview, $store });
+defineExpose({
+	toggle_preview,
+	toggle_flow,
+	toggle_history,
+	open_print_settings,
+	show_preview,
+	$store,
+});
 </script>
 
 <style scoped>
@@ -659,6 +703,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 }
 
 .canvas-area {
+	position: relative;
 	flex: 1;
 	min-width: 0;
 	display: flex;
@@ -722,6 +767,21 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .pfb-viewing-restore {
 	margin-left: auto;
+}
+
+.pfb-flow-banner {
+	position: absolute;
+	top: 48px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 1;
+	max-width: 90%;
+	border-radius: var(--border-radius-lg);
+	box-shadow: var(--shadow-md);
+}
+
+.builder-root :deep(:is(.pfb-sidebar, .pfb-inspector)[inert]) {
+	opacity: 0.6;
 }
 
 .print-format-container.pfb-viewing {

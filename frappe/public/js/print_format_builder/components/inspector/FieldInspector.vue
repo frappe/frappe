@@ -1,6 +1,40 @@
 <template>
-	<div class="pfb-inspector" @click.stop>
-		<template v-if="show_history">
+	<div
+		class="pfb-inspector"
+		:class="{ 'pfb-inspector--flow': show_flow }"
+		:inert="Boolean(editing_off) && !show_flow"
+		@click.stop
+	>
+		<div v-if="show_flow" class="pfb-inspector-head">
+			<div class="pfb-inspector-title">
+				<span class="pfb-inspector-kind">{{ __("Flow") }}</span>
+			</div>
+			<div class="pfb-inspector-actions">
+				<button
+					v-if="flow_ready"
+					class="es-button"
+					data-size="xs"
+					data-variant="ghost"
+					data-icon-button="true"
+					:title="__('New chat')"
+					:disabled="Boolean(editing_off)"
+					@click="flow_ref.new_chat()"
+					v-html="frappe.utils.icon('plus', 'sm')"
+				></button>
+				<button
+					class="es-button"
+					data-size="xs"
+					data-variant="ghost"
+					data-icon-button="true"
+					:title="__('Close')"
+					@click="store.flow.close()"
+					v-html="frappe.utils.icon('x', 'sm')"
+				></button>
+			</div>
+		</div>
+		<FlowPanel v-if="flow_opened && flow_ready" v-show="show_flow" ref="flow_ref" />
+		<FlowSetup v-else-if="show_flow" />
+		<template v-if="show_history && !show_flow">
 			<div class="pfb-inspector-head">
 				<div class="pfb-inspector-title">
 					<span class="pfb-inspector-kind">{{ __("Version history") }}</span>
@@ -28,7 +62,7 @@
 			</div>
 			<VersionHistory />
 		</template>
-		<template v-else>
+		<template v-else-if="!show_flow">
 			<!-- Header — hidden on the canvas (settings) view -->
 			<div v-if="has_selection" class="pfb-inspector-head">
 				<div class="pfb-inspector-title">
@@ -82,7 +116,7 @@
 </template>
 
 <script setup>
-import { computed, inject } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { zone_label } from "../../layout";
 import LetterHeadZoneInspector from "./LetterHeadZoneInspector.vue";
 import SectionPropertiesPanel from "./SectionPropertiesPanel.vue";
@@ -90,10 +124,17 @@ import RepeaterFieldInspector from "./RepeaterFieldInspector.vue";
 import TableFieldInspector from "./TableFieldInspector.vue";
 import FieldPropertiesPanel from "./FieldPropertiesPanel.vue";
 import VersionHistory from "../VersionHistory.vue";
+import FlowPanel from "../FlowPanel.vue";
+import FlowSetup from "../FlowSetup.vue";
 import PrintSettingsPanel from "../PrintSettingsPanel.vue";
 
 let store = inject("$store");
 let { open: show_history } = store.versions;
+let { open: show_flow, ready: flow_ready, editing_off } = store.flow;
+
+const flow_opened = ref(store.flow.has_chat());
+const flow_ref = ref(null);
+watch(show_flow, (open) => open && (flow_opened.value = true), { immediate: true });
 
 function save_named_version() {
 	frappe.prompt(
@@ -186,6 +227,11 @@ let inspector_subtitle = computed(() => {
 	background: var(--fg-color);
 	display: flex;
 	flex-direction: column;
+}
+
+.pfb-inspector--flow {
+	width: 360px;
+	overflow: hidden;
 }
 
 /* ── Header ─────────────────────────────────────────────── */
