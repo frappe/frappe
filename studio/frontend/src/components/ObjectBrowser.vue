@@ -51,6 +51,7 @@
 
 <script setup lang="ts">
 import { copyToClipboard } from "@/utils/helpers"
+import { getMemberPath } from "@/runtime/utils/parseCode"
 import { ref, computed } from "vue"
 import IconButton from "@/components/IconButton.vue"
 import LucideCopy from "~icons/lucide/copy"
@@ -104,6 +105,6 @@ const formatValue = (value: string | Function | object) => {
 
 const objectParentPath = computed(() => props.parentPath || props.name)
 const getObjectPath = (key: string) => {
-	return `${objectParentPath.value}.${key}`
+	return getMemberPath(objectParentPath.value, key)
 }
 </script>

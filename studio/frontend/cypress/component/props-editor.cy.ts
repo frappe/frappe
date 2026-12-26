@@ -12,6 +12,7 @@ import { getBlockInstance } from "@/runtime/utils/serializer"
 import { registerGlobalComponents } from "@/runtime/globals"
 import { getComponentProps } from "@/utils/components"
 import { usePageScope } from "@/runtime/stores/codeStore"
+import { studioVariables } from "@/runtime/data/studioVariables"
 
 const propRow = (propName: string) => cy.contains(".group", new RegExp(`^\\s*${propName}\\s*$`))
 
@@ -154,6 +155,32 @@ describe("dynamic value selector", () => {
 			.its("componentProps.modelValue")
 			.should("deep.equal", { $type: "variable", name: "form.leave_type" })
 		cy.then(() => (scope.pageScriptBindings = {}))
+	})
+
+	it("writes an array item of a variable as a valid expression", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		Object.assign(window, { __APP_COMPONENTS__: { NumberCard } })
+		const rows = [{ name: "Sam", "full name": "Sam Lee" }]
+		studioVariables.setData([
+			{ name: "rows", variable_name: "rows", variable_type: "Object", initial_value: JSON.stringify(rows) },
+		])
+		const scope = usePageScope() as any
+		scope.variables = { rows }
+		const block = getBlockInstance({ componentName: "NumberCard", componentProps: { title: "" } })
+		cy.mount(PropsEditor as any, {
+			props: { block },
+			global: { plugins: [pinia, resourcesPlugin, { install: registerGlobalComponents }] },
+		})
+
+		propRow("title").find("button").first().click()
+		cy.contains('[role="option"]', 'rows[0]["full name"]').should("be.visible")
+		cy.contains('[role="option"]', "rows[0].name").click()
+		cy.wrap(block).its("componentProps.title").should("equal", "{{ rows[0].name }}")
+		cy.then(() => {
+			scope.variables = {}
+			studioVariables.setData([])
+		})
 	})
 
 	it("lists the data and loading state of a resource and no functions from a page script object", () => {
