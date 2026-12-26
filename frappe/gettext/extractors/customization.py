@@ -62,6 +62,15 @@ def extract(fileobj, *args, **kwargs):
 				)
 			)
 
+		if property_name == "filter_group":
+			messages.append(
+				(
+					lineno,
+					value,
+					f"Filter Group of the '{fieldname}' field in DocType '{doctype}'",
+				)
+			)
+
 		if property_name == "description":
 			messages.append(
 				(

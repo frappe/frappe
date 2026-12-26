@@ -13,10 +13,11 @@ frappe.provide("frappe.ui");
 /**
  * @typedef {Object} TabsOpts
  * @property {TabOpts[]} tabs
- * @property {number} [active=0] Index of the initially active tab.
+ * @property {number|null} [active=0] Index of the initially active tab; null for none.
  * @property {boolean} [vertical=false] Tab bar on the side instead of on top.
  * @property {function} [on_change] Called with (index, tab) when the active tab changes. Not called for the initial tab.
  * @property {string} [css_class] Extra classes on the root.
+ * @property {boolean} [panels=true] False for a bare tab bar: the caller shows what a tab picks.
  */
 
 // TODO: subtle/outline pill-look variants (Raven has them) — skipped until a
@@ -71,6 +72,8 @@ frappe.ui.Tabs = class Tabs {
 			}
 			button.appendChild(document.createTextNode(tab.label || ""));
 			this.list.appendChild(button);
+			button.addEventListener("click", () => this.set_active(i));
+			if (opts.panels === false) return { tab, button, panel: null, rendered: false };
 
 			const panel = document.createElement("div");
 			panel.className = "es-tabs__panel";
@@ -84,7 +87,6 @@ frappe.ui.Tabs = class Tabs {
 			this.el.appendChild(panel);
 
 			const entry = { tab, button, panel, rendered: false };
-			button.addEventListener("click", () => this.set_active(i));
 			return entry;
 		});
 
@@ -108,8 +110,12 @@ frappe.ui.Tabs = class Tabs {
 			let target = null;
 			if (e.key === forward || e.key === backward) {
 				const step = e.key === forward ? 1 : -1;
+				// from the focused tab: a caller may keep another one active
+				const focused = enabled.findIndex((entry) => entry.button === e.target);
 				const current = Math.max(
-					enabled.findIndex((entry) => entry === this.tabs[this.active]),
+					focused === -1
+						? enabled.findIndex((entry) => entry === this.tabs[this.active])
+						: focused,
 					0
 				);
 				target = enabled[(current + step + enabled.length) % enabled.length];
@@ -136,12 +142,16 @@ frappe.ui.Tabs = class Tabs {
 			window.addEventListener("resize", this.onresize);
 		}
 
+		this.tabs.forEach(({ button }, i) => {
+			button.setAttribute("aria-selected", "false");
+			button.tabIndex = i ? -1 : 0;
+		});
 		// asked-for tab, unless it's disabled — then the first usable one
-		const requested = this.tabs[opts.active || 0];
+		const requested = opts.active === null ? null : this.tabs[opts.active || 0];
 		const initial =
 			requested && !requested.tab.disabled
 				? requested
-				: this.tabs.find((entry) => !entry.tab.disabled);
+				: opts.active !== null && this.tabs.find((entry) => !entry.tab.disabled);
 		initial && this.set_active(this.tabs.indexOf(initial), { silent: true });
 		this.$el = $(this.el);
 	}
@@ -150,7 +160,7 @@ frappe.ui.Tabs = class Tabs {
 	// rich channel; strings become text nodes, never markup. Functions run
 	// once, on first activation.
 	render_panel(entry) {
-		if (entry.rendered) return;
+		if (entry.rendered || !entry.panel) return;
 		entry.rendered = true;
 		let content = entry.tab.content;
 		if (typeof content === "function") content = content(this);
@@ -174,7 +184,7 @@ frappe.ui.Tabs = class Tabs {
 			other.button.setAttribute("aria-selected", active ? "true" : "false");
 			// one tab stop for the whole bar
 			other.button.tabIndex = active ? 0 : -1;
-			other.panel.setAttribute("data-state", active ? "active" : "inactive");
+			other.panel?.setAttribute("data-state", active ? "active" : "inactive");
 		}
 		this.position_indicator();
 
@@ -192,8 +202,12 @@ frappe.ui.Tabs = class Tabs {
 	position_indicator() {
 		const entry = this.tabs[this.active];
 		if (!entry) return;
-		const offset = this.vertical ? entry.button.offsetTop : entry.button.offsetLeft;
 		const size = this.vertical ? entry.button.offsetHeight : entry.button.offsetWidth;
+		let offset = this.vertical ? entry.button.offsetTop : entry.button.offsetLeft;
+		// RTL CSS anchors the bar at the list's right edge
+		if (!this.vertical && getComputedStyle(this.list).direction === "rtl") {
+			offset = offset + size - this.list.clientWidth;
+		}
 		if (!size) return; // not laid out yet — the observer will call again
 
 		// the very first placement must not animate, or the bar visibly

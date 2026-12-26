@@ -73,6 +73,7 @@
   "sort_order",
   "default_view",
   "force_re_route_to_default_view",
+  "show_list_layouts_as_tabs",
   "column_break_29",
   "document_type",
   "icon",
@@ -758,6 +759,14 @@
    "fieldname": "allow_bulk_edit",
    "fieldtype": "Check",
    "label": "Allow Bulk Edit"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:!doc.istable && !doc.issingle",
+   "description": "Only in Modern List View, on tablets and desktops: the saved list layouts show as tabs above the list",
+   "fieldname": "show_list_layouts_as_tabs",
+   "fieldtype": "Check",
+   "label": "Show List Layouts as Tabs"
   }
  ],
  "grid_page_length": 50,

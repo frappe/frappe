@@ -1702,11 +1702,6 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		return this.refresh();
 	}
 
-	setup_sort_selector() {
-		super.setup_sort_selector();
-		this.setup_group_button();
-	}
-
 	setup_group_button() {
 		if (!this.sort_selector || this.meta.is_virtual) return;
 

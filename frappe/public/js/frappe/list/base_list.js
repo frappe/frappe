@@ -25,6 +25,7 @@ frappe.views.BaseList = class BaseList {
 		if (this.init_promise) return this.init_promise;
 
 		let tasks = [
+			this.load_modern_list_code,
 			this.setup_defaults,
 			this.set_stats,
 			this.setup_fields,
@@ -38,6 +39,15 @@ frappe.views.BaseList = class BaseList {
 
 		this.init_promise = frappe.run_serially(tasks);
 		return this.init_promise;
+	}
+
+	load_modern_list_code() {
+		if (!frappe.defaults.use_modern_list_view() && !frappe.defaults.use_filter_panel()) return;
+		return frappe.views.load_quietly([
+			"modern_list_view.bundle.js",
+			"filter_chips.bundle.js",
+			"filter_chips.bundle.css",
+		]);
 	}
 
 	setup_defaults() {
@@ -313,6 +323,7 @@ frappe.views.BaseList = class BaseList {
 				this.setup_no_result_area,
 				this.setup_freeze_area,
 				this.setup_paging_area,
+				() => this.filter_area?.show_chips?.(),
 			].map((fn) => fn.bind(this))
 		);
 	}
@@ -323,13 +334,19 @@ frappe.views.BaseList = class BaseList {
 
 	setup_filter_area() {
 		if (this.hide_filters) return;
-		this.filter_area = new FilterArea(this);
+		this.filter_area = frappe.views.modern_list_view_loaded()
+			? new frappe.views.QuickFilterArea(this)
+			: frappe.defaults.use_filter_panel() && frappe.views.PanelFilterArea
+			? new frappe.views.PanelFilterArea(this)
+			: new FilterArea(this);
 
-		if (this.filters && this.filters.length > 0) {
+		// list scripts reach the chips in onload, after this
+		return Promise.resolve(this.filter_area.ready).then(() => {
+			if (!this.filters?.length) return;
 			return this.filter_area.set(this.filters).catch(() => {
 				this.filter_area.clear(false);
 			});
-		}
+		});
 	}
 
 	setup_sort_selector() {
@@ -425,13 +442,19 @@ frappe.views.BaseList = class BaseList {
 			frappe.ui.button({
 				label: __("Load More"),
 				css_class: "btn-more",
-				onclick: () => {
-					this.start = this.data.length;
-					this.page_length = this.selected_page_count;
-					this.refresh();
-				},
+				onclick: () => this.load_more(),
 			})
 		);
+	}
+
+	load_more() {
+		this.start = this.get_next_start();
+		this.page_length = this.selected_page_count;
+		this.refresh();
+	}
+
+	get_next_start() {
+		return this.data.length;
 	}
 
 	setup_resize_handler() {
@@ -636,14 +659,19 @@ frappe.views.BaseList = class BaseList {
 		// fired when filters are added or removed
 	}
 
-	toggle_result_area() {
-		this.$result.parent(".result-container").toggle(this.data.length > 0);
-		this.$result.toggle(this.data.length > 0);
-		this.$paging_area.toggle(this.data.length > 0);
-		this.$no_result.toggle(this.data.length == 0);
+	get_result_count() {
+		return this.data.length;
+	}
 
-		if (this.data.length) {
-			const show_more = this.start + this.page_length <= this.data.length;
+	toggle_result_area() {
+		const count = this.get_result_count();
+		this.$result.parent(".result-container").toggle(count > 0);
+		this.$result.toggle(count > 0);
+		this.$paging_area.toggle(count > 0);
+		this.$no_result.toggle(count == 0);
+
+		if (count) {
+			const show_more = this.start + this.page_length <= count;
 			this.$paging_area.find(".btn-more").toggle(show_more);
 		}
 	}
@@ -675,6 +703,25 @@ frappe.views.BaseList = class BaseList {
 			});
 		});
 	}
+};
+
+// a bundle that didn't load (an old tab after a rebuild) leaves the classic list
+frappe.views.modern_list_view_loaded = function () {
+	return frappe.defaults.use_modern_list_view() && Boolean(frappe.views.QuickFilterArea);
+};
+
+frappe.views.load_filter_chips = function () {
+	return frappe.views.load_quietly(["filter_chips.bundle.js", "filter_chips.bundle.css"]);
+};
+
+// frappe.require freezes the page while a bundle loads
+frappe.views.load_quietly = function (names) {
+	return Promise.all(
+		names.map((name) => {
+			const path = frappe.assets.bundled_asset(name);
+			return frappe.assets.load_asset(path, path);
+		})
+	);
 };
 
 class FilterArea {
@@ -719,20 +766,16 @@ class FilterArea {
 		);
 	}
 
-	place_id_filter() {
-		const id_filter = this.list_view.page.fields_dict.name;
+	// matchMedia keeps placement in sync with the toolbar media queries in list.scss
+	place_id_filter(
+		id_filter = this.list_view.page.fields_dict.name?.wrapper,
+		home = this.standard_filters_wrapper,
+		mobile_layout = window.matchMedia("(max-width: 767.98px)").matches
+	) {
 		if (!id_filter || !this.$mobile_id_filter) return;
-
-		// matchMedia keeps placement in sync with the toolbar media queries in list.scss
-		const mobile_layout = window.matchMedia("(max-width: 767.98px)").matches;
-		const target = mobile_layout ? this.$mobile_id_filter : this.standard_filters_wrapper;
-		if (id_filter.wrapper.parentElement === target[0]) return;
-
-		if (mobile_layout) {
-			target.append(id_filter.wrapper);
-		} else {
-			target.prepend(id_filter.wrapper);
-		}
+		const target = mobile_layout ? this.$mobile_id_filter : home;
+		if (id_filter.parentElement === target[0]) return;
+		target[mobile_layout ? "append" : "prepend"](id_filter);
 	}
 
 	setup() {
@@ -808,7 +851,7 @@ class FilterArea {
 	exists(f) {
 		let exists = false;
 		// check in standard filters
-		const fields_dict = this.list_view.page.fields_dict;
+		const fields_dict = this.get_boxes();
 		if (f[2] === "=" && f[1] in fields_dict) {
 			const value = fields_dict[f[1]].get_value();
 			if (value) {
@@ -825,7 +868,11 @@ class FilterArea {
 	}
 
 	get_standard_field(fieldname) {
-		return this.list_view.page.fields_dict[fieldname];
+		return this.get_boxes()[fieldname];
+	}
+
+	get_boxes() {
+		return this.list_view.page.fields_dict;
 	}
 
 	set_standard_filter(filters) {
@@ -836,7 +883,7 @@ class FilterArea {
 			};
 		}
 
-		const fields_dict = this.list_view.page.fields_dict;
+		const fields_dict = this.get_boxes();
 		const boxed_fields = new Set();
 
 		return filters.reduce((out, filter) => {
@@ -1159,7 +1206,7 @@ class FilterArea {
 	}
 
 	remove(fieldname) {
-		const fields_dict = this.list_view.page.fields_dict;
+		const fields_dict = this.get_boxes();
 
 		if (fieldname in fields_dict) {
 			fields_dict[fieldname].set_value("");
@@ -1177,9 +1224,9 @@ class FilterArea {
 		}
 
 		const promises = [];
-		const fields_dict = this.list_view.page.fields_dict;
+		const fields_dict = this.get_boxes();
 		for (let key in fields_dict) {
-			const field = this.list_view.page.fields_dict[key];
+			const field = fields_dict[key];
 			promises.push(() => field.set_value(""));
 		}
 		return frappe.run_serially(promises).then(() => {
@@ -1415,7 +1462,7 @@ class FilterArea {
 	}
 	get_standard_filters() {
 		const filters = [];
-		const fields_dict = this.list_view.page.fields_dict;
+		const fields_dict = this.get_boxes();
 
 		for (let key in fields_dict) {
 			let field = fields_dict[key];
@@ -1477,6 +1524,8 @@ class FilterArea {
 		);
 	}
 }
+
+frappe.views.FilterArea = FilterArea;
 
 // view identity shared by every switcher on a doctype page header — the
 // list-family views and the tree view all build their switcher from these

@@ -15,6 +15,20 @@
 	}
 }
 
+// with the Modern List View chips
+.kanban-v2-quick-filters:has(.es-filter-chips) ~ .kanban-v2-filter-section {
+	.group-selector .es-button,
+	.settings-button {
+		// the button's own height, as the Filter button beside it
+		height: var(--es-bt-h);
+		min-height: var(--es-bt-h);
+
+		@include media-breakpoint-between(xs, sm) {
+			margin-inline: calc(var(--spacing) * 2.5) 0;
+		}
+	}
+}
+
 .kanban-v2-container {
 	flex: 1 1 auto;
 	min-height: 0;

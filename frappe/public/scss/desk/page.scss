@@ -2,6 +2,8 @@
 	display: flex;
 	align-items: center;
 	padding: 0 15px;
+	// less the breadcrumbs' room for a focus ring, so the title sits on the page's edge
+	padding-inline-start: calc(15px - var(--spacing) * 0.5);
 	min-width: 0;
 
 	.title-area {
