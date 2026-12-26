@@ -1198,7 +1198,7 @@ function open_page_preview(frm) {
 		return;
 	}
 	if (!frm.is_new() && !frm.is_dirty()) {
-		window.open(url(), "_blank");
+		window.open(url(), "_blank") || show_preview_blocked(url());
 		return;
 	}
 	// save() calls neither callback when this check fails, so the tab would stay blank
@@ -1208,10 +1208,29 @@ function open_page_preview(frm) {
 	// on_error runs for both client and server failures; save() itself never rejects
 	frm.save(
 		null,
-		(r) => !r.exc && (tab.location = url()),
+		(r) => {
+			if (r.exc) return;
+			if (tab) tab.location = url();
+			else show_preview_blocked(url());
+		},
 		null,
-		() => tab.close()
+		() => tab?.close()
 	);
+}
+
+// a click on the link is a new user gesture, so the browser lets it open the tab
+function show_preview_blocked(url) {
+	const dialog = frappe.msgprint({
+		title: __("Preview Blocked"),
+		message: [
+			__("Your browser blocked the preview. To open it, click {0}.", [
+				`<a href="${encodeURI(url)}" target="_blank" rel="noopener">${__("here")}</a>`,
+			]),
+			__("Enable pop-ups in your browser to open previews directly."),
+		].join("<br>"),
+		indicator: "orange",
+	});
+	dialog.$wrapper.find("a").on("click", () => dialog.hide());
 }
 
 function sync_builder_page_header(frm) {
