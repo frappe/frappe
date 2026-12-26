@@ -343,7 +343,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		// Navigate
 		if (!this.frm.is_new() && !this.frm.meta.issingle) {
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-right" : "chevron-left",
+				"chevron-left",
 				() => {
 					this.frm.navigate_records(1);
 				},
@@ -351,7 +351,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 				__("Previous Document")
 			);
 			this.page.add_action_icon(
-				frappe.utils.is_rtl() ? "chevron-left" : "chevron-right",
+				"chevron-right",
 				() => {
 					this.frm.navigate_records(0);
 				},

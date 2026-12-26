@@ -260,7 +260,7 @@ frappe.ui.sidebar_item.TypeSectionBreak = class SectionBreakSidebarItem extends 
 			this.$drop_icon
 				.attr("data-state", "closed")
 				.find("use")
-				.attr("href", "#icon-chevron-right");
+				.attr("href", `#icon-${frappe.utils.directional_icon("chevron-right")}`);
 			$(this.$nested_items).addClass("hidden");
 		} else {
 			this.$drop_icon
