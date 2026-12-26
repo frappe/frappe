@@ -24,23 +24,47 @@ class GlobalSearchSettings(Document):
 	# end: auto-generated types
 
 	def validate(self):
-		dts, core_dts, repeated_dts = [], [], []
+		dts = [dt.document_type for dt in self.allowed_in_global_search]
+		unique_dts = list({dt for dt in dts if dt})
+		is_mariadb = frappe.db.db_type == "mariadb"
 
-		for dt in self.allowed_in_global_search:
-			if dt.document_type in dts:
-				repeated_dts.append(dt.document_type)
+		rows = (
+			frappe.get_all(
+				"DocType",
+				filters={"name": ["in", unique_dts]},
+				fields=["name", "module"],
+				order_by=None,
+				as_list=True,
+			)
+			if unique_dts
+			else ()
+		)
+		doctype_modules = {name.casefold() if is_mariadb else name: module for name, module in rows}
 
-			if frappe.get_meta(dt.document_type).module == "Core":
-				core_dts.append(dt.document_type)
+		seen, core_dts, repeated_dts = set(), [], []
 
-			dts.append(dt.document_type)
+		for doctype in dts:
+			if doctype in seen:
+				repeated_dts.append(doctype)
+
+			lookup = doctype.casefold() if is_mariadb and isinstance(doctype, str) else doctype
+			if not doctype or lookup not in doctype_modules:
+				frappe.throw(
+					_("{0} {1} not found").format(_("DocType"), doctype),
+					frappe.DoesNotExistError(doctype="DocType"),
+				)
+
+			if doctype_modules[lookup] == "Core":
+				core_dts.append(doctype)
+
+			seen.add(doctype)
 
 		if core_dts:
 			core_dts = ", ".join(frappe.bold(dt) for dt in core_dts)
 			frappe.throw(_("Core Modules {0} cannot be searched in Global Search.").format(core_dts))
 
 		if repeated_dts:
-			repeated_dts = ", ".join([frappe.bold(dt) for dt in repeated_dts])
+			repeated_dts = ", ".join(frappe.bold(dt) for dt in repeated_dts)
 			frappe.throw(_("Document Type {0} has been repeated.").format(repeated_dts))
 
 		# reset cache
@@ -78,7 +102,6 @@ def update_global_search_doctypes():
 			if search_doctypes.get(domain):
 				global_search_doctypes.extend(search_doctypes.get(domain))
 
-	doctype_list = {dt.name for dt in frappe.get_all("DocType")}
 	allowed_in_global_search = []
 
 	for dt in global_search_doctypes:
@@ -87,6 +110,20 @@ def update_global_search_doctypes():
 			continue
 
 		allowed_in_global_search.append(dt.get("doctype"))
+
+	candidate_doctypes = list({dt for dt in allowed_in_global_search if dt})
+	doctype_list = (
+		set(
+			frappe.get_all(
+				"DocType",
+				filters={"name": ["in", candidate_doctypes]},
+				pluck="name",
+				order_by=None,
+			)
+		)
+		if candidate_doctypes
+		else set()
+	)
 
 	show_message(2, _("Setting up Global Search documents."))
 	global_search_settings = frappe.get_single("Global Search Settings")
