@@ -84,6 +84,8 @@ const props = defineProps<{
 	providers?: string[];
 	/** Onboarding: only adds a mailbox, then shows it as connected; no list or edit. */
 	guided?: boolean;
+	/** The host's own Email Account Check fields, shown as switches on the add and edit forms. */
+	extraFields?: string[];
 }>();
 const emit = defineEmits<{
 	/** A mailbox was added, with a password or API key or by one-click sign-in. */
@@ -95,7 +97,7 @@ const emit = defineEmits<{
  */
 const dirty = defineModel<boolean>("dirty", { default: false });
 
-const controller = useEmailAccounts(props.doctype);
+const controller = useEmailAccounts(props.doctype, props.extraFields);
 
 const oauthResult = ref(controller.signIn?.result ?? null);
 const mailbox = controller.signIn?.mailbox ?? null;

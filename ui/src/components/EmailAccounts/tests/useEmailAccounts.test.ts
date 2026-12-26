@@ -109,6 +109,15 @@ describe("useEmailAccounts", () => {
     });
   });
 
+  it("loads the host's extra fields with every account", async () => {
+    const c = useEmailAccounts("", ["create_lead_from_incoming_email"]);
+    await c.load();
+    expect(c.extraFields).toEqual(["create_lead_from_incoming_email"]);
+    expect(calls("frappe.client.get_list")[0].fields).toContain(
+      "create_lead_from_incoming_email",
+    );
+  });
+
   it("makes a new account the default only where no account is", async () => {
     const listed = call.getMockImplementation()!;
     call.mockImplementation(async (method: string, args: Record<string, any>) =>

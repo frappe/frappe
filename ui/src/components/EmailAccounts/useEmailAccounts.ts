@@ -62,13 +62,16 @@ export function useOneClick() {
 
 /**
  * Data behind `EmailAccounts`: reads and writes Email Account through a list resource.
- * `doctype` is what incoming mail is appended to.
+ * `doctype` is what incoming mail is appended to; `extraFields` are the host's own Check fields.
  */
-export function useEmailAccounts(doctype: string): EmailAccountsController {
+export function useEmailAccounts(
+  doctype: string,
+  extraFields: string[] = [],
+): EmailAccountsController {
   // the panel shows failures itself, so none reach the host's fallback error handler
   const list = createListResource({
     doctype: "Email Account",
-    fields: FIELDS,
+    fields: [...FIELDS, ...extraFields],
     orderBy: "creation desc",
     onError() {},
     insert: { onError() {} },
@@ -150,6 +153,7 @@ export function useEmailAccounts(doctype: string): EmailAccountsController {
 
   const controller: EmailAccountsController = reactive({
     accounts: [] as EmailAccount[],
+    extraFields,
     signIn: takeSignIn(),
     loading: true,
     error: null,

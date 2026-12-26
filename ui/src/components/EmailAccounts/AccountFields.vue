@@ -133,6 +133,17 @@
 			>
 				<Switch v-model="form.enable_outgoing" />
 			</SettingsRow>
+			<SettingsRow
+				v-for="field in extra"
+				:key="field.fieldname"
+				:title="__(field.label)"
+				:description="field.description ? __(field.description) : undefined"
+			>
+				<Switch
+					:model-value="form.extra[field.fieldname] ?? Boolean(Number(field.default))"
+					@update:model-value="(on: boolean) => (form.extra[field.fieldname] = on)"
+				/>
+			</SettingsRow>
 		</div>
 	</div>
 </template>
@@ -141,6 +152,7 @@
 import { FormControl, Password, SettingsRow, Switch } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { Link } from "../Link";
+import { useDoctypeMeta } from "../../composables/useDoctypeMeta";
 import { translate as __ } from "../../utils/translate";
 import { fieldErrors } from "./services";
 import type { AccountForm, EmailService, FieldError } from "./types";
@@ -157,8 +169,20 @@ const props = defineProps<{
 	fixedEmail?: boolean;
 	/** A problem `validate()` found, shown on its field, which takes focus. */
 	error?: FieldError;
+	/** The host's own Email Account Check fields, labelled from Meta. */
+	extraFields?: string[];
 }>();
 const form = defineModel<AccountForm>("form", { required: true });
+
+const { meta } = useDoctypeMeta(() => (props.extraFields?.length ? "Email Account" : ""));
+/** The extra fields that are Check fields on Email Account, in the host's order. */
+const extra = computed(() =>
+	(props.extraFields ?? []).flatMap((name) => {
+		const field = meta.value?.fields?.find((f) => f.fieldname === name);
+		type CheckField = typeof field & { description?: string; default?: string | number };
+		return field?.fieldtype === "Check" ? [field as CheckField] : [];
+	})
+);
 const root = ref<HTMLElement>();
 
 watch(
