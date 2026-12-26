@@ -1134,6 +1134,19 @@ class TestIndexQueueBatch(IntegrationTestCase):
 		self.assertEqual(self.column("SELECT doc_id FROM search_fts"), [])
 
 
+class SearchThatFailsWhenBuilt(TestSQLiteSearch):
+	def __init__(self, db_name=None):
+		raise AssertionError("built for a doctype it does not index")
+
+
+class TestIndexHooks(IntegrationTestCase):
+	def test_index_hooks_build_no_search_that_does_not_index_the_doctype(self):
+		role = frappe.get_doc({"doctype": "Role", "role_name": "Unindexed Role"})
+		with patch("frappe.search.sqlite_search.get_search_classes", return_value=[SearchThatFailsWhenBuilt]):
+			update_doc_index(role)
+			delete_doc_index(role)
+
+
 class TestStripSurrogates(IntegrationTestCase):
 	"""Unit tests for the strip_surrogates helper.
 

@@ -2075,6 +2075,9 @@ def update_doc_index(doc: Document, method=None):
 	search_classes = get_search_classes()
 
 	for SearchClass in search_classes:
+		if not _may_index(SearchClass, doc.doctype):
+			continue
+
 		search = SearchClass()
 
 		if doc.doctype not in search.doc_configs:
@@ -2104,6 +2107,9 @@ def delete_doc_index(doc: Document, method=None):
 	search_classes = get_search_classes()
 
 	for SearchClass in search_classes:
+		if not _may_index(SearchClass, doc.doctype):
+			continue
+
 		search = SearchClass()
 
 		if doc.doctype not in search.doc_configs:
@@ -2138,6 +2144,14 @@ def get_search_classes() -> list[type[SQLiteSearch]]:
 			raise TypeError(f"Search class {search_class.__name__} must extend SQLiteSearch")
 
 	return search_classes
+
+
+def _may_index(search_class: type[SQLiteSearch], doctype: str) -> bool:
+	"""False if the class-level doctypes exclude `doctype`.
+
+	Building the class may read tables migrate has not synced."""
+	indexable = getattr(search_class, "INDEXABLE_DOCTYPES", None)
+	return not isinstance(indexable, dict) or not indexable or doctype in indexable
 
 
 # Called by scheduler every 5 minutes to process indexing queue
