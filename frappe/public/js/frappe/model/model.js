@@ -735,6 +735,7 @@ $.extend(frappe.model, {
 				title = `${value} (${docname})`;
 			}
 		}
+		title = frappe.utils.escape_html(title);
 		// destructive: red primary via frappe.warn, not a neutral confirm
 		frappe.warn(
 			__("Confirm"),
