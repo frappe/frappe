@@ -229,18 +229,18 @@ class TestFlowSetup(IntegrationTestCase):
 
 	def test_a_service_says_why_in_its_own_words(self):
 		body = '{"error":{"message":"sdfas is not a valid model ID","code":400}}'
-		self.assertEqual(setup._reason(body), "sdfas is not a valid model ID")
-		self.assertEqual(setup._reason("Overloaded"), "Overloaded")
+		self.assertEqual(setup.service_message(body), "sdfas is not a valid model ID")
+		self.assertEqual(setup.service_message("Overloaded"), "Overloaded")
 		# the OpenAI client's words come as a Python dict
 		openai_style = (
 			"Error code: 400 - {'error': {'message': \"Input exceeds this deployment's token budget\","
 			" 'type': 'invalid_request_error'}}"
 		)
-		self.assertEqual(setup._reason(openai_style), "Input exceeds this deployment's token budget")
+		self.assertEqual(setup.service_message(openai_style), "Input exceeds this deployment's token budget")
 		escaped = """Error code: 404 - {'error': {'message': 'Model \\'x\\' isn\\'t "here"'}}"""
-		self.assertEqual(setup._reason(escaped), "Model 'x' isn't \"here\"")
+		self.assertEqual(setup.service_message(escaped), "Model 'x' isn't \"here\"")
 		empty_first = "{'message': '', 'error': {'message': 'Input too long'}}"
-		self.assertEqual(setup._reason(empty_first), "Input too long")
+		self.assertEqual(setup.service_message(empty_first), "Input too long")
 
 	def test_a_service_that_asks_to_wait_longer_than_a_check_is_busy_not_unreachable(self):
 		from frappe.flow.lib import model as model_lib

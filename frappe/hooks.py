@@ -428,6 +428,8 @@ after_migrate = [
 	"frappe.flow.daemon.lifecycle.after_migrate",
 ]
 
+flow_agents = ["frappe.core.doctype.attachment_queue.extraction.flow_agents"]
+
 user_data_fields = [
 	{"doctype": "Access Log", "strict": True},
 	{"doctype": "Activity Log", "strict": True},
