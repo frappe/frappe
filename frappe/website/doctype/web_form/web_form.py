@@ -34,6 +34,7 @@ from frappe.website.utils import (
 from frappe.website.website_generator import WebsiteGenerator
 
 if TYPE_CHECKING:
+	from frappe.model.document import Document
 	from frappe.website.doctype.web_form_request.web_form_request import WebFormRequest
 
 
@@ -1079,7 +1080,7 @@ def process_link_field(
 
 
 @frappe.whitelist(methods=["POST"])
-def check_preview(web_form: str, data: str | dict, web_form_request_key: str | None = None):
+def check_preview(web_form: str, data: str | dict, web_form_request_key: str | None = None) -> dict:
 	"""Check a submission from ?preview=1 like `accept` does, but save nothing."""
 	data = frappe._dict(frappe.parse_json(data))
 	web_form = frappe.get_doc("Web Form", web_form)
@@ -1133,7 +1134,7 @@ def check_preview(web_form: str, data: str | dict, web_form_request_key: str | N
 	return {}
 
 
-def check_preview_submission(doc, ignore_mandatory: bool):
+def check_preview_submission(doc: "Document", ignore_mandatory: bool) -> None:
 	"""Run what insert() or save() runs before the write, then roll back.
 	Passwords and text editor images are skipped, since they are stored outside the row."""
 	doc.flags.ignore_permissions = True
