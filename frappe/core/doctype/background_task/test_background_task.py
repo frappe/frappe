@@ -44,7 +44,7 @@ class IntegrationTestBackgroundTask(IntegrationTestCase):
 		super().setUp()
 		# prevent enqueue_task from creating real RQ jobs in Redis.
 		self.enqueue_patcher = patch("frappe.utils.task_queue.frappe.enqueue")
-		self.mock_enqueue = self.enqueue_patcher.start()
+		self.enqueue_patcher.start()
 
 	def tearDown(self):
 		self.enqueue_patcher.stop()
@@ -171,17 +171,44 @@ class IntegrationTestBackgroundTask(IntegrationTestCase):
 		self.assertIn("sample_task", doc.on_success_callback)
 		self.assertIn("failing_task", doc.on_failure_callback)
 
-	def test_retry_passes_stored_callbacks(self):
-		from frappe.core.doctype.background_task.background_task import retry_task
+	def test_retry_requeues_the_original_job(self):
+		from rq import Queue
+		from rq.job import JobStatus
 
-		doc = enqueue_task(failing_task, on_success=sample_task, on_failure=sample_task)
-		doc.db_set("status", "Failed")
+		from frappe.core.doctype.background_task.background_task import retry_task
+		from frappe.utils.background_jobs import get_job
+
+		self.enqueue_patcher.stop()
+
+		doc = enqueue_task(
+			failing_task,
+			on_success=sample_task,
+			on_failure=sample_task,
+			enqueue_after_commit=False,
+		)
+		job = get_job(doc.job_id)
+		original_kwargs = job.kwargs["kwargs"]
+		self.addCleanup(job.delete)
+		queue = Queue(job.origin, connection=job.connection)
+		queue.remove(job)
+		job.set_status(JobStatus.FAILED)
+		job.failed_job_registry.add(job)
+
+		doc.db_set(
+			{
+				"status": "Failed",
+				"method": "frappe.utils.now",
+				"on_success_callback": "frappe.utils.now",
+				"on_failure_callback": "frappe.utils.now",
+			}
+		)
 
 		retry_task(doc.task_id)
 
-		call_kwargs = self.mock_enqueue.call_args.kwargs
-		self.assertEqual(call_kwargs["task_on_success"], doc.on_success_callback)
-		self.assertEqual(call_kwargs["task_on_failure"], doc.on_failure_callback)
+		job = get_job(doc.job_id)
+		self.assertEqual(job.get_status(), JobStatus.QUEUED)
+		self.assertEqual(job.kwargs["kwargs"], original_kwargs)
+		self.assertEqual(queue.job_ids.count(job.id), 1)
 
 	def test_retriable_exception_keeps_status_running(self):
 		doc = enqueue_task(failing_task, retry_on=(ValueError,), max_retries=3)
