@@ -82,13 +82,35 @@ function load_print_format_builder(wrapper) {
 
 	frappe.model.with_doc("Print Format", route[1], () => {
 		if (frappe.get_route()[1] !== route[1]) return;
-		if (frappe.get_doc("Print Format", route[1])?.__onload?.renders_from_file) {
-			frappe.msgprint(
-				__(
-					"{0} is rendered from an HTML file and cannot be edited in the Print Format Editor.",
-					[route[1].bold()]
-				)
-			);
+		const doc = frappe.get_doc("Print Format", route[1]);
+		if (
+			doc?.__onload?.renders_from_file ||
+			doc?.custom_format ||
+			doc?.print_designer ||
+			(doc?.standard === "Yes" && !frappe.boot.developer_mode)
+		) {
+			if (doc.__onload?.renders_from_file) {
+				frappe.msgprint(
+					__(
+						"{0} is rendered from an HTML file and cannot be edited in the Print Format Editor.",
+						[route[1].bold()]
+					)
+				);
+			} else if (doc.print_designer) {
+				frappe.msgprint(
+					__(
+						"{0} was made with Print Designer. Convert it to an editor format before you edit it in the Print Format Editor.",
+						[route[1].bold()]
+					)
+				);
+			} else if (!doc.custom_format) {
+				frappe.msgprint(
+					__("{0} is a standard format. Duplicate it to make changes.", [
+						route[1].bold(),
+					])
+				);
+			}
+			frappe.route_flags.replace_route = true;
 			frappe.set_route("Form", "Print Format", route[1]);
 			return;
 		}

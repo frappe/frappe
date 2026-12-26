@@ -554,6 +554,7 @@ const doc_picker_df = computed(() => {
 	if (!meta || $store.needs_setup.value) return null;
 	return {
 		fieldname: "preview_doc",
+		label: __("Record"),
 		fieldtype: "Link",
 		options: meta.name,
 		placeholder: __("Pick a {0} to preview...", [__(meta.name)]),
@@ -616,10 +617,6 @@ onMounted(() => {
 
 	$store.fetch().then(() => {
 		nextTick(observe_canvas);
-		if ($store.print_format.value?.custom_format) {
-			frappe.set_route("Form", "Print Format", props.print_format_name);
-			return;
-		}
 		if (!$store.layout.value) {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();

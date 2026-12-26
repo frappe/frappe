@@ -16,8 +16,29 @@
 					<span class="es-spinner" aria-hidden="true"></span>
 					<span>{{ __("Generating preview…") }}</span>
 				</div>
+				<div v-else-if="error" class="pfb-preview-empty" role="alert">
+					<span>{{ error }}</span>
+					<div class="pfb-preview-actions">
+						<button
+							class="es-button"
+							data-variant="subtle"
+							data-size="sm"
+							@click="render"
+						>
+							{{ __("Retry") }}
+						</button>
+						<button
+							class="es-button"
+							data-variant="ghost"
+							data-size="sm"
+							@click="$emit('close')"
+						>
+							{{ __("Close") }}
+						</button>
+					</div>
+				</div>
 				<iframe
-					v-show="docname && preview_loaded && !unprintable_reason"
+					v-show="docname && preview_loaded && !unprintable_reason && !error"
 					ref="iframe"
 					:src="pdf_url"
 					class="pfb-preview-iframe"
@@ -36,6 +57,7 @@ let store = inject("$store");
 let { print_format, layout, letterhead } = store;
 
 let preview_loaded = ref(false);
+let error = ref("");
 let iframe = ref(null);
 let pdf_url = ref(null);
 let render_seq = 0;
@@ -64,6 +86,7 @@ async function render() {
 	let seq = ++render_seq;
 	render_abort?.abort();
 	render_abort = new AbortController();
+	error.value = "";
 	if (!docname.value) return;
 	if (unprintable_reason.value) {
 		set_pdf_url(null);
@@ -99,7 +122,7 @@ async function render() {
 				message =
 					JSON.parse(JSON.parse(data._server_messages || "[]")[0] || "{}").message || "";
 			} catch {}
-			throw new Error(strip_html(message));
+			throw new Error(frappe.utils.unescape_html(strip_html(message)));
 		}
 		const blob = await res.blob();
 		if (seq !== render_seq) return;
@@ -108,10 +131,7 @@ async function render() {
 	} catch (e) {
 		if (seq !== render_seq || e.name === "AbortError") return;
 		set_pdf_url(null);
-		frappe.show_alert({
-			message: e.message || __("Could not render the preview"),
-			indicator: "red",
-		});
+		error.value = e.message || __("Could not render the preview");
 	}
 	preview_loaded.value = true;
 }
@@ -171,6 +191,11 @@ onUnmounted(() => {
 	border-radius: var(--radius-lg, 8px);
 	font-size: var(--text-sm);
 	color: var(--text-color);
+}
+
+.pfb-preview-actions {
+	display: flex;
+	gap: 8px;
 }
 
 .pfb-preview-iframe {

@@ -197,6 +197,10 @@ body::before {
 }
 {%- endif %}
 
+.print-format-doc .section > .section-body {
+	display: contents;
+}
+
 .print-format-doc [document-status] {
 	text-align: center;
 	margin-bottom: 5mm;

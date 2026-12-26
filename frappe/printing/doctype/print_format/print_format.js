@@ -41,7 +41,10 @@ frappe.ui.form.on("Print Format", {
 			frm.enable_save();
 		}
 
-		if (frm.doc.standard === "Yes" && frappe.session.user !== "Administrator") {
+		if (
+			frm.doc.standard === "Yes" &&
+			(frappe.session.user !== "Administrator" || !frappe.boot.developer_mode)
+		) {
 			frm.set_intro(__("Please duplicate this to make changes"));
 		}
 		frm.trigger("render_buttons").then(() => frm.trigger("render_convert_button"));
@@ -50,8 +53,12 @@ frappe.ui.form.on("Print Format", {
 	},
 	render_buttons: function (frm) {
 		frm.page.clear_inner_toolbar();
+		const is_locked = frm.doc.standard === "Yes" && !frappe.boot.developer_mode;
+		if (!frm.is_new() && is_locked) {
+			frm.add_custom_button(__("Duplicate"), () => frm.copy_doc());
+		}
 		if (!frm.is_new() && frm.doc.print_format_for === "DocType") {
-			if (!frm.doc.custom_format && !frm.doc.__onload?.renders_from_file) {
+			if (!is_locked && !frm.doc.custom_format && !frm.doc.__onload?.renders_from_file) {
 				frm.add_custom_button(__("Edit Format"), function () {
 					if (!frm.doc.doc_type) {
 						frappe.msgprint(__("Please select DocType first"));
