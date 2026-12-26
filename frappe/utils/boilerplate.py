@@ -697,6 +697,13 @@ use_json_request_body = True
 
 # on_social_login = "{app_name}.auth.on_social_login"
 
+# Refuse a sign-in by raising an error. `client` is the OAuth client that asks for a code or token,
+# or None when a session starts on this site.
+# validate_sign_in = "{app_name}.auth.validate_sign_in"  # (user, client)
+
+# Return the claims to send to an OAuth client about a user, in place of `claims`.
+# get_oauth_claims = "{app_name}.auth.get_oauth_claims"  # (user, client, claims)
+
 # Automatically update python controller files with type annotations for this app.
 export_python_type_annotations = True
 
