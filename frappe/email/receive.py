@@ -821,7 +821,14 @@ class InboundMail(Email):
 
 		if name := self.get_copy_communication_name(self.message_id):
 			# a copy this site sent of a received mail, e.g. to an assignee who is also this inbox
-			return Communication.find_one_by_filters(name=name, **filters)
+			if communication := Communication.find_one_by_filters(name=name, **filters):
+				return communication
+
+		if self.is_sent_by_this_account():
+			# a mail this site sent, synced back from the Sent folder of the mailbox
+			return Communication.find_one_by_filters(
+				message_id=self.message_id, sent_or_received="Sent", order_by="creation DESC"
+			)
 
 	@staticmethod
 	def get_copy_communication_name(message_id: str) -> str | None:
@@ -835,6 +842,10 @@ class InboundMail(Email):
 
 	def is_sender_same_as_receiver(self):
 		return self.from_email == self.email_account.email_id
+
+	def is_sent_by_this_account(self):
+		"""Return True for a mail sent from the address of this email account, e.g. a reply sent from the mail client."""
+		return bool(self.from_email) and self.from_email == (self.email_account.email_id or "").lower()
 
 	def is_reply_to_system_sent_mail(self):
 		"""Is it a reply to already sent mail."""
@@ -1055,7 +1066,7 @@ class InboundMail(Email):
 			"subject": self.subject,
 			"content": self.get_content(),
 			"text_content": self.text_content,
-			"sent_or_received": "Received",
+			"sent_or_received": "Sent" if self.is_sent_by_this_account() else "Received",
 			"sender_full_name": self.from_real_name,
 			"sender": self.from_email,
 			"recipients": self.decode_email(self.mail.get("To") or ""),

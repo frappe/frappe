@@ -947,6 +947,45 @@ class TestInboundMail(IntegrationTestCase):
 		with self.assertRaises(SentEmailInInboxError):
 			inbound_mail.process()
 
+	def get_reply_from_this_account(self, in_reply_to):
+		return (
+			self.get_test_mail(fname="reply-4.raw")
+			.replace("From: <test_sender@example.com>", "From: <test@example.com>")
+			.replace("To: test_in@iwebnotes.com", "To: test_sender@example.com")
+			.replace("{{ message_id }}", f"<{in_reply_to}>")
+		)
+
+	def test_reply_sent_from_mail_client_is_saved_as_sent(self):
+		"""A reply sent from the mailbox itself, e.g. synced from the Sent folder, is an outgoing mail."""
+		todo = self.new_todo()
+		parent = self.new_communication(
+			message_id="parent-message-id",
+			sent_or_received="Received",
+			reference_doctype="ToDo",
+			reference_name=todo.name,
+		)
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+
+		communication = InboundMail(
+			self.get_reply_from_this_account(parent.message_id), email_account, 12345, 1
+		).process()
+
+		self.assertEqual(communication.sent_or_received, "Sent")
+		self.assertEqual(communication.in_reply_to, parent.name)
+		self.assertEqual((communication.reference_doctype, communication.reference_name), ("ToDo", todo.name))
+
+	def test_sent_mail_synced_back_is_not_duplicated(self):
+		"""A mail sent from this site comes back from the Sent folder with the same Message-ID."""
+		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
+		mail_content = self.get_reply_from_this_account("parent-message-id")
+		message_id = Email(mail_content).message_id
+		sent = self.new_communication(message_id=message_id, sent_or_received="Sent")
+
+		communication = InboundMail(mail_content, email_account, 12345, 1).process()
+
+		self.assertEqual(communication.name, sent.name)
+		self.assertEqual(frappe.db.count("Communication", {"message_id": message_id}), 1)
+
 	def test_mail_exist_validation(self):
 		"""Do not create communication record if the mail is already downloaded into the system."""
 		email_account = frappe.get_doc("Email Account", "_Test Email Account 1")
