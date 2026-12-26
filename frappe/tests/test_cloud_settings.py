@@ -107,6 +107,17 @@ class TestPilotRequest(_CloudTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			pilot_request("PATCH", "configuration", '["invalid"]')
 
+	def test_forwards_the_ai_key_of_the_server(self):
+		pilot_request("POST", "ai-key")
+		self.forward.assert_called_once_with("POST", "sites/test.local/ai-key", None)
+		self.forward.reset_mock()
+
+		pilot_request("PATCH", "ai-key", '{"cap": 40}')
+		self.forward.assert_called_once_with("PATCH", "sites/test.local/ai-key", {"cap": 40})
+
+		with self.assertRaises(frappe.ValidationError):
+			pilot_request("GET", "ai-key")
+
 	def test_rejects_invalid_time_window(self):
 		for query in [
 			"window=forever",
