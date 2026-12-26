@@ -91,6 +91,7 @@ export function getStore(print_format_name) {
 		reflow_dragged_group,
 		insert_section,
 		insert_field,
+		set_page_break,
 		remove_section,
 	} = useLayoutMutations(layout, selection);
 	const {
@@ -242,9 +243,10 @@ export function getStore(print_format_name) {
 		redo,
 		reset: reset_history,
 		pause: pause_history,
+		resume: resume_history,
 		can_undo,
 		can_redo,
-	} = useLayoutHistory(layout, clear_selection);
+	} = useLayoutHistory(layout, selection);
 
 	function clear_selection() {
 		selected_field.value = null;
@@ -289,6 +291,7 @@ export function getStore(print_format_name) {
 		get_preview_format_doc,
 		adopt_layout,
 		pause_history,
+		resume_history,
 		clear_selection,
 	});
 	const { forget_version, exit_version, toggle_history, close_history, load_versions } =
@@ -501,6 +504,7 @@ export function getStore(print_format_name) {
 		select_section,
 		select_letterhead,
 		insert_section,
+		set_page_break,
 		remove_section,
 		get_default_layout,
 		change_letterhead,

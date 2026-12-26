@@ -144,6 +144,10 @@ export function clamp_column_width(value) {
 	return Math.max(5, Math.min(100, parseInt(value) || 10));
 }
 
+export function total_column_width(columns) {
+	return (columns || []).reduce((total, col) => total + (col.width || 0), 0);
+}
+
 // Mirrors PrintFormatGenerator.JUSTIFY_MODES; the class names are spelled out so
 // both surfaces can be grepped for them
 export const JUSTIFY_CLASSES = {
@@ -393,9 +397,6 @@ export const FIELD_PLUCK_KEYS = [
 	"date_format",
 ];
 
-const ZONE_FIELD_PLUCK_KEYS = FIELD_PLUCK_KEYS.filter(
-	(key) => key !== "table_cell_padding" && key !== "table_radius"
-);
 export const ZONE_KEYS = ["columns", "gap", "justify", "field_orientation", "show_on"];
 
 export function serialize_layout(layout) {
@@ -427,7 +428,7 @@ export function serialize_layout(layout) {
 		zone.columns = zone.columns.map((column) => {
 			column.fields = column.fields
 				.filter((df) => !df.remove)
-				.map((df) => pluck(df, ZONE_FIELD_PLUCK_KEYS));
+				.map((df) => pluck(df, FIELD_PLUCK_KEYS));
 			return column;
 		});
 		return zone;

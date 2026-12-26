@@ -42,7 +42,7 @@
 				@input="query = $event.target.value"
 				@focus="focused = true"
 				@blur="on_blur"
-				@keydown.escape="on_escape"
+				@keydown.escape.stop="on_escape"
 				@keydown.enter.prevent="confirm_highlight"
 				@keydown.down.prevent="highlight = Math.min(highlight + 1, filtered.length - 1)"
 				@keydown.up.prevent="highlight = Math.max(highlight - 1, 0)"
@@ -70,6 +70,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
+import { rank_options } from "./rank_options";
 
 const props = defineProps({
 	options: { type: Array, default: () => [] },
@@ -90,16 +91,7 @@ const display_value = computed(() => {
 	return opt ? opt.label : props.modelValue;
 });
 
-const filtered = computed(() => {
-	const q = query.value.toLowerCase();
-	if (!q) return props.options;
-	return props.options.filter(
-		(o) =>
-			(o.label || "").toLowerCase().includes(q) ||
-			(o.value || "").toLowerCase().includes(q) ||
-			(o.badge || "").toLowerCase().includes(q)
-	);
-});
+const filtered = computed(() => rank_options(props.options, query.value));
 
 watch(filtered, () => {
 	highlight.value = 0;

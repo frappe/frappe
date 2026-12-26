@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { clone_plain, read_json, write_json } from "../utils";
+import { layout_nodes } from "../layout";
 
 const CLIPBOARD_KEY = "pfb_clipboard";
 
@@ -16,7 +17,14 @@ if (typeof window !== "undefined") {
 }
 
 export function useClipboard({ selection, layout, insert_section, insert_field }) {
-	const { selected_field, selected_section } = selection;
+	const {
+		selected_field,
+		selected_fields,
+		selected_section,
+		selected_sections,
+		is_multi_select,
+		set_selection,
+	} = selection;
 
 	function copy_field(df) {
 		if (!df) return;
@@ -27,7 +35,16 @@ export function useClipboard({ selection, layout, insert_section, insert_field }
 		set_clipboard({ type: "section", data: clone_plain(section) });
 	}
 	function copy_selection() {
-		if (selected_field.value) copy_field(selected_field.value);
+		if (is_multi_select.value) {
+			const nodes = [...layout_nodes(layout.value)];
+			set_clipboard({
+				type: "selection",
+				fields: clone_plain(nodes.filter((n) => selected_fields.value.includes(n))),
+				sections: clone_plain(
+					layout.value.sections.filter((s) => selected_sections.value.includes(s))
+				),
+			});
+		} else if (selected_field.value) copy_field(selected_field.value);
 		else if (selected_section.value) copy_section(selected_section.value);
 	}
 	function paste_clipboard() {
@@ -39,6 +56,12 @@ export function useClipboard({ selection, layout, insert_section, insert_field }
 			insert_field(clip.data);
 		} else if (clip.type === "section") {
 			insert_section(clip.data);
+		} else if (clip.type === "selection") {
+			const pasted = clip.fields.map(insert_field);
+			set_selection({
+				fields: pasted.filter(Boolean),
+				sections: clip.sections.map(insert_section),
+			});
 		}
 	}
 

@@ -59,6 +59,19 @@
 				<span class="pfb-insp-col-count text-muted">{{
 					(selected_field.table_columns || []).length
 				}}</span>
+				<template v-if="width_total && width_total !== 100">
+					<span class="pfb-insp-col-count text-muted">{{
+						__("Width {0}%", [width_total])
+					}}</span>
+					<button
+						class="es-button"
+						data-size="xs"
+						data-variant="subtle"
+						@click.stop="fit_widths"
+					>
+						{{ __("Fit to 100%") }}
+					</button>
+				</template>
 			</template>
 			<div>
 				<!-- Add column picker -->
@@ -91,11 +104,7 @@
 									class="pfb-col-label-input"
 									type="text"
 									v-model="col.label"
-									:placeholder="
-										col.fieldtype === 'Blank'
-											? __('Blank column')
-											: col.fieldname
-									"
+									:placeholder="column_hint(col)"
 									:title="col.fieldname"
 								/>
 								<button
@@ -283,19 +292,7 @@
 
 		<InspectorSection :label="__('Visibility')" :padded="false">
 			<VisibilitySection v-model="selected_field.visible_if" />
-			<TextRow
-				class="pfb-row-cond"
-				stacked
-				:label="__('Show row when')"
-				:placeholder="__('e.g. row.qty > 0')"
-				:model-value="selected_field.row_condition || ''"
-				@update:model-value="(v) => (selected_field.row_condition = v)"
-			>
-				<p class="pfb-insp-hint text-muted">
-					{{ __("Leave blank to show every row. Reference the row with") }}
-					<code>row.fieldname</code>.
-				</p>
-			</TextRow>
+			<RowConditionRow class="pfb-row-cond" v-model="selected_field.row_condition" />
 		</InspectorSection>
 	</div>
 </template>
@@ -313,10 +310,17 @@ import StepperRow from "./StepperRow.vue";
 import Stepper from "./Stepper.vue";
 import StyleSection from "./StyleSection.vue";
 import ColorField from "./ColorField.vue";
+import RowConditionRow from "./RowConditionRow.vue";
 import VisibilitySection from "./VisibilitySection.vue";
 import { useSelectedField } from "./useSelectedField";
 import { is_merge_html, is_merge_image } from "../../fieldtypes";
-import { clamp_column_width, date_format_opts, is_date_field, set_prop } from "../../utils";
+import {
+	clamp_column_width,
+	date_format_opts,
+	is_date_field,
+	set_prop,
+	total_column_width,
+} from "../../utils";
 
 const { selected_field, preview_doc, set_field_prop } = useSelectedField();
 
@@ -431,10 +435,30 @@ function remove_table_column(idx) {
 	expanded_col.value = null;
 }
 
-watch(selected_field, () => (expanded_col.value = null));
+watch(
+	() => selected_field.value?.fieldname,
+	() => (expanded_col.value = null)
+);
 
 function set_width(col, value) {
 	col.width = clamp_column_width(value);
+}
+
+const width_total = computed(() =>
+	Math.round(total_column_width(selected_field.value?.table_columns))
+);
+
+function fit_widths() {
+	const columns = selected_field.value.table_columns.filter((col) => col.width);
+	const total = total_column_width(columns);
+	let sum = 0;
+	let used = 0;
+	columns.forEach((col) => {
+		sum += col.width;
+		const end = Math.round((sum / total) * 100);
+		col.width = end - used;
+		used = end;
+	});
 }
 
 let expanded_col = ref(null);
@@ -453,6 +477,11 @@ const merge_direction_opts = [
 
 function find_field(fieldname) {
 	return child_value_fields.value.find((f) => f.fieldname === fieldname);
+}
+
+function column_hint(col) {
+	if (col.fieldtype === "Blank") return __("Blank column");
+	return col.fieldname === "idx" ? __("Sr No.") : merge_field_label(col);
 }
 
 function merge_field_label(mf) {

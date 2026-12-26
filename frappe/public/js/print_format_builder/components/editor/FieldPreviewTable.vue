@@ -12,9 +12,9 @@
 					:class="{ 'column-value--merged': has_merge(col) }"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="column_width(col) + cell_style(df)"
 				>
-					{{ col.label || (col.fieldtype === "Blank" ? "" : col.fieldname) }}
+					{{ col.label ?? (col.fieldtype === "Blank" ? "" : col.fieldname) }}
 					<span
 						v-if="ci < df.table_columns.length - 1"
 						class="col-resize-handle"
@@ -38,7 +38,7 @@
 					:class="{ 'column-value--merged': has_merge(col) }"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="[column_width(col) + cell_style(df), long_word_style(col, row)]"
 				>
 					<!-- Merged cell: image (if any) floats left, text lines stack -->
 					<div v-if="has_merge(col)" class="cell-merged">
@@ -79,7 +79,6 @@
 						/>
 						<div
 							v-else-if="cell_server_html(i, col)"
-							class="preview-table-html"
 							v-html="cell_server_html(i, col)"
 						></div>
 						<span v-else>{{ format_cell(row, col) }}</span>
@@ -113,6 +112,7 @@
 import { computed, inject } from "vue";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { useFieldFormat } from "../../composables/useFieldFormat";
+import { total_column_width } from "../../utils";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
@@ -120,6 +120,7 @@ const preview_doc = computed(() => store.preview_doc.value);
 
 const {
 	cell_style,
+	long_word_style,
 	frame_style,
 	is_image_field,
 	cell_server_html,
@@ -134,6 +135,11 @@ const {
 } = useFieldFormat(props, store, preview_doc);
 
 const { start: start_column_resize } = useColumnResize();
+const width_total = computed(() => total_column_width(props.df.table_columns) || 100);
+
+function column_width(col) {
+	return col.width ? `width: ${(col.width / width_total.value) * 100}%; ` : "";
+}
 
 function start_col_resize(e, ci) {
 	const cols = props.df.table_columns;
@@ -145,7 +151,7 @@ function start_col_resize(e, ci) {
 	const start_left = left.width || 10;
 	const start_right = right.width || 10;
 	const on_move = (ev) => {
-		let delta = Math.round(((ev.clientX - start_x) / table_width) * 100);
+		let delta = Math.round(((ev.clientX - start_x) / table_width) * width_total.value);
 		delta = Math.max(5 - start_left, Math.min(start_right - 5, delta));
 		left.width = start_left + delta;
 		right.width = start_right - delta;
@@ -198,10 +204,5 @@ thead:hover .col-resize-handle::after {
 .preview-table-img {
 	max-width: 100%;
 	max-height: 100px;
-}
-
-.preview-table-html {
-	word-break: break-word;
-	white-space: normal;
 }
 </style>

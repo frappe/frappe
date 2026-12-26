@@ -311,8 +311,8 @@ let section_inline_style = computed(() => {
 	return { ...style, ...parse_inline_style(props.section.custom_style) };
 });
 
-function select_section() {
-	store.select_section(props.section);
+function select_section(e) {
+	store.select_section(props.section, !props.is_header && (e.metaKey || e.ctrlKey));
 }
 
 function select_dropped_field(column, e) {
@@ -356,7 +356,9 @@ onMounted(() => {
 		options: () =>
 			section_menu_options(store, props.section, { condition: () => !props.is_header }),
 		empty_text: __("Nothing to paste"),
-		on_open: () => select_section(),
+		on_open: () => {
+			if (!is_selected.value) store.select_section(props.section);
+		},
 	});
 });
 onUnmounted(() => context_menu?.destroy());
@@ -707,6 +709,10 @@ function remove_column(index) {
 
 .section--preview .section-columns {
 	padding: 0;
+}
+
+.section--preview .column {
+	min-width: auto;
 }
 
 .section--preview .drag-container {

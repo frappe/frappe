@@ -176,8 +176,13 @@ function toggle_history() {
 }
 
 watch(
-	[() => $store.selected_field.value, () => $store.selected_section.value],
-	([field, section]) => {
+	[
+		() => $store.selected_field.value,
+		() => $store.selected_section.value,
+		() => $store.layout.value,
+	],
+	([field, section, layout], [, , old_layout]) => {
+		if (layout !== old_layout) return;
 		if ((field || section) && $store.versions.open.value) $store.versions.close();
 	}
 );
@@ -470,7 +475,11 @@ function handle_keydown(e) {
 	const dialog_open = Array.from(document.querySelectorAll(".frappe-dialog")).some(
 		(el) => el.offsetParent !== null
 	);
-	if (dialog_open) return;
+	if (dialog_open || e.defaultPrevented) return;
+	if (is_typing_context() && !document.activeElement.matches("[type=checkbox], [type=range]")) {
+		document.activeElement.blur();
+		return;
+	}
 
 	const sf = $store.selected_field.value;
 	const ss = $store.selected_section.value;

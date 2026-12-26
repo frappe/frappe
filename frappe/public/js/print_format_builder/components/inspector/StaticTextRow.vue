@@ -31,6 +31,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watchEffect } from "vue";
+import { rank_options } from "../../../vue-components/rank_options";
 import { value_field_opts } from "../../utils";
 import { useSelectedField } from "./useSelectedField";
 
@@ -57,13 +58,9 @@ const field_opts = computed(() => [
 	...linked_opts.value,
 ]);
 
-const slash_matches = computed(() => {
-	if (!slash.value) return [];
-	const q = slash.value.query.toLowerCase();
-	return field_opts.value.filter(
-		(f) => !q || f.label.toLowerCase().includes(q) || f.value.toLowerCase().includes(q)
-	);
-});
+const slash_matches = computed(() =>
+	slash.value ? rank_options(field_opts.value, slash.value.query) : []
+);
 
 function on_input(e) {
 	const value = e.target.value;

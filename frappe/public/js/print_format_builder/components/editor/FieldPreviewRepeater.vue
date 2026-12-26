@@ -26,6 +26,9 @@
 			</tr>
 		</tbody>
 	</table>
+	<div v-if="needs_fields" class="text-muted pfb-table-note">
+		{{ __("Add fields to the columns in the panel") }}
+	</div>
 	<!-- outside the table: a note row inside tbody would take over `tr:last-child`,
 	     which every last-row border rule is keyed on -->
 	<div v-if="!(preview_doc[df.source] || []).length" class="text-muted pfb-table-note">
@@ -46,6 +49,11 @@ import { useFieldFormat } from "../../composables/useFieldFormat";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
+const needs_fields = computed(
+	() =>
+		store.preview_doc.value[props.df.source]?.length &&
+		!(props.df.repeater_columns || []).some((col) => col.template?.some((tok) => tok.v))
+);
 const preview_doc = computed(() => store.preview_doc.value);
 const { repeater_cell } = useFieldFormat(props, store, preview_doc);
 </script>

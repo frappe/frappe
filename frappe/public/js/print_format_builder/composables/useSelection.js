@@ -14,14 +14,15 @@ export function useSelection() {
 		() => selected_fields.value.length + selected_sections.value.length > 1
 	);
 
+	function toggle(selected, node) {
+		return selected.includes(node)
+			? selected.filter((other) => other !== node)
+			: [...selected, node];
+	}
 	function select_field(df, additive = false) {
 		if (additive && df) {
-			const arr = selected_fields.value.slice();
-			const i = arr.indexOf(df);
-			if (i === -1) arr.push(df);
-			else arr.splice(i, 1);
-			selected_fields.value = arr;
-			selected_field.value = arr[arr.length - 1] || null;
+			selected_fields.value = toggle(selected_fields.value, df);
+			selected_field.value = selected_fields.value.at(-1) || null;
 		} else {
 			selected_fields.value = df ? [df] : [];
 			selected_field.value = df;
@@ -65,9 +66,11 @@ export function useSelection() {
 		if (rest.length !== selected_fields.value.length) selected_fields.value = rest;
 		if (selected_field.value === df) selected_field.value = rest[rest.length - 1] || null;
 	}
-	function select_section(section) {
-		selected_section.value = section;
-		selected_sections.value = section ? [section] : [];
+	function select_section(section, additive = false) {
+		selected_sections.value = additive
+			? toggle(selected_sections.value, section)
+			: [section].filter(Boolean);
+		selected_section.value = selected_sections.value.at(-1) || null;
 		selected_field.value = null;
 		selected_fields.value = [];
 		selected_letterhead.value = false;
