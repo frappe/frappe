@@ -1156,6 +1156,8 @@ class TestDoctypeSync(IntegrationTestCase):
 					"auto_sync": 1,
 				}
 			).insert()
+		for source in (manual, text):
+			source.db_set("status", "Completed", update_modified=False)
 
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
 			sync_due_sources()
@@ -1187,6 +1189,19 @@ class TestDoctypeSync(IntegrationTestCase):
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
 			sync_due_sources()
 		mock.assert_called_once_with(missing.name, rebuild=True, deduplicate=True)
+
+	def test_a_rebuild_skipped_while_flow_was_off_runs_the_next_day(self):
+		self._todo("SYNCTEST alpha")
+		source = self._source()
+		self._sync(source.name)
+		with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+			with patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+				source.reload().resync(rebuild=True)
+			self._sync(source.name, rebuild=True).assert_not_called()
+
+		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
+			sync_due_sources()
+		mock.assert_called_once_with(source.name, rebuild=True, deduplicate=True)
 
 
 class TestRetriever(IntegrationTestCase):

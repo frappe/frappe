@@ -10,6 +10,7 @@ from typing import Any
 
 import frappe
 from frappe import _
+from frappe.utils import sbool
 
 # Grove, Frappe Cloud's AI gateway, keyed by site config: the provider of its models
 SITE_PROVIDER = "grove"
@@ -19,11 +20,30 @@ CHECK_TIMEOUT = 30
 
 
 def is_enabled() -> bool:
+<<<<<<< HEAD
 	"""Whether Flow can chat on this site: an enabled chat model with its own key or address, or
 	whose provider is enabled, or a Grove key in site config that Flow's first open turns into
 	them. The same for every user; callers check the user's access to Flow themselves."""
 	state = frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)
 	return state["ready"] or (not state["has_grove"] and bool(_first_key(frappe.conf)))
+=======
+	"""Whether Flow can chat on this site: an enabled agent runs on a chat model that can answer.
+	The same for every user; callers check the user's access to Flow themselves."""
+	if is_turned_off():
+		return False
+	return frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)["ready"]
+>>>>>>> 0210e61 (feat(flow): add a setting to turn flow off)
+
+
+def is_turned_off() -> bool:
+	"""Whether `disable_flow` is set in the site's config, or in the bench's, which a site can't undo."""
+	bench = frappe.get_common_site_config(cached=True)
+	return bool(sbool(bench.get("disable_flow")) or sbool(frappe.conf.disable_flow))
+
+
+def throw_if_turned_off() -> None:
+	if is_turned_off():
+		frappe.throw(_("Flow is turned off."), frappe.PermissionError, title=_("Flow"))
 
 
 def _enabled_state() -> dict[str, bool]:
