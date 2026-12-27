@@ -12,6 +12,7 @@ from oauthlib.openid import RequestValidator
 import frappe
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
 from frappe.integrations.doctype.oauth_client.oauth_client import OAuthClient
+from frappe.integrations.doctype.oauth_signing_key import oauth_signing_key
 from frappe.mcp import access
 from frappe.utils.data import add_to_date, cstr, get_system_timezone, get_url, now_datetime
 
@@ -406,9 +407,6 @@ class OAuthWebRequestValidator(RequestValidator):
 	def finalize_id_token(self, id_token, token, token_handler, request):
 		import jwt
 
-		# Check whether frappe server URL is set
-		id_token_header = {"typ": "jwt", "alg": "HS256"}
-
 		user = frappe.get_doc("User", request.user)
 
 		if request.nonce:
@@ -424,14 +422,11 @@ class OAuthWebRequestValidator(RequestValidator):
 		if "openid" in request.scopes:
 			id_token.update(userinfo)
 
-		id_token_encoded = jwt.encode(
-			payload=id_token,
-			key=request.client.client_secret,
-			algorithm="HS256",
-			headers=id_token_header,
-		)
+		headers = {"typ": "jwt"}
+		if request.client.id_token_signing_algorithm == oauth_signing_key.ALGORITHM:
+			return oauth_signing_key.sign(id_token, headers)
 
-		return frappe.safe_decode(id_token_encoded)
+		return jwt.encode(id_token, request.client.client_secret, algorithm="HS256", headers=headers)
 
 	def get_authorization_code_nonce(self, client_id, code, redirect_uri, request):
 		if frappe.get_value("OAuth Authorization Code", code, "validity") == "Valid":
@@ -540,7 +535,6 @@ class OAuthWebRequestValidator(RequestValidator):
 				user = None
 				payload = jwt.decode(
 					id_token_hint,
-					algorithms=["HS256"],
 					options={
 						"verify_signature": False,
 						"verify_aud": False,
@@ -559,11 +553,17 @@ class OAuthWebRequestValidator(RequestValidator):
 						"parent",
 					)
 					user = frappe.get_doc("User", user)
+					header = jwt.get_unverified_header(id_token_hint)
+					if header["alg"] == oauth_signing_key.ALGORITHM:
+						key, algorithm = oauth_signing_key.get_public_key(header["kid"]), header["alg"]
+					else:
+						key, algorithm = client_secret, "HS256"
+
 					verified_payload = jwt.decode(
 						id_token_hint,
-						key=client_secret,
+						key=key,
 						audience=client_id,
-						algorithms=["HS256"],
+						algorithms=[algorithm],
 						options={
 							"verify_exp": False,
 						},

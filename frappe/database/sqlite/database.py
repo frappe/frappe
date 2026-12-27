@@ -370,6 +370,15 @@ class SQLiteDatabase(SQLiteExceptionUtil, Database):
 			)"""
 		)
 
+	def create_signing_key_table(self):
+		self.sql_ddl(
+			"""CREATE TABLE IF NOT EXISTS `__OAuthSigningKey` (
+				`name` TEXT NOT NULL,
+				`private_key` TEXT NOT NULL,
+				PRIMARY KEY (`name`)
+			)"""
+		)
+
 	def create_global_search_table(self):
 		if "__global_search" not in self.get_tables():
 			self.sql(

@@ -225,6 +225,8 @@ class TestSafeExec(IntegrationTestCase):
 				"""{{ frappe.db.sql("select password from __Auth") }}""",
 				"""{{ frappe.qb.from_("__Auth").select("password").run() }}""",
 				"""{{ frappe.db.exists("__Auth", {"name": "Administrator"}) }}""",
+				"""{{ frappe.db.sql("select private_key from __OAuthSigningKey") }}""",
+				"""{{ frappe.qb.from_("__OAuthSigningKey").select("private_key").run() }}""",
 			):
 				self.assertRaises(frappe.PermissionError, render_template, template)
 

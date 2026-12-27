@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 from urllib.parse import parse_qs, urljoin, urlparse
 
+import jwt
 import requests
 from werkzeug.test import TestResponse
 
 import frappe
 from frappe.integrations.doctype.oauth_bearer_token.oauth_bearer_token import get_oauth_token_hash
+from frappe.integrations.doctype.oauth_signing_key.oauth_signing_key import PRIVATE_KEY_TABLE
 from frappe.integrations.oauth2 import encode_params, get_openid_configuration, get_resource_url
 from frappe.oauth import AUTHORIZATION_CODE_EXPIRY_SECONDS, OAuthWebRequestValidator, get_url_delimiter
 from frappe.tests import IntegrationTestCase
@@ -108,6 +110,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"docstatus": 0,
 				"doctype": "OAuth Client",
 				"grant_type": "Authorization Code",
+				"id_token_signing_algorithm": "HS256",
 				"name": "test_client_id",
 				"redirect_uris": "http://localhost",
 				"response_type": "Code",
@@ -1096,6 +1099,61 @@ class TestOAuth20(FrappeRequestTestCase):
 
 		self.assertTrue(payload.get("nonce") == nonce)
 
+	def test_es256_id_token_verifies_with_published_keys(self):
+		self.use_es256()
+		id_token = self.get_bearer_token()["id_token"]
+
+		self.assertEqual(self.verify_with_published_keys(id_token)["email"], "test@example.com")
+		self.assertTrue(self.is_valid_id_token_hint(id_token))
+		self.assertFalse(self.is_valid_id_token_hint(id_token[:-8] + "AAAAAAAA"))
+
+		header = self.jwt_part({"typ": "jwt", "alg": "HS256"})
+		claims = id_token.split(".")[1]
+		self.assertFalse(self.is_valid_id_token_hint(f"{header}.{claims}.AAAA"))
+
+	def test_site_without_private_key_signs_with_a_new_one(self):
+		"""A restored site has the public keys but no private key."""
+		self.use_es256()
+		old_token = self.get_bearer_token()["id_token"]
+		frappe.db.delete(PRIVATE_KEY_TABLE)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+		new_token = self.get_bearer_token()["id_token"]
+
+		self.assertNotEqual(
+			jwt.get_unverified_header(new_token)["kid"], jwt.get_unverified_header(old_token)["kid"]
+		)
+		self.verify_with_published_keys(new_token)
+		self.verify_with_published_keys(old_token)
+
+	def use_es256(self):
+		self.oauth_client.id_token_signing_algorithm = "ES256"
+		self.oauth_client.save()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		for key in frappe.get_all("OAuth Signing Key", pluck="name"):
+			self.addCleanup(delete_committed_docs, "OAuth Signing Key", key)
+
+	def verify_with_published_keys(self, id_token):
+		configuration = self.get("/.well-known/openid-configuration").json
+		self.assertIn("ES256", configuration["id_token_signing_alg_values_supported"])
+		published = self.get(urlparse(configuration["jwks_uri"]).path).json
+		self.assertFalse([key for key in published["keys"] if "d" in key])
+		kid = jwt.get_unverified_header(id_token)["kid"]
+		return jwt.decode(
+			id_token,
+			key=jwt.PyJWKSet.from_dict(published)[kid],
+			audience=self.client_id,
+			algorithms=["ES256"],
+		)
+
+	def is_valid_id_token_hint(self, id_token):
+		with self.set_user("test@example.com"):
+			return OAuthWebRequestValidator().validate_user_match(id_token, None, None, None)
+
+	@staticmethod
+	def jwt_part(data):
+		return jwt.utils.base64url_encode(frappe.as_json(data).encode()).decode()
+
 	def test_issuer_follows_host_name(self):
 		from frappe.utils import set_request
 
@@ -1131,8 +1189,6 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(build_oauth_url("https://example.com", ""), "https://example.com")
 
 	def decode_id_token(self, id_token):
-		import jwt
-
 		return jwt.decode(
 			id_token,
 			audience=self.client_id,
@@ -1176,5 +1232,5 @@ def update_client_for_auth_code_grant(client_id, public=False):
 	if public:
 		client.token_endpoint_auth_method = "None"
 	client.save()
-	frappe.db.commit()
+	frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 	return client

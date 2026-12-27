@@ -179,6 +179,7 @@ def install_db(
 	remove_missing_apps()
 
 	frappe.db.create_auth_table()
+	frappe.db.create_signing_key_table()
 	frappe.db.create_global_search_table()
 	frappe.db.create_user_settings_table()
 	frappe.db.create_sequence_table()
