@@ -26,6 +26,7 @@ from frappe.flow.lib.session import (
 	is_open_to_caller,
 	sync_with_retry,
 	throw_server_error,
+	validate_on_complete,
 )
 from frappe.model.document import Document
 from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
@@ -229,7 +230,7 @@ class FlowSession(Document):
 		"""Start a turn and return its Running Flow Run, or the active run it joined.
 		`attachments` are File names whose content travels with this turn; with them, `input`
 		may be empty. Once the run ends, Flow calls the function at the dotted path
-		`on_complete` with it."""
+		`on_complete` with it; its app lists it under the `flow_on_complete` hook."""
 		from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import (
 			build_turn,
 			cleanup_indexed_files,
@@ -241,6 +242,9 @@ class FlowSession(Document):
 
 		if not (input or "").strip() and not attachments:
 			frappe.throw(_("Message is required."), title=_("Invalid Message"))
+		if on_complete:
+			# don't start the run if it isn't listed in the flow_on_complete hook
+			validate_on_complete(on_complete)
 		self._assert_can_run()
 		self.sync()
 		turn = build_turn(self, expand_skill_command(self.agent, input), attachments or [])

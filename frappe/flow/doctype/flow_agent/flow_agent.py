@@ -446,10 +446,13 @@ class FlowAgent(Document):
 		personal_trigger: bool = False,
 	) -> FlowRun:
 		"""Start `input` and return its Running Flow Run, in a new or existing session.
-		Once the run ends, Flow calls the function at the dotted path `on_complete` with it.
+		Once the run ends, Flow calls the function at the dotted path `on_complete` with it;
+		its app lists it under the `flow_on_complete` hook.
 		`personal_trigger` keeps a new Trigger session from System Managers."""
-		from frappe.flow.lib.session import load_session, new_session
+		from frappe.flow.lib.session import load_session, new_session, validate_on_complete
 
+		if on_complete:
+			validate_on_complete(on_complete)
 		if session:
 			convo = load_session(session, agent=self.name)
 		else:
