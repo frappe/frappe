@@ -3,8 +3,21 @@
 from cryptography.fernet import Fernet
 
 import frappe
+from frappe.core.doctype.user.user import generate_keys
+from frappe.patches.v16_0.hash_user_api_secrets import execute as hash_user_api_secrets
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils.password import check_password, decrypt, encrypt, passlibctx, update_password
+from frappe.utils import get_user_by_email
+from frappe.utils.password import (
+	check_api_secret,
+	check_password,
+	decrypt,
+	encrypt,
+	get_decrypted_password,
+	passlibctx,
+	remove_encrypted_password,
+	set_encrypted_password,
+	update_password,
+)
 
 
 class TestPassword(FrappeTestCase):
@@ -73,6 +86,36 @@ class TestPassword(FrappeTestCase):
 
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
+
+	def test_api_secret_is_hashed(self):
+		user = get_user_by_email("test@example.com")
+		api_secret = generate_keys(user)["api_secret"]
+
+		self.assertTrue(check_api_secret(user, api_secret))
+		self.assertFalse(check_api_secret(user, "not-the-secret"))
+		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
+
+	def test_api_secret_unset(self):
+		user = get_user_by_email("test@example.com")
+		api_secret = generate_keys(user)["api_secret"]
+		self.assertTrue(check_api_secret(user, api_secret))
+
+		doc = frappe.get_doc("User", user)
+		doc.api_secret = ""
+		doc.save()
+
+		self.assertFalse(check_api_secret(user, api_secret))
+
+	def test_encrypted_api_secret_is_hashed_by_patch(self):
+		user = get_user_by_email("test@example.com")
+		api_secret = "encrypted-api-secret"
+		remove_encrypted_password("User", user, "api_secret")
+		set_encrypted_password("User", user, api_secret, "api_secret")
+
+		hash_user_api_secrets()
+
+		self.assertTrue(check_api_secret(user, api_secret))
+		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
 
 	def test_password_on_rename_user(self):
 		password = "test-rename-password"
