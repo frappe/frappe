@@ -227,6 +227,7 @@ def process_setup_stages(stages, user_input, is_background_task=False):
 
 def _process_setup_stages(stages, user_input, is_background_task, deferred_jobs):
 	from frappe.utils.telemetry import capture
+	from frappe.utils.telemetry.pulse.names import name_of_app
 
 	setup_wizard_completed_apps = get_setup_wizard_completed_apps()
 	telemetry_enabled = bool(cint(user_input.get("enable_telemetry")))
@@ -260,13 +261,17 @@ def _process_setup_stages(stages, user_input, is_background_task, deferred_jobs)
 		deferred_jobs.cancel()
 		handle_setup_exception(user_input)
 		message = current_task.get("fail_msg") if current_task else _("We couldn't finish setting things up")
+		stage = current_task["fn"].__name__ if current_task else None
+		if stage:
+			# a private app's task function is named by that app
+			stage = name_of_app(current_task.get("app_name") or "frappe", stage)
 		capture(
 			"setup_failed",
 			"setup",
 			properties={
 				"telemetry_enabled": telemetry_enabled,
 				# function name, not the message: messages are translated and reworded
-				"stage": current_task["fn"].__name__ if current_task else None,
+				"stage": stage,
 				"app": current_task.get("app_name") if current_task else None,
 			},
 		)

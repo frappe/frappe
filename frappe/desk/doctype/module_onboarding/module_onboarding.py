@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.modules.export_file import export_to_files
 from frappe.utils.telemetry import capture
+from frappe.utils.telemetry.pulse.names import CUSTOM, public_name
 
 
 class ModuleOnboarding(Document):
@@ -134,22 +135,26 @@ def capture_step_update(step: str, field: str, value: int):
 		STEP_EVENTS[field] if value else "step_reopened",
 		app="frappe_onboarding",
 		properties={
-			"step": step,
+			"step": public_name("steps", step),
 			"action": frappe.db.get_value("Onboarding Step", step, "action"),
-			"onboardings": frappe.get_all(
-				"Onboarding Step Map",
-				filters={"parenttype": "Module Onboarding", "step": step},
-				pluck="parent",
-			),
+			"onboardings": [
+				public_name("onboardings", onboarding)
+				for onboarding in frappe.get_all(
+					"Onboarding Step Map",
+					filters={"parenttype": "Module Onboarding", "step": step},
+					pluck="parent",
+				)
+			],
 		},
 	)
 
 
 def capture_onboarding_completed(onboarding: "ModuleOnboarding"):
+	name = public_name("onboardings", onboarding.name)
 	capture(
 		"onboarding_completed",
 		app="frappe_onboarding",
-		properties={"onboarding": onboarding.name, "module": onboarding.module},
+		properties={"onboarding": name, "module": onboarding.module if name != CUSTOM else CUSTOM},
 	)
 
 

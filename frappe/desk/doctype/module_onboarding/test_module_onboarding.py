@@ -460,14 +460,31 @@ class TestOnboardingTelemetry(OnboardingTestCase):
 	def test_ticking_off_the_last_step_reports_the_step_then_the_onboarding(self):
 		frappe.set_user(self.make_user(roles=[self.role]))
 
+		# as if a public app shipped them: the test's own records are made on the site
+		with patch(
+			"frappe.desk.doctype.module_onboarding.module_onboarding.public_name", lambda kind, name: name
+		):
+			captured = self.captured("is_complete", 1)
+
 		self.assertEqual(
-			self.captured("is_complete", 1),
+			captured,
 			[
 				(
 					"step_completed",
 					{"step": self.step, "action": "Go to Page", "onboardings": [self.onboarding]},
 				),
 				("onboarding_completed", {"onboarding": self.onboarding, "module": self.module}),
+			],
+		)
+
+	def test_an_onboarding_and_step_made_on_the_site_are_reported_as_custom(self):
+		frappe.set_user(self.make_user(roles=[self.role]))
+
+		self.assertEqual(
+			self.captured("is_complete", 1),
+			[
+				("step_completed", {"step": "custom", "action": "Go to Page", "onboardings": ["custom"]}),
+				("onboarding_completed", {"onboarding": "custom", "module": "custom"}),
 			],
 		)
 
