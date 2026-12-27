@@ -48,6 +48,7 @@ class FlowTool(Document):
 		validate_immutable(
 			self, ("type", "import_path", "description", "requires_confirmation", "background")
 		)
+		self._validate_imported_by_app()
 
 	def on_update(self):
 		"""`enabled` and `code` are the two edits the flow server would have to be told about."""
@@ -134,6 +135,17 @@ class FlowTool(Document):
 				)
 		else:
 			frappe.throw(_("Type must be Imported or Script."), title=_("Invalid Type"))
+
+	def _validate_imported_by_app(self):
+		"""Apps write theirs with ignore_permissions, from the `flow_tools` and `flow_agents` hooks,
+		or ship them as fixtures."""
+		if self.type != "Imported" or self.flags.ignore_permissions or frappe.flags.in_fixtures:
+			return
+		if self.has_value_changed("type") or self.has_value_changed("import_path"):
+			frappe.throw(
+				_("Only an app can add an Imported tool, through its <code>flow_tools</code> hook."),
+				title=_("Not Allowed"),
+			)
 
 	def _warn_if_server_scripts_disabled(self):
 		from frappe.utils.safe_exec import is_safe_exec_enabled
