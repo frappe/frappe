@@ -35,7 +35,7 @@ class FlowTool(Document):
 		slug: DF.Data
 		summary: DF.SmallText | None
 		title: DF.Data
-		type: DF.Literal["Imported", "Script", "Server"]
+		type: DF.Literal["Imported", "Script"]
 	# end: auto-generated types
 
 	def validate(self):
@@ -132,19 +132,8 @@ class FlowTool(Document):
 					_("Script tools must not specify an Import Path."),
 					title=_("Unexpected Import Path"),
 				)
-		elif self.type == "Server":
-			if not self.is_system_generated:
-				frappe.throw(
-					_("Server tools come from the flow server's extensions; add an extension instead."),
-					title=_("Server Tool"),
-				)
-			if self.import_path or self.code:
-				frappe.throw(
-					_("Server tools have no code here; the flow server provides them."),
-					title=_("Unexpected Code"),
-				)
 		else:
-			frappe.throw(_("Type must be Imported, Script or Server."), title=_("Invalid Type"))
+			frappe.throw(_("Type must be Imported or Script."), title=_("Invalid Type"))
 
 	def _warn_if_server_scripts_disabled(self):
 		from frappe.utils.safe_exec import is_safe_exec_enabled
@@ -196,6 +185,7 @@ class FlowTool(Document):
 				)
 
 
+<<<<<<< HEAD
 def sync_server_tools() -> None:
 	"""Mirror this site's extension tools as Server rows: add new ones, refresh
 	descriptions, and delete rows whose tool is gone along with the agent rows naming them."""
@@ -232,6 +222,9 @@ def sync_server_tools() -> None:
 
 
 @frappe.whitelist()
+=======
+@frappe.whitelist(methods=["GET", "POST"])
+>>>>>>> 9ccccbe (refactor(flow): simplify tool types)
 def unavailable_tools() -> list[str]:
 	"""The tools that cannot run while server scripts are off: execute and every Script tool.
 	A user who cannot read tools gets those on the agents they can read."""

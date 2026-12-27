@@ -451,7 +451,7 @@ export function getSpecs(): Record<string, Spec> {
 					name: "type",
 					label: __("Type"),
 					type: "select",
-					options: ["Script", "Imported", "Server"],
+					options: ["Script", "Imported"],
 					locked: (doc) => system(doc) || saved(doc),
 				},
 				enabled,
@@ -467,7 +467,6 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Run in background"),
 					type: "check",
 					description: __("Run it in a background job, for slow tools."),
-					when: (doc) => doc.type !== "Server",
 					locked: system,
 				},
 				{

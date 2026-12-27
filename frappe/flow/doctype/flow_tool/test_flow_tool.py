@@ -1,15 +1,13 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # See license.txt
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 from unittest.mock import patch
 
 import frappe
-from frappe.flow.daemon import lifecycle
-from frappe.flow.doctype.flow_tool.flow_tool import sync_server_tools, unavailable_tools
+from frappe.flow.doctype.flow_tool.flow_tool import unavailable_tools
 from frappe.flow.tools.builtins import sync_builtin_tools
+from frappe.patches.v17_0 import remove_flow_server_tools
 from frappe.tests import IntegrationTestCase
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
@@ -43,13 +41,6 @@ def _script(**overrides: Any) -> dict:
 	return doc
 
 
-def _server(**overrides: Any) -> dict:
-	doc = _module(slug="helpdesk_ticket", title="Helpdesk Ticket", type="Server", import_path=None)
-	doc["is_system_generated"] = 1
-	doc.update(overrides)
-	return doc
-
-
 class IntegrationTestFlowTool(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
@@ -71,8 +62,7 @@ class IntegrationTestFlowTool(IntegrationTestCase):
 			(_script(code="def other():\n\treturn 1\n"), "main"),
 			(_script(code="def main(*args, **kwargs):\n\treturn 1\n"), "args"),
 			(_script(code="def main(city: str):\n\treturn city\n\nmain('x')\n"), "main"),
-			(_server(code=VALID_SCRIPT_CODE), "no code here"),
-			(_server(is_system_generated=0), "add an extension instead"),
+			(_module(type="Server", import_path=None), "Type"),
 		]
 		for doc, error in cases:
 			with self.subTest(doc=doc), self.assertRaisesRegex(frappe.ValidationError, error):
@@ -238,67 +228,33 @@ class TestFlowToolSessionWarning(IntegrationTestCase):
 				frappe.rename_doc(doctype, name, new)
 
 
-def _listed(name: str, description: str, extension: str = "helpdesk") -> dict:
-	return {"name": name, "description": description, "extension": extension}
-
-
-class TestSyncServerTools(IntegrationTestCase):
-	"""Server rows mirror the tools listed from this site's extensions folder."""
-
-	def setUp(self):
-		sync_builtin_tools()
-		folder = TemporaryDirectory()
-		self.addCleanup(folder.cleanup)
-		self.enterContext(patch.object(lifecycle, "site_extensions_dir", return_value=Path(folder.name)))
-
+class TestRemoveServerTools(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 
-	def sync(self, *rows: dict) -> None:
-		with patch.object(lifecycle, "extension_tools", return_value=list(rows)):
-			sync_server_tools()
-
-	def test_server_rows_follow_the_listing_and_take_their_agent_rows_along(self):
-		self.sync(_listed("helpdesk_ticket", "Fetch a ticket."))
-		tool = frappe.get_doc("Flow Tool", "helpdesk_ticket")
-		self.assertEqual(
-			(tool.type, tool.description, tool.is_system_generated), ("Server", "Fetch a ticket.", 1)
-		)
+	def test_the_patch_deletes_only_server_tools_and_takes_them_off_agents(self):
+		for slug in ("helpdesk_ticket", "script_weather"):
+			frappe.get_doc(_script(slug=slug)).insert()
 		model = frappe.get_doc(
-			{"doctype": "Flow Model", "title": "Sync Model", "model_id": "openai/gpt-4o-mini", "enabled": 1}
+			{"doctype": "Flow Model", "title": "Patch Model", "model_id": "openai/gpt-4o-mini", "enabled": 1}
 		).insert()
 		agent = frappe.get_doc(
 			{
 				"doctype": "Flow Agent",
-				"title": "Sync Agent",
+				"title": "Patch Agent",
 				"model": model.name,
 				"instructions": "Be terse.",
-				"tools": [{"tool": "helpdesk_ticket"}],
+				"tools": [{"tool": "helpdesk_ticket"}, {"tool": "script_weather"}],
 			}
 		).insert()
-
-		self.sync(_listed("helpdesk_ticket", "Fetch a ticket and its thread."))
-		self.assertEqual(
-			frappe.db.get_value("Flow Tool", "helpdesk_ticket", "description"),
-			"Fetch a ticket and its thread.",
+		# as the sync wrote it, before Server stopped being a type
+		frappe.db.set_value(
+			"Flow Tool", "helpdesk_ticket", {"type": "Server", "code": None, "is_system_generated": 1}
 		)
 
-		self.sync()
+		remove_flow_server_tools.execute()
 		self.assertFalse(frappe.db.exists("Flow Tool", "helpdesk_ticket"))
-		self.assertEqual(frappe.get_all("Flow Agent Tool", {"parent": agent.name}), [])
-
-	def test_an_extension_tool_that_cannot_have_a_server_row_is_skipped(self):
-		frappe.get_doc(_script(slug="count_open")).insert()
-		for name, label in (("count_open", "named like the site's own tool"), ("read", "named like Flow's")):
-			with self.subTest(label), patch("frappe.log_error") as log_error:
-				self.sync(_listed(name, "An override.", "override"))
-				self.assertNotEqual(frappe.db.get_value("Flow Tool", name, "type"), "Server")
-				log_error.assert_called_once()
-		for name, label in (
-			("readTicket", "a name that is not a slug"),
-			("crm__ticket", "named like app tools"),
-		):
-			with self.subTest(label), patch("frappe.log_error") as log_error:
-				self.sync(_listed(name, "Fetch a ticket."))
-				self.assertFalse(frappe.db.exists("Flow Tool", name))
-				log_error.assert_called_once()
+		self.assertTrue(frappe.db.exists("Flow Tool", "script_weather"))
+		agent.reload()
+		self.assertEqual([row.tool for row in agent.tools], ["script_weather"])
+		agent.save()
