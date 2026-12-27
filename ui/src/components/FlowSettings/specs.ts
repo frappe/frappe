@@ -498,7 +498,8 @@ export function getSpecs(): Record<string, Spec> {
 					label: __("Type"),
 					type: "select",
 					options: ["Script", "Imported"],
-					locked: (doc) => system(doc) || saved(doc),
+					when: saved,
+					locked: saved,
 				},
 				enabled,
 				{
@@ -534,9 +535,8 @@ export function getSpecs(): Record<string, Spec> {
 					name: "import_path",
 					label: __("Import path"),
 					type: "text",
-					placeholder: "myapp.ai.tools.close_orders",
 					when: (doc) => doc.type === "Imported",
-					locked: system,
+					locked: saved,
 				},
 				{
 					name: "code",

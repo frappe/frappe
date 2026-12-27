@@ -68,6 +68,29 @@ class IntegrationTestFlowTool(IntegrationTestCase):
 			with self.subTest(doc=doc), self.assertRaisesRegex(frappe.ValidationError, error):
 				frappe.get_doc(doc).insert()
 
+	def test_only_an_app_adds_an_imported_tool(self):
+		script = frappe.get_doc(_script()).insert()
+		script.update({"type": "Imported", "code": None, "import_path": "frappe.flow.tools.builtins.read"})
+		name = frappe.get_doc(_module(slug="by_an_app")).insert(ignore_permissions=True).name
+		imported = frappe.get_doc("Flow Tool", name)
+		imported.import_path = "frappe.flow.tools.builtins.execute"
+		for label, write in (
+			("new", lambda: frappe.get_doc(_module()).insert()),
+			("new, marked as an app's", lambda: frappe.get_doc(_module(is_system_generated=1)).insert()),
+			("a script turned into one", script.save),
+			("another import path", imported.save),
+		):
+			with self.subTest(label), self.assertRaisesRegex(frappe.ValidationError, "Only an app"):
+				write()
+
+		imported = frappe.get_doc("Flow Tool", name)
+		imported.enabled = 0
+		imported.save()
+		self.assertEqual(frappe.db.get_value("Flow Tool", name, "enabled"), 0)
+
+		with patch.dict(frappe.flags, in_fixtures=True):
+			frappe.get_doc(_module(slug="from_a_fixture")).insert()
+
 	def test_a_script_tool_saves_with_a_warning_while_server_scripts_are_off(self):
 		for enabled in (False, True):
 			with (
@@ -133,7 +156,8 @@ class TestFlowToolSystemGenerated(IntegrationTestCase):
 
 	def test_the_desk_cannot_change_a_system_generated_tool_but_may_disable_it(self):
 		sync_builtin_tools()
-		tool = frappe.get_doc(_module(is_system_generated=1)).insert()
+		name = frappe.get_doc(_module(is_system_generated=1)).insert(ignore_permissions=True).name
+		tool = frappe.get_doc("Flow Tool", name)
 		for label, change in (
 			("delete", lambda: frappe.delete_doc("Flow Tool", tool.name)),
 			(
@@ -174,7 +198,7 @@ class TestFlowToolSessionWarning(IntegrationTestCase):
 				"enabled": 1,
 			}
 		).insert()
-		self.tool = frappe.get_doc(_module()).insert()
+		self.tool = frappe.get_doc(_module()).insert(ignore_permissions=True)
 		self.agent = frappe.get_doc(
 			{
 				"doctype": "Flow Agent",

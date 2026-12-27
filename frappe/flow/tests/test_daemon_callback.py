@@ -139,7 +139,7 @@ class TestToolCallback(IntegrationTestCase):
 			"enabled": 1,
 			**fields,
 		}
-		frappe.get_doc(doc).insert()
+		frappe.get_doc(doc).insert(ignore_permissions=True)
 
 	def call(
 		self,
