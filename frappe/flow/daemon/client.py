@@ -50,7 +50,10 @@ class DaemonClient:
 		"""This site's client: the bench daemon's socket, the site's name and secret."""
 		import frappe
 		from frappe.flow.daemon import lifecycle
+		from frappe.flow.lib.model import is_turned_off
 
+		if is_turned_off():
+			raise DaemonError(None, "Flow is turned off")
 		if not frappe.conf.flow_server_secret:
 			raise DaemonError(None, "this site is not provisioned; run `bench flow-server setup`")
 		return cls(str(lifecycle.socket_path()), frappe.conf.flow_server_secret, site=frappe.local.site)

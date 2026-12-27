@@ -136,6 +136,19 @@ Conversations run on the flow agent harness, a daemon from the [`frappe-flow`](h
 
 To run it under Supervisor, set `"flow_server_manager": "supervisor"` in `common_site_config.json` and add `bench flow-server serve` as a Supervisor program with `autorestart=true` that logs to `logs/flow-server.log`. Flow leaves starting and stopping to Supervisor: restart that program after updating Frappe.
 
+### Turn Flow off
+
+`disable_flow` refuses every Flow API and stops triggers, tool calls and knowledge syncing. It takes up to a minute, with no restart:
+
+```bash
+bench set-config -g disable_flow 1            # every site on the bench
+bench --site <site> set-config disable_flow 1 # one site
+```
+
+The flow server keeps running, but no site can use it. A reply already being written ends on its own; restart the server to end it at once. A knowledge sync or background tool that has already started finishes; a normal restart of the workers waits for it. Flow's records stay open in Desk, so an admin can still remove a key.
+
+Set it to `0` to turn Flow back on.
+
 ## Code layout
 
 Flow's server code is in [`frappe/flow`](../frappe/flow), and its realtime relay in [`realtime/flow_handlers.js`](../realtime/flow_handlers.js) and [`frappe/realtime/flow_handlers.py`](../frappe/realtime/flow_handlers.py). This folder holds the `/flow` page ([`frontend/`](frontend/)) and the flow agent harness ([`harness/`](harness/)), published on PyPI as [`frappe-flow`](https://pypi.org/project/frappe-flow/). For development, install the checkout into the bench:
