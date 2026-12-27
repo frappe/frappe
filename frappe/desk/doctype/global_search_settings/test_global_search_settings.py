@@ -24,6 +24,7 @@ class IntegrationTestGlobalSearchSettings(IntegrationTestCase):
 	"""
 
 	def setUp(self):
+		super().setUp()
 		self.addCleanup(frappe.cache.hdel, "global_search", "search_priorities")
 
 	def _set_allowed_doctypes(self, doctypes):
