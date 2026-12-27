@@ -5,6 +5,7 @@ import os
 from string import ascii_letters, digits
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 LICENSES = (
@@ -38,6 +39,8 @@ class Package(Document):
 		allowed_characters = ascii_letters + digits + "-"
 		if not all(c in allowed_characters for c in self.package_name):
 			frappe.throw("Package name can only contain letters, digits and hyphens")
+		if self.package_name.startswith("-"):
+			frappe.throw(_("Package name cannot start with a hyphen"))
 
 
 @frappe.whitelist()
