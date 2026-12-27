@@ -53,6 +53,7 @@ from frappe.utils.password import (
 	get_password_reset_limit,
 	has_password,
 	is_password_reused,
+	set_api_secret,
 	verify_against_placeholder,
 )
 from frappe.utils.password import update_password as _update_password
@@ -219,6 +220,13 @@ class User(Document):
 	def __setup__(self):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
+
+	def _save_passwords(self):
+		if self.api_secret and not self.is_dummy_password(self.api_secret):
+			set_api_secret(self.name, self.api_secret)
+			self.api_secret = "*" * len(self.api_secret)
+
+		super()._save_passwords()
 
 	def autoname(self):
 		if self.get("is_admin") or self.get("is_guest"):
