@@ -14,7 +14,12 @@ def execute():
 		.where((Auth.doctype == "User") & (Auth.fieldname == "api_secret") & (Auth.encrypted == 1))
 		.run(pluck=True)
 	)
-	for user in users:
-		api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
-		if api_secret:
-			set_api_secret(user, api_secret)
+
+	frappe.db.auto_commit_on_many_writes = True
+	try:
+		for user in users:
+			api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
+			if api_secret:
+				set_api_secret(user, api_secret)
+	finally:
+		frappe.db.auto_commit_on_many_writes = False
