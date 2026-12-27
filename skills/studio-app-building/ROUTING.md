@@ -12,8 +12,8 @@
   reads them from `route.params`.
 - In the editor, route parameters default to empty strings. Set test values
   under **Page options → Route Variables** to preview a populated page.
-  Handle missing parameters before creating document resources:
-  `createDocumentResource` returns `undefined` without a name. Keep the page's
+  Handle missing parameters before reading a document: without a name,
+  `useDoc` does not fetch and its `doc` is `null`. Keep the page's
   bindings valid and show an empty state when the parameter is missing.
 
 ## Boot data

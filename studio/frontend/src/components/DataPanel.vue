@@ -188,7 +188,7 @@ const addResource = (resource: Resource) => {
 		})
 		.then(async (data: any) => {
 			if (store.activePage) {
-				await pageScope.setPageResources(store.activePage, true)
+				await pageScope.setPageResources(store.activePage)
 				store.syncPageModified(data)
 			}
 			showResourceDialog.value = false
@@ -204,7 +204,7 @@ const deleteResource = async (resource_name: string) => {
 		.submit(stored.resource_id)
 		.then(async () => {
 			if (store.activePage) {
-				await pageScope.setPageResources(store.activePage, true)
+				await pageScope.setPageResources(store.activePage)
 				await store.refreshActivePageModified()
 			}
 			toast.success(`Data Source ${resource_name} deleted`)
@@ -219,7 +219,7 @@ const editResource = async (resource: Resource) => {
 		.submit(getResourceValues(resource))
 		.then(async (data: any) => {
 			if (store.activePage) {
-				await pageScope.setPageResources(store.activePage, true)
+				await pageScope.setPageResources(store.activePage)
 				store.syncPageModified(data)
 			}
 			toast.success(`Data Source ${resource.resource_name} updated`)

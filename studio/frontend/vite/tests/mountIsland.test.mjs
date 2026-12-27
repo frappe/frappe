@@ -42,6 +42,9 @@ const modules = {
 		export const resourcesPlugin = { install() {} }
 		export const createDocumentResource = () => ({})
 		export const createListResource = () => ({})
+		export const useCall = () => ({})
+		export const useList = () => ({})
+		export const useDoc = () => ({})
 		export const dialog = {}
 		export const toast = {}`,
 	"@framework/ui/island": `

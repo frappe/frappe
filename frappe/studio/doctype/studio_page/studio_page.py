@@ -600,6 +600,9 @@ def get_page(app_name: str, page_name: str, preview: bool = False) -> dict:
 		"tab_title": page.tab_title,
 		"route": page.route,
 		"studio_app": page.studio_app,
+		"data_source_version": frappe.db.get_value(
+			"Studio App", page.studio_app, "data_source_version", cache=True
+		),
 		"is_standard": page.is_standard,
 		"script": page.script,
 		"blocks": blocks,

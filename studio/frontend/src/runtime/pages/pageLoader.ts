@@ -1,4 +1,4 @@
-import { inject, shallowRef, watch, type ShallowRef } from "vue"
+import { inject, ref, shallowRef, watch, type ShallowRef } from "vue"
 import { useRouter, type Router, type RouteLocationNormalized } from "vue-router"
 import { fetchAppPage } from "@/runtime/utils/helpers"
 import { createPageScope, type PageScope } from "@/runtime/pages/pageScope"
@@ -35,10 +35,17 @@ export async function loadPage(router: Router, to: RouteLocationNormalized, from
 	if (!page) return redirectToNotFound(router, to)
 
 	const pageRoute = shallowRef(to)
-	const scope = createPageScope(pageRoute, shallowRef(router), registeredComponents, socket, boot)
+	const scope = createPageScope(
+		pageRoute,
+		shallowRef(router),
+		ref(page.data_source_version),
+		registeredComponents,
+		socket,
+		boot,
+	)
 	try {
 		await scope.setPageVariables(page, page.variables)
-		await scope.setPageResources(page, false, page.resources)
+		await scope.setPageResources(page, page.resources)
 		if (navigation !== state.latestNavigation) return scope.teardownPage()
 		await scope.loadPageScript(page)
 		if (navigation !== state.latestNavigation) return scope.teardownPage()
