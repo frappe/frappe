@@ -87,6 +87,10 @@ flow_agents = ["myapp.ai.agents"]
 ```python
 # Flow calls myapp.ai.save_draft(run) when the run ends.
 agent.run("Draft a reply to ticket 42", on_complete="myapp.ai.save_draft")
+
+
+# hooks.py
+flow_on_complete = ["myapp.ai.save_draft"]
 ```
 
 ### Share a tool with agents made in the desk

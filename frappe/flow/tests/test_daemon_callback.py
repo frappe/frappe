@@ -237,6 +237,7 @@ class TestToolCallback(IntegrationTestCase):
 		calls = []
 		daemon = FakeDaemon(rows=turn(1, "daemon-run", "hello"))
 		with (
+			self.patch_hooks({"flow_on_complete": [f"{MODULE}.ended"]}),
 			patch.object(DaemonClient, "for_site", return_value=daemon),
 			patch(f"{MODULE}.ended", side_effect=lambda run: calls.append((run.name, frappe.session.user))),
 		):
