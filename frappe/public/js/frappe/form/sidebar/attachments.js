@@ -165,7 +165,13 @@ frappe.ui.form.Attachments = class Attachments {
 			.insertAfter(this.add_attachment_wrapper);
 
 		$attachment_row.find(".attachment-file-label").on("click", (event) => {
-			if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+			if (
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.button !== 0 ||
+				!this.is_local_file(file_url)
+			) {
 				return;
 			}
 
@@ -306,6 +312,10 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 
 	get_preview_type(attachment, file_url) {
+		if (!this.is_local_file(file_url)) {
+			return "unsupported";
+		}
+
 		let file_type = (attachment.file_type || "").toLowerCase();
 		let file_name = (attachment.file_name || file_url || "").split("?")[0].toLowerCase();
 		let image_extensions = ["jpg", "jpeg", "png", "gif", "webp", "svg", "avif", "bmp", "ico"];
@@ -649,6 +659,14 @@ frappe.ui.form.Attachments = class Attachments {
 		}
 
 		return file_url;
+	}
+
+	is_local_file(file_url) {
+		try {
+			return new URL(file_url, window.location.origin).origin === window.location.origin;
+		} catch {
+			return false;
+		}
 	}
 
 	get_absolute_file_url(file_url) {

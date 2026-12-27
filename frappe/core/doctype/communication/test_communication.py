@@ -341,6 +341,54 @@ class TestCommunication(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			lh.delete()
 
+	def test_make_rejects_forbidden_print_before_queuing(self):
+		# Attaching a print of a cancelled submittable document that Print Settings forbid
+		# must fail in the request, not succeed and then die silently in the Email Queue.
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		dt = new_doctype(
+			is_submittable=1,
+			permissions=[
+				{
+					"role": "System Manager",
+					"read": 1,
+					"create": 1,
+					"submit": 1,
+					"cancel": 1,
+					"email": 1,
+					"print": 1,
+				}
+			],
+		).insert(ignore_permissions=True)
+
+		invoice = frappe.new_doc(dt.name)
+		invoice.insert(ignore_permissions=True)
+		invoice.submit()
+		invoice.cancel()
+
+		sender = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "priya.nair@example.com",
+				"first_name": "Priya",
+				"roles": [{"role": "System Manager"}],
+			}
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", sender.name, force=True, ignore_missing=True)
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(sender.name)
+
+		with self.change_settings("Print Settings", allow_print_for_cancelled=0):
+			with self.assertRaisesRegex(frappe.PermissionError, "cancelled"):
+				make(
+					doctype=dt.name,
+					name=invoice.name,
+					subject="Payment Receipt",
+					content="The receipt is attached.",
+					print_format="Standard",
+				)
+
 	def test_make_without_reference_requires_create_permission(self):
 		user = frappe.get_doc(
 			{

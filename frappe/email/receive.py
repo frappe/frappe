@@ -751,6 +751,8 @@ class InboundMail(Email):
 
 		communication = frappe.get_doc(data)
 		communication.flags.in_receive = True
+		# the headers are not stored: tell insert hooks that this is an auto-reply or bulk mail
+		communication.flags.is_auto_submitted = self.is_auto_submitted()
 		communication.insert(ignore_permissions=True)
 
 		# Communication might have been modified by some hooks, reload before saving

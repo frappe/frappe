@@ -8,7 +8,7 @@ frappe.provide("frappe.ui");
  * @property {string} [label] Name used for the fallback letter and the image alt text.
  * @property {"xs"|"sm"|"md"|"lg"|"xl"|"2xl"|"3xl"} [size="md"]
  * @property {"circle"|"square"} [shape="circle"]
- * @property {"gray"|"blue"|"green"|"amber"|"red"|"violet"|"orange"|"pink"|"yellow"|"teal"|"cyan"|"purple"|"auto"} [theme="gray"] Colors the fallback letter. "auto" picks a color from the label, so a name always gets the same one.
+ * @property {"gray"|"blue"|"green"|"amber"|"red"|"violet"|"orange"|"pink"|"yellow"|"teal"|"cyan"|"purple"|"shade"|"auto"} [theme="gray"] Colors the fallback letter. "auto" picks a color from the label, so a name always gets the same one. "shade" is a see-through gray, a step darker than the surface under it, for avatars on gray fields, rows and tags.
  * @property {"gray"|"blue"|"green"|"amber"|"red"|"violet"} [indicator] Shows a status dot at the bottom-right in this color.
  * @property {string} [title] Tooltip. Defaults to the label.
  * @property {string} [css_class] Extra CSS classes.
@@ -20,7 +20,7 @@ const SHAPES = ["circle", "square"];
 // "auto" picks from the hues that stay distinct side by side (yellow, cyan and
 // purple are too close to amber, blue and violet to tell apart in a stack)
 const AUTO_THEMES = ["blue", "green", "amber", "red", "violet", "orange", "pink", "teal"];
-const THEMES = ["gray", ...AUTO_THEMES, "yellow", "cyan", "purple", "auto"];
+const THEMES = ["gray", ...AUTO_THEMES, "yellow", "cyan", "purple", "shade", "auto"];
 const INDICATOR_COLORS = ["gray", "blue", "green", "amber", "red", "violet"];
 
 function auto_theme(label) {

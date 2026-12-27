@@ -107,9 +107,7 @@ def capture_screenshot(
 	from frappe.utils.pdf_generator.page import Page
 
 	image_format = get_image_format(format)
-	generator = ChromePDFGenerator()
-	browser_id = frappe.utils.random_string(10)
-	generator.add_browser(browser_id)
+	generator, browser_id = ChromePDFGenerator.acquire()
 	session = page = None
 	try:
 		if not generator._devtools_url:
@@ -150,8 +148,7 @@ def capture_screenshot(
 	finally:
 		safe_execute(page and page.close)
 		safe_execute(session and session.disconnect)
-		generator.remove_browser(browser_id)
-		generator._close_browser()
+		generator.release(browser_id)
 
 
 def wait_until_truthy(page, expression: str, deadline: float, timeout: int):

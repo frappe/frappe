@@ -2,6 +2,7 @@ import { pinia } from "../support/component"
 
 import { defineComponent, h } from "vue"
 import { setActivePinia } from "pinia"
+import { createMemoryHistory, createRouter } from "vue-router"
 // @ts-ignore
 import { FrappeUIProvider, resourcesPlugin } from "frappe-ui"
 
@@ -124,5 +125,26 @@ describe("Escape in a fragment", () => {
 		pressEscape(document.getElementById("menu")!)
 		cy.wait(10)
 		cy.then(() => expect(canvasStore.editingMode).to.equal("fragment"))
+	})
+})
+
+describe("block selection", () => {
+	it("keeps the active breakpoint when the event is not on the canvas", () => {
+		Block.setComponents(COMPONENTS)
+		setActivePinia(pinia)
+		const root = getBlockInstance({ ...getBlockTemplate("body") })
+		const memoryRouter = createRouter({
+			history: createMemoryHistory(),
+			routes: [{ path: "/", component: { render: () => null } }],
+		})
+		cy.mount(StudioCanvas as any, {
+			props: { componentTree: root },
+			global: { plugins: [pinia, memoryRouter, resourcesPlugin, { install: registerGlobalComponents }] },
+		}).then(({ wrapper }) => {
+			const canvas = wrapper.vm as any
+			// a drop in Layers selects the moved block with the drop event
+			canvas.selectBlock(root, new DragEvent("dragend"))
+			expect(canvas.activeBreakpoint).to.equal("desktop")
+		})
 	})
 })

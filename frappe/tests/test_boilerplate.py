@@ -132,6 +132,9 @@ class TestBoilerPlate(unittest.TestCase):
 		app_repo = git.Repo(new_app_dir)
 		self.assertEqual(app_repo.active_branch.name, "develop")
 
+		studio_build_file = f"{app_name}/public/app_builds/my-app/index.html"
+		self.assertEqual(app_repo.ignored(studio_build_file), [studio_build_file])
+
 		patches_file = os.path.join(new_app_dir, app_name, "patches.txt")
 		self.assertTrue(os.path.exists(patches_file), msg=f"{patches_file} not found")
 

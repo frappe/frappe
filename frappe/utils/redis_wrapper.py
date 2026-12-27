@@ -611,20 +611,32 @@ class ClientCache:
 
 	def set_value(self, key, val, *, shared=False):
 		key = self.redis.make_key(key, shared=shared)
-		size = self.redis.set_value(key, val, shared=True)
 		if not self.healthy:
+			self.redis.set_value(key, val, shared=True)
 			return
+		frappe.local.cache[key] = val
+		serialized = pickle.dumps(val, protocol=DEFAULT_PICKLE_PROTOCOL)
+		size = len(serialized)
+		local_key = key if isinstance(key, bytes) else key.encode()
 		self.ensure_max_size()
 		with self.lock:
-			self._put(
-				key if isinstance(key, bytes) else key.encode(), val, time.monotonic() + self.local_ttl, size
-			)
+			self._put(local_key, val, time.monotonic() + self.local_ttl, size)
 		# XXX: We need to tell redis that we indeed read this key we just wrote
 		# This is an edge case:
 		# - Client A writes a key and reads it again from local cache
 		# - Client B overwrites this key, but since client A never "read" it from Redis, Redis
 		#   doesn't send invalidation.
-		_ = self.redis.get_value(key, shared=True, use_local_cache=not self.healthy)
+		try:
+			pipe = self.redis.pipeline(transaction=False)
+			pipe.set(name=key, value=serialized)
+			pipe.exists(key)
+			pipe.execute()
+		except redis.exceptions.ConnectionError:
+			pass
+		except Exception:
+			with self.lock:
+				self._pop(local_key)
+			raise
 
 	def get_doc(self, doctype: str, name: str | None = None):
 		"""Utility to fetch and store documents in client cache.

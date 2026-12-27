@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
+from frappe.deprecation_dumpster import deprecation_warning
 from frappe.flow.lib.tool import Tool
 from frappe.flow.utils.system_generated import log_skipped, skip_if_invalid
 
@@ -77,8 +78,9 @@ class Agent:
 	`sub_agents` are Agents this one may hand a task to; they are synced before it.
 	`skills` are Flow Skill names. One without an app prefix, like `onboarding`, is this app's
 	skill if it ships one, else the site's skill of that name.
-	`public` opens the agent to people who are not signed in, through Flow's guest API. Their
-	chats run its tools without asking for approval, as a trigger's do.
+	`chat_access` is who can chat with it: "Flow Users" (the default), "Website Users" (anyone
+	signed in) or "Guests" (anyone, with tools run as Guest). The last two use the guest API, where
+	tools run without asking for approval. `public` is deprecated: use `chat_access="Guests"`.
 	`session_retention_days` deletes each chat with the agent once it is idle that long.
 	The doc is named and titled `<app>/<name>`, after the app whose code builds the Agent.
 	"""
@@ -97,10 +99,19 @@ class Agent:
 		max_iterations: int = DEFAULT_MAX_ITERATIONS,
 		auto_approve: bool = False,
 		public: bool = False,
+		chat_access: str | None = None,
 		session_retention_days: int = 0,
 	):
 		if knowledge and not isinstance(knowledge, list):
 			knowledge = [knowledge]
+		if public:
+			deprecation_warning("2026-12-23", "v17", 'Use `chat_access="Guests"` instead of `public=True`.')
+			if chat_access not in (None, "Guests"):
+				frappe.throw(
+					_("Agent {0} is public, so its chat_access can only be Guests.").format(name),
+					title=_("Invalid Chat Access"),
+				)
+			chat_access = "Guests"
 		# the calling module's app, found the way namedtuple finds its module
 		self.app = sys._getframe(1).f_globals["__name__"].split(".", 1)[0]
 		self.name = f"{self.app}/{name}"
@@ -113,7 +124,7 @@ class Agent:
 		self.sub_agents = list(sub_agents or [])
 		self.max_iterations = max_iterations
 		self.auto_approve = auto_approve
-		self.public = public
+		self.chat_access = chat_access or "Flow Users"
 		self.session_retention_days = session_retention_days
 
 	def sync(self) -> None:
@@ -136,7 +147,7 @@ class Agent:
 		doc.description = self.description
 		doc.instructions = self.instructions
 		doc.max_iterations = self.max_iterations
-		doc.public = int(self.public)
+		doc.chat_access = self.chat_access
 		doc.session_retention_days = self.session_retention_days
 		doc.is_system_generated = 1
 		doc.set("tools", [{"tool": _ensure_tool(tool)} for tool in self.tools])

@@ -551,6 +551,10 @@ class File(Document):
 		if self.is_folder or not frappe.request:
 			return
 
+		is_external_link = self.file_url and self.file_url.startswith(("http://", "https://"))
+		if is_external_link and not self.get_site_url_prefix():
+			return
+
 		allowed_extensions = frappe.get_system_settings("allowed_file_extensions")
 		if not allowed_extensions:
 			return

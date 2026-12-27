@@ -108,7 +108,7 @@
 									autocomplete="off"
 									:description="
 										newEvent.action === 'Insert a Document'
-											? `Default: Failed to create ${newEvent.doctype}`
+											? `Default: Error creating ${newEvent.doctype}`
 											: ''
 									"
 								/>

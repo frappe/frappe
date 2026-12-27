@@ -268,8 +268,9 @@ function selectBlock(block: Block, e: MouseEvent | null, setBreakpoint = true) {
 	}
 
 	if (setBreakpoint && e) {
+		// an event from outside the canvas, such as a drop in Layers, has no breakpoint
 		const { breakpoint } = getBlockInfo(e)
-		setActiveBreakpoint(breakpoint)
+		if (breakpoint) setActiveBreakpoint(breakpoint)
 	}
 
 	store.focusRightPanelFor(block)

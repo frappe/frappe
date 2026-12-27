@@ -14,3 +14,27 @@
 		background-color: var(--gray-900);
 	}
 }
+
+// a user tag (frappe.ui.tag) in its stored Tag colour; frappe.tags sets data-tag-color
+@each $color in blue, green, red, pink, orange, amber, yellow, cyan, teal, violet, purple {
+	.es-tag[data-tag-color="#{$color}"] {
+		--tg-fill: var(--surface-#{$color}-2);
+		--tg-fg: var(--ink-#{$color}-8);
+		--tg-hover: var(--surface-#{$color}-3);
+		--tg-press: var(--surface-#{$color}-4);
+	}
+}
+
+.es-tag[data-tag-color="gray"] {
+	--tg-fill: var(--surface-gray-2);
+	--tg-fg: var(--ink-gray-6);
+	--tg-hover: var(--surface-gray-3);
+	--tg-press: var(--surface-gray-4);
+}
+
+.es-tag[data-tag-color="black"] {
+	--tg-fill: var(--surface-gray-10);
+	--tg-fg: var(--ink-base);
+	--tg-hover: var(--surface-gray-9);
+	--tg-press: var(--surface-gray-8);
+}

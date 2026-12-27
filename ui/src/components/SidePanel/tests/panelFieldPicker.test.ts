@@ -48,7 +48,8 @@ async function mount(field: FieldNode) {
   const app = createApp(
     defineComponent({ render: () => h(SidePanelFieldRow, { field }) }),
   );
-  app.provide(DocKey, ref({}));
+  // The Dynamic Link reads its type from the field its options name.
+  app.provide(DocKey, ref({ Role: "User" }));
   app.provide(FieldErrorsKey, ref({ [fieldErrorKey("f")]: ["Bad value"] }));
   app.provide(UpdateKey, vi.fn());
   app.provide(CommitKey, NO_COMMIT);

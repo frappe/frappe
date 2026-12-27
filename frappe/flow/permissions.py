@@ -18,9 +18,10 @@ Triggers run as their run_as account or owner, which must be able to read the ag
 documents that account cannot read. Flow Users manage their own triggers, which run as them.
 The flow server's callbacks act as the session owner.
 
-Someone not signed in chats only with an agent marked Public, through the guest API. The chat
-is Guest's and its tools run as Guest. Guest has no role on Flow Session, so only the token
-its start returns opens it. System Managers see these chats too."""
+Someone without a Flow role chats only through the guest API, with an agent whose Chat Access
+lets them in. With a Guests agent the chat is Guest's and its tools run as Guest. Guest has no
+role on Flow Session, so only the token its start returns opens it. System Managers see these
+chats too. With a Website Users agent the chat is the signed-in user's own, tools included."""
 
 from __future__ import annotations
 

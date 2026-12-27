@@ -30,6 +30,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			if (
 				!this.frm?.attachments ||
 				!file_url ||
+				!this.frm.attachments.is_local_file(file_url) ||
 				event.metaKey ||
 				event.ctrlKey ||
 				event.shiftKey ||

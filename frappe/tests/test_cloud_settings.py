@@ -201,6 +201,27 @@ class TestCloudSettings(_CloudTestCase):
 		):
 			self.assertFalse(is_cloud_settings_enabled())
 
+	def test_mock_billing_reports_a_trial_without_pilot(self):
+		from frappe.integrations.frappe_providers.cloud_settings import get_billing
+
+		with (
+			patch.dict(
+				frappe.conf, {"developer_mode": 1, "mock_cloud_billing": 1, "mock_cloud_trial_days": 3}
+			),
+			patch("frappe.get_roles", return_value=["System Manager"]),
+			patch("frappe.integrations.frappe_providers.cloud_settings.PilotClient._request") as pilot,
+		):
+			self.assertTrue(is_cloud_settings_enabled())
+			self.assertEqual(get_billing()["trial"]["days_left"], 3)
+			pilot.assert_not_called()
+
+	def test_mock_billing_needs_developer_mode(self):
+		with (
+			patch.dict(frappe.conf, {"mock_cloud_billing": 1}),
+			patch("frappe.get_roles", return_value=["System Manager"]),
+		):
+			self.assertFalse(is_cloud_settings_enabled())
+
 	def test_error_message_always_a_string(self):
 		"""Pilot may nest the error as an object; _error_message must return a str so
 		frappe.throw()/strip_html_tags() never crashes with 'got dict'."""

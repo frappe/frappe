@@ -155,3 +155,17 @@ describe("slot content", () => {
 		expect(copy.componentSlots.default.slotContent[0].componentId).to.equal("row-1")
 	})
 })
+
+describe("visibility condition", () => {
+	it("keeps a condition that is turned off when the page is copied", () => {
+		const block = container("hidden-row", { visibilityCondition: "{{ showRow }}" })
+		block.toggleVisibilityCondition()
+
+		const copy = getBlockInstance(getBlockString(block))
+
+		expect(copy.visibilityCondition).to.be.undefined
+		expect(copy.hasVisibilityCondition()).to.equal("{{ showRow }}")
+		copy.toggleVisibilityCondition()
+		expect(copy.visibilityCondition).to.equal("{{ showRow }}")
+	})
+})

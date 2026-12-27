@@ -208,7 +208,7 @@ defineExpose({ focus: () => input_el.value?.focus() });
 
 .frappe-autocomplete-option:hover,
 .frappe-autocomplete-option.highlighted {
-	background: var(--gray-100);
+	background: var(--surface-gray-2);
 }
 
 .frappe-autocomplete-option-label {
@@ -220,9 +220,9 @@ defineExpose({ focus: () => input_el.value?.focus() });
 
 .frappe-autocomplete-option-badge {
 	font-size: var(--text-tiny);
-	color: var(--gray-500);
-	background: var(--gray-100);
-	border: 1px solid var(--gray-200);
+	color: var(--ink-gray-4);
+	background: var(--surface-gray-2);
+	border: 1px solid var(--outline-gray-1);
 	border-radius: var(--radius);
 	padding: 1px 5px;
 	white-space: nowrap;

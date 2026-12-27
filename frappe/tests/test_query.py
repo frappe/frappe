@@ -2485,6 +2485,15 @@ class TestQuery(IntegrationTestCase):
 		# If we get here without PermissionError, the test passes
 		self.assertIn(self.normalize_sql("GROUP BY `created_date`"), self.normalize_sql(sql))
 
+	def test_extract_date_part_must_be_known_unit(self):
+		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
+		self.assertIn("EXTRACT(YEAR FROM", query.get_sql())
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.qb.get_query(
+				"User", fields=[{"EXTRACT": ["'YEAR FROM creation), 1 AS x -- '", "creation"]}]
+			)
+
 	def test_between_datetime_expansion(self):
 		"""Test that date strings are expanded to datetime ranges for Datetime fields with 'between' operator"""
 		# Test with creation field (standard datetime field)

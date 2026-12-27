@@ -205,6 +205,7 @@ def get_email_activities(doc: "Document", user_info: dict, start: int = 0) -> tu
 
 
 def build_email_activities(communications, user_info: dict) -> list[dict]:
+	"""Email rows; data.sentOrReceived is the Communication's "Sent" or "Received", i.e. whether we or the other side wrote it."""
 	out = []
 	for c in communications:
 		info = user_info.get(c.sender) or {}
@@ -227,6 +228,7 @@ def build_email_activities(communications, user_info: dict) -> list[dict]:
 					"bcc": c.bcc,
 					"content": c.content,
 					"deliveryStatus": c.delivery_status,
+					"sentOrReceived": c.sent_or_received,
 					"attachments": parse_email_attachments(c.attachments),
 				},
 			}
@@ -248,6 +250,7 @@ def parse_email_attachments(attachments) -> list[dict]:
 			{
 				"file_url": file_url,
 				"file_name": a.get("file_name") or (file_url.split("/")[-1] if file_url else None),
+				"file_size": a.get("file_size"),
 				"is_private": a.get("is_private"),
 			}
 		)

@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import hashlib
 import os
 from mimetypes import guess_type
 from pathlib import Path
@@ -12,10 +13,11 @@ import frappe
 import frappe.sessions
 import frappe.utils
 from frappe import _, is_whitelisted, ping
-from frappe.core.doctype.file.utils import find_file_by_url, get_safe_file_name
+from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.core.doctype.server_script.server_script_utils import get_server_script_map
 from frappe.monitor import add_data_to_monitor
 from frappe.permissions import check_doctype_permission
+from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, get_files_path
 from frappe.utils.csvutils import build_csv_response
 from frappe.utils.deprecations import deprecated
@@ -131,6 +133,7 @@ def web_logout():
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 def upload_file():
 	user = None
 	if frappe.session.user == "Guest":
@@ -183,7 +186,6 @@ def upload_file():
 		file = files["file"]
 		filename = file.filename
 
-<<<<<<< HEAD
 		if frappe.form_dict.get("chunk_index") is not None:
 			current_chunk = int(frappe.form_dict.chunk_index)
 			total_chunks = int(frappe.form_dict.total_chunk_count)
@@ -193,7 +195,7 @@ def upload_file():
 			current_chunk = 0
 			total_chunks = 1
 
-		temp_path = Path(get_files_path(".temp-" + get_safe_file_name(filename), is_private=is_private))
+		temp_path = get_chunk_temp_path(filename, is_private)
 		with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
 			total_file_size = frappe.form_dict.total_file_size or 0
 			f.seek(offset)
@@ -203,40 +205,6 @@ def upload_file():
 
 		content = temp_path.read_bytes()
 		temp_path.unlink()
-=======
-		from frappe.storage.upload import check_declared_size
-
-		total_file_size = int(frappe.form_dict.total_file_size or 0)
-		check_declared_size(total_file_size)
-
-		if frappe.form_dict.get("chunk_index") is None:
-			content = file.stream.read()
-			check_declared_size(len(content))
-			if len(content) < total_file_size:
-				frappe.throw(_("The uploaded file is incomplete."), title=_("Upload Failed"))
-		else:
-			current_chunk = int(frappe.form_dict.chunk_index)
-			total_chunks = int(frappe.form_dict.total_chunk_count)
-			offset = int(frappe.form_dict.chunk_byte_offset)
-
-			temp_path = get_chunk_temp_path(filename, is_private)
-			with temp_path.open("ab" if current_chunk > 0 else "wb") as f:
-				f.seek(offset)
-				f.write(file.stream.read())
-
-			uploaded_size = temp_path.stat().st_size
-			try:
-				check_declared_size(uploaded_size)
-			except MaxFileSizeReachedError:
-				temp_path.unlink()
-				raise
-
-			if not uploaded_size >= total_file_size or current_chunk != total_chunks - 1:
-				return
-
-			content = temp_path.read_bytes()
-			temp_path.unlink()
->>>>>>> 5745fe9 (fix: do not buffer an upload without chunks in a temporary file)
 		content_type = guess_type(filename)[0]
 		if optimize and content_type and content_type.startswith("image/"):
 			from frappe.utils.image import optimize_image
@@ -276,6 +244,12 @@ def upload_file():
 				"content": content,
 			}
 		).save(ignore_permissions=ignore_permissions)
+
+
+def get_chunk_temp_path(filename: str, is_private: str | int) -> Path:
+	"""Buffer for an unfinished chunked upload: private, and not shared across users or privacy."""
+	key = hashlib.sha256(f"{frappe.session.user}:{cint(is_private)}:{filename}".encode()).hexdigest()[:32]
+	return Path(get_files_path(f".temp-{key}", is_private=1))
 
 
 def check_write_permission(doctype: str | None = None, name: str | None = None):

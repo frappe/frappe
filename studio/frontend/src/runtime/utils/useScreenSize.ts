@@ -2,8 +2,7 @@ import { reactive, computed, onMounted, onUnmounted } from "vue"
 
 export function useScreenSize() {
 	const MOBILE_BREAKPOINT = 576
-	const TABLET_BREAKPOINT = 768
-	// const DESKTOP_BREAKPOINT = 1024
+	const DESKTOP_BREAKPOINT = 1024
 
 	const size = reactive({
 		width: window.innerWidth,
@@ -11,9 +10,9 @@ export function useScreenSize() {
 	})
 
 	const currentBreakpoint = computed(() => {
-		if (size.width < MOBILE_BREAKPOINT) {
+		if (size.width <= MOBILE_BREAKPOINT) {
 			return "mobile"
-		} else if (size.width < TABLET_BREAKPOINT) {
+		} else if (size.width < DESKTOP_BREAKPOINT) {
 			return "tablet"
 		}
 		return "desktop"

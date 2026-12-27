@@ -116,7 +116,7 @@ class TestComment(IntegrationTestCase):
 			"Comment",
 		)
 
-		test_blog.delete()
+		test_blog.delete(force=True)
 
 	def test_guest_sees_published_website_comments(self):
 		"""Visibility here is the `published` flag, not desk read on the page."""

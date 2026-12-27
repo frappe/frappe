@@ -14,6 +14,7 @@
   "app_home",
   "favicon",
   "show_on_desktop",
+  "publish_as_island",
   "export_section",
   "is_standard",
   "frappe_app",
@@ -49,6 +50,13 @@
    "fieldname": "show_on_desktop",
    "fieldtype": "Check",
    "label": "Show on Desktop"
+  },
+  {
+   "default": "0",
+   "description": "Let other Frappe apps show this app inside their own pages. Takes effect the next time the app is built",
+   "fieldname": "publish_as_island",
+   "fieldtype": "Check",
+   "label": "Publish as Island"
   },
   {
    "fieldname": "app_name",
@@ -101,7 +109,7 @@
    "link_fieldname": "studio_app"
   }
  ],
- "modified": "2026-11-23 15:50:12.772511",
+ "modified": "2026-12-22 10:30:00.000000",
  "modified_by": "Administrator",
  "module": "Studio",
  "name": "Studio App",

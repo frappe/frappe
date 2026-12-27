@@ -205,6 +205,7 @@ class TestDBQuery(IntegrationTestCase):
 
 		test2user = frappe.get_doc("User", "test2@example.com")
 		test2user.add_roles("Blogger")
+		self.addCleanup(test2user.remove_roles, "Blogger")
 		frappe.set_user("test2@example.com")
 
 		# this will get match conditions for Blog Post
@@ -709,6 +710,9 @@ class TestDBQuery(IntegrationTestCase):
 
 		# user permission for only one root folder
 		add_user_permission("Nested DocType", "Level 1 A", "test2@example.com")
+		test2user = frappe.get_doc("User", "test2@example.com")
+		test2user.add_roles("Blogger")
+		self.addCleanup(test2user.remove_roles, "Blogger")
 
 		from frappe.core.page.permission_manager.permission_manager import update
 

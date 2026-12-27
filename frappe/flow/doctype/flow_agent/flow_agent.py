@@ -55,7 +55,9 @@ class FlowAgent(Document):
 		from frappe.flow.doctype.flow_agent_tool.flow_agent_tool import FlowAgentTool
 		from frappe.types import DF
 
+		additional_instructions: DF.LongText | None
 		app: DF.Data | None
+		chat_access: DF.Literal["Flow Users", "Website Users", "Guests"]
 		description: DF.SmallText | None
 		enabled: DF.Check
 		instructions: DF.LongText
@@ -63,7 +65,6 @@ class FlowAgent(Document):
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
 		max_iterations: DF.Int
 		model: DF.Link
-		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
 		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]
@@ -122,7 +123,7 @@ class FlowAgent(Document):
 				"description",
 				"instructions",
 				"max_iterations",
-				"public",
+				"chat_access",
 				"session_retention_days",
 				"tools",
 				# the site may add skills and knowledge to the assistant
@@ -309,6 +310,7 @@ class FlowAgent(Document):
 		client_config["confirm_tools"] += [name for name in server_tools if name in asking]
 		return {
 			"system_prompt": self.render_instructions()
+			+ self.additional_instructions_text()
 			+ self.skill_index()
 			+ lifecycle.app_source_prompt([name for name in server_tools if name in SOURCE_TOOL_SLUGS]),
 			"tools": server_tools,
@@ -331,6 +333,12 @@ class FlowAgent(Document):
 				).format(str(e).rstrip("."), "{% raw %}…{% endraw %}"),
 				title=_("Invalid Instructions"),
 			)
+
+	def additional_instructions_text(self) -> str:
+		"""The site's additional instructions, as written, "" when there are none. No Jinja: they
+		are the site's plain words, kept out of the template the code's instructions use."""
+		text = (self.additional_instructions or "").strip()
+		return f"\n\n{text}" if text else ""
 
 	def extension_tools(self) -> list[str]:
 		"""Enabled flow server extension tools selected for this agent."""

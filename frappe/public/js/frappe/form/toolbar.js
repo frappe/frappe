@@ -1033,7 +1033,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		let scroll_container = $("html").css("overflow-y", "hidden");
 
 		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
+		sidebar_wrapper.on("click", "button:not(.dropdown-toggle, .add-tags-btn)", (e) =>
+			this.close_sidebar(e)
+		);
 
 		this.close_sidebar = () => {
 			scroll_container.css("overflow-y", "");

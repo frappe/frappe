@@ -94,9 +94,12 @@ describe.each([
   });
 
   it("is a ghost box 28 high that is marked invalid", () => {
-    const input = mount(component, { ...props, panel: true }).querySelector("input")!;
-    expect(input.className).toContain("border-0");
-    expect(input.className).toContain("h-7");
+    const el = mount(component, { ...props, panel: true });
+    const input = el.querySelector("input")!;
+    // Phone's box holds the input and its country picker.
+    const box = el.querySelector("[data-slot=country]")?.parentElement ?? input;
+    expect(box.className).toContain("border-0");
+    expect(box.className).toContain("h-7");
     expect(input.getAttribute("aria-invalid")).toBe("true");
   });
 

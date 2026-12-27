@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from contextlib import suppress
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 
 import frappe
@@ -6,6 +7,41 @@ from frappe import _
 from frappe.utils.data import escape_html
 
 IPNetwork = IPv4Network | IPv6Network
+
+TRUSTED_PROXY_NETWORKS = tuple(
+	ip_network(network)
+	for network in (
+		"127.0.0.0/8",
+		"10.0.0.0/8",
+		"172.16.0.0/12",
+		"192.168.0.0/16",
+		"169.254.0.0/16",
+		"::1/128",
+		"fc00::/7",
+		"fe80::/10",
+	)
+)
+
+
+def get_client_ip(peer: str | None, forwarded_for: Iterable[str]) -> str | None:
+	"""Return the address of the client that sent a request over a connection from `peer`.
+
+	`X-Forwarded-For` is read only from a proxy on this host or on a private network. Each proxy appends
+	the address it got the request from, so read the header from the right and stop at the first address
+	that is not such a proxy: the client can write anything to the left of it.
+	"""
+	if peer and not is_ip_in_networks(peer, TRUSTED_PROXY_NETWORKS):
+		return peer
+
+	client = peer
+	hops = [hop for value in forwarded_for for hop in value.split(",")]
+	for hop in reversed(hops):
+		if not (address := parse_forwarded_address(hop)):
+			break
+		client = address
+		if not is_ip_in_networks(address, TRUSTED_PROXY_NETWORKS):
+			break
+	return client
 
 
 def validate_ip_networks(entries: Iterable[str]) -> list[IPNetwork]:
@@ -71,3 +107,12 @@ def is_ip_in_networks(ip: str | None, networks: Iterable[IPNetwork]) -> bool:
 		addresses.append(address.ipv4_mapped)
 
 	return any(address in network for network in networks for address in addresses)
+
+
+def parse_forwarded_address(hop: str) -> str | None:
+	"""Return the IP address in an `X-Forwarded-For` entry, without the port that some proxies add."""
+	hop = hop.strip()
+	for candidate in (hop, hop.strip("[]"), hop.rpartition(":")[0].strip("[]")):
+		with suppress(ValueError):
+			return str(ip_address(candidate))
+	return None

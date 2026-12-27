@@ -47,6 +47,12 @@ class FrappePDFKit(OriginalPDFKit):
 		"""
 		return {}
 
+	@staticmethod
+	def handle_error(exit_code, stderr):
+		if exit_code == 1 and "due to network error" in stderr:
+			return
+		OriginalPDFKit.handle_error(exit_code, stderr)
+
 
 # Replace PDFKit in all relevant modules
 pdfkit.PDFKit = FrappePDFKit
@@ -203,15 +209,14 @@ def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
 		return
 	# scrubbing url to expand url is not required as we have set url.
 	# also, planning to remove network requests anyway 🤞
-	generator = ChromePDFGenerator()
-	browser = None
+	generator, token = ChromePDFGenerator.acquire()
 	try:
 		browser = Browser(generator, print_format, html, options)
 		transformer = PDFTransformer(browser)
 		# transforms and merges header, footer into body pdf and returns merged pdf
 		return transformer.transform_pdf(output=output)
 	finally:
-		generator._close_browser()
+		generator.release(token)
 
 
 def get_plutoprint_pdf(print_format, html, options, output, pdf_generator=None):

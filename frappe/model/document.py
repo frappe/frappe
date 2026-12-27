@@ -2407,7 +2407,10 @@ class Document(_DocumentBase):
 		Developer Note: Logic in the set method is re-implemented here for perf
 		"""
 
-		self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
+		if isinstance(d, dict) and d.keys().isdisjoint(RESERVED_KEYWORDS):
+			self.__dict__.update(d)
+		else:
+			self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
 		if not self._table_fieldnames or self.flags.get("ignore_children", False):
 			return self
 
@@ -3499,6 +3502,8 @@ class Document(_DocumentBase):
 				or self.docstatus.is_cancelled()
 				# fields locked after submit can't change, so leave them as stored
 				or (action == "update_after_submit" and not df.get("allow_on_submit") and not self.is_new())
+				# same for set-only-once: re-sanitizing a stored value would read as a change
+				or (df.get("set_only_once") and not self.is_new() and not self.meta.istable)
 			):
 				continue
 
@@ -4144,19 +4149,49 @@ def get_document_cache_key(doctype: str, name: str):
 	return f"document_cache::{doctype}::{name}"
 
 
+def _flush_pending_document_cache_clears() -> None:
+	pending = getattr(frappe.db, "_pending_doc_cache_clears", None)
+	if not pending:
+		return
+	frappe.db._pending_doc_cache_clears = set()
+	exact_keys = []
+	first_error: Exception | None = None
+	for doctype, name in pending:
+		if name is not None:
+			exact_keys.append(get_document_cache_key(doctype, name))
+		else:
+			try:
+				frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+			except Exception as e:
+				if first_error is None:
+					first_error = e
+				else:
+					frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
+	if exact_keys:
+		try:
+			frappe.cache.delete_value(exact_keys)
+		except Exception as e:
+			if first_error is None:
+				first_error = e
+			else:
+				frappe.logger().error("Error clearing document cache keys", exc_info=True)
+	if first_error is not None:
+		raise first_error
+
+
 def clear_document_cache(doctype: str, name: str | None = None) -> None:
+	from frappe.cache_manager import defer_unique_cache_clear
+
 	frappe.db.value_cache.pop(doctype, None)
 
-	def clear_in_redis():
-		if name is not None:
-			frappe.cache.delete_value(get_document_cache_key(doctype, name))
-		else:
-			frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+	if name is not None:
+		frappe.cache.delete_value(get_document_cache_key(doctype, name))
+	else:
+		frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
 
-	clear_in_redis()
-	if hasattr(frappe.db, "after_commit"):
-		frappe.db.after_commit.add(clear_in_redis)
-		frappe.db.after_rollback.add(clear_in_redis)
+	defer_unique_cache_clear(
+		"_pending_doc_cache_clears", (doctype, name), _flush_pending_document_cache_clears
+	)
 
 	if doctype == "System Settings" and hasattr(frappe.local, "system_settings"):
 		delattr(frappe.local, "system_settings")

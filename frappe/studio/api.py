@@ -47,6 +47,25 @@ def get_app_boot(app_name: str) -> dict:
 	return app.get_boot()
 
 
+@frappe.whitelist(methods=["GET"])
+def get_island_app(app_name: str) -> dict:
+	validate_app_viewer_access(app_name)
+	app = frappe.get_doc("Studio App", app_name)
+	if not app.publish_as_island:
+		frappe.throw(_("This app is not published as an island."), frappe.PermissionError)
+
+	pages = frappe.get_all(
+		"Studio Page", {"studio_app": app.name, "published": 1}, ["name", "page_title", "route"]
+	)
+	return {
+		"name": app.name,
+		"route": app.route,
+		"home": app.app_home,
+		"pages": pages,
+		"boot": app.get_boot(),
+	}
+
+
 @frappe.whitelist()
 def get_doctype_fields(doctype: str, with_standard_fields: bool = False) -> list[dict]:
 	frappe.has_permission(doctype, ptype="read", throw=True)

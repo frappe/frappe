@@ -1,3 +1,5 @@
+import { TAG_COLUMN, is_tag_field, with_tag_field } from "./tag_column";
+
 export default class ListSettings {
 	constructor({ listview, doctype, meta, settings }) {
 		if (!doctype) {
@@ -37,6 +39,13 @@ export default class ListSettings {
 			fields: list_view_settings.fields,
 		});
 		me.dialog.set_values(me.settings);
+		me.show_tags = me.settings.show_tags;
+		me.dialog.fields_dict.show_tags.df.onchange = () => {
+			me.show_tags = me.dialog.get_value("show_tags");
+			me.dialog.$wrapper
+				.find(`.fields_order[data-fieldname="${TAG_COLUMN}"]`)
+				.toggleClass("hide", !me.show_tags);
+		};
 
 		// Collapse the unlabelled section that wraps fields_html — it adds
 		// an empty section-head + default section-body margins with no content.
@@ -134,7 +143,6 @@ export default class ListSettings {
 		let wrapper = fields_html.$wrapper[0];
 		let fields = ``;
 
-		me.listview.columns = me.listview.columns.filter((col) => col.type !== "Tag");
 		const repeated_labels = get_repeated_labels(me.fields.map((f) => f.label));
 		const columnByFieldname = {};
 		me.listview.columns.forEach((col) => {
@@ -142,18 +150,23 @@ export default class ListSettings {
 		});
 
 		for (let idx in me.fields) {
-			if (idx == parseInt(this.max_number_of_fields)) {
+			// the Tag row is not counted
+			if (idx == parseInt(this.max_number_of_fields) + 1) {
 				break;
 			}
 			let is_sortable = idx == 0 ? `` : `sortable`;
 			let show_sortable_handle = idx == 0 ? `hide` : ``;
-			let can_remove = idx == 0 || is_status_field(me.fields[idx]) ? `hide` : `d-flex`;
+			let can_remove =
+				idx == 0 || is_status_field(me.fields[idx]) || is_tag_field(me.fields[idx])
+					? `hide`
+					: `d-flex`;
+			let hidden = is_tag_field(me.fields[idx]) && !me.show_tags;
 			let label = __(me.fields[idx].label, null, me.doctype);
 			if (repeated_labels.has(me.fields[idx].label))
 				label += ` (${me.fields[idx].fieldname})`;
 
 			fields += `
-				<div class="control-input form-control fields_order ${is_sortable} flex"
+				<div class="control-input form-control fields_order ${is_sortable} flex ${hidden ? "hide" : ""}"
 	 				style="margin-bottom: 5px; padding-bottom: 1.5px;"
 	 				data-fieldname="${me.fields[idx].fieldname}"
 	 				data-label="${me.fields[idx].label}"
@@ -331,6 +344,7 @@ export default class ListSettings {
 		});
 		d.set_primary_action(__("Save"), (dialog_values) => {
 			let values = frappe.utils.sort_by_order(dialog_values.fields, field_order);
+			const previous = me.fields;
 
 			me.set_removed_fields(
 				me.get_removed_listview_fields(
@@ -359,6 +373,7 @@ export default class ListSettings {
 				}
 			}
 
+			me.fields = with_tag_field(me.fields, previous);
 			me.refresh();
 			me.dialog.set_value("fields", JSON.stringify(me.fields));
 			d.hide();
@@ -397,7 +412,7 @@ export default class ListSettings {
 			});
 		}
 
-		me.fields.uniqBy((f) => f.fieldname);
+		me.fields = with_tag_field(me.fields.uniqBy((f) => f.fieldname));
 	}
 
 	set_list_view_fields(meta) {

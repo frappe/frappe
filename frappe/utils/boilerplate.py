@@ -741,6 +741,9 @@ jspm_packages/
 
 # Aider AI Chat
 .aider*
+
+# Studio app builds
+{app_name}/public/app_builds
 """
 
 github_workflow_template = """name: CI

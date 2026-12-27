@@ -1,0 +1,250 @@
+/* Espresso Tag — frappe-ui's Tag as plain CSS: .es-tag + data-variant / data-size / data-theme.
+ * Like Badge, but a tag can be a button: [data-interactive] (a click handler or dismissible)
+ * gives it hover, pressed and focus states. The outline is an inset ring, so every
+ * variant keeps the same box. */
+
+.es-tag {
+    /* default theme = gray */
+    --tg-fg: var(--ink-gray-7);
+    --tg-fill: var(--surface-gray-2);
+    --tg-hover: var(--surface-gray-3);
+    --tg-press: var(--surface-gray-4);
+    --tg-ring: var(--outline-gray-2);
+    --tg-ring-hover: var(--outline-gray-3);
+    --tg-solid: var(--surface-gray-10);
+    --tg-solid-hover: var(--surface-gray-9);
+    --tg-solid-press: var(--surface-gray-8);
+    --tg-solid-fg: var(--ink-base);
+
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--spacing) * 0.5);
+    flex-shrink: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    user-select: none;
+    vertical-align: middle;
+    font-weight: var(--font-weight-regular, 420);
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    color: var(--tg-fg);
+    --icon-stroke: currentColor;
+    transition: background-color 120ms, box-shadow 120ms, color 120ms;
+
+    /* default size = md */
+    height: calc(var(--spacing) * 6);
+    padding-inline: calc(var(--spacing) * 1.5) var(--spacing);
+    border-radius: var(--radius-3);
+    font-size: var(--text-sm);
+
+    /* default variant = subtle */
+    background: var(--tg-fill);
+}
+
+/* ---- sizes ---- */
+.es-tag[data-size="sm"] {
+    height: calc(var(--spacing) * 5);
+    border-radius: var(--radius-2);
+    font-size: var(--text-xs);
+}
+
+.es-tag[data-size="lg"] {
+    height: calc(var(--spacing) * 7);
+    padding-inline: calc(var(--spacing) * 2) calc(var(--spacing) * 1.5);
+    border-radius: var(--radius-4);
+    font-size: var(--text-base);
+}
+
+/* an icon or avatar reads as further in than text, so the start is 2px tighter */
+.es-tag:has(> .es-tag__prefix) {
+    padding-inline-start: var(--spacing);
+}
+
+.es-tag[data-size="lg"]:has(> .es-tag__prefix) {
+    padding-inline-start: calc(var(--spacing) * 1.5);
+}
+
+/* ---- parts ---- */
+/* clip sideways only: the line is as tall as the text, so hidden would cut the tails of g and y */
+.es-tag__label {
+    min-width: 0;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+    padding-inline-end: calc(var(--spacing) * 0.5);
+}
+
+.es-tag__prefix,
+.es-tag__suffix {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.es-tag__prefix {
+    min-width: calc(var(--spacing) * 3);
+}
+
+.es-tag__prefix > .es-avatar {
+    margin-inline-end: calc(var(--spacing) * 0.5);
+}
+
+.es-tag__dismiss {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--spacing) * 3);
+    height: calc(var(--spacing) * 3);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* ---- themes: text a step darker than frappe-ui's, as Badge has, to stay readable on the fill ---- */
+.es-tag[data-theme="blue"] {
+    --tg-fg: var(--ink-blue-8);
+    --tg-fill: var(--surface-blue-2);
+    --tg-hover: var(--surface-blue-3);
+    --tg-press: var(--surface-blue-4);
+    --tg-ring: var(--outline-blue-2);
+    --tg-ring-hover: var(--outline-blue-3);
+    --tg-solid: var(--surface-blue-7);
+    --tg-solid-hover: var(--surface-blue-8);
+    --tg-solid-press: var(--surface-blue-9);
+    --tg-solid-fg: var(--ink-blue-1);
+}
+
+.es-tag[data-theme="green"] {
+    --tg-fg: var(--ink-green-8);
+    --tg-fill: var(--surface-green-2);
+    --tg-hover: var(--surface-green-3);
+    --tg-press: var(--surface-green-4);
+    --tg-ring: var(--outline-green-2);
+    --tg-ring-hover: var(--outline-green-3);
+    --tg-solid: var(--surface-green-7);
+    --tg-solid-hover: var(--surface-green-8);
+    --tg-solid-press: var(--surface-green-9);
+    --tg-solid-fg: var(--ink-green-1);
+}
+
+.es-tag[data-theme="amber"] {
+    --tg-fg: var(--ink-amber-8);
+    --tg-fill: var(--surface-amber-2);
+    --tg-hover: var(--surface-amber-3);
+    --tg-press: var(--surface-amber-4);
+    --tg-ring: var(--outline-amber-3);
+    --tg-ring-hover: var(--outline-amber-4);
+    --tg-solid: var(--surface-amber-7);
+    --tg-solid-hover: var(--surface-amber-8);
+    --tg-solid-press: var(--surface-amber-9);
+    --tg-solid-fg: var(--ink-amber-1);
+}
+
+.es-tag[data-theme="red"] {
+    --tg-fg: var(--ink-red-8);
+    --tg-fill: var(--surface-red-2);
+    --tg-hover: var(--surface-red-3);
+    --tg-press: var(--surface-red-4);
+    --tg-ring: var(--outline-red-3);
+    --tg-ring-hover: var(--outline-red-4);
+    --tg-solid: var(--surface-red-7);
+    --tg-solid-hover: var(--surface-red-8);
+    --tg-solid-press: var(--surface-red-9);
+    --tg-solid-fg: var(--ink-red-1);
+}
+
+.es-tag[data-theme="violet"] {
+    --tg-fg: var(--ink-violet-8);
+    --tg-fill: var(--surface-violet-2);
+    --tg-hover: var(--surface-violet-3);
+    --tg-press: var(--surface-violet-4);
+    --tg-ring: var(--outline-violet-3);
+    --tg-ring-hover: var(--outline-violet-4);
+    --tg-solid: var(--surface-violet-7);
+    --tg-solid-hover: var(--surface-violet-8);
+    --tg-solid-press: var(--surface-violet-9);
+    --tg-solid-fg: var(--ink-violet-1);
+}
+
+/* ---- variants at rest ---- */
+.es-tag[data-variant="solid"] {
+    background: var(--tg-solid);
+    color: var(--tg-solid-fg);
+}
+
+/* --tg-outline-fill: an outline tag on a gray surface can keep a fill of its own */
+.es-tag[data-variant="outline"] {
+    background: var(--tg-outline-fill, transparent);
+    box-shadow: inset 0 0 0 1px var(--tg-ring);
+}
+
+.es-tag[data-variant="ghost"] {
+    background: transparent;
+}
+
+/* ---- states: only a tag that does something reacts ---- */
+/* a dismiss-only tag's × has its own pointer; its body does nothing on click */
+.es-tag[role="button"] {
+    cursor: pointer;
+}
+
+.es-tag[data-interactive]:hover {
+    background: var(--tg-hover);
+}
+
+.es-tag[data-interactive][data-variant="solid"]:hover {
+    background: var(--tg-solid-hover);
+}
+
+.es-tag[data-interactive][data-variant="outline"]:hover {
+    background: var(--tg-outline-fill, transparent);
+    box-shadow: inset 0 0 0 1px var(--tg-ring-hover);
+}
+
+.es-tag[data-interactive]:active,
+.es-tag[data-interactive][data-variant="outline"]:active {
+    background: var(--tg-press);
+    box-shadow: none;
+}
+
+.es-tag[data-interactive][data-variant="solid"]:active {
+    background: var(--tg-solid-press);
+}
+
+.es-tag[data-interactive]:focus-visible {
+    outline: var(--focus-outline-default);
+    outline-offset: 0;
+}
+
+.es-tag[data-interactive][data-variant="solid"]:focus-visible {
+    outline-offset: 2px;
+}
+
+/* the focus outline stands in for the ring, and the page colour keeps it clear of a gray fill */
+.es-tag[data-interactive]:is([data-variant="outline"], [data-variant="ghost"]):focus-visible {
+    background: var(--surface-base);
+    box-shadow: none;
+}
+
+/* ---- disabled ---- */
+.es-tag[data-disabled] {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+/* the one theme whose disabled fill is not its resting fill */
+.es-tag[data-disabled]:not([data-theme]):not([data-variant]) {
+    background: var(--surface-gray-3);
+}
+
+/* high contrast drops shadows, so the inset ring would vanish */
+@media (forced-colors: active) {
+    .es-tag {
+        outline: 1px solid;
+        outline-offset: -1px;
+    }
+}

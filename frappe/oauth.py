@@ -29,11 +29,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
 		# the client previously registered this EXACT redirect uri.
 
-		redirect_uris = (
-			cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris"))
-			.strip()
-			.split(get_url_delimiter())
-		)
+		redirect_uris = cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris")).split()
 
 		if redirect_uri in redirect_uris:
 			return True
@@ -150,6 +146,10 @@ class OAuthWebRequestValidator(RequestValidator):
 				if frappe.db.exists("OAuth Authorization Code", code):
 					frappe.delete_doc("OAuth Authorization Code", code, ignore_permissions=True, force=True)
 					frappe.db.commit()
+				return False
+
+			# RFC 9700 §2.1.1: reject code_verifier when no code_challenge was stored.
+			if request.code_verifier is not None and not code_challenge:
 				return False
 
 			if code_challenge_method == "s256":

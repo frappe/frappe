@@ -3,7 +3,7 @@
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import frappe
 import frappe.utils
@@ -105,6 +105,9 @@ class PrintFormat(Document):
 	def before_save(self):
 		from frappe.utils.pdf_generator.pluto import plutoprint_blockers
 
+		if self.is_locked_standard_format():
+			return
+
 		if self.print_format_for == "Report":
 			self.custom_format = 1
 
@@ -127,14 +130,8 @@ class PrintFormat(Document):
 		return download_pdf(self.doc_type, docname, self.name, letterhead)
 
 	def validate(self):
-		if (
-			self.standard == "Yes"
-			and not frappe.local.conf.get("developer_mode")
-			and not frappe.flags.in_migrate
-			and not frappe.flags.in_install
-			and not frappe.in_test
-		):
-			frappe.throw(frappe._("Standard Print Format cannot be updated"))
+		if self.is_locked_standard_format():
+			self.validate_standard_format_changes()
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
@@ -165,6 +162,35 @@ class PrintFormat(Document):
 		self.validate_weasyprint_layout()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
+
+	def is_locked_standard_format(self):
+		return (
+			self.standard == "Yes"
+			and not frappe.local.conf.get("developer_mode")
+			and not frappe.flags.in_migrate
+			and not frappe.flags.in_install
+			and not frappe.in_test
+		)
+
+	def validate_standard_format_changes(self):
+		from frappe.modules.import_file import ignore_values
+
+		def app_values(doc):
+			values = doc.as_dict(
+				no_default_fields=True,
+				convert_dates_to_str=True,
+				no_child_table_fields=True,
+				no_private_properties=True,
+			)
+			for fieldname in ignore_values.get(self.doctype, ()):
+				values.pop(fieldname, None)
+			return values
+
+		before = self.get_doc_before_save()
+		if not before or app_values(self) != app_values(before):
+			frappe.throw(_("Standard Print Format cannot be updated"))
+
+		self.modified = frappe.utils.get_datetime(before.modified) + timedelta(microseconds=1)
 
 	def validate_no_classic_layout(self):
 		"""A builder format cannot carry a classic list layout; conversion is explicit."""
