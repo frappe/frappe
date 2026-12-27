@@ -6,9 +6,15 @@ import subprocess
 from pathlib import Path
 
 import frappe
+from frappe import _
 from frappe.model.document import Document
 from frappe.modules import scrub
-from frappe.modules.export_file import export_doc, get_custom_module_path
+from frappe.modules.export_file import (
+	export_doc,
+	get_custom_module_path,
+	get_package_path,
+	is_folder_name,
+)
 from frappe.query_builder.functions import Max
 
 
@@ -86,7 +92,7 @@ class PackageRelease(Document):
 
 	def export_modules(self):
 		stale_folders = []
-		for m in frappe.get_all("Module Def", dict(package=self.package)):
+		for m in frappe.get_all("Module Def", dict(package=self.package, custom=1)):
 			module = frappe.get_doc("Module Def", m.name)
 			module_path = Path(get_custom_module_path(m.name))
 			for l in module.meta.links:
@@ -107,36 +113,37 @@ class PackageRelease(Document):
 		return stale_folders
 
 	def export_package_files(self, package):
+		package_path = get_package_path(package.name)
+
 		# write readme
 		if package.readme:
-			with open(frappe.get_site_path("packages", package.package_name, "README.md"), "w") as readme:
+			with open(os.path.join(package_path, "README.md"), "w") as readme:
 				readme.write(package.readme)
 
 		# write license
 		if package.license:
-			with open(frappe.get_site_path("packages", package.package_name, "LICENSE.md"), "w") as license:
+			with open(os.path.join(package_path, "LICENSE.md"), "w") as license:
 				license.write(package.license)
 
 		# write package.json as `frappe_package.json`
-		with open(
-			frappe.get_site_path("packages", package.package_name, package.package_name + ".json"), "w"
-		) as packagefile:
+		with open(os.path.join(package_path, package.package_name + ".json"), "w") as packagefile:
 			packagefile.write(frappe.as_json(package.as_dict(no_nulls=True)))
 
 	def make_tarfile(self, package, stale_folders):
 		# make tarfile
 		filename = f"{self.name}.tar.gz"
+		if not is_folder_name(filename):
+			frappe.throw(_("Invalid release name: {0}").format(self.name))
 		packages_path = Path(frappe.get_site_path("packages")).resolve()
+		archive = packages_path / filename
 		excludes = [f"--exclude={p.resolve().relative_to(packages_path)}" for p in stale_folders]
 		subprocess.check_output(
-			["tar", "czf", filename, "--no-wildcards", *excludes, package.package_name],
-			cwd=frappe.get_site_path("packages"),
+			["tar", "czf", archive, "--no-wildcards", *excludes, "--", package.package_name],
+			cwd=packages_path,
 		)
 
 		# move file
-		subprocess.check_output(
-			["mv", frappe.get_site_path("packages", filename), frappe.get_site_path("public", "files")]
-		)
+		subprocess.check_output(["mv", archive, frappe.get_site_path("public", "files")])
 
 		# make attachment
 		file = frappe.get_doc(
