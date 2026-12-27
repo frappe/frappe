@@ -47,6 +47,26 @@ class TestUser(IntegrationTestCase):
 		user.reload()
 		self.assertTrue(user.user_type == "Website User")
 
+	def test_a_row_of_a_deleted_user_does_not_stop_a_role(self):
+		"""Fixture sync skips the rest of role.json when one role can't be saved."""
+		role = frappe.get_doc(doctype="Role", role_name=frappe.generate_hash(), desk_access=0).insert()
+		user = frappe.get_doc(
+			doctype="User", email=f"{frappe.generate_hash()}@example.com", first_name="test"
+		).insert()
+		user.add_roles(role.name)
+		frappe.get_doc(
+			doctype="Has Role",
+			parent="deleted-user",
+			parenttype="User",
+			parentfield="roles",
+			role=role.name,
+		).db_insert()
+
+		role.desk_access = 1
+		role.save()
+
+		self.assertEqual(frappe.db.get_value("User", user.name, "user_type"), "System User")
+
 	def test_get_users_by_role(self):
 		role = "System Manager"
 		sys_managers = get_info_based_on_role(role, field="name")

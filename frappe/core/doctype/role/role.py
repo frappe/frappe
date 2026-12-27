@@ -81,9 +81,10 @@ class Role(Document):
 
 		# perf: Do not re-evaluate users who already have same desk access that this role permits.
 		role_user_type = "System User" if self.desk_access else "Website User"
-		users_with_same_user_type = frappe.get_all("User", {"user_type": role_user_type}, pluck="name")
+		# A deleted user can leave its Has Role rows behind, so only take users that exist.
+		users_with_other_type = frappe.get_all("User", {"user_type": ("!=", role_user_type)}, pluck="name")
 
-		for user_name in set(users_with_role) - set(users_with_same_user_type):
+		for user_name in set(users_with_role) & set(users_with_other_type):
 			user = frappe.get_lazy_doc("User", user_name)
 			user_type = user.user_type
 			user.set_system_user()
