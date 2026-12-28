@@ -28,8 +28,8 @@
 			tabindex="0"
 			:aria-label="section.label || __('Untitled section')"
 			@click.stop="select_section"
-			@keydown.enter.prevent="select_section"
-			@keydown.space.prevent="select_section"
+			@keydown.enter.self.prevent="select_section"
+			@keydown.space.self.prevent="select_section"
 		>
 			<div class="section-toolbar">
 				<div class="section-toolbar-left">
@@ -119,8 +119,6 @@
 								data-icon-button="true"
 								:title="__('Remove column')"
 								@click.stop="remove_column(i)"
-								@keydown.enter.stop
-								@keydown.space.stop
 								v-html="frappe.utils.icon('x', 'xs')"
 							></button>
 							<div class="empty-drop-zone-hint">

@@ -204,8 +204,8 @@
 							:aria-expanded="!is_collapsed(section)"
 							:aria-selected="store.selected_sections.value.includes(section)"
 							@click="select_section(section)"
-							@keydown.enter.prevent="select_section(section)"
-							@keydown.space.prevent="select_section(section)"
+							@keydown.enter.self.prevent="select_section(section)"
+							@keydown.space.self.prevent="select_section(section)"
 						>
 							<button
 								class="pfb-tree-chevron"
@@ -228,8 +228,8 @@
 								tabindex="0"
 								:aria-selected="letterhead_selected(section)"
 								@click="select_letterhead(section)"
-								@keydown.enter.prevent="select_letterhead(section)"
-								@keydown.space.prevent="select_letterhead(section)"
+								@keydown.enter.self.prevent="select_letterhead(section)"
+								@keydown.space.self.prevent="select_letterhead(section)"
 							>
 								<span class="pfb-tree-spacer"></span>
 								<span
@@ -251,8 +251,8 @@
 									role="treeitem"
 									tabindex="0"
 									@click="select_section(section)"
-									@keydown.enter.prevent="select_section(section)"
-									@keydown.space.prevent="select_section(section)"
+									@keydown.enter.self.prevent="select_section(section)"
+									@keydown.space.self.prevent="select_section(section)"
 								>
 									<button
 										v-if="col.fields.length"
@@ -306,10 +306,10 @@
 												store.selected_fields.value.includes(field)
 											"
 											@click="select_field(field, section, $event)"
-											@keydown.enter.prevent="
+											@keydown.enter.self.prevent="
 												select_field(field, section, $event)
 											"
-											@keydown.space.prevent="
+											@keydown.space.self.prevent="
 												select_field(field, section, $event)
 											"
 										>

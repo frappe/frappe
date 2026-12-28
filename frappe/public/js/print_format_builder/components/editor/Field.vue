@@ -21,8 +21,8 @@
 		@click.stop="select_field($event)"
 		@mouseenter="store.hovered_field.value = df"
 		@mouseleave="store.hovered_field.value = null"
-		@keydown.enter.prevent="kbd_select($event)"
-		@keydown.space.prevent="kbd_select($event)"
+		@keydown.enter.self.prevent="kbd_select($event)"
+		@keydown.space.self.prevent="kbd_select($event)"
 	>
 		<!-- ── Preview mode: show actual doc values ─────────── -->
 		<template v-if="preview_doc">
