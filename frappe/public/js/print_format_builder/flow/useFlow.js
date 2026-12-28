@@ -3,6 +3,7 @@ import { clone_plain, read_json, serialize_layout } from "../utils";
 import { add_default_columns } from "./edits";
 import { list_blocks } from "./blocks";
 import { block_ideas, format_ideas } from "./ideas";
+import { call_until_answered } from "./retry";
 
 const SETTINGS = [
 	"font",
@@ -120,19 +121,32 @@ export function useFlow({
 	let last_adoption = Promise.resolve();
 	function adopt_draft() {
 		adopting.value++;
-		last_adoption = last_adoption.then(load_draft).finally(() => adopting.value--);
+		last_adoption = last_adoption
+			.then(load_draft)
+			.catch(() =>
+				frappe.show_alert({
+					message: __("Flow's change could not be shown. Refresh the page to see it."),
+					indicator: "red",
+				})
+			)
+			.finally(() => adopting.value--);
 		return last_adoption;
 	}
 
 	async function load_draft() {
-		const { message } = await frappe.db.get_value("Print Format", print_format.value.name, [
-			"draft_data",
-			"modified",
-		]);
-		const { format_data, ...settings } = JSON.parse(message.draft_data);
+		const { draft_data, modified } = await call_until_answered({
+			method: "frappe.client.get_value",
+			type: "GET",
+			args: {
+				doctype: "Print Format",
+				filters: print_format.value.name,
+				fieldname: ["draft_data", "modified"],
+			},
+		});
+		const { format_data, ...settings } = JSON.parse(draft_data);
 		const new_layout = JSON.parse(format_data);
 		add_default_columns(new_layout, meta.value);
-		Object.assign(print_format.value, settings, { modified: message.modified });
+		Object.assign(print_format.value, settings, { modified });
 		adopt_layout(new_layout);
 		clear_selection();
 		needs_setup.value = false;
