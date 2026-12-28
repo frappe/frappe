@@ -276,6 +276,16 @@ class TestRemoveServerTools(IntegrationTestCase):
 			"Flow Tool", "helpdesk_ticket", {"type": "Server", "code": None, "is_system_generated": 1}
 		)
 
+		frappe.get_doc(
+			{
+				"doctype": "Event",
+				"subject": "Review the tool",
+				"starts_on": frappe.utils.now_datetime(),
+				"reference_doctype": "Flow Tool",
+				"reference_docname": "helpdesk_ticket",
+			}
+		).insert()
+
 		remove_flow_server_tools.execute()
 		self.assertFalse(frappe.db.exists("Flow Tool", "helpdesk_ticket"))
 		self.assertTrue(frappe.db.exists("Flow Tool", "script_weather"))
