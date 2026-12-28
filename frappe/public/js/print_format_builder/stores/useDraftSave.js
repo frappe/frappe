@@ -79,7 +79,7 @@ export function useDraftSave({
 		autosave_stopped = true;
 		dirty.value = true;
 		conflict = adopt_own_draft()
-			.then((adopted) => adopted || ask_which_to_keep(get_edited_doc()))
+			.then((adopted) => adopted || ask_which_to_keep())
 			.catch(retry_if_possible)
 			.finally(() => (conflict = null));
 	}
@@ -110,7 +110,7 @@ export function useDraftSave({
 			frappe.call("frappe.client.get", { doctype: "Print Format", name })
 		).then((r) => r.message);
 	}
-	function ask_which_to_keep(mine) {
+	function ask_which_to_keep() {
 		return new Promise((resolve) => {
 			const choose = (action) => () => {
 				dialog.hide();
@@ -120,7 +120,7 @@ export function useDraftSave({
 				title: __("This print format was changed elsewhere"),
 				static: true,
 				primary_action_label: __("Keep my changes"),
-				primary_action: choose(() => keep_mine(mine)),
+				primary_action: choose(keep_mine),
 				secondary_action_label: __("Load the latest version"),
 				secondary_action: choose(load_latest),
 			});
@@ -139,12 +139,12 @@ export function useDraftSave({
 			dialog.show();
 		});
 	}
-	function keep_mine(mine) {
+	function keep_mine() {
 		frappe.dom.freeze(__("Saving…"));
 		return get_latest()
 			.then((latest) => {
 				const { modified, modified_by, draft_data } = latest;
-				const save_mine = () => call("save_draft", { data: mine, modified });
+				const save_mine = () => call("save_draft", { data: get_edited_doc(), modified });
 				if (kept_modified === modified) return save_mine();
 				return call("save_version", {
 					label:
