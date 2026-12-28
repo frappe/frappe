@@ -5,7 +5,7 @@
 		:title="hidden_reason"
 		data-pfb-section
 		:data-section-uid="field_uid(section)"
-		v-show="!preview_doc || has_visible_fields"
+		v-show="!preview_doc || !is_blank_section(section)"
 		:class="{
 			'section-container--condition-hidden':
 				preview_doc && (!is_section_visible || !has_content),
@@ -160,6 +160,7 @@ import { computed, inject, onMounted, onUnmounted, provide, ref } from "vue";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { section_menu_options } from "../../composables/useNodeMenu";
 import { always_has_content } from "../../fieldtypes";
+import { is_blank_section } from "../../layout";
 import { linked_target } from "../../composables/linkedValues";
 import {
 	DRAG_OPTIONS,
@@ -271,11 +272,6 @@ function field_has_content(f) {
 	if (f.fieldtype === "Table") return !!(doc[f.fieldname]?.length && f.table_columns?.length);
 	return !!doc[f.fieldname];
 }
-let has_visible_fields = computed(
-	() =>
-		!props.section.label ||
-		props.section.columns.some((col) => col.fields.some((f) => !f.remove))
-);
 let has_content = computed(
 	() =>
 		!props.section.label ||

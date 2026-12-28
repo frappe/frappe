@@ -1,9 +1,15 @@
 import { ref } from "vue";
+import { is_blank_section } from "../layout";
 import { canvas_zoom } from "../utils";
 
 const REACH = 5;
 const OPEN_REACH = 12;
 const BESIDE_POINTER = 12;
+
+const shown_around = (sections, index, is_shown) => [
+	sections.slice(0, index).filter(is_shown).at(-1),
+	sections.slice(index).find(is_shown),
+];
 
 function margins_of({ margin, custom_style }) {
 	const { style } = document.createElement("div");
@@ -36,9 +42,10 @@ export function useSectionInsert({ layout, preview_doc }) {
 	function insert_props(index) {
 		if (!preview_doc.value) return {};
 		const sections = layout.value.sections;
+		const [above, below] = shown_around(sections, index, (s) => !is_blank_section(s));
 		return {
 			floating: true,
-			offset: gap_offset(sections[index - 1], sections[index]),
+			offset: below === sections[index] ? gap_offset(above, below) : "0px",
 			at: insert_at.value?.index === index ? insert_at.value : null,
 		};
 	}
@@ -52,13 +59,18 @@ export function useSectionInsert({ layout, preview_doc }) {
 		if (buttons || !preview_doc.value || target.closest(".pfb-section-chrome")) return null;
 		const open = insert_at.value;
 		const zoom = canvas_zoom(currentTarget);
-		const sections = currentTarget.querySelectorAll(
-			".sections-container .print-format-section-container"
-		);
+		const sections = [
+			...currentTarget.querySelectorAll(
+				".sections-container .print-format-section-container"
+			),
+		];
 		const [nearest] = [...currentTarget.querySelectorAll(".section-insert")]
 			.map((row, index) => {
 				const box = row.getBoundingClientRect();
-				const [start, end] = gap_edges(row, sections[index - 1], sections[index]);
+				const [start, end] = gap_edges(
+					row,
+					...shown_around(sections, index, (el) => el.offsetParent)
+				);
 				const middle = (start + end) / 2;
 				const distance = Math.abs(clientY - middle) - Math.abs(end - start) / 2;
 				const y = (middle - box.top) / zoom;

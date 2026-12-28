@@ -14,6 +14,10 @@ export function* fields(zone) {
 	}
 }
 
+export function is_blank_section(section) {
+	return !!section.label && !!fields(section).next().done;
+}
+
 export function* layout_nodes(layout) {
 	for (const zone of zones(layout)) {
 		yield zone;
