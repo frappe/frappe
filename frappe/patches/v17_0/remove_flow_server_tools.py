@@ -8,4 +8,4 @@ def execute():
 		return
 	frappe.db.delete("Flow Agent Tool", {"tool": ("in", tools)})
 	for tool in tools:
-		frappe.delete_doc("Flow Tool", tool, ignore_permissions=True)
+		frappe.delete_doc("Flow Tool", tool, ignore_permissions=True, force=True)
