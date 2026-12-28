@@ -350,6 +350,7 @@ frappe.patches.v10_0.reload_countries_and_currencies # 2026-12-15
 frappe.patches.v17_0.set_flow_default_model
 frappe.patches.v17_0.add_reference_index_to_integration_request
 frappe.patches.v17_0.add_version_history_index
+frappe.patches.v17_0.encrypt_google_settings_api_key
 
 [post_fixture_sync]
 frappe.patches.v17_0.add_core_pdf_generators_to_option_overrides
