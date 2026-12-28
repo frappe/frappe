@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { call_until_answered } from "./retry";
 import { EDIT_METHOD } from "./useFlow";
 
@@ -71,7 +71,8 @@ export function useChat({ page, stored_session, on_session }) {
 	const running = ref(false);
 	const status = ref("");
 	const replies = ref([]);
-	const approval = ref(null);
+	const approvals = ref([]);
+	const approval = computed(() => approvals.value[0] || null);
 	const models = ref([]);
 	const model = ref(null);
 	const starting = ref(false);
@@ -89,7 +90,7 @@ export function useChat({ page, stored_session, on_session }) {
 		status.value = "";
 		running.value = false;
 		replies.value = [];
-		approval.value = null;
+		approvals.value = [];
 		cursor = 0;
 		catching_up = null;
 	}
@@ -121,7 +122,7 @@ export function useChat({ page, stored_session, on_session }) {
 				status.value = __("Working");
 				partial.value = "";
 				replies.value = [];
-				approval.value = null;
+				approvals.value = [];
 				break;
 			case "user_message":
 				turns.value.push(user_turn(event.content));
@@ -142,16 +143,16 @@ export function useChat({ page, stored_session, on_session }) {
 				const step = steps.get(event.tool_call_id);
 				if (step) step.state = event.is_error ? "failed" : "done";
 				if (step?.edits && !event.is_error && !replaying) page.value.adopt_draft();
-				if (approval.value) {
-					const calls = approval.value.calls.filter(
-						(call) => call.id !== event.tool_call_id
-					);
-					approval.value = calls.length ? { ...approval.value, calls } : null;
-				}
+				approvals.value = approvals.value
+					.map((asked) => ({
+						...asked,
+						calls: asked.calls.filter((call) => call.id !== event.tool_call_id),
+					}))
+					.filter((asked) => asked.calls.length);
 				break;
 			}
 			case "approval_required":
-				approval.value = { seq: event.seq, calls: event.calls };
+				approvals.value.push({ seq: event.seq, calls: event.calls });
 				break;
 			case "replies_suggested":
 				replies.value = event.replies || [];
@@ -343,8 +344,7 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	async function decide(decision) {
-		const asked = approval.value;
-		approval.value = null;
+		const asked = approvals.value.shift();
 		running.value = true;
 		try {
 			await api("resume", {
@@ -354,7 +354,7 @@ export function useChat({ page, stored_session, on_session }) {
 			});
 		} catch {
 			running.value = false;
-			approval.value = asked;
+			approvals.value.unshift(asked);
 		}
 	}
 
