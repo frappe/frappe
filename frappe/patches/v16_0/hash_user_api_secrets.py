@@ -1,6 +1,8 @@
 import frappe
 from frappe.utils.password import Auth, get_decrypted_password, hash_api_secret
 
+BATCH_SIZE = 1000
+
 
 def execute():
 	"""Replace the encrypted API secret of each user with its hash.
@@ -8,25 +10,32 @@ def execute():
 	Secrets that cannot be decrypted are left as they are. They did not authenticate requests before.
 	"""
 	is_api_secret = (Auth.doctype == "User") & (Auth.fieldname == "api_secret")
-	users = (
-		frappe.qb.from_(Auth).select(Auth.name).where(is_api_secret & (Auth.encrypted == 1)).run(pluck=True)
+	encrypted_users = (
+		frappe.qb.from_(Auth)
+		.select(Auth.name)
+		.where(is_api_secret & (Auth.encrypted == 1))
+		.orderby(Auth.name)
+		.limit(BATCH_SIZE)
 	)
 
 	skipped = []
+	last_user = ""
 	frappe.db.auto_commit_on_many_writes = True
 	try:
-		for user in users:
-			api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
-			if api_secret:
-				(
-					frappe.qb.update(Auth)
-					.set(Auth.password, hash_api_secret(api_secret))
-					.set(Auth.encrypted, 0)
-					.where(is_api_secret & (Auth.name == user))
-					.run()
-				)
-			else:
-				skipped.append(user)
+		while users := encrypted_users.where(Auth.name > last_user).run(pluck=True):
+			for user in users:
+				api_secret = get_decrypted_password("User", user, "api_secret", raise_exception=False)
+				if api_secret:
+					(
+						frappe.qb.update(Auth)
+						.set(Auth.password, hash_api_secret(api_secret))
+						.set(Auth.encrypted, 0)
+						.where(is_api_secret & (Auth.name == user))
+						.run()
+					)
+				else:
+					skipped.append(user)
+			last_user = users[-1]
 	finally:
 		frappe.db.auto_commit_on_many_writes = False
 
@@ -43,7 +52,7 @@ def notify_system_managers(users: list[str]) -> None:
 	from frappe.utils.user import get_system_managers
 
 	emails = {}
-	for batch in create_batch(users, 1000):
+	for batch in create_batch(users, BATCH_SIZE):
 		emails.update(frappe.db.get_values("User", {"name": ("in", batch)}, ["name", "email"]))
 	affected = ", ".join(emails.get(user) or user for user in users)
 	subject = _("Some API secrets could not be migrated")
