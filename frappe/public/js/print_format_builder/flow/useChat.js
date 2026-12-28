@@ -38,6 +38,7 @@ const EDIT_LABELS = [
 	__("Could not change the print format"),
 ];
 const OTHER_LABELS = [__("Working"), __("Finished a step"), __("A step did not work")];
+const SUBSCRIBE_TIMEOUT = 15_000;
 const SHOWN_FROM_SUBAGENT = ["assistant_message", "tool_result", "approval_required"];
 
 function user_turn(content) {
@@ -208,10 +209,11 @@ export function useChat({ page, stored_session, on_session }) {
 		return catching_up;
 	}
 
-	function subscribe() {
-		return new Promise((resolve) => {
-			socket.emit("flow:subscribe", session.value, (ack) => resolve(ack?.subscribed));
-		});
+	async function subscribe() {
+		const ack = await socket
+			.timeout(SUBSCRIBE_TIMEOUT)
+			.emitWithAck("flow:subscribe", session.value);
+		if (!ack?.subscribed) throw new Error("Live updates are unavailable for this chat");
 	}
 
 	async function on_event(event) {
@@ -237,7 +239,11 @@ export function useChat({ page, stored_session, on_session }) {
 			title: document.title,
 			page: page.value.read(),
 		}));
-	const on_connect = () => session.value && subscribe().then(catch_up);
+	const on_connect = () =>
+		session.value &&
+		subscribe()
+			.catch(() => {})
+			.then(catch_up);
 	const on_resync = (notice) => notice?.session === session.value && catch_up();
 
 	socket.on("flow:event", on_event);
@@ -253,7 +259,7 @@ export function useChat({ page, stored_session, on_session }) {
 		on_session(id);
 		if (!id) return;
 		try {
-			await subscribe();
+			await subscribe().catch(() => {});
 			await catch_up();
 		} catch {
 			session.value = null;
@@ -282,8 +288,8 @@ export function useChat({ page, stored_session, on_session }) {
 				const created = await api("create_session", { model: model.value });
 				session.value = created.name;
 				on_session(created.name);
-				await subscribe();
 			}
+			await subscribe();
 			running.value = true;
 			await api("run", {
 				session: session.value,
