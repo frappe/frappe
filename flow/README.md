@@ -55,6 +55,12 @@ def get_open_todos(allocated_to: str, *, ctx: ToolContext) -> list[dict]:
 def yearly_report(year: int, *, ctx: ToolContext) -> dict:
 	"""Build the yearly sales report."""
 	...
+
+# Runs on the app's own queue, which the bench must define.
+@tool(background=True, queue="reports")
+def quarterly_report(quarter: int, *, ctx: ToolContext) -> dict:
+	"""Build the quarterly sales report."""
+	...
 ```
 
 ### Run an agent
