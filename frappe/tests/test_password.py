@@ -95,8 +95,10 @@ class TestPassword(IntegrationTestCase):
 
 	def test_api_secret_is_hashed(self):
 		user = get_user_by_email("test@example.com")
-		api_secret = generate_keys(user)["api_secret"]
+		with self.set_user(user):
+			api_secret = generate_keys(user)["api_secret"]
 
+		self.assertEqual(len(api_secret), 64)
 		self.assertTrue(check_api_secret(user, api_secret))
 		self.assertFalse(check_api_secret(user, "not-the-secret"))
 		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
@@ -114,7 +116,7 @@ class TestPassword(IntegrationTestCase):
 
 	def test_encrypted_api_secret_is_hashed_by_patch(self):
 		user = get_user_by_email("test@example.com")
-		api_secret = "encrypted-api-secret"
+		api_secret = frappe.generate_hash(length=15)
 		remove_encrypted_password("User", user, "api_secret")
 		set_encrypted_password("User", user, api_secret, "api_secret")
 
