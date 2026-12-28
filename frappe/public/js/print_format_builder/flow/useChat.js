@@ -38,6 +38,7 @@ const EDIT_LABELS = [
 	__("Could not change the print format"),
 ];
 const OTHER_LABELS = [__("Working"), __("Finished a step"), __("A step did not work")];
+const SHOWN_FROM_SUBAGENT = ["assistant_message", "tool_result", "approval_required"];
 
 function user_turn(content) {
 	const parts = Array.isArray(content) ? content : [{ type: "text", text: content }];
@@ -110,6 +111,7 @@ export function useChat({ page, stored_session, on_session }) {
 			if (event.seq <= cursor) return;
 			cursor = event.seq;
 		}
+		if (event.subagent_id && !SHOWN_FROM_SUBAGENT.includes(event.type)) return;
 		switch (event.type) {
 			case "run_started":
 				running.value = true;
@@ -124,7 +126,7 @@ export function useChat({ page, stored_session, on_session }) {
 			case "assistant_message":
 				partial.value = "";
 				for (const block of event.content || []) {
-					if (block.type === "text" && block.text.trim()) {
+					if (block.type === "text" && block.text.trim() && !event.subagent_id) {
 						turns.value.push({ role: "flow", text: block.text });
 						status.value = "";
 					} else if (block.type === "tool_call") {
