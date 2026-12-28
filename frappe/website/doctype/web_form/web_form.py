@@ -232,7 +232,34 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		if not self.doc_type:
 			return
 
-		self.validate_fields_on_doctype(frappe.get_meta(self.doc_type))
+		meta = frappe.get_meta(self.doc_type)
+		self.validate_fields_on_doctype(meta)
+		self.validate_author_access(meta)
+
+	def validate_author_access(self, meta):
+		if not frappe.has_permission(self.doc_type, "create"):
+			frappe.throw(
+				_("You need permission to create {0} to make a Web Form for it.").format(
+					frappe.bold(_(self.doc_type))
+				),
+				frappe.PermissionError,
+				title=_("Not Permitted"),
+			)
+
+		writable_levels = meta.get_permlevel_access("write")
+		restricted = [
+			escape_html(d.label or d.fieldname)
+			for d in self.web_form_fields
+			if d.fieldname and (df := meta.get_field(d.fieldname)) and df.permlevel not in writable_levels
+		]
+		if restricted:
+			frappe.throw(
+				_("You are not allowed to edit these fields, so they cannot be added: {0}").format(
+					"<br>" + "<br>".join(restricted)
+				),
+				frappe.PermissionError,
+				title=_("Not Permitted"),
+			)
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
