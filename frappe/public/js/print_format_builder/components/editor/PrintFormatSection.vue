@@ -410,7 +410,7 @@ function remove_column(index) {
 .pfb-section-chrome {
 	position: absolute;
 	pointer-events: none;
-	z-index: 3;
+	z-index: 4;
 }
 
 .print-format-section-container:not(.section--preview) > .pfb-section-chrome {

@@ -71,7 +71,7 @@ defineEmits(["insert"]);
 
 .section-insert--floating {
 	position: relative;
-	z-index: 4;
+	z-index: 3;
 	height: 0;
 	pointer-events: none;
 }
