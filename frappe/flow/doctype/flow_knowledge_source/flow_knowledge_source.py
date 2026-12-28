@@ -17,6 +17,8 @@ REQUIRED_INPUT = {
 # what the chunks are extracted from: changing any of these invalidates them
 EXTRACTION_INPUTS = ("content", "file", "url", "reference_doctype", "filters", "content_fields")
 
+SYNC_FIELDS = ("status", "chunk_count", "last_synced_at", "error_log")
+
 
 class FlowKnowledgeSource(Document):
 	# begin: auto-generated types
@@ -69,6 +71,9 @@ class FlowKnowledgeSource(Document):
 		self._validate_chunking()
 		validate_immutable(self, ("source_type", "knowledge_base"))
 		before = self.get_doc_before_save()
+		if before:
+			# an open form can have old values
+			self.update({field: before.get(field) for field in SYNC_FIELDS})
 		# a running ingestion saves its chunks under the old knowledge base
 		if before and before.knowledge_base != self.knowledge_base and before.status == "Processing":
 			frappe.throw(
@@ -108,6 +113,14 @@ class FlowKnowledgeSource(Document):
 			store.move_source(self.name, self.knowledge_base)
 		if any(self.has_value_changed(field) for field in EXTRACTION_INPUTS):
 			self.resync(rebuild=True)
+		elif self.has_value_changed("chunk_size") or self.has_value_changed("chunk_overlap"):
+			from frappe.flow.lib.model import is_turned_off
+
+			if self.source_type == "DocType" and is_turned_off():
+				self._request_rebuild()
+
+	def _request_rebuild(self):
+		self.db_set({"status": "Pending", "last_synced_at": None}, update_modified=False)
 
 	def on_trash(self):
 		block_delete(self)
@@ -122,10 +135,10 @@ class FlowKnowledgeSource(Document):
 		from frappe.flow.knowledge.ingest import enqueue_ingestion
 
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
-		self.db_set("status", "Pending", update_modified=False)
 		if rebuild:
-			# read all rows next time if Flow is off now
-			self.db_set("last_synced_at", None, update_modified=False)
+			self._request_rebuild()
+		else:
+			self.db_set("status", "Pending", update_modified=False)
 		enqueue_ingestion(self.name, rebuild=bool(rebuild))
 
 	@frappe.whitelist(methods=["POST"])

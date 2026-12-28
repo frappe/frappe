@@ -720,7 +720,7 @@ class TestIngest(IntegrationTestCase):
 				{"doctype": "Flow Knowledge Source", "knowledge_base": self.kb.name, **values}
 			).insert()
 
-	def _ingest(self, source_name, embedding=None):
+	def _ingest(self, source_name, embedding=None, **kwargs):
 		def fake(texts, **kwargs):
 			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
@@ -729,7 +729,7 @@ class TestIngest(IntegrationTestCase):
 			patch.object(frappe.db, "commit"),
 			patch.object(frappe.db, "rollback"),
 		):
-			ingest_source(source_name)
+			ingest_source(source_name, **kwargs)
 
 	def _chunks(self, source_name):
 		return frappe.get_all(
@@ -815,6 +815,30 @@ class TestIngest(IntegrationTestCase):
 			enqueue.reset_mock()
 			source.resync(rebuild=True)
 		enqueue.assert_called_once_with(source.name, rebuild=True)
+
+	def test_an_edit_during_ingestion_stays_pending_if_its_job_is_skipped(self):
+		def edit_during_embedding(texts, **kwargs):
+			with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+				source.reload().content = "new text"
+				source.save()
+				ingest_source(*enqueue.call_args.args, **enqueue.call_args.kwargs)
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
+
+		with (
+			self.set_user("test@example.com"),
+			patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as enqueue,
+		):
+			source = self._make_source(content="old text")
+			self._ingest(source.name, embedding=edit_during_embedding)
+			self.assertEqual(source.reload().status, "Pending")
+			enqueue.reset_mock()
+			sync_due_sources()
+			enqueue.assert_called_once_with(source.name, rebuild=True, deduplicate=True, only_if_pending=True)
+			self._ingest(source.name, rebuild=True, only_if_pending=True)
+
+		self.assertEqual(
+			frappe.db.get_value("Flow Knowledge Chunk", {"source": source.name}, "content"), "new text"
+		)
 
 	def test_a_source_can_override_the_chunk_size(self):
 		content = "Wifi keeps dropping on the office network every afternoon. " * 4
@@ -949,9 +973,62 @@ class TestDoctypeSync(IntegrationTestCase):
 		):
 			ingest_source(source.name, rebuild=True)
 		self._assert_store_mirrors_chunks(source.name)
-		self._sync(source.name)
+		retry = self._sync(source.name)
+		retry.assert_called_once()
+		self.assertEqual(retry.call_args.kwargs["texts"], calls[1])
 		self.assertEqual(self._references(source.name), todos)
 		self._assert_store_mirrors_chunks(source.name)
+
+	def _sync_while(self, source_name, action, **kwargs):
+		def fake(texts, **kwargs):
+			action()
+			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
+
+		with (
+			patch(EMBED, side_effect=fake),
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+		):
+			ingest_source(source_name, **kwargs)
+
+	def test_saving_an_old_form_keeps_the_sync_result(self):
+		with self.set_user("test@example.com"), patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+			self._todo("SYNCTEST alpha")
+			source = self._source()
+			form = frappe.get_doc(source.doctype, source.name).as_dict()
+
+			def save_form():
+				form.title += " edited"
+				form.modified = frappe.get_doc(form).save().modified
+
+			def save_form_and_fail():
+				save_form()
+				raise Exception("rate limited")
+
+			self._sync_while(source.name, save_form)
+			self.assertEqual(source.reload().status, "Completed")
+			save_form()
+			self.assertEqual(source.reload().status, "Completed")
+			self.assertEqual(source.chunk_count, 1)
+			self.assertTrue(source.last_synced_at)
+
+			source.resync(rebuild=True)
+			with patch("frappe.log_error"), self.assertRaises(Exception):
+				self._sync_while(source.name, save_form_and_fail, rebuild=True)
+			self.assertEqual(source.reload().status, "Failed")
+			self.assertIn("rate limited", source.error_log)
+
+	def test_a_resync_during_a_full_sync_embeds_nothing_again(self):
+		with self.set_user("test@example.com"), patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+			self._todo("SYNCTEST alpha")
+			source = self._source()
+			for rebuild in (False, True):
+				with self.subTest(rebuild=rebuild):
+					self._sync_while(source.name, lambda: source.reload().resync(), rebuild=rebuild)
+					self._sync(source.name).assert_not_called()
+					self.assertEqual(source.reload().status, "Completed")
+					self.assertEqual(source.chunk_count, 1)
+					self._assert_store_mirrors_chunks(source.name)
 
 	def _chunks(self, source_name, reference_name=None):
 		filters = {"source": source_name}
@@ -1177,6 +1254,19 @@ class TestDoctypeSync(IntegrationTestCase):
 			sync_due_sources()
 		mock.assert_called_once_with(source.name, rebuild=True, only_if_pending=False)
 
+	def test_resync_after_restore_indexes_unchanged_rows_too(self):
+		with self.set_user("test@example.com"):
+			edited = self._todo("SYNCTEST refunds")
+			unchanged = self._todo("SYNCTEST returns")
+			source = self._source()
+			self._sync(source.name)
+			store.drop_table()
+			edited.db_set("description", "SYNCTEST refunds edited")
+			self._sync(source.name)
+
+		self.assertEqual(self._references(source.name), {edited.name, unchanged.name})
+		self._assert_store_mirrors_chunks(source.name)
+
 	def test_sources_waiting_after_a_model_change_are_not_synced_twice(self):
 		self._todo("SYNCTEST alpha")
 		source = self._source()
@@ -1187,6 +1277,35 @@ class TestDoctypeSync(IntegrationTestCase):
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
 			sync_due_sources()
 		mock.assert_called_once_with(source.name, rebuild=True, only_if_pending=True)
+
+	def test_resync_finishes_a_model_change_skipped_while_flow_was_off(self):
+		edited = self._todo("SYNCTEST one")
+		unchanged = self._todo("SYNCTEST two")
+		source = self._source()
+		self._sync(source.name)
+		other = _make_model(title="Embed Model Other", model_id="openai/text-embedding-3-large")
+
+		with (
+			self.set_user("test@example.com"),
+			patch("frappe.flow.knowledge.embedder.probe_dimension", return_value=DIM),
+			patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as enqueue,
+		):
+			settings = frappe.get_doc("Flow Knowledge Settings")
+			settings.embedding_model = other.name
+			settings.save()
+			store.drop_table()
+			with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+				self._sync(*enqueue.call_args.args, **enqueue.call_args.kwargs).assert_not_called()
+
+			store.ensure_table_for_dimension(DIM)
+			edited.db_set("description", "SYNCTEST edited")
+			enqueue.reset_mock()
+			source.reload().resync()
+			self._sync(*enqueue.call_args.args, **enqueue.call_args.kwargs)
+
+		self.assertEqual(self._references(source.name), {edited.name, unchanged.name})
+		self._assert_store_mirrors_chunks(source.name)
+		self._sync(source.name).assert_not_called()
 
 	def test_a_source_missing_from_the_store_is_rebuilt(self):
 		self._todo("SYNCTEST alpha")
@@ -1215,6 +1334,46 @@ class TestDoctypeSync(IntegrationTestCase):
 		mock.assert_called_once_with(source.name, rebuild=True, deduplicate=True, only_if_pending=True)
 		self._sync(source.name, rebuild=True, only_if_pending=True).assert_called_once()
 
+	def test_resync_applies_a_chunk_size_saved_while_flow_was_off(self):
+		with (
+			self.set_user("test@example.com"),
+			patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as enqueue,
+		):
+			row = self._todo("SYNCTEST " + "A refund takes 3 days. " * 6)
+			source = self._source()
+			self._sync(source.name)
+			(original,) = self._content(source.name, row.name)
+
+			with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+				source.reload().chunk_size = 60
+				source.save()
+			enqueue.assert_not_called()
+			source.reload().resync()
+			self._sync(*enqueue.call_args.args, **enqueue.call_args.kwargs)
+
+		self.assertCountEqual(
+			self._content(source.name, row.name), chunk_text(original, chunk_size=60, overlap=20)
+		)
+		self._assert_store_mirrors_chunks(source.name)
+
+	def test_resync_finishes_a_skipped_rebuild_even_when_the_text_is_unchanged(self):
+		with (
+			self.set_user("test@example.com"),
+			patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as enqueue,
+		):
+			self._todo("SYNCTEST unchanged")
+			source = self._source()
+			self._sync(source.name)
+			source.reload().resync(rebuild=True)
+			with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+				self._sync(*enqueue.call_args.args, **enqueue.call_args.kwargs).assert_not_called()
+
+			source.reload().resync()
+			self._sync(*enqueue.call_args.args, **enqueue.call_args.kwargs).assert_called_once()
+
+		self._assert_store_mirrors_chunks(source.name)
+		self._sync(source.name).assert_not_called()
+
 	def test_an_edit_made_while_flow_was_off_reaches_a_plain_resync(self):
 		edited = self._todo("SYNCTEST alpha", status="Closed")
 		source = self._source()
@@ -1232,6 +1391,19 @@ class TestDoctypeSync(IntegrationTestCase):
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
 			source.reload().resync()
 		self._sync(source.name).assert_not_called()
+
+	def test_saving_a_source_leaves_its_chunks_to_the_worker(self):
+		with self.set_user("test@example.com"), patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+			row = self._todo("SYNCTEST alpha", status="Closed")
+			source = self._source()
+			self._sync(source.name)
+			chunks = self._chunks(source.name)
+
+			source.reload().content_fields = "description, status"
+			source.save()
+			self.assertEqual(self._chunks(source.name), chunks)
+			self._sync(source.name)
+			self.assertIn("Status: Closed", " ".join(self._content(source.name, row.name)))
 
 	def test_a_pending_source_synced_meanwhile_is_not_synced_again(self):
 		self._todo("SYNCTEST alpha")
@@ -1348,6 +1520,17 @@ class TestKnowledgeBuilder(IntegrationTestCase):
 		self.assertTrue(results)
 		self.assertTrue(all(r["source"] == source.title for r in results))
 		return source
+
+	def test_add_text_refuses_to_create_a_source_while_flow_is_off(self):
+		with self.set_user("test@example.com"):
+			kb = Knowledge("Builder KB")
+			with (
+				patch.dict(frappe.local.conf, {"disable_flow": 1}),
+				self.assertRaisesRegex(frappe.PermissionError, "Flow is turned off"),
+			):
+				kb.add_text("Refund policy")
+
+			self.assertFalse(frappe.db.exists("Flow Knowledge Source", {"knowledge_base": kb.name}))
 
 	def test_added_text_and_local_files_are_searchable_on_return(self):
 		import os
