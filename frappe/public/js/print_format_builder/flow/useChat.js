@@ -205,7 +205,7 @@ export function useChat({ page, stored_session, on_session }) {
 				replaying = false;
 				partial.value = "";
 				(data.preview || []).forEach(apply);
-				running.value = Boolean(data.running);
+				if (!data.running && data.latest_seq >= cursor) running.value = false;
 			} catch (error) {
 				if (id === session.value) running.value = false;
 				throw error;
