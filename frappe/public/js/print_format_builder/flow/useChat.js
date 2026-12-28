@@ -225,9 +225,11 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	async function join() {
+		const id = session.value;
 		await catch_up();
+		if (id !== session.value) return;
 		await subscribe();
-		await catch_up();
+		if (id === session.value) await catch_up();
 	}
 
 	async function on_event(event) {
