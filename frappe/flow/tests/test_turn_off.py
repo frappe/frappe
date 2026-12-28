@@ -8,7 +8,7 @@ from unittest.mock import patch
 import frappe
 from frappe.flow.daemon.callback import callback
 from frappe.flow.daemon.client import DaemonClient, DaemonError
-from frappe.flow.knowledge import ingest
+from frappe.flow.knowledge import embedder, ingest
 from frappe.flow.lib import model
 from frappe.flow.triggers import dispatch, dispatch_scheduled, triggers
 from frappe.handler import ping
@@ -101,3 +101,14 @@ class TestTurnOff(UnitTestCase):
 			self.turn_off()
 			ingest.ingest_source("S")
 		sync.assert_called_once()
+
+	def test_nothing_is_embedded(self):
+		with (
+			patch.object(embedder, "_model_config", return_value={}),
+			patch("flow_harness.model.embeddings.embed", return_value=[[0.1, 0.2]]) as embed,
+		):
+			self.assertEqual(embedder.probe_dimension("M"), 2)
+			self.turn_off()
+			with self.assertRaisesRegex(frappe.PermissionError, "turned off"):
+				embedder.probe_dimension("M")
+		embed.assert_called_once()
