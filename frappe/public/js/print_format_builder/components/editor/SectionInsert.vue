@@ -2,7 +2,7 @@
 	<div
 		class="section-insert"
 		:class="{ 'section-insert--floating': floating, 'section-insert--open': at }"
-		:style="floating && { marginTop: `${-overlap}px` }"
+		:style="floating && { marginTop: offset }"
 	>
 		<div class="section-insert-line" :style="at && { top: `${at.y}px` }"></div>
 		<button
@@ -20,7 +20,7 @@
 <script setup>
 defineProps({
 	floating: Boolean,
-	overlap: { type: Number, default: 0 },
+	offset: { type: String, default: "" },
 	at: { type: Object, default: null },
 });
 defineEmits(["insert"]);

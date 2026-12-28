@@ -5,26 +5,40 @@ const REACH = 5;
 const OPEN_REACH = 12;
 const BESIDE_POINTER = 12;
 
-const margin_of = (section, side) =>
-	(!/margin/.test(section?.custom_style) && section?.margin?.[side]) || 0;
+function margins_of({ margin, custom_style }) {
+	const { style } = document.createElement("div");
+	style.margin = `${margin?.top || 0}px 0 ${margin?.bottom || 0}px`;
+	style.cssText += custom_style || "";
+	return style;
+}
+
+function gap_offset(above, below) {
+	if (!above || !below || above.page_break) return "0px";
+	const bottom = margins_of(above).marginBottom;
+	const top = margins_of(below).marginTop;
+	return `calc(max(0px, ${bottom}, ${top}) + min(0px, ${bottom}, ${top}) - ${bottom} - ${top})`;
+}
+
+function gap_edges(row, above, below) {
+	const edge = row.getBoundingClientRect().top;
+	const above_box = above?.querySelector(".page-break-indicator")
+		? above
+		: above?.firstElementChild;
+	return [
+		above_box?.getBoundingClientRect().bottom ?? edge,
+		below?.firstElementChild.getBoundingClientRect().top ?? edge,
+	];
+}
 
 export function useSectionInsert({ layout, preview_doc }) {
 	const insert_at = ref(null);
 
-	function gap_at(index) {
-		const above = layout.value.sections[index - 1];
-		const below = layout.value.sections[index];
-		const bottom = above?.page_break ? 0 : margin_of(above, "bottom");
-		const top = margin_of(below, "top");
-		const overlap = Math.min(bottom, top);
-		return { overlap, y: (overlap - bottom + top) / 2, height: bottom + top - overlap };
-	}
-
 	function insert_props(index) {
 		if (!preview_doc.value) return {};
+		const sections = layout.value.sections;
 		return {
 			floating: true,
-			overlap: gap_at(index).overlap,
+			offset: gap_offset(sections[index - 1], sections[index]),
 			at: insert_at.value?.index === index ? insert_at.value : null,
 		};
 	}
@@ -38,11 +52,16 @@ export function useSectionInsert({ layout, preview_doc }) {
 		if (buttons || !preview_doc.value || target.closest(".pfb-section-chrome")) return null;
 		const open = insert_at.value;
 		const zoom = canvas_zoom(currentTarget);
+		const sections = currentTarget.querySelectorAll(
+			".sections-container .print-format-section-container"
+		);
 		const [nearest] = [...currentTarget.querySelectorAll(".section-insert")]
 			.map((row, index) => {
 				const box = row.getBoundingClientRect();
-				const { y, height } = gap_at(index);
-				const distance = Math.abs(clientY - box.top - y * zoom) - (height * zoom) / 2;
+				const [start, end] = gap_edges(row, sections[index - 1], sections[index]);
+				const middle = (start + end) / 2;
+				const distance = Math.abs(clientY - middle) - Math.abs(end - start) / 2;
+				const y = (middle - box.top) / zoom;
 				return { index, row, y, distance, x: (clientX - box.left) / zoom };
 			})
 			.filter(
