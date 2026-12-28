@@ -143,6 +143,7 @@ class TestPassword(IntegrationTestCase):
 		with self.set_user(manager):
 			with (
 				patch.dict(frappe.local.conf, encryption_key=Fernet.generate_key().decode()),
+				patch("frappe.patches.v17_0.hash_user_api_secrets.BATCH_SIZE", 1),
 				redirect_stdout(StringIO()) as output,
 			):
 				hash_user_api_secrets()
