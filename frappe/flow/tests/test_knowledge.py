@@ -1215,6 +1215,24 @@ class TestDoctypeSync(IntegrationTestCase):
 		mock.assert_called_once_with(source.name, rebuild=True, deduplicate=True, only_if_pending=True)
 		self._sync(source.name, rebuild=True, only_if_pending=True).assert_called_once()
 
+	def test_an_edit_made_while_flow_was_off_reaches_a_plain_resync(self):
+		edited = self._todo("SYNCTEST alpha", status="Closed")
+		source = self._source()
+		self._sync(source.name)
+		source.reload().content_fields = "description, status"
+		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+			with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+				source.save()
+				self._sync(source.name, rebuild=True).assert_not_called()
+			source.reload().resync()
+		self._sync(source.name).assert_called_once()
+		self.assertIn("Status: Closed", " ".join(self._content(source.name, edited.name)))
+
+		# nothing changed since, so a second resync embeds nothing
+		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion"):
+			source.reload().resync()
+		self._sync(source.name).assert_not_called()
+
 	def test_a_pending_source_synced_meanwhile_is_not_synced_again(self):
 		self._todo("SYNCTEST alpha")
 		source = self._source()
