@@ -314,6 +314,9 @@ frappe.msgprint = function (msg, title, is_minimizable, re_route) {
 	}
 
 	frappe.msg_dialog.msg_area.append(message);
+	if (frappe.flow?.can_ask_about_error(data)) {
+		frappe.msg_dialog.msg_area.append(frappe.flow.make_ask_about_error_button(data));
+	}
 
 	// make msgprint always appear on top
 	frappe.msg_dialog.$wrapper.css("z-index", 2000);

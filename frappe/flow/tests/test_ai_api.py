@@ -1150,6 +1150,25 @@ class TestSessionEndpoints(ApiCase):
 			with self.assertRaisesRegex(frappe.ValidationError, "Session or agent"):
 				api.skills(**bad)
 
+	def test_a_new_chat_takes_the_approval_mode_the_user_keeps(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(_ensure_user("mode-user@example.com"))
+		self.assertEqual(api.create_session(self.agent.name)["approval_mode"], "Auto")
+		api.set_prefs({"mode": "ask"})
+		self.assertEqual(api.create_session(self.agent.name)["approval_mode"], "Ask")
+		data = api.create_session(self.agent.name, approval_mode="Auto-approve")
+		self.assertEqual(data["approval_mode"], "Auto-approve")
+
+	def test_only_a_chat_that_never_ran_is_deleted_if_empty(self):
+		empty, started = self.create(), self.create()
+		with patch("frappe.flow.knowledge.attachment_store.delete"):
+			self.assertEqual(api.delete_session(empty, only_if_empty=True), {"status": "deleted"})
+			# the flow server took the turn, though its answer never came back
+			self.daemon.run(started, "hi")
+			self.assertEqual(api.delete_session(started, only_if_empty=True), {"status": "kept"})
+		self.assertTrue(frappe.db.exists("Flow Session", started))
+		self.assertFalse(frappe.db.exists("Flow Session", empty))
+
 	def test_delete_session_needs_the_flow_servers_consent(self):
 		name, lost = self.create(), self.create()
 		with patch("frappe.flow.knowledge.attachment_store.delete"):
