@@ -145,7 +145,7 @@ bench set-config -g disable_flow 1            # every site on the bench
 bench --site <site> set-config disable_flow 1 # one site
 ```
 
-The flow server keeps running, but no site can use it. A reply already being written ends on its own; restart the server to end it at once. A knowledge sync or background tool that has already started finishes; a normal restart of the workers waits for it. Flow's records stay open in Desk, so an admin can still remove a key.
+The flow server keeps running, but no site can use it. A reply already being written ends on its own; restart the server to end it at once. A background tool that has already started finishes; a normal restart of the workers waits for it. A running knowledge sync also finishes if you turned off one site. If you turned off the whole bench, it stops partway and shows as Failed; resync it once Flow is back on. Flow's records stay open in Desk, so an admin can still remove a key.
 
 Set it to `0` to turn Flow back on.
 
