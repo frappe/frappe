@@ -47,6 +47,7 @@ from frappe.permissions import (
 	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
+from frappe.query_builder.functions import Count
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
 from frappe.website.utils import clear_cache
 
@@ -246,6 +247,7 @@ class DocType(Document):
 		self.validate_document_type()
 		validate_fields(self)
 		self.validate_decimal_lengths()
+		self.validate_fields_in_use()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
 		if not self.istable:
@@ -1010,6 +1012,12 @@ class DocType(Document):
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
 
+	def validate_fields_in_use(self):
+		previous = self.get_doc_before_save()
+		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
+		for df in self.fields:
+			validate_select_options_in_use(self.name, df, old_fields.get(df.fieldname))
+
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
 		previous = self.get_doc_before_save()
@@ -1522,6 +1530,40 @@ def is_system_change():
 		frappe.flags.get(flag)
 		for flag in ("in_install", "in_migrate", "in_patch", "in_fixtures", "in_import", "in_uninstall")
 	)
+
+
+def validate_select_options_in_use(doctype, df, old_df=None):
+	if not old_df or df.fieldtype != "Select" or old_df.fieldtype != "Select":
+		return
+
+	options = (df.options or "").split("\n")
+	removed = set((old_df.options or "").split("\n")) - set(options) - {""}
+	if not removed or not any(options) or df.fieldname == "naming_series" or is_system_change():
+		return
+
+	if frappe.db.get_value("DocType", doctype, "issingle"):
+		table = frappe.qb.DocType("Singles")
+		column = table.value
+		query = frappe.qb.from_(table).where((table["doctype"] == doctype) & (table["field"] == df.fieldname))
+	elif frappe.db.table_exists(doctype) and frappe.db.has_column(doctype, df.fieldname):
+		table = frappe.qb.DocType(doctype)
+		column = table[df.fieldname]
+		query = frappe.qb.from_(table)
+	else:
+		return
+
+	rows = query.select(column, Count("*")).where(column.isin(list(removed))).groupby(column).run()
+	used = [
+		f"{frappe.bold(cstr(value))} ({count})" for value, count in rows if cstr(value).strip() not in options
+	]
+	if used:
+		frappe.msgprint(
+			_("Options removed from {0} are still used in records: {1}").format(
+				frappe.bold(df.label or df.fieldname), ", ".join(sorted(used))
+			),
+			title=_("Options In Use"),
+			indicator="orange",
+		)
 
 
 # this is separate because it is also called via custom field
