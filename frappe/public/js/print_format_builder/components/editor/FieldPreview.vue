@@ -88,7 +88,11 @@
 				{{ preview_doc[df.fieldname] }}
 			</template>
 			<!-- Mirrors the star SVG of templates/print_format/macros/Rating.html -->
-			<template v-else-if="df.fieldtype == 'Rating' && preview_doc[df.fieldname]">
+			<template
+				v-else-if="
+					df.fieldtype == 'Rating' && (preview_doc[df.fieldname] || df.show_empty)
+				"
+			>
 				<svg
 					v-for="i in rating_stars.total"
 					:key="i"

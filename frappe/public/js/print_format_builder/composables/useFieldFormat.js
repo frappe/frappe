@@ -105,7 +105,7 @@ export function useFieldFormat(props, store, preview_doc) {
 			return frappe.utils.html2text(String(server));
 		}
 		const rows = preview_doc.value?.[df.fieldname] || [];
-		if (!rows.length) return "—";
+		if (!rows.length) return df.show_empty ? "" : "—";
 		const child_meta = frappe.get_meta(df.options);
 		const link_field = child_meta?.fields.find((f) => f.fieldtype === "Link");
 		if (!link_field) return "—";
