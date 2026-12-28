@@ -1466,7 +1466,7 @@ def generate_keys(user: str):
 	"""
 	frappe.only_for("System Manager")
 	user_details: User = frappe.get_doc("User", user)
-	api_secret = frappe.generate_hash(length=15)
+	api_secret = frappe.generate_hash(length=64)
 	# if api key is not set generate api key
 	if not user_details.api_key:
 		api_key = frappe.generate_hash(length=15)
