@@ -3,7 +3,7 @@
 {%- block value -%}
 {%- if legacy -%}
 <div class="value">
-    <img class="w-100" src="{{ value }}" alt="{{ _(df.label) }}">
+    <img class="w-100" src="{{ value|e }}" alt="{{ _(df.label) }}">
 </div>
 {%- else -%}
 <div class="value">
