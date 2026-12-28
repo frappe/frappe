@@ -37,7 +37,6 @@ from frappe.utils import (
 	escape_html,
 	flt,
 	format_datetime,
-	get_email_address,
 	get_fullname,
 	get_mail_sender,
 	get_user_by_email,
@@ -390,7 +389,7 @@ class User(Document):
 		self.send_password_notification(self.__new_password)
 		self.__new_password = None
 		if old_email:
-			self.notify_email_change(old_email)
+			self._notify_old_email(old_email)
 
 		if sync_contact:
 			frappe.enqueue(
@@ -487,12 +486,10 @@ class User(Document):
 					content=email_message,
 				)
 
-	def notify_email_change(self, old_email: str) -> None:
+	def _notify_old_email(self, old_email: str) -> None:
 		"""Mailed also when users change their own email, unless they confirmed it with codes: the old email already got one."""
 		if (
 			self.flags.email_change_verified
-			or not self.enabled
-			or frappe.flags.in_import
 			or frappe.flags.in_patch
 			or frappe.flags.in_install
 			or frappe.flags.in_migrate
@@ -505,15 +502,29 @@ class User(Document):
 			return
 
 		from frappe.email.email_body import get_brand_name
+		from frappe.utils import get_url
+
+		changed_by_user = frappe.session.data.get("impersonated_by") or frappe.session.user
+		impersonated = changed_by_user != frappe.session.user
+
+		changed_by = None
+		if changed_by_user != self.name:
+			changed_by = get_fullname(changed_by_user)
+			if changed_by_user not in STANDARD_USERS:
+				changed_by += f" ({get_user_display_id(changed_by_user)})"
+
+		app_name = get_brand_name() or _("Frappe")
 
 		frappe.sendmail(
 			recipients=[old_email],
-			subject=_("Security Alert: Your email has been changed."),
+			subject=_("Security Alert: Your email for {0} has been changed").format(app_name),
 			template="email_changed_notice",
 			args={
-				"changed_by": escape_html(f"{get_fullname(frappe.session.user)} ({get_email_address()})"),
+				"changed_by": changed_by and escape_html(changed_by),
+				"impersonated": impersonated,
 				"new_email": escape_html(self.email),
-				"app_name": get_brand_name() or _("Frappe"),
+				"app_name": app_name,
+				"site_url": get_url(),
 			},
 			with_container=True,
 			wrapper="templates/emails/auth_email.html",

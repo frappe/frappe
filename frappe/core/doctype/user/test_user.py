@@ -1639,22 +1639,32 @@ class TestUserEmailHelpers(IntegrationTestCase):
 			user.reload()
 			old_email = user.email
 			sent_before = mails_to(old_email)
+
 			user.email = new_email
-			user.save(ignore_permissions=True)
+			user.save()
+
 			return mails_to(old_email) > sent_before
 
-		def alerts(user):
+		def alerts(user, by):
 			return frappe.db.count(
-				"Notification Log", {"for_user": user.name, "subject": ("like", "Your email was changed%")}
+				"Notification Log",
+				{
+					"for_user": user.name,
+					"document_type": "User",
+					"document_name": user.name,
+					"from_user": by.name,
+				},
 			)
 
-		with test_user(roles=[], generated_id=True) as user:
-			self.assertTrue(change_email(user, "_test_changed_by_admin@example.com"))
-			self.assertEqual(alerts(user), 1)
-
-			with self.set_user(user.name):
-				self.assertTrue(change_email(user, "_test_changed_myself@example.com"))
-			self.assertEqual(alerts(user), 1)
+		with (
+			test_user(roles=[], generated_id=True) as user,
+			test_user(roles=["System Manager"], generated_id=True) as manager,
+		):
+			with self.set_user(manager.name):
+				self.assertTrue(change_email(user, "_test_changed_by_manager@example.com"))
+				self.assertTrue(change_email(manager, "_test_changed_myself@example.com"))
+			self.assertEqual(alerts(user, manager), 1)
+			self.assertEqual(alerts(manager, manager), 0)
 
 			current_code, new_code = self.request_email_change_codes(
 				user, "_test_changed_with_codes@example.com"
@@ -1664,15 +1674,32 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				confirm_email_change(current_code, new_code)
 			self.assertEqual(mails_to(user.email), sent_before)
 
-			frappe.flags.in_import = True
-			try:
-				self.assertFalse(change_email(user, "_test_changed_by_import@example.com"))
-			finally:
-				frappe.flags.in_import = False
+			with self.set_user(manager.name):
+				frappe.flags.in_import = True
+				try:
+					self.assertTrue(change_email(user, "_test_changed_by_import@example.com"))
+				finally:
+					frappe.flags.in_import = False
 
-			user.enabled = 0
-			user.save()
-			self.assertFalse(change_email(user, "_test_changed_while_disabled@example.com"))
+				user.enabled = 0
+				user.save()
+				self.assertTrue(change_email(user, "_test_changed_while_disabled@example.com"))
+
+	def test_email_change_notice_names_the_impersonator(self):
+		with (
+			test_user(roles=["System Manager"], generated_id=True) as user,
+			test_user(roles=["System Manager"], generated_id=True) as impersonator,
+		):
+			with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+				frappe.session.data.impersonated_by = impersonator.name
+
+				user.reload()
+				user.email = "_test_changed_while_impersonated@example.com"
+				user.save()
+
+			args = sendmail.call_args.kwargs["args"]
+			self.assertTrue(args["impersonated"])
+			self.assertIn(impersonator.email, args["changed_by"])
 
 	def test_email_change_notice_reaches_an_old_email_that_is_the_user_id(self):
 		with test_user(roles=[], email_as_id=True) as user:

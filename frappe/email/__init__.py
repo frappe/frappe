@@ -223,7 +223,7 @@ def sendmail(
 	    :param add_css: Whether to add CSS from hooks/email_css to the email template
 	    :param redact_message_after_send: Replace the message body with a placeholder once sent, for emails carrying sensitive content.
 	    :param auto_submitted: Value of the `Auto-Submitted` header (RFC 3834), e.g. "auto-replied".
-	    :param map_user_ids: Replace user IDs among the addresses with the users' emails (until v18). Pass False to send to the addresses as given, e.g. a user's old email that is also their ID.
+	    :param map_user_ids: Replace user IDs among the addresses with the users' emails (until v18, when this argument goes too). Pass False to send to the addresses as given, e.g. a user's old email that is also their ID.
 	"""
 
 	from frappe.utils.jinja import get_email_from_template
