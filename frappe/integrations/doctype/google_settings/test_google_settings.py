@@ -12,7 +12,6 @@ class TestGoogleSettings(IntegrationTestCase):
 		settings = frappe.get_single("Google Settings")
 		settings.client_id = "test_client_id"
 		settings.app_id = "test_app_id"
-		settings.api_key = "test_api_key"
 		settings.save()
 
 	def test_picker_disabled(self):
@@ -40,3 +39,13 @@ class TestGoogleSettings(IntegrationTestCase):
 		self.assertEqual(True, settings.get("enabled", False))
 		self.assertEqual("test_client_id", settings.get("clientId", ""))
 		self.assertEqual("test_app_id", settings.get("appId", ""))
+
+	def test_patch_moves_api_key_to_encrypted_storage(self):
+		from frappe.patches.v17_0.encrypt_google_settings_api_key import execute
+
+		frappe.db.set_single_value("Google Settings", "api_key", "old-api-key")
+		execute()
+		execute()
+
+		self.assertEqual(frappe.db.get_single_value("Google Settings", "api_key"), "*" * len("old-api-key"))
+		self.assertEqual(frappe.get_single("Google Settings").get_password("api_key"), "old-api-key")
