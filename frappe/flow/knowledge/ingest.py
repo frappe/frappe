@@ -121,16 +121,23 @@ def ingest_source(source: str, rebuild: bool = False, only_if_pending: bool = Fa
 
 
 def _ingest_source(source: str, rebuild: bool) -> None:
-	doc = frappe.get_doc("Flow Knowledge Source", source)
+	from frappe.flow.knowledge import store
+
+	doc = frappe.get_doc("Flow Knowledge Source", source, for_update=True)
+	# an earlier rebuild was skipped
+	if doc.status == "Pending" and doc.chunk_count and not doc.last_synced_at:
+		rebuild = True
 	doc.db_set("status", "Processing", update_modified=False)
 	frappe.db.commit()  # the status shows while the job runs; nosemgrep: frappe-manual-commit
 
 	try:
 		settings = frappe.get_cached_doc("Flow Knowledge Settings")
 		if doc.source_type == "DocType":
-			if rebuild:
+			if rebuild or (
+				not store.has_source(doc.name) and frappe.db.exists(CHUNK_DOCTYPE, {"source": doc.name})
+			):
 				purge_source(doc.name)
-				doc.db_set("last_synced_at", None, update_modified=False)
+				doc.db_set({"last_synced_at": None, "chunk_count": 0}, update_modified=False)
 				frappe.db.commit()  # the vector store has no rollback; nosemgrep: frappe-manual-commit
 			_sync_doctype(doc, settings)
 		else:
@@ -144,10 +151,18 @@ def _ingest_source(source: str, rebuild: bool) -> None:
 		raise
 
 	count = frappe.db.count(CHUNK_DOCTYPE, {"source": doc.name})
-	doc.db_set(
-		{"status": "Completed", "chunk_count": count, "error_log": None},
-		update_modified=False,
-	)
+	frappe.db.commit()  # a save right now can't fail the job; nosemgrep: frappe-manual-commit
+	# Pending if edited or resynced meanwhile
+	if frappe.db.get_value(doc.doctype, source, "status", for_update=True) == "Processing":
+		doc.db_set(
+			{
+				"status": "Completed",
+				"chunk_count": count,
+				"error_log": None,
+				"last_synced_at": doc.last_synced_at,
+			},
+			update_modified=False,
+		)
 	frappe.db.commit()  # the status shows while the job runs; nosemgrep: frappe-manual-commit
 
 
@@ -269,7 +284,7 @@ def _sync_doctype(doc, settings) -> None:
 	elif not first_run:
 		_remove_stale(doc, ref, watermark, matched_refs)
 
-	doc.db_set("last_synced_at", sweep_start, update_modified=False)
+	doc.last_synced_at = sweep_start
 
 
 def _upsert_page(doc, settings, meta, fields, page, matched_refs, *, track_exits) -> None:
@@ -442,7 +457,7 @@ def _mark_failed(source: str) -> None:
 	error = frappe.get_traceback(with_context=True)
 	frappe.db.set_value(
 		"Flow Knowledge Source",
-		source,
+		{"name": source, "status": "Processing"},
 		{"status": "Failed", "error_log": error},
 		update_modified=False,
 	)
