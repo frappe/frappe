@@ -17,7 +17,7 @@ defineOptions({ inheritAttrs: false });
 }
 
 .pfb-insp-select {
-	padding-inline-end: 28px;
+	padding-inline-end: 24px;
 	text-overflow: ellipsis;
 }
 

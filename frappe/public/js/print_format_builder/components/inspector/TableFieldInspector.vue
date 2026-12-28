@@ -159,7 +159,8 @@
 												v-html="frappe.utils.icon('grip', 'xs')"
 											></span>
 											<span
-												class="pfb-insp-label"
+												class="pfb-insp-label ellipsis"
+												:title="merge_field_label(mf)"
 												style="
 													flex: 1;
 													min-width: 0;
@@ -507,7 +508,7 @@ function set_image_size(col, value) {
 <style scoped>
 .pfb-merge-style {
 	flex: none;
-	width: 124px;
+	width: 104px;
 }
 
 .pfb-col-label-input {
