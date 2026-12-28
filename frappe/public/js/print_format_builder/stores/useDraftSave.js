@@ -175,7 +175,9 @@ export function useDraftSave({
 	}
 	function load_latest() {
 		forget_version();
-		return replace_from_server(__("Loading…"), () => {}, __("Latest version loaded"));
+		return replace_from_server(__("Loading…"), () => {}, __("Latest version loaded")).then(
+			() => [...frappe.ui.open_dialogs].reverse().forEach((dialog) => dialog.hide())
+		);
 	}
 
 	// an autosave already in flight will move `modified` on; wait it out so an
