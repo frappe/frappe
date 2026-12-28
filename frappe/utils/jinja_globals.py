@@ -174,14 +174,19 @@ def is_rtl(rtl=None):
 	return lang in rtl_languages or parent_lang in rtl_languages
 
 
+def is_left_to_right(text: str) -> bool:
+	from unicodedata import bidirectional
+
+	directions = (bidirectional(char) for char in text)
+	return next((d for d in directions if d in ("L", "R", "AL", "AN")), "L") == "L"
+
+
 def isolate_direction(html: str | None) -> str | None:
 	"""In a right to left language, let left to right values keep their own reading order.
 
 	The direction is set on inline spans, one per line, so the text stays aligned the way the page aligns it."""
 	if not html or not is_rtl():
 		return html
-
-	from unicodedata import bidirectional
 
 	from bs4 import BeautifulSoup
 	from bs4.builder import HTMLTreeBuilder
@@ -197,10 +202,6 @@ def isolate_direction(html: str | None) -> str | None:
 
 	def is_block(node):
 		return node.name and (node.name in block_tags or node.find(block_tags))
-
-	def is_left_to_right(text):
-		directions = (bidirectional(char) for char in text)
-		return next((d for d in directions if d in ("L", "R", "AL", "AN")), "L") == "L"
 
 	def isolate(parent):
 		inline_nodes = []
