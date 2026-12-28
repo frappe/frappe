@@ -139,28 +139,25 @@ class TestPassword(FrappeTestCase):
 			):
 				hash_user_api_secrets()
 
-			command = f"bench --site {frappe.local.site} run-patch frappe.patches.v16_0.hash_user_api_secrets --force"
+			subject = "Some API secrets could not be migrated"
 			alerts = frappe.get_list(
 				"Notification Log",
-				filters={"for_user": manager, "type": "Alert", "email_content": ["like", f"%{command}%"]},
+				filters={"for_user": manager, "type": "Alert", "subject": subject},
 				pluck="email_content",
 			)
 			self.assertEqual(len(alerts), 1)
 			self.assertTrue(
-				frappe.db.exists(
-					"Notification Log",
-					{"for_user": "Administrator", "email_content": ["like", f"%{command}%"]},
-				)
+				frappe.db.exists("Notification Log", {"for_user": "Administrator", "subject": subject})
 			)
 			for message in (output.getvalue(), alerts[0]):
 				for email in emails:
 					self.assertIn(email, message)
-				self.assertIn(command, message)
+				self.assertIn("Generate new API secrets", message)
 				self.assertNotIn(api_secret, message)
 
 			with redirect_stdout(StringIO()) as retry:
 				hash_user_api_secrets()
-			self.assertNotIn(command, retry.getvalue())
+			self.assertNotIn(subject, retry.getvalue())
 			for user in users:
 				self.assertTrue(check_api_secret(user, api_secret))
 
