@@ -654,7 +654,7 @@ frappe.ui.form.PrintView = class {
 			.empty_state({
 				icon: "triangle-alert",
 				title: __("Could not load the preview"),
-				description: text_of(".error-page .details p"),
+				description: text_of(".error-page .details p")?.replace(/^\d+ :\s*/, ""),
 				actions: [
 					{ label: __("Try Again"), onclick: () => this.preview() },
 					traceback && {
