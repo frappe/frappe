@@ -123,6 +123,9 @@ class FlowKnowledgeSource(Document):
 
 		frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		self.db_set("status", "Pending", update_modified=False)
+		if rebuild:
+			# read all rows next time if Flow is off now
+			self.db_set("last_synced_at", None, update_modified=False)
 		enqueue_ingestion(self.name, rebuild=bool(rebuild))
 
 	@frappe.whitelist()
