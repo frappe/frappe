@@ -593,7 +593,7 @@ def _apply_edit(edited: dict, edit: dict):
 	if target is edited and last not in edited:
 		frappe.throw(_("{0} can't be changed. Use one of: {1}").format(path, ", ".join(edited)))
 
-	adds = "insert" in edit or "value" in edit
+	adds = "insert" in edit or edit.get("value") is not None
 	if isinstance(target, list):
 		if not last.isdigit() or int(last) >= len(target) + adds:
 			frappe.throw(_("{0} does not exist").format(path))
@@ -623,6 +623,8 @@ def _apply_edit(edited: dict, edit: dict):
 def _check_layout(layout):
 	if not isinstance(layout, dict) or not isinstance(layout.get("sections"), list):
 		frappe.throw(_("layout.sections must be a list"))
+	if not all(isinstance(section, dict) for section in layout["sections"]):
+		frappe.throw(_("Every section must be an object, not text"))
 	for _where, zone in iter_zones(layout):
 		if not zone:
 			continue
