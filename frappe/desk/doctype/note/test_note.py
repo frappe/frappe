@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.auth import CookieManager, LoginManager
-from frappe.sessions import hash_sid
+from frappe.sessions import get_csrf_token, hash_sid
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.utils import get_user_by_email, set_request
@@ -100,6 +100,8 @@ class TestMarkAsSeen(FrappeAPITestCase):
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as(user)
+			get_csrf_token()
+			frappe.local.session_obj.update(force=True)
 			return frappe.session.sid
 
 	def stored_session_data(self, sid: str) -> dict:
@@ -122,7 +124,7 @@ class TestMarkAsSeen(FrappeAPITestCase):
 		self.assertTrue(session_data.csrf_token)
 
 		path = self.method("frappe.desk.doctype.note.note.mark_as_seen")
-		response = self.post(path, {"note": note.name, "sid": sid})
+		response = self.post(path, {"note": note.name, "sid": sid, "csrf_token": session_data.csrf_token})
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(self.stored_session_data(sid), session_data)
