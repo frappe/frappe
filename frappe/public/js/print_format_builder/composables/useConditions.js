@@ -56,5 +56,17 @@ export function useConditions(layout, preview_doc) {
 		const names = new Set(printed);
 		return rows.filter(({ row }) => names.has(row.name));
 	};
-	return { condition_state, is_visible, printed_rows };
+	const column_prints = (df, col) => {
+		if (!is_visible(col.column_condition)) return false;
+		const rows = printed_rows(df);
+		if (!rows.length || col.fieldname === "idx" || col.fieldtype === "Blank") return true;
+		const field = frappe.meta.get_docfield(df.options, col.fieldname) || col;
+		if (["Float", "Currency"].includes(field.fieldtype) && !field.print_hide_if_no_value)
+			return true;
+		return rows.some(({ row }) => {
+			const value = row[col.fieldname];
+			return typeof value === "string" ? !!strip_html(value).trim() : !!value;
+		});
+	};
+	return { condition_state, is_visible, printed_rows, column_prints };
 }

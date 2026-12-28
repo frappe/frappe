@@ -137,9 +137,11 @@ const {
 	rows_note,
 } = useFieldFormat(props, store, preview_doc);
 
-const column_prints = (col) => store.is_visible(col.column_condition);
-const column_title = (col) =>
-	column_prints(col) ? null : __("Hidden by its visibility condition");
+const column_prints = (col) => store.column_prints(props.df, col);
+const column_title = (col) => {
+	if (!store.is_visible(col.column_condition)) return __("Hidden by its visibility condition");
+	return column_prints(col) ? null : __("Not printed when empty");
+};
 
 const { start: start_column_resize } = useColumnResize();
 

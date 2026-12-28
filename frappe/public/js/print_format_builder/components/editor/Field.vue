@@ -59,10 +59,10 @@ const hidden_reason = computed(() => {
 	if (!preview_doc.value) return null;
 	if (!store.is_visible(df.visible_if)) return __("Hidden by its visibility condition");
 	if (section_hidden_reason?.value || df.show_empty) return null;
-	const has_rows = df.fieldtype === "Table" || df.fieldtype === "Repeater";
-	const is_empty = has_rows
-		? !store.printed_rows(df).length
-		: is_text(df) && !field_has_content(df);
+	const is_empty =
+		df.fieldtype === "Repeater"
+			? !store.printed_rows(df).length
+			: (df.fieldtype === "Table" || is_text(df)) && !field_has_content(df);
 	return is_empty ? __("Not printed when empty") : null;
 });
 // a table draws its own frame, so it takes the same corner handle a section has
