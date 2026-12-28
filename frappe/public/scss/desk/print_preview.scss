@@ -85,6 +85,11 @@
 	}
 }
 
+.layout-main:has(> .print-preview-sidebar) .layout-main-section-wrapper {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
 @include media-breakpoint-down(sm) {
 	.layout-main:has(> .print-preview-sidebar) {
 		flex-direction: column;
