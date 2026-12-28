@@ -875,13 +875,13 @@ class TestDoctypeSync(IntegrationTestCase):
 				}
 			).insert()
 
-	def _sync(self, source_name, rebuild=False):
+	def _sync(self, source_name, **kwargs):
 		def fake(texts, **kwargs):
 			return [[0.1, 0.2, 0.3, 0.4]] * len(texts)
 
 		embed = patch(EMBED, side_effect=fake)
 		with embed as mock, patch.object(frappe.db, "commit"), patch.object(frappe.db, "rollback"):
-			ingest_source(source_name, rebuild=rebuild)
+			ingest_source(source_name, **kwargs)
 		return mock
 
 	def test_a_sync_stops_when_the_model_changes_under_it(self):
@@ -1175,7 +1175,18 @@ class TestDoctypeSync(IntegrationTestCase):
 
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
 			sync_due_sources()
-		mock.assert_called_once_with(source.name, rebuild=True)
+		mock.assert_called_once_with(source.name, rebuild=True, only_if_pending=False)
+
+	def test_sources_waiting_after_a_model_change_are_not_synced_twice(self):
+		self._todo("SYNCTEST alpha")
+		source = self._source()
+		self._sync(source.name)
+		store.drop_table()  # as a model change does, before the jobs it queues run
+		source.db_set("status", "Pending", update_modified=False)
+
+		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
+			sync_due_sources()
+		mock.assert_called_once_with(source.name, rebuild=True, only_if_pending=True)
 
 	def test_a_source_missing_from_the_store_is_rebuilt(self):
 		self._todo("SYNCTEST alpha")
@@ -1201,7 +1212,15 @@ class TestDoctypeSync(IntegrationTestCase):
 
 		with patch("frappe.flow.knowledge.ingest.enqueue_ingestion") as mock:
 			sync_due_sources()
-		mock.assert_called_once_with(source.name, rebuild=True, deduplicate=True)
+		mock.assert_called_once_with(source.name, rebuild=True, deduplicate=True, only_if_pending=True)
+		self._sync(source.name, rebuild=True, only_if_pending=True).assert_called_once()
+
+	def test_a_pending_source_synced_meanwhile_is_not_synced_again(self):
+		self._todo("SYNCTEST alpha")
+		source = self._source()
+		self._sync(source.name).assert_called_once()
+		self._sync(source.name, rebuild=True, only_if_pending=True).assert_not_called()
+		self.assertEqual(source.reload().status, "Completed")
 
 
 class TestRetriever(IntegrationTestCase):

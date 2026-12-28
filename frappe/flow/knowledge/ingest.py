@@ -24,7 +24,9 @@ CHUNK_DOCTYPE = "Flow Knowledge Chunk"
 BATCH = 500
 
 
-def enqueue_ingestion(source: str, rebuild: bool = False, deduplicate: bool = False) -> None:
+def enqueue_ingestion(
+	source: str, rebuild: bool = False, deduplicate: bool = False, only_if_pending: bool = False
+) -> None:
 	frappe.enqueue(
 		"frappe.flow.knowledge.ingest.ingest_source",
 		queue="long",
@@ -33,6 +35,7 @@ def enqueue_ingestion(source: str, rebuild: bool = False, deduplicate: bool = Fa
 		deduplicate=deduplicate,
 		source=source,
 		rebuild=rebuild,
+		only_if_pending=only_if_pending,
 	)
 
 
@@ -41,28 +44,31 @@ def sync_due_sources() -> None:
 	enqueue an incremental sweep for every other auto-sync DocType source."""
 	from frappe.flow.knowledge import store
 
+	# their job hasn't run yet, or was skipped while Flow was off
+	pending = set(frappe.get_all("Flow Knowledge Source", filters={"status": "Pending"}, pluck="name"))
 	# backups leave out the vector store, so a restored site has chunks but no table
 	if not store.table_exists() and frappe.db.exists(CHUNK_DOCTYPE, {}):
 		for source in frappe.get_all("Flow Knowledge Source", pluck="name"):
-			enqueue_ingestion(source, rebuild=True)
+			enqueue_ingestion(source, rebuild=True, only_if_pending=source in pending)
 		return
 
-	# still Pending: its job never ran, as when Flow was turned off
-	to_rebuild = set(frappe.get_all("Flow Knowledge Source", filters={"status": "Pending"}, pluck="name"))
+	missing = set()
 	# a rebuild purges chunks before a store of another width rejects the new ones
 	if store.table_dimension() == cint(frappe.get_cached_doc("Flow Knowledge Settings").embedding_dimension):
 		completed = frappe.get_all(
 			"Flow Knowledge Source", filters={"status": "Completed", "chunk_count": [">", 0]}, pluck="name"
 		)
-		to_rebuild |= set(completed) - store.indexed_sources()
-	for source in to_rebuild:
+		missing = set(completed) - store.indexed_sources()
+	for source in pending:
+		enqueue_ingestion(source, rebuild=True, deduplicate=True, only_if_pending=True)
+	for source in missing:
 		enqueue_ingestion(source, rebuild=True, deduplicate=True)
 	sources = frappe.get_all(
 		"Flow Knowledge Source",
 		filters={"source_type": "DocType", "auto_sync": 1},
 		pluck="name",
 	)
-	for source in set(sources) - to_rebuild:
+	for source in set(sources) - pending - missing:
 		enqueue_ingestion(source)
 
 
@@ -91,12 +97,13 @@ def enqueue_reconciliation(source: str) -> None:
 	)
 
 
-def ingest_source(source: str, rebuild: bool = False) -> None:
+def ingest_source(source: str, rebuild: bool = False, only_if_pending: bool = False) -> None:
 	"""Worker: bring a source's chunks in both stores up to date.
 
 	rebuild forces a full re-chunk of a DocType source (purge + reset watermark) so
 	new chunk settings apply to rows whose content is otherwise unchanged. Single-doc
-	sources rebuild on every run regardless."""
+	sources rebuild on every run regardless.
+	only_if_pending skips a source that another job has synced meanwhile."""
 	from frappe.flow.lib.model import is_turned_off
 	from frappe.utils.background_jobs import get_queues_timeout
 	from frappe.utils.synchronization import filelock
@@ -105,6 +112,11 @@ def ingest_source(source: str, rebuild: bool = False) -> None:
 		return
 	# one job per source at a time, else chunks get duplicated
 	with filelock(f"flow_knowledge_source_{source}", timeout=get_queues_timeout()["long"]):
+		if only_if_pending:
+			# for_update reads the latest status
+			status = frappe.db.get_value("Flow Knowledge Source", source, "status", for_update=True)
+			if status != "Pending":
+				return
 		_ingest_source(source, rebuild)
 
 
