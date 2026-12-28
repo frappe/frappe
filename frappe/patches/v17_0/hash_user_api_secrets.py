@@ -5,7 +5,7 @@ from frappe.utils.password import Auth, get_decrypted_password, hash_api_secret
 def execute():
 	"""Replace the encrypted API secret of each user with its hash.
 
-	Unreadable secrets stay encrypted so the patch can be retried with the original site key.
+	Secrets that cannot be decrypted are left as they are. They did not authenticate requests before.
 	"""
 	is_api_secret = (Auth.doctype == "User") & (Auth.fieldname == "api_secret")
 	users = (
@@ -49,16 +49,14 @@ def notify_system_managers(users: list[str]) -> None:
 	subject = _("Some API secrets could not be migrated")
 	message = _(
 		"Integrations cannot authenticate with the API secrets of these users: {0}. "
-		"To keep the existing secrets, restore the original encryption key in site_config.json "
-		"and run the command below. Otherwise, generate new API secrets and update the affected integrations."
+		"Generate new API secrets for them and update the affected integrations."
 	).format(affected)
-	command = f"bench --site {frappe.local.site} run-patch frappe.patches.v17_0.hash_user_api_secrets --force"
-	click.secho(f"{subject}\n{message}\n{command}", fg="yellow")
+	click.secho(f"{subject}\n{message}", fg="yellow")
 	make_notification_logs(
 		{
 			"type": "Alert",
 			"subject": subject,
-			"email_content": f"{escape_html(message)}<br><code>{escape_html(command)}</code>",
+			"email_content": escape_html(message),
 		},
 		["Administrator", *get_system_managers(only_name=True)],
 	)
