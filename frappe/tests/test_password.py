@@ -1,5 +1,9 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+
 from cryptography.fernet import Fernet
 
 import frappe
@@ -116,6 +120,47 @@ class TestPassword(FrappeTestCase):
 
 		self.assertTrue(check_api_secret(user, api_secret))
 		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
+
+	def test_api_secret_patch_warns_and_can_be_retried(self):
+		manager = get_user_by_email("test@example.com")
+		emails = ["test2@example.com", "test3@example.com"]
+		users = [get_user_by_email(email) for email in emails]
+		api_secret = "encrypted-api-secret"
+		for user in users:
+			remove_encrypted_password("User", user, "api_secret")
+			set_encrypted_password("User", user, api_secret, "api_secret")
+
+		with self.set_user(manager):
+			with (
+				patch.dict(frappe.local.conf, encryption_key=Fernet.generate_key().decode()),
+				redirect_stdout(StringIO()) as output,
+			):
+				hash_user_api_secrets()
+
+			command = f"bench --site {frappe.local.site} run-patch frappe.patches.v16_0.hash_user_api_secrets --force"
+			alerts = frappe.get_list(
+				"Notification Log",
+				filters={"for_user": manager, "type": "Alert", "email_content": ["like", f"%{command}%"]},
+				pluck="email_content",
+			)
+			self.assertEqual(len(alerts), 1)
+			self.assertTrue(
+				frappe.db.exists(
+					"Notification Log",
+					{"for_user": "Administrator", "email_content": ["like", f"%{command}%"]},
+				)
+			)
+			for message in (output.getvalue(), alerts[0]):
+				for email in emails:
+					self.assertIn(email, message)
+				self.assertIn(command, message)
+				self.assertNotIn(api_secret, message)
+
+			with redirect_stdout(StringIO()) as retry:
+				hash_user_api_secrets()
+			self.assertNotIn(command, retry.getvalue())
+			for user in users:
+				self.assertTrue(check_api_secret(user, api_secret))
 
 	def test_password_on_rename_user(self):
 		password = "test-rename-password"
