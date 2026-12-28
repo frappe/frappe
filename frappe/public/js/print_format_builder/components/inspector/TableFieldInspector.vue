@@ -313,6 +313,7 @@ import ColorField from "./ColorField.vue";
 import RowConditionRow from "./RowConditionRow.vue";
 import VisibilitySection from "./VisibilitySection.vue";
 import { useSelectedField } from "./useSelectedField";
+import { id_of } from "../../stores/useLayoutHistory";
 import { is_merge_html, is_merge_image } from "../../fieldtypes";
 import {
 	clamp_column_width,
@@ -436,7 +437,7 @@ function remove_table_column(idx) {
 }
 
 watch(
-	() => selected_field.value?.fieldname,
+	() => selected_field.value && id_of(selected_field.value),
 	() => (expanded_col.value = null)
 );
 

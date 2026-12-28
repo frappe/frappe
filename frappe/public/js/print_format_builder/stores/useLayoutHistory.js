@@ -4,7 +4,7 @@ import { layout_nodes } from "../layout";
 const node_ids = new WeakMap();
 let last_id = 0;
 
-function id_of(node) {
+export function id_of(node) {
 	const raw = toRaw(node);
 	if (!node_ids.has(raw)) node_ids.set(raw, ++last_id);
 	return node_ids.get(raw);
