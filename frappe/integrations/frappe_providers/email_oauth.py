@@ -13,14 +13,7 @@ from frappe import _
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.integrations.frappe_providers import oauth_relay
 from frappe.integrations.frappe_providers.cloud_settings import is_v2_site
-
-# NOTE_TTL and relay_refresh are not used here; apps import them from this module.
-from frappe.integrations.frappe_providers.oauth_relay import (
-	FRAPPE_CLOUD_RELAY,
-	NOTE_TTL,
-	OAuthRelay,
-	relay_refresh,
-)
+from frappe.integrations.frappe_providers.oauth_relay import FRAPPE_CLOUD_RELAY, OAuthRelay
 from frappe.integrations.utils import make_get_request
 from frappe.www.login import sanitize_redirect
 
@@ -155,12 +148,6 @@ def initiate_mailbox_connect(
 		frappe.throw(
 			_("{0} sign-in isn't available right now").format(ONE_CLICK_PROVIDERS[provider]["label"])
 		)
-
-
-def call_central_method(method: str, **data) -> dict:
-	"""Call Central's central.api.email_oauth.<method> through this site's Pilot. Kept for apps that
-	call it from here; new code uses OAuthRelay."""
-	return oauth_relay.call_central(oauth_relay.EMAIL_API, method, **data)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
