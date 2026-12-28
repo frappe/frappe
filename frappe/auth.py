@@ -26,7 +26,7 @@ from frappe.twofactor import (
 from frappe.utils import cint, date_diff, datetime, get_datetime, today
 from frappe.utils.deprecations import deprecation_warning
 from frappe.utils.ip_network import get_client_ip
-from frappe.utils.password import check_password, get_decrypted_password
+from frappe.utils.password import check_api_secret, check_password, get_decrypted_password
 from frappe.website.utils import get_home_page
 
 SAFE_HTTP_METHODS = frozenset(("GET", "HEAD", "OPTIONS"))
@@ -727,8 +727,12 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 	if not docname:
 		reject_api_key_auth("invalid API key")
 	form_dict = frappe.local.form_dict
-	doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
-	if doc_secret and api_secret == doc_secret:
+	if doctype == "User":
+		is_valid_secret = check_api_secret(docname, api_secret)
+	else:
+		doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
+		is_valid_secret = doc_secret and api_secret == doc_secret
+	if is_valid_secret:
 		if doctype == "User":
 			user = frappe.db.get_value(doctype="User", filters={"api_key": api_key}, fieldname=["name"])
 		else:
