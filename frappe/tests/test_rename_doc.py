@@ -11,7 +11,6 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
-from frappe.desk.form import assign_to
 from frappe.exceptions import DoesNotExistError
 from frappe.model.document import get_controller
 from frappe.model.rename_doc import bulk_rename, update_document_title
@@ -176,6 +175,7 @@ class TestRenameDoc(IntegrationTestCase):
 		self.assertEqual(merged_todo_doc.priority, second_todo_doc.priority)
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
 	def test_merge_after_assignment_is_removed(self):
 		user = "test@example.com"
@@ -194,6 +194,8 @@ class TestRenameDoc(IntegrationTestCase):
 			frappe.parse_json(frappe.db.get_value(self.test_doctype, assigned, "_assign")), [user]
 		)
 
+=======
+>>>>>>> 0f2ae7b (test: remove the merge test)
 	def test_merge_is_stopped_when_both_docs_have_a_unique_link(self):
 		link = {
 			"label": "Task",
