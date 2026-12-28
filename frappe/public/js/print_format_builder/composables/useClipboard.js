@@ -57,7 +57,9 @@ export function useClipboard({ selection, layout, insert_section, insert_field }
 		} else if (clip.type === "section") {
 			insert_section(clip.data);
 		} else if (clip.type === "selection") {
+			const target_section = selected_section.value;
 			const pasted = clip.fields.map(insert_field);
+			selected_section.value = target_section;
 			set_selection({
 				fields: pasted.filter(Boolean),
 				sections: clip.sections.map(insert_section),
