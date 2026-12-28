@@ -18,6 +18,7 @@ import frappe.utils.user
 from frappe import _
 from frappe.apps import get_default_app, get_default_path
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
+from frappe.monitor import add_data_to_monitor
 from frappe.sessions import Session, clear_sessions, delete_session, get_expiry_in_seconds
 from frappe.translate import get_language
 from frappe.twofactor import (
@@ -699,6 +700,9 @@ def validate_auth():
 	user_before_auth = frappe.session.user
 	oauth_client_auth = _is_oauth_client_auth(authorization_header)
 
+	if user_before_auth not in ("", "Guest"):
+		add_data_to_monitor(auth_method="session")
+
 	if len(authorization_header) == 2:
 		validate_oauth(authorization_header)
 		if not oauth_client_auth:
@@ -787,6 +791,7 @@ def validate_oauth(authorization_header):
 				frappe.throw(_("User is disabled"), frappe.AuthenticationError)
 			frappe.set_user(user)
 			frappe.session.data.oauth_client = token_details.client
+			add_data_to_monitor(auth_method="oauth", oauth_client=token_details.client)
 			frappe.local.form_dict = form_dict
 	except AttributeError:
 		pass
@@ -846,6 +851,7 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 			user = frappe.db.get_value(doctype, docname, "user")
 		if frappe.local.login_manager.user in ("", "Guest"):
 			frappe.set_user(user)
+			add_data_to_monitor(auth_method="api_key", api_key_suffix=api_key[-4:])
 		frappe.local.form_dict = form_dict
 	else:
 		reject_api_key_auth("invalid API secret", user=docname if doctype == "User" else None)
@@ -904,7 +910,10 @@ def get_oauth_client_name() -> str | None:
 
 def validate_auth_via_hooks():
 	for auth_hook in frappe.get_hooks("auth_hooks", []):
+		user_before_hook = frappe.session.user
 		frappe.get_attr(auth_hook)()
+		if frappe.session.user != user_before_hook:
+			add_data_to_monitor(auth_method="hook", auth_hook=auth_hook)
 
 
 def check_request_ip():
