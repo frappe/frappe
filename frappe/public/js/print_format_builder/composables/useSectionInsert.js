@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { canvas_zoom } from "../utils";
 
 const REACH = 5;
 const OPEN_REACH = 12;
@@ -36,10 +37,10 @@ export function useSectionInsert({ layout, preview_doc }) {
 	function find_insert({ buttons, target, currentTarget, clientX, clientY }) {
 		if (buttons || !preview_doc.value || target.closest(".pfb-section-chrome")) return null;
 		const open = insert_at.value;
+		const zoom = canvas_zoom(currentTarget);
 		const [nearest] = [...currentTarget.querySelectorAll(".section-insert")]
 			.map((row, index) => {
 				const box = row.getBoundingClientRect();
-				const zoom = box.width / row.offsetWidth;
 				const { y, height } = gap_at(index);
 				const distance = Math.abs(clientY - box.top - y * zoom) - (height * zoom) / 2;
 				return { index, row, y, distance, x: (clientX - box.left) / zoom };
