@@ -56,14 +56,10 @@ class TestAccessLog(IntegrationTestCase):
 
 	def setUp(self):
 		# generate keys for current user to send requests for the following tests
-		generate_keys(frappe.session.user)
+		keys = generate_keys(frappe.session.user)
 		# The external web process must be able to read these API credentials.
 		frappe.db.commit()  # nosemgrep
-		generated_secret = frappe.utils.password.get_decrypted_password(
-			"User", frappe.session.user, fieldname="api_secret"
-		)
-		api_key = frappe.db.get_value("User", "Administrator", "api_key")
-		self.header = {"Authorization": f"token {api_key}:{generated_secret}"}
+		self.header = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}
 
 		self.test_html_template = """
 			<!DOCTYPE html>
