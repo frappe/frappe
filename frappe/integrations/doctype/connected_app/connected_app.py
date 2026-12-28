@@ -11,7 +11,7 @@ from requests_oauthlib import OAuth2Session
 
 import frappe
 from frappe import _
-from frappe.integrations.frappe_providers.email_oauth import FRAPPE_CLOUD_RELAY, relay_refresh
+from frappe.integrations.frappe_providers.oauth_relay import FRAPPE_CLOUD_RELAY, relay_refresh
 from frappe.integrations.utils import make_get_request
 from frappe.model.document import Document
 from frappe.utils.synchronization import filelock
