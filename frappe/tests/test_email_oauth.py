@@ -269,8 +269,8 @@ class TestOneClickServices(IntegrationTestCase):
 		self.pilot: MagicMock = self.enterContext(
 			patch.object(oauth_relay.PilotClient, "post", return_value={"microsoft": None, "zoho": None})
 		)
-		oauth_relay.get_active_providers.clear_cache()
-		self.addCleanup(oauth_relay.get_active_providers.clear_cache)
+		oauth_relay.clear_active_providers()
+		self.addCleanup(oauth_relay.clear_active_providers)
 
 	def test_lists_the_services_frappe_cloud_has_turned_on_and_this_site_knows(self) -> None:
 		self.assertEqual(

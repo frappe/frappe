@@ -9,6 +9,7 @@ that Central sends on.
 import base64
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from collections.abc import Mapping
@@ -17,7 +18,6 @@ from oauthlib.oauth2 import WebApplicationClient
 
 import frappe
 from frappe.integrations.frappe_providers.cloud_settings import PilotClient, is_v2_site
-from frappe.utils.caching import redis_cache
 from frappe.utils.data import get_host_name_from_request
 
 RELAY_API = "central.api.oauth"
@@ -27,9 +27,14 @@ EMAIL_PROVIDERS = frozenset({"microsoft", "google", "yahoo", "yandex"})
 # The Token URI of a Connected App that refreshes through Central is this + the provider key.
 FRAPPE_CLOUD_RELAY = "frappe-cloud-relay:"
 NOTE_TTL = 10 * 60
+PROVIDERS_KEY = "oauth_relay_providers:"
+PROVIDERS_TTL = 10 * 60
+# Central's API and method names go into the Pilot URL path.
+DOTTED_NAME = re.compile(r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*")
 WEBHOOK_SECRET_PREFIX = "whsec_"
 # Central signs again on each try, so an older timestamp is a copy of an old request.
 WEBHOOK_TOLERANCE = 5 * 60
+WEBHOOK_TIMESTAMP_DIGITS = 12
 
 
 class OAuthRelay:
@@ -66,6 +71,8 @@ class OAuthRelay:
 	) -> str:
 		"""Return the provider's sign-in link. The provider sends the browser back to `callback_path`
 		with a state; `take_note(state)` then gives back `context`. Intuit, for one, has no PKCE."""
+		if not callback_path.startswith("/") or callback_path.startswith("//"):
+			raise ValueError(f"The callback path must be a path on this site: {callback_path!r}")
 		client = WebApplicationClient(None)
 		verifier = client.create_code_verifier(64) if pkce else None
 		state = secrets.token_urlsafe(16)
@@ -97,7 +104,7 @@ class OAuthRelay:
 	def refresh(self, refresh_token: str, scope: str | None = None, **account) -> dict:
 		"""New tokens. A provider with webhooks sends `account_id` and `webhook_secret`, so Central
 		refreshes only for the site that signed in."""
-		data = {"grant_type": "refresh_token", "refresh_token": refresh_token, **account}
+		data = {**account, "grant_type": "refresh_token", "refresh_token": refresh_token}
 		return self.call("relay_token", **data, **({"scope": scope} if scope else {}))
 
 	def revoke(self, token: str) -> None:
@@ -112,26 +119,41 @@ class OAuthRelay:
 		return call_central(self.api, method, provider=self.provider, **data)
 
 
-@redis_cache(ttl=10 * 60)
 def get_active_providers(api: str = RELAY_API) -> dict[str, str | None]:
 	"""The providers Frappe Cloud has turned on, each with its client ID when Central sends one.
 	Central is asked at most every 10 minutes."""
-	active = call_central(api, "get_active_providers")
-	return dict.fromkeys(active) if isinstance(active, list) else active
+	key = PROVIDERS_KEY + api
+	active = frappe.cache.get_value(key)
+	if active is None:
+		active = call_central(api, "get_active_providers")
+		active = dict.fromkeys(active) if isinstance(active, list) else active
+		frappe.cache.set_value(key, active, expires_in_sec=PROVIDERS_TTL)
+	return active
+
+
+def clear_active_providers() -> None:
+	frappe.cache.delete_keys(PROVIDERS_KEY)
 
 
 def call_central(api: str, method: str, **data) -> dict | list:
+	for name in (api, method):
+		if not DOTTED_NAME.fullmatch(name or ""):
+			raise ValueError(f"Not a Central API name: {name!r}")
 	client = PilotClient()
 	return client.post(client.site_path(f"central/{api}.{method}"), data)
 
 
 def take_note(state: str | None) -> dict | None:
 	"""The note of a sign-in that this user started, once. None when it expired or is another user's."""
-	note = state and frappe.cache.get_value(note_key(state))
+	if not state:
+		return None
+	note = frappe.cache.get_value(note_key(state), expires=True, use_local_cache=False)
 	if not note or note["user"] != frappe.session.user:
 		return None
-	frappe.cache.delete_value(note_key(state))
-	return note
+	# Only the one callback whose delete removes the key gets the note.
+	key = frappe.cache.make_key(note_key(state))
+	frappe.local.cache.pop(key, None)
+	return note if frappe.cache.delete(key) else None
 
 
 def note_key(state: str) -> str:
@@ -148,13 +170,17 @@ def relay_refresh(app, token_cache) -> dict:
 def verify_webhook(body: bytes, headers: Mapping[str, str], secret: str) -> bool:
 	"""Check an event that Central sent on. Central signs `<id>.<timestamp>.<body>` with the decoded
 	bytes of the account's `whsec_` secret, as Standard Webhooks does."""
+	if not secret:
+		return False
 	try:
 		key = base64.b64decode(secret.removeprefix(WEBHOOK_SECRET_PREFIX), validate=True)
 	except ValueError:
 		return False
 	message_id = headers.get("webhook-id") or ""
 	timestamp = headers.get("webhook-timestamp") or ""
-	if not (timestamp.isascii() and timestamp.isdigit()):
+	if not (key and message_id and timestamp.isascii() and timestamp.isdigit()):
+		return False
+	if len(timestamp) > WEBHOOK_TIMESTAMP_DIGITS:
 		return False
 	if abs(time.time() - int(timestamp)) > WEBHOOK_TOLERANCE:
 		return False
