@@ -121,18 +121,20 @@ def discover_skills(
 	enabled: bool = True,
 	extra_paths: Sequence[str] = (),
 	allowed_roots: Sequence[str] = (),
+	ignore_hidden_files: bool = False,
 ) -> SkillCatalog:
 	"""Discover skills in precedence order, with project and later roots winning."""
 	if not enabled and not extra_paths:
 		return SkillCatalog()
 
 	resolved_home = os.path.realpath(home if home is not None else os.path.expanduser("~"))
+	project_skills_root = os.path.join(canonical_path(cwd), ".agents", "skills")
 	roots: list[tuple[str, bool, bool]] = []
 	if enabled:
 		roots.extend(
 			[
 				(os.path.join(resolved_home, ".agents", "skills"), True, False),
-				(os.path.join(os.path.realpath(cwd), ".agents", "skills"), False, False),
+				(project_skills_root, False, False),
 			]
 		)
 	for raw in extra_paths:
@@ -155,7 +157,7 @@ def discover_skills(
 	candidate_limit_reported = False
 
 	for root, is_global, include_root_skill in reversed(roots):
-		policy_roots = (canonical_path(root), *allowed_roots) if is_global else allowed_roots
+		policy_roots = (canonical_path(root) if is_global else project_skills_root, *allowed_roots)
 		paths, directory_truncated = _skill_files(root, include_root_skill=include_root_skill)
 		if directory_truncated:
 			diagnostics.append(
@@ -180,7 +182,9 @@ def discover_skills(
 			# Global skill files are a read-only exception to the project fence, but
 			# child symlinks may not escape the declared global root unless their target
 			# is otherwise allowed. An empty policy remains unrestricted for local use.
-			if allowed_roots and not is_path_allowed(canonical, policy_roots):
+			if allowed_roots and not is_skill_allowed(
+				canonical, policy_roots, ignore_hidden_files=ignore_hidden_files
+			):
 				diagnostics.append(SkillDiagnostic(path=path, message="skill is outside allowed roots"))
 				continue
 			if canonical in seen_paths:
@@ -215,6 +219,14 @@ def discover_skills(
 	return SkillCatalog(
 		skills=sorted_skills(by_name.values()),
 		diagnostics=tuple(diagnostics),
+	)
+
+
+def is_skill_allowed(canonical: str, roots: Sequence[str], *, ignore_hidden_files: bool) -> bool:
+	"""Both the skill's file and its folder, which the tools may read, must be in the roots."""
+	return all(
+		is_path_allowed(path, roots, ignore_hidden_files=ignore_hidden_files)
+		for path in (canonical, os.path.dirname(canonical))
 	)
 
 

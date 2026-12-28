@@ -35,6 +35,7 @@ from flow_harness.session.skills import (
 	SkillCatalog,
 	discover_skills,
 	global_skills_root,
+	is_skill_allowed,
 	parse_skill_invocation,
 	sorted_skills,
 )
@@ -294,6 +295,7 @@ class SessionStore:
 			enabled=config.skills_enabled,
 			extra_paths=config.skill_paths,
 			allowed_roots=self.allowed_roots,
+			ignore_hidden_files=self.ignore_hidden_files,
 		)
 
 	def _compose_tools(self, config: SessionConfig) -> dict[str, Tool]:
@@ -374,7 +376,7 @@ class SessionStore:
 			sid,
 			config,
 			paths,
-			skill_catalog=self._read_skill_catalog(paths),
+			skill_catalog=self._read_skill_catalog(paths, config.cwd),
 			server_tools=self._compose_tools(config),
 		)
 		self._cache.put(session)
@@ -575,24 +577,27 @@ class SessionStore:
 			if os.path.exists(tmp):
 				os.unlink(tmp)
 
-	def _read_skill_catalog(self, paths: _SessionPaths) -> SkillCatalog:
+	def _read_skill_catalog(self, paths: _SessionPaths, cwd: str) -> SkillCatalog:
 		try:
 			with open(paths.skills, encoding="utf-8") as file:
 				skill_catalog = SkillCatalog.model_validate(json.load(file))
 		except FileNotFoundError:
 			return SkillCatalog()  # sessions created before skills support
-		self._validate_skill_catalog(skill_catalog)
+		self._validate_skill_catalog(skill_catalog, cwd)
 		return skill_catalog
 
-	def _validate_skill_catalog(self, skill_catalog: SkillCatalog) -> None:
+	def _validate_skill_catalog(self, skill_catalog: SkillCatalog, cwd: str) -> None:
 		"""Do not let a persisted skill catalog outlive a tightened filesystem fence."""
 		if not self.allowed_roots:
 			return
 		global_root = canonical_path(os.path.join(os.path.expanduser("~"), ".agents", "skills"))
-		roots = (global_root, *self.allowed_roots)
+		project_skills_root = os.path.join(canonical_path(cwd), ".agents", "skills")
+		roots = (global_root, project_skills_root, *self.allowed_roots)
 		for skill in skill_catalog.skills:
-			if not is_path_allowed(skill.canonical_path, roots):
-				raise ValueError(f"stored skill {skill.name!r} is outside allowed roots")
+			if not is_skill_allowed(
+				skill.canonical_path, roots, ignore_hidden_files=self.ignore_hidden_files
+			):
+				raise PolicyError(f"stored skill {skill.name!r} is outside allowed roots")
 
 	def _project_paths(self, sid: str, cwd: str) -> _SessionPaths:
 		directory = os.path.join(self.sessions_dir, _project_directory_name(cwd))
