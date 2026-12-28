@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { call_until_answered } from "./retry";
 import { EDIT_METHOD } from "./useFlow";
 
 const api = (method, args) => frappe.xcall(`frappe.flow.api.${method}`, args);
@@ -90,6 +91,7 @@ export function useChat({ page, stored_session, on_session }) {
 		replies.value = [];
 		approval.value = null;
 		cursor = 0;
+		catching_up = null;
 	}
 
 	function add_step(call) {
@@ -189,11 +191,13 @@ export function useChat({ page, stored_session, on_session }) {
 		catching_up ??= (async () => {
 			const id = session.value;
 			try {
-				const data = await api("entries", {
-					session: id,
-					since: cursor,
-					path: cursor ? "all" : "active",
-				});
+				const data = await call_until_answered(
+					{
+						method: "frappe.flow.api.entries",
+						args: { session: id, since: cursor, path: cursor ? "all" : "active" },
+					},
+					() => id === session.value
+				);
 				if (id !== session.value) return;
 				const rows = (data.entries || []).sort((a, b) => a.seq - b.seq);
 				replaying = !cursor;
@@ -202,8 +206,11 @@ export function useChat({ page, stored_session, on_session }) {
 				partial.value = "";
 				(data.preview || []).forEach(apply);
 				running.value = Boolean(data.running);
+			} catch (error) {
+				if (id === session.value) running.value = false;
+				throw error;
 			} finally {
-				catching_up = null;
+				if (id === session.value) catching_up = null;
 			}
 		})();
 		return catching_up;
@@ -214,6 +221,12 @@ export function useChat({ page, stored_session, on_session }) {
 			.timeout(SUBSCRIBE_TIMEOUT)
 			.emitWithAck("flow:subscribe", session.value);
 		if (!ack?.subscribed) throw new Error("Live updates are unavailable for this chat");
+	}
+
+	async function join() {
+		await catch_up();
+		await subscribe();
+		await catch_up();
 	}
 
 	async function on_event(event) {
@@ -239,11 +252,7 @@ export function useChat({ page, stored_session, on_session }) {
 			title: document.title,
 			page: page.value.read(),
 		}));
-	const on_connect = () =>
-		session.value &&
-		subscribe()
-			.catch(() => {})
-			.then(catch_up);
+	const on_connect = () => session.value && join().catch(() => {});
 	const on_resync = (notice) => notice?.session === session.value && catch_up();
 
 	socket.on("flow:event", on_event);
@@ -259,9 +268,9 @@ export function useChat({ page, stored_session, on_session }) {
 		on_session(id);
 		if (!id) return;
 		try {
-			await subscribe().catch(() => {});
-			await catch_up();
-		} catch {
+			await join();
+		} catch (error) {
+			if (![403, 404].includes(error.status)) return;
 			session.value = null;
 			on_session(null);
 		}
@@ -328,7 +337,10 @@ export function useChat({ page, stored_session, on_session }) {
 		if (session.value) await api("set_model", { session: session.value, model: name });
 	}
 
-	const stop = () => api("abort", { session: session.value });
+	async function stop() {
+		await api("abort", { session: session.value });
+		await catch_up();
+	}
 
 	async function decide(decision) {
 		const asked = approval.value;
@@ -348,6 +360,7 @@ export function useChat({ page, stored_session, on_session }) {
 
 	function close() {
 		leave();
+		session.value = null;
 		socket.off("flow:event", on_event);
 		socket.off("flow:resync", on_resync);
 		socket.off("flow:resubscribe", on_resync);
