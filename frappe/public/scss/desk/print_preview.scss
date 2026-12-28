@@ -453,6 +453,17 @@
 		margin: 0 calc(var(--spacing) * 1);
 		background: var(--outline-gray-2);
 	}
+
+	@include media-breakpoint-down(sm) {
+		flex-wrap: wrap;
+		justify-content: center;
+		width: max-content;
+		max-width: calc(100% - var(--spacing) * 4);
+
+		.copies-label {
+			order: 1;
+		}
+	}
 }
 
 .print-pdf-frame {
