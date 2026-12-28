@@ -138,7 +138,11 @@ class FlowModel(Document):
 			title=_("Invalid Model ID"),
 		)
 
+<<<<<<< HEAD
 	@frappe.whitelist()
+=======
+	@frappe.whitelist(methods=["POST"])
+>>>>>>> 15d9519 (refactor(flow): tidy up messages and connection test)
 	def test_connection(self):
 		self.check_permission("write")
 

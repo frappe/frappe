@@ -113,6 +113,26 @@ class TestFlowSafeExec(IntegrationTestCase):
 			self.assertIs(g.orjson.dumps, orjson.dumps)
 			self.assertIs(g.orjson.loads, orjson.loads)
 
+	def test_msgprint_shows_plain_text_only(self):
+		plain = {"message": "5 &lt; 6 and 7 &gt; 3", "title": "Message", "as_table": False}
+		for code in (
+			'frappe.msgprint("5 < 6 and 7 > 3", title="<b>x</b>", realtime=True)',
+			'frappe.msgprint("5 < 6 and 7 > 3", "<b>x</b>", False, True, True, realtime=True)',
+			'frappe.msgprint("5 < 6 and 7 > 3", primary_action={"label": "x"}, alert=True, wide=True, '
+			'indicator="<b>x</b>", is_minimizable=True, allow_dangerous_html=True, realtime=True)',
+		):
+			with self.subTest(code), patch("frappe.publish_realtime") as published:
+				self._run(code)
+				published.assert_called_once_with(event="msgprint", message=plain)
+
+		with patch("frappe.publish_realtime") as published:
+			self._run('frappe.msgprint([{"message": "<b>x</b>"}], as_list=True, realtime=True)')
+			self.assertEqual(
+				published.call_args.kwargs["message"]["message"], "[{'message': '&lt;b&gt;x&lt;/b&gt;'}]"
+			)
+			with self.assertRaisesRegex(frappe.ValidationError, "Stop here"):
+				self._run('frappe.msgprint("Stop here", raise_exception=True)')
+
 	def test_enqueue_takes_only_the_function_and_its_arguments(self):
 		with patch("frappe.flow.utils.safe_exec.safe_enqueue") as queued:
 			self._run('frappe.enqueue("frappe.ping", note="x")')
