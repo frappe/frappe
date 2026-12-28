@@ -4,6 +4,7 @@ import { HTML_CONTENT_FIELDTYPES, is_image, is_merge_html, is_merge_image } from
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg|bmp|ico)(\?.*)?$/i;
 const blank = (v) => v === null || v === undefined || v === "";
+const isolate_direction = (text) => (text && frappe.utils.is_rtl() ? `\u2068${text}\u2069` : text);
 
 export function useFieldFormat(props, store, preview_doc) {
 	const preview_value = computed(() => {
@@ -83,10 +84,12 @@ export function useFieldFormat(props, store, preview_doc) {
 				if (tok.t === "s") return tok.v || "";
 				const server = store.preview_child_values.value?.[props.df.source]?.[i]?.[tok.v];
 				if (!blank(server)) {
-					return frappe.utils.html2text(String(server));
+					return isolate_direction(frappe.utils.html2text(String(server)));
 				}
 				const child_df = repeater_child_df(tok.v);
-				return child_df ? format_cell(row || {}, child_df) : row?.[tok.v] ?? "";
+				return isolate_direction(
+					child_df ? format_cell(row || {}, child_df) : row?.[tok.v] ?? ""
+				);
 			})
 			.join("");
 	}
@@ -214,7 +217,9 @@ export function useFieldFormat(props, store, preview_doc) {
 		if (!is_merge_html(mf)) {
 			return (
 				merged_label(mf) +
-				frappe.utils.escape_html(String(format_merged(row, i, mf) ?? ""))
+				isolate_direction(
+					frappe.utils.escape_html(String(format_merged(row, i, mf) ?? ""))
+				)
 			);
 		}
 		const server = store.preview_child_values.value?.[props.df.fieldname]?.[i]?.[mf.fieldname];
