@@ -5,7 +5,7 @@
 		:class="{ 'label--no-colon': df.hide_colon }"
 		:style="df.label_color ? { color: df.label_color } : {}"
 	>
-		{{ df.label }}
+		<span class="label-text">{{ df.label }}</span>
 	</div>
 	<div v-if="is_image && value" class="value">
 		<img :style="{ maxWidth: '100%', width: df.width || '100%' }" :src="value" />

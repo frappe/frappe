@@ -2,7 +2,7 @@
 {%- set _rows = df.get('_rows') if df.get('_rows') is not none else doc.get(df.source) -%}
 {% if _rows %}
 <div class="pfb-repeater"{% if df.custom_style %} style="{{ df.custom_style|e }}"{% endif %} {{ field_attributes(df) }}>
-	{% if df.label and _show_label != 'hide' %}<div class="label">{{ _(df.label)|e }}</div>{% endif %}
+	{% if df.label and _show_label != 'hide' %}<div class="label">{{ isolate_direction(_(df.label)|e) }}</div>{% endif %}
 	<table class="pfb-repeater-table">
 		<colgroup>
 			{% for col in (df.repeater_columns or []) %}

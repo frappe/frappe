@@ -35,7 +35,7 @@
 			:class="{ 'label--no-colon': df.hide_colon }"
 			:style="label_text_style(df)"
 		>
-			{{ df.label }}
+			<span class="label-text">{{ df.label }}</span>
 		</div>
 		<div
 			class="value"
@@ -60,7 +60,7 @@
 			:class="{ 'label--no-colon': df.hide_colon }"
 			:style="label_text_style(df)"
 		>
-			{{ df.label }}
+			<span class="label-text">{{ df.label }}</span>
 		</div>
 		<div
 			class="value"

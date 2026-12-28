@@ -1105,7 +1105,7 @@ class TypstEmitter:
 				(show_label == "inline" and section.get("field_orientation") != "left-right")
 				or self.print_format.get("show_label_colon")
 			) and not df.get("hide_colon")
-			label = muted_text(_(df["label"]) + (":" if colon else ""), label_color)
+			label = muted_text(_isolate_direction(_(df["label"])) + (":" if colon else ""), label_color)
 		value_args = [q(value)]
 		if value_color:
 			value_args.insert(0, f'fill: rgb("{value_color}")')
@@ -1359,7 +1359,8 @@ class TypstEmitter:
 		]
 
 		header_cells = [
-			f"#text(weight: 600, size: 0.85em, {q(_(col.get('label') or ''))})" for col in columns
+			f"#text(weight: 600, size: 0.85em, {q(_isolate_direction(_(col.get('label') or '')))})"
+			for col in columns
 		]
 		pages = [[]]
 		for i, row in enumerate(rows):
@@ -1424,7 +1425,7 @@ class TypstEmitter:
 	def _block_label(self, df) -> str:
 		if not df.get("label") or (df.get("show_label") or "show") == "hide":
 			return ""
-		return muted_text(_(df["label"]), self._label_color()) + "\n#v(3pt)\n"
+		return muted_text(_isolate_direction(_(df["label"])), self._label_color()) + "\n#v(3pt)\n"
 
 	def _table_cell(self, row, col) -> str:
 		from frappe.utils.print_format_generator import format_field_value

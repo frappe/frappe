@@ -1,6 +1,6 @@
 <template>
 	<div v-if="df.label && df.show_label !== 'hide'" class="label">
-		{{ df.label }}
+		<span class="label-text">{{ df.label }}</span>
 	</div>
 	<table class="table" :style="frame_style(df)">
 		<thead v-if="df.table_header !== 'none'">
