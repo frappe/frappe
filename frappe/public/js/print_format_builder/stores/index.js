@@ -172,7 +172,7 @@ export function getStore(print_format_name) {
 				return frappe.db.exists("Letter Head", name).then((exists) =>
 					exists
 						? Promise.resolve(
-								(!reload && find_failed_letterhead(name)) ||
+								find_failed_letterhead(name) ||
 									frappe.db.get_doc("Letter Head", name)
 						  ).then((doc) => {
 								if (seq !== letterhead_seq) return;

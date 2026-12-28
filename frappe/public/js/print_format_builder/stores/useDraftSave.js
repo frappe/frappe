@@ -199,7 +199,6 @@ export function useDraftSave({
 			.then(() => {
 				autosave_stopped = false;
 				save_failed.value = false;
-				failed_letterheads.value = [];
 				frappe.show_alert({ message, indicator: "green" });
 			})
 			.finally(() => {
