@@ -48,7 +48,7 @@ class TestTurnOff(UnitTestCase):
 			self.turn_off()
 			self.assertFalse(model.is_enabled())
 
-	def test_nothing_reaches_the_flow_server(self):
+	def test_the_regular_flow_server_client_is_blocked(self):
 		DaemonClient.for_site().close()
 		self.turn_off()
 		with self.assertRaisesRegex(DaemonError, "turned off"):

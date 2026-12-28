@@ -48,12 +48,27 @@ class DaemonClient:
 	@classmethod
 	def for_site(cls) -> DaemonClient:
 		"""This site's client: the bench daemon's socket, the site's name and secret."""
-		import frappe
-		from frappe.flow.daemon import lifecycle
 		from frappe.flow.lib.model import is_turned_off
 
 		if is_turned_off():
 			raise DaemonError(None, "Flow is turned off")
+		return cls._site_client()
+
+	@classmethod
+	def delete_session_for_site(cls, sid: str) -> None:
+		"""Deletion and retention cleanup still apply while Flow is turned off."""
+		with cls._site_client() as client:
+			try:
+				client.delete_session(sid)
+			except DaemonError as exc:
+				if exc.status != 404:
+					raise
+
+	@classmethod
+	def _site_client(cls) -> DaemonClient:
+		import frappe
+		from frappe.flow.daemon import lifecycle
+
 		if not frappe.conf.flow_server_secret:
 			raise DaemonError(None, "this site is not provisioned; run `bench flow-server setup`")
 		return cls(str(lifecycle.socket_path()), frappe.conf.flow_server_secret, site=frappe.local.site)

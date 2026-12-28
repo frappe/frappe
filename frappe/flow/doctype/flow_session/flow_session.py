@@ -86,7 +86,7 @@ class FlowSession(Document):
 
 	def on_trash(self):
 		try:
-			_delete_server_session(self.name)
+			DaemonClient.delete_session_for_site(self.name)
 		except DaemonError as exc:
 			throw_server_error(exc)
 		_delete_runs([self.name])
@@ -505,23 +505,13 @@ def _publish_access_notice(notice: dict[str, Any]) -> None:
 		redis.Redis.from_url(url).publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
 
 
-def _delete_server_session(name: str) -> None:
-	"""Drop the flow server's copy of a session; one it no longer has is fine."""
-	with DaemonClient.for_site() as client:
-		try:
-			client.delete_session(name)
-		except DaemonError as exc:
-			if exc.status != 404:
-				raise
-
-
 def _delete_server_sessions(names: list[str]) -> tuple[list[str], bool]:
 	"""Drop the flow server's copies of these chats. Return the ones it let go, and whether it
 	stopped answering. A chat with a run still going is kept for a later purge."""
 	deleted = []
 	for name in names:
 		try:
-			_delete_server_session(name)
+			DaemonClient.delete_session_for_site(name)
 		except DaemonError as exc:
 			if exc.status == 409:
 				continue
