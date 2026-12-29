@@ -54,6 +54,10 @@
 
 			<div v-if="approval" class="pfb-flow-approval">
 				<div>{{ approval_text }}</div>
+				<div v-for="call in approval_details" :key="call.id">
+					<div class="pfb-flow-approval-title">{{ call.title }}</div>
+					<pre v-if="call.body" class="pfb-flow-approval-body">{{ call.body }}</pre>
+				</div>
 				<div class="pfb-flow-approval-actions">
 					<button class="es-button" data-variant="outline" @click="chat.decide('Deny')">
 						{{ __("Deny") }}
@@ -214,14 +218,19 @@ const suggestions = computed(() => {
 	return turns.value.length ? replies.value : page.value.ideas;
 });
 const step_running = computed(() => turns.value[turns.value.length - 1]?.state === "running");
-const approval_text = computed(() => {
-	const { calls } = approval.value;
-	return calls.every((call) => call.args?.method === EDIT_METHOD)
-		? __("Flow wants to change the print format")
-		: __("Flow wants to run: {0}", [
-				calls.map((call) => frappe.unscrub(call.name)).join(", "),
-		  ]);
-});
+const edits_this_format = ({ args }) =>
+	args?.method === EDIT_METHOD && args.args?.name === page.value.name;
+const only_edits = computed(() => approval.value.calls.every(edits_this_format));
+const approval_text = computed(() =>
+	only_edits.value ? __("Flow wants to change the print format") : __("Flow wants to do this:")
+);
+const approval_details = computed(() =>
+	(only_edits.value ? [] : approval.value.calls).map((call) => {
+		if (edits_this_format(call)) return { id: call.id, title: __("Change the print format") };
+		const [title, ...body] = (call.prompt || frappe.unscrub(call.name)).split("\n");
+		return { id: call.id, title, body: body.join("\n").trim() };
+	})
+);
 
 const CODE_OR_INNER_UNDERSCORE = /(`+)[\s\S]*?\1|(?<=\w)_(?=\w)/g;
 const to_html = (markdown) =>
@@ -459,6 +468,20 @@ defineExpose({ new_chat });
 	padding: var(--padding-sm) var(--padding-md);
 	border: 1px solid var(--outline-gray-1);
 	border-radius: var(--border-radius-lg);
+}
+.pfb-flow-approval-title {
+	font-weight: var(--weight-medium);
+	overflow-wrap: anywhere;
+}
+.pfb-flow-approval-body {
+	max-height: 200px;
+	margin: var(--margin-xs) 0 0;
+	padding: var(--padding-sm);
+	overflow: auto;
+	font-size: var(--text-xs);
+	color: var(--ink-gray-7);
+	background: var(--surface-gray-1);
+	border-radius: var(--border-radius-sm);
 }
 .pfb-flow-approval-actions {
 	display: flex;

@@ -76,6 +76,7 @@ export function useFlow({
 	});
 
 	const page = computed(() => ({
+		name: print_format.value.name,
 		context: `Print format ${
 			print_format.value.name
 		}, open in the Print Format Editor. Call read_screen before you change it.${
