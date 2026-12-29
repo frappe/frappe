@@ -104,7 +104,7 @@ def capture_screenshot(
 	from frappe.utils.pdf import get_host_url
 	from frappe.utils.pdf_generator.cdp_connection import CDPSocketClient
 	from frappe.utils.pdf_generator.chrome_pdf_generator import ChromePDFGenerator
-	from frappe.utils.pdf_generator.page import Page
+	from frappe.utils.pdf_generator.page import Page, get_browser_context_params
 
 	image_format = get_image_format(format)
 	generator, browser_id = ChromePDFGenerator.acquire()
@@ -114,7 +114,8 @@ def capture_screenshot(
 			generator._set_devtools_url()
 		session = CDPSocketClient(generator._devtools_url)
 		session.connect()
-		context, error = session.send("Target.createBrowserContext", {"disposeOnDetach": True})
+		params = get_browser_context_params() if html is not None else {"disposeOnDetach": True}
+		context, error = session.send("Target.createBrowserContext", params)
 		if error:
 			raise RuntimeError(f"Error creating browser context: {error}")
 
