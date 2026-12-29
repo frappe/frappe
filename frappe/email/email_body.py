@@ -12,8 +12,6 @@ from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr
 from typing import TYPE_CHECKING
 
-from bs4 import BeautifulSoup
-
 import frappe
 from frappe import _
 from frappe.core.doctype.file.utils import find_file_by_url
@@ -610,6 +608,8 @@ def replace_filename_with_cid(message, provided_images=None):
 				"filename.jpg": filecontent,
 			}
 	"""
+	from bs4 import BeautifulSoup
+
 	if provided_images is None:
 		provided_images = {}
 
@@ -670,10 +670,8 @@ def get_filecontent_from_path(path):
 		full_path = os.path.abspath(frappe.get_site_path("public", path))
 	elif path.startswith("private/files/"):
 		# private file
-		if not find_file_by_url(f"/{path}"):
-			return None
-		base_path = os.path.abspath(frappe.get_site_path("private", "files"))
-		full_path = os.path.abspath(frappe.get_site_path(path))
+		file = find_file_by_url(f"/{path}")
+		return file.get_content() if file and file.exists_on_disk() else None
 	else:
 		return None
 
