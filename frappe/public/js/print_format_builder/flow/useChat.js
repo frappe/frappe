@@ -2,7 +2,8 @@ import { computed, ref } from "vue";
 import { call_until_answered } from "./retry";
 import { EDIT_METHOD } from "./useFlow";
 
-const api = (method, args) => frappe.xcall(`frappe.flow.api.${method}`, args);
+const api = async (method, args, opts) =>
+	(await frappe.call({ method: `frappe.flow.api.${method}`, args, ...opts })).message;
 
 const APPENDED = [
 	/\n<today>[^\n]*<\/today>$/,
