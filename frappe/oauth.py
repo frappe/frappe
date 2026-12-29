@@ -303,6 +303,9 @@ class OAuthWebRequestValidator(RequestValidator):
 	# Protected resource request
 
 	def validate_bearer_token(self, token, scopes, request):
+		if not token:
+			return False
+
 		# Remember to check expiration and scope membership
 		otoken = frappe.get_doc("OAuth Bearer Token", {"access_token": get_oauth_token_hash(token)})
 		if access.MCP_SCOPE in otoken.scopes.split():

@@ -160,6 +160,17 @@ class TestOAuthBearerToken(IntegrationTestCase):
 		self.assertIsNone(frappe.db.get_value("OAuth Bearer Token", null_token.name, "refresh_token"))
 		self.assertIsNone(frappe.db.get_value("OAuth Bearer Token", empty_token.name, "refresh_token"))
 
+	def test_empty_access_token_is_not_valid(self):
+		from frappe.oauth import OAuthWebRequestValidator
+
+		token = make_bearer_token(frappe.generate_hash(), None, make_oauth_client().name)
+		token.db_set("access_token", None)
+
+		for empty_token in ("", None):
+			self.assertFalse(
+				OAuthWebRequestValidator().validate_bearer_token(empty_token, [], frappe._dict())
+			)
+
 
 def make_bearer_token(access_token: str, refresh_token: str | None, client: str | None = None):
 	return frappe.get_doc(
