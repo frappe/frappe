@@ -105,6 +105,8 @@ companion off the apps screen; declaring your own rail costs nothing.
    after migrate and app installs. Example: `flow_agents = ["myapp.ai.agents"]`.
 1. `flow_tools` - list of `@tool` functions. Flow saves each as a locked Flow Tool that any agent can use.
    Example: `flow_tools = ["myapp.ai.get_open_todos"]`.
+1. `flow_on_complete` - list of functions that code may pass as `on_complete` when it runs an agent.
+   Example: `flow_on_complete = ["myapp.ai.save_draft"]`.
 
 #### Notifications
 

@@ -8,6 +8,7 @@ import requests
 
 import frappe
 from frappe.flow.doctype.flow_model.flow_model import _detect_context_window, get_provider_models
+from frappe.handler import run_doc_method
 from frappe.tests import IntegrationTestCase
 
 
@@ -78,6 +79,21 @@ class TestFlowModelValidation(IntegrationTestCase):
 		doc.model_id = "vertex_ai/gemini-x"
 		with self.assertRaisesRegex(frappe.ValidationError, "doesn't know the provider"):
 			doc.save()
+
+	def test_the_connection_is_tested_only_by_a_post(self):
+		doc = frappe.get_doc(_model()).insert()
+		for http_method, allowed in (("GET", False), ("POST", True)):
+			with (
+				self.subTest(http_method),
+				patch("frappe.flow.lib.model.ping_model") as ask,
+				patch.object(frappe.local, "request", frappe._dict(method=http_method), create=True),
+			):
+				if allowed:
+					run_doc_method("test_connection", dt=doc.doctype, dn=doc.name)
+				else:
+					with self.assertRaises(frappe.PermissionError):
+						run_doc_method("test_connection", dt=doc.doctype, dn=doc.name)
+				self.assertEqual(ask.called, allowed)
 
 	def test_extra_params_go_with_every_call_and_clear_to_empty(self):
 		doc = frappe.get_doc(_model(extra_params='{"provider": {"zdr": true}}')).insert()

@@ -356,19 +356,8 @@ class TestFlowAgentClientTools(IntegrationTestCase):
 			self.assertEqual(names(), (["read_records"], []))
 
 	def test_each_enabled_tool_travels_as_its_kind(self):
-		frappe.get_doc(
-			{
-				"doctype": "Flow Tool",
-				"title": "Helpdesk Ticket",
-				"slug": "helpdesk_ticket",
-				"type": "Server",
-				"description": "Fetch a ticket.",
-				"is_system_generated": 1,
-			}
-		).insert()
 		for name in ("update_memory", "read", "grep", "subagent"):
 			self.agent_doc.append("tools", {"tool": f"frappe/{name}"})
-		self.agent_doc.append("tools", {"tool": "helpdesk_ticket"})
 		self.agent_doc.save()
 
 		config = self.agent_doc.session_tool_config()
@@ -379,19 +368,16 @@ class TestFlowAgentClientTools(IntegrationTestCase):
 		self.assertEqual(config["client_tools"][0]["type"], "function")
 		self.assertIn("properties", config["client_tools"][0]["function"]["parameters"])
 		self.assertEqual(config["confirm_tools"], ["execute"])
-		self.assertEqual(
-			(config["tools"], config["extension_tools"]),
-			(["read", "grep", "subagent"], ["helpdesk_ticket"]),
-		)
+		self.assertEqual((config["tools"], config["extension_tools"]), (["read", "grep", "subagent"], []))
 		self.assertIn("Use read, grep to inspect", config["system_prompt"])
 
-		for name in ("frappe/read_records", "frappe/grep", "helpdesk_ticket"):
+		for name in ("frappe/read_records", "frappe/grep"):
 			frappe.db.set_value("Flow Tool", name, "enabled", 0)
 		config = self.agent_doc.session_tool_config()
 		self.assertEqual(
 			[tool["function"]["name"] for tool in config["client_tools"]], ["execute", "update_memory"]
 		)
-		self.assertEqual((config["tools"], config["extension_tools"]), (["read", "subagent"], []))
+		self.assertEqual(config["tools"], ["read", "subagent"])
 
 		frappe.db.set_value("Flow Tool", "frappe/read", "enabled", 0)
 		config = self.agent_doc.session_tool_config()
@@ -409,7 +395,7 @@ class TestFlowAgentClientTools(IntegrationTestCase):
 				"description": "Another app's.",
 				"is_system_generated": 1,
 			}
-		).insert()
+		).insert(ignore_permissions=True)
 		self.agent_doc.append("tools", {"tool": "other_app/read_records"})
 		self.agent_doc.save()
 		names = [tool.name for tool in self.agent_doc.client_tools()]

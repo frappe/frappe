@@ -25,6 +25,7 @@ from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.core.utils import html2text
 from frappe.email import sendmail
 from frappe.utils.background_jobs import enqueue
+from frappe.utils.data import escape_html
 from frappe.utils.inplacevar import protected_inplacevar
 from frappe.utils.print_utils import _print_format_doc_or_none
 from frappe.utils.safe_exec import (
@@ -184,6 +185,18 @@ def _readable_attachment(attachment: dict) -> dict:
 		attachment["print_format"] = print_format.name if print_format else "Standard"
 		attachment.pop("doc", None)  # print the checked record itself
 	return attachment
+
+
+def _plain_msgprint(
+	msg: Any,
+	title: Any = None,
+	raise_exception: Any = False,
+	*args: Any,
+	realtime: bool = False,
+	**kwargs: Any,
+):
+	"""frappe.msgprint with plain text only: no title, buttons or styling."""
+	frappe.msgprint(escape_html(str(msg)), raise_exception=raise_exception, realtime=realtime)
 
 
 def _permissioned_get_list(doctype, *args, **kwargs):
@@ -347,7 +360,7 @@ def get_flow_safe_globals(*, tool_context: ToolContext | None = None) -> Namespa
 			else _gated_sendmail,
 			log=frappe.log,
 			log_error=safer_log_error,
-			msgprint=frappe.msgprint,
+			msgprint=_plain_msgprint,
 			throw=frappe.throw,
 			errprint=frappe.errprint,
 			bold=frappe.bold,

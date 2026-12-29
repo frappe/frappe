@@ -334,3 +334,4 @@ frappe.patches.v17_0.add_reference_index_to_integration_request
 frappe.patches.v17_0.set_flow_agent_chat_access
 frappe.patches.v17_0.rename_flow_session_guest_token
 frappe.patches.v17_0.hash_user_api_secrets
+frappe.patches.v17_0.remove_flow_server_tools

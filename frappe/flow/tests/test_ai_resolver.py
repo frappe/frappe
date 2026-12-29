@@ -95,7 +95,7 @@ class TestResolveTool(IntegrationTestCase):
 		frappe.db.rollback()
 
 	def test_an_imported_tool_resolves_from_its_import_path(self):
-		doc = frappe.get_doc(_module_doc(background=1)).insert()
+		doc = frappe.get_doc(_module_doc(background=1)).insert(ignore_permissions=True)
 		with self.subTest("a Tool object"):
 			with patch("frappe.get_attr", return_value=_templated_weather):
 				runtime = doc.to_tool()
@@ -104,19 +104,15 @@ class TestResolveTool(IntegrationTestCase):
 			self.assertEqual(runtime.parameters, _templated_weather.parameters)
 			self.assertEqual(runtime.to_dict()["display_template"], "Checking the weather in {{ city }}")
 			self.assertEqual(runtime(city="Paris", ctx=CTX), "sunny in Paris")
-
-		with self.subTest("a plain callable"):
-			with patch("frappe.get_attr", return_value=_plain_callable):
-				runtime = doc.to_tool()
-			self.assertEqual(
-				runtime.parameters["properties"], {"city": {"type": "string"}, "days": {"type": "integer"}}
-			)
-			self.assertEqual(runtime.parameters["required"], ["city"])
 			self.assertTrue(runtime.background)
 
 		for label, attr, error in (
 			("a failed import", {"side_effect": ImportError("nope")}, "import"),
-			("not callable", {"return_value": 42}, "not a Tool or callable"),
+			(
+				"a function without @tool",
+				{"return_value": _plain_callable},
+				"not a function marked with @tool",
+			),
 		):
 			with (
 				self.subTest(label),

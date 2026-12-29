@@ -166,7 +166,12 @@ class Agent:
 
 	def run(self, input: str, *, on_complete: str | None = None) -> FlowRun:
 		"""Start `input` in a new session and return its Running Flow Run without waiting.
-		Once the run ends, Flow calls the function at the dotted path `on_complete` with it."""
+		Once the run ends, Flow calls the function at the dotted path `on_complete` with it;
+		its app lists it under the `flow_on_complete` hook."""
+		from frappe.flow.lib.session import validate_on_complete
+
+		if on_complete:
+			validate_on_complete(on_complete)
 		return self.new_session().chat(input, on_complete=on_complete)
 
 

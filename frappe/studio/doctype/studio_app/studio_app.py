@@ -352,6 +352,7 @@ class StudioApp(WebsiteGenerator):
 		so a failed build marks the job as failed instead of looking successful."""
 		from frappe.studio.build import StudioAppBuilder
 
+		validate_app_name(self.name)
 		StudioAppBuilder(
 			studio_app=self.name, is_standard=self.is_standard, frappe_app=self.frappe_app
 		).build()

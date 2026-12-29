@@ -26,6 +26,7 @@ from frappe.flow.lib.session import (
 	is_open_to_caller,
 	sync_with_retry,
 	throw_server_error,
+	validate_on_complete,
 )
 from frappe.model.document import Document
 from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
@@ -83,7 +84,7 @@ class FlowSession(Document):
 
 	def on_trash(self):
 		try:
-			_delete_server_session(self.name)
+			DaemonClient.delete_session_for_site(self.name)
 		except DaemonError as exc:
 			throw_server_error(exc)
 		_delete_runs([self.name])
@@ -214,7 +215,7 @@ class FlowSession(Document):
 		"""Start a turn and return its Running Flow Run, or the active run it joined.
 		`attachments` are File names whose content travels with this turn; with them, `input`
 		may be empty. Once the run ends, Flow calls the function at the dotted path
-		`on_complete` with it."""
+		`on_complete` with it; its app lists it under the `flow_on_complete` hook."""
 		from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import (
 			build_turn,
 			cleanup_indexed_files,
@@ -226,6 +227,9 @@ class FlowSession(Document):
 
 		if not (input or "").strip() and not attachments:
 			frappe.throw(_("Message is required."), title=_("Invalid Message"))
+		if on_complete:
+			# don't start the run if it isn't listed in the flow_on_complete hook
+			validate_on_complete(on_complete)
 		self._assert_can_run()
 		self.sync()
 		turn = build_turn(self, expand_skill_command(self.agent, input), attachments or [])
@@ -486,23 +490,13 @@ def _publish_access_notice(notice: dict[str, Any]) -> None:
 		redis.Redis.from_url(url).publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
 
 
-def _delete_server_session(name: str) -> None:
-	"""Drop the flow server's copy of a session; one it no longer has is fine."""
-	with DaemonClient.for_site() as client:
-		try:
-			client.delete_session(name)
-		except DaemonError as exc:
-			if exc.status != 404:
-				raise
-
-
 def _delete_server_sessions(names: list[str]) -> tuple[list[str], bool]:
 	"""Drop the flow server's copies of these chats. Return the ones it let go, and whether it
 	stopped answering. A chat with a run still going is kept for a later purge."""
 	deleted = []
 	for name in names:
 		try:
-			_delete_server_session(name)
+			DaemonClient.delete_session_for_site(name)
 		except DaemonError as exc:
 			if exc.status == 409:
 				continue

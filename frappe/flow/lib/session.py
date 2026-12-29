@@ -286,12 +286,21 @@ def call_on_complete(session: FlowSession) -> None:
 		frappe.db.set_value("Flow Run", name, "on_complete", None, update_modified=False)
 		frappe.db.savepoint(ON_COMPLETE_SAVEPOINT)
 		try:
+			validate_on_complete(on_complete)
 			frappe.get_attr(on_complete)(frappe.get_doc("Flow Run", name))
 		except Exception:
 			frappe.db.rollback(save_point=ON_COMPLETE_SAVEPOINT)
 			frappe.log_error(
 				title="Flow Run on_complete failed", reference_doctype="Flow Run", reference_name=name
 			)
+
+
+def validate_on_complete(path: str) -> None:
+	if path not in frappe.get_hooks("flow_on_complete"):
+		frappe.throw(
+			_("List {0} under <code>flow_on_complete</code> in your app's hooks.py.").format(path),
+			title=_("Unknown Function"),
+		)
 
 
 def _latest_run(session_name: str) -> FlowRun | None:

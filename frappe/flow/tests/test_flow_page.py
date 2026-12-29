@@ -101,3 +101,11 @@ class TestFlowPage(IntegrationTestCase):
 		self.assertNotIn("flow_launcher", self._page("/desk/user"))
 		frappe.set_user(manager)
 		self.assertIn("flow_launcher", self._page("/desk/user"))
+
+	def test_neither_the_page_nor_the_launcher_shows_while_flow_is_off(self):
+		self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
+		self.assertIn("flow_launcher", self._page("/desk/user"))
+		with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+			self.assertNotIn("flow_launcher", self._page("/desk/user"))
+			with self.assertRaisesRegex(frappe.PermissionError, "turned off"):
+				index.get_context(frappe._dict())
