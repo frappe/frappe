@@ -81,7 +81,7 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 	setup_url_field() {
 		this.$wrapper.find(".control-input").append(
 			`<span class="link-btn">
-				<a class="btn-open no-decoration" tabindex="-1" title="${__("Open Link")}" target="_blank">
+				<a class="btn-open no-decoration" tabindex="-1" title="${this.get_open_link_title()}" target="_blank">
 					${frappe.utils.icon("link", "sm")}
 				</a>
 			</span>`
@@ -128,6 +128,22 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 			setTimeout(() => {
 				this.$link.toggle(false);
 			}, 500);
+		});
+
+		this.setup_open_link_shortcut();
+	}
+
+	get_open_link_title() {
+		return __("Open Link ({0})", [frappe.ui.keys.get_shortcut_label("ctrl+enter")]);
+	}
+
+	setup_open_link_shortcut() {
+		this.$input.on("keydown", (e) => {
+			if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+			if (this.autocomplete_open || !this.$link.is(":visible")) return;
+			if (this.$input.closest(".modal").length) return;
+			e.preventDefault();
+			this.$link_open[0].click();
 		});
 	}
 
