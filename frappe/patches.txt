@@ -197,7 +197,7 @@ execute:frappe.reload_doc("desk", "doctype", "Form Tour")
 execute:frappe.delete_doc('Page', 'recorder', ignore_missing=True, force=True)
 frappe.patches.v14_0.modify_value_column_size_for_singles
 frappe.integrations.doctype.oauth_bearer_token.patches.clear_old_tokens
-frappe.patches.v16_0.hash_oauth_bearer_tokens
+frappe.patches.v16_0.hash_oauth_bearer_tokens # 2026-12-29
 execute:frappe.db.truncate("Desktop Icon")
 frappe.patches.v16_0.merge_studio_into_frappe
 frappe.patches.v16_0.merge_flow_into_frappe
