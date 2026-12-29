@@ -27,8 +27,9 @@ from frappe.mcp import access as mcp_access
 from frappe.oauth import (
 	OAuthWebRequestValidator,
 	generate_json_error_response,
+	get_oauth_claims,
 	get_server_url,
-	get_userinfo,
+	is_sign_in_allowed,
 )
 from frappe.rate_limiter import rate_limit
 from frappe.sessions import get_csrf_token
@@ -70,6 +71,19 @@ def encode_params(params):
 	return urlencode(params, quote_via=quote)
 
 
+def get_access_denied_url(credentials: dict) -> str:
+	return add_params_to_uri(
+		credentials["redirect_uri"],
+		AccessDeniedError(state=credentials["state"]).twotuples,
+		fragment=credentials["response_type"] != "code",
+	)
+
+
+def redirect_with_access_denied(credentials: dict) -> None:
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = get_access_denied_url(credentials)
+
+
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
 def approve(*args, **kwargs):
 	r = frappe.request
@@ -79,6 +93,9 @@ def approve(*args, **kwargs):
 			scopes,
 			frappe.flags.oauth_credentials,
 		) = get_oauth_server().validate_authorization_request(r.url, r.method, r.get_data(), r.headers)
+
+		if not is_sign_in_allowed(frappe.session.user, frappe.flags.oauth_credentials["client_id"]):
+			return redirect_with_access_denied(frappe.flags.oauth_credentials)
 
 		headers, _body, _status = get_oauth_server().create_authorization_response(
 			uri=frappe.flags.oauth_credentials["redirect_uri"],
@@ -123,6 +140,9 @@ def authorize(**kwargs):
 				frappe.flags.oauth_credentials,
 			) = get_oauth_server().validate_authorization_request(r.url, r.method, r.get_data(), r.headers)
 
+			if not is_sign_in_allowed(frappe.session.user, frappe.flags.oauth_credentials["client_id"]):
+				return redirect_with_access_denied(frappe.flags.oauth_credentials)
+
 			skip_auth = frappe.get_cached_value(
 				"OAuth Client",
 				frappe.flags.oauth_credentials["client_id"],
@@ -155,12 +175,7 @@ def authorize(**kwargs):
 					scopes.remove("openid")
 					scopes.extend(["Full Name", "Email", "User Image", "Roles"])
 
-				credentials = frappe.flags.oauth_credentials
-				failure_url = add_params_to_uri(
-					credentials["redirect_uri"],
-					AccessDeniedError(state=credentials["state"]).twotuples,
-					fragment=credentials["response_type"] != "code",
-				)
+				failure_url = get_access_denied_url(frappe.flags.oauth_credentials)
 
 				# Show Allow/Deny screen.
 				response_html_params = frappe._dict(
@@ -338,8 +353,7 @@ def introspect_token(token: str, token_type_hint: str | None = None):
 		)
 
 		if "openid" in bearer_token.scopes:
-			user = frappe.get_cached_doc("User", bearer_token.user)
-			userinfo = get_userinfo(user)
+			userinfo = get_oauth_claims(bearer_token.user, bearer_token.client)
 			if userinfo.sub:
 				token_response.update(userinfo)
 

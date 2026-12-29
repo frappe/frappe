@@ -27,10 +27,10 @@ from frappe.core.doctype.user.user import User, generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
 from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.tests.test_api import FrappeAPITestCase
+from frappe.tests.test_api import FrappeAPITestCase, make_request
 from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-from frappe.utils import get_datetime, get_site_url, get_url, get_user_by_email, now
+from frappe.utils import get_datetime, get_site_url, get_test_client, get_url, get_user_by_email, now
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.logging import get_log_db, log_table
 from frappe.utils.password import check_password
@@ -55,6 +55,11 @@ def init_request_user(site, sites_path):
 		return frappe.session.user
 	finally:
 		frappe.destroy()
+
+
+def refuse_sign_in(user, client):
+	assert client is None
+	frappe.throw("Account suspended", frappe.AuthenticationError)  # nosemgrep
 
 
 class TestAuth(IntegrationTestCase):
@@ -428,6 +433,26 @@ class TestAuth(IntegrationTestCase):
 
 			frappe.db.set_value("Role", "System Manager", "home_page", "todo")
 			self.assertEqual(home_page_after_login(), "todo")
+
+	def test_validate_sign_in_hook_refuses_a_session(self):
+		def login():
+			return make_request(
+				get_test_client().post,
+				args=("/api/method/login",),
+				kwargs={"json": {"usr": self.test_user_email, "pwd": self.test_user_password}},
+				site=frappe.local.site,
+			)
+
+		sessions = frappe.db.count("Sessions", {"user": self.test_user})
+
+		with self.patch_hooks({"validate_sign_in": [f"{__name__}.refuse_sign_in"]}):
+			response = login()
+			self.assertEqual(response.status_code, 401)
+			self.assertIn("Account suspended", response.text)
+
+		self.assertEqual(frappe.db.count("Sessions", {"user": self.test_user}), sessions)
+
+		self.assertEqual(login().status_code, 200)
 
 	def test_login_link_is_for_the_user_with_that_email(self):
 		from urllib.parse import parse_qs, urlparse

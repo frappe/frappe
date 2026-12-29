@@ -629,6 +629,93 @@ class TestOAuth20(FrappeRequestTestCase):
 		decoded_token = self.decode_id_token(bearer_token.get("id_token"))
 		self.assertEqual(decoded_token["email"], "test@example.com")
 
+	def authorize(self, method="authorize", **params):
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		query = encode_params(
+			{
+				"client_id": self.client_id,
+				"scope": self.scope,
+				"response_type": "code",
+				"redirect_uri": self.redirect_uri,
+				**params,
+			}
+		)
+		send = self.get if method == "authorize" else self.post
+		response = send(f"/api/method/frappe.integrations.oauth2.{method}?{query}", {})
+		return parse_qs(urlparse(response.location).query)
+
+	def refresh(self, refresh_token):
+		return self.post(
+			"/api/method/frappe.integrations.oauth2.get_token",
+			headers=self.get_client_auth_headers(),
+			data={"grant_type": "refresh_token", "refresh_token": refresh_token},
+		)
+
+	def test_validate_sign_in_hook_refuses_codes_and_tokens(self):
+		update_client_for_auth_code_grant(self.client_id)
+		bearer_token = self.get_bearer_token()
+		code = self.get_authorization_code()
+
+		with self.patch_hooks({"validate_sign_in": [f"{__name__}.refuse_oauth_clients"]}):
+			for skip_authorization in (1, 0):
+				self.oauth_client.reload().db_set("skip_authorization", skip_authorization, commit=True)
+				query = self.authorize(state="opaque")
+				self.assertEqual(query, {"error": ["access_denied"], "state": ["opaque"]})
+			query = self.authorize("approve", state="opaque")
+			self.assertEqual(query, {"error": ["access_denied"], "state": ["opaque"]})
+
+			exchanged = self.post(
+				"/api/method/frappe.integrations.oauth2.get_token",
+				headers=self.get_client_auth_headers(),
+				data={
+					"grant_type": "authorization_code",
+					"code": code,
+					"redirect_uri": self.redirect_uri,
+				},
+			)
+			refreshed = self.refresh(bearer_token["refresh_token"])
+
+			for response in (exchanged, refreshed):
+				self.assertEqual(response.json.get("error"), "invalid_grant")
+				self.assertNotIn("Account closed", response.text)
+
+		self.assertIn("code", self.authorize("approve"))
+		self.assertTrue(self.refresh(bearer_token["refresh_token"]).json.get("access_token"))
+
+	def test_get_oauth_claims_hook_replaces_claims(self):
+		update_client_for_auth_code_grant(self.client_id)
+		expected = {"sub": f"person-{self.client_id}", "email": "person@example.com"}
+
+		with self.patch_hooks({"get_oauth_claims": [f"{__name__}.person_claims"]}):
+			bearer_token = self.get_bearer_token()
+			id_token = self.decode_id_token(bearer_token["id_token"])
+			userinfo = self.get(
+				"/api/method/frappe.integrations.oauth2.openid_profile",
+				headers={"Authorization": f"Bearer {bearer_token['access_token']}"},
+			).json
+			introspection = self.introspect(
+				bearer_token["access_token"], headers=self.get_client_auth_headers()
+			).json
+
+			for claims in (id_token, userinfo, introspection):
+				self.assertEqual({key: claims.get(key) for key in expected}, expected)
+				self.assertEqual(claims["iss"], frappe.utils.get_url())
+				self.assertNotIn("roles", claims)
+
+			self.assertIn("code", self.authorize(id_token_hint=bearer_token["id_token"]))
+
+		self.assertNotIn("code", self.authorize(id_token_hint=bearer_token["id_token"]))
+
+	def test_id_token_hint_matches_the_session_user(self):
+		update_client_for_auth_code_grant(self.client_id)
+		id_token = self.get_bearer_token()["id_token"]
+
+		self.assertIn("code", self.authorize(id_token_hint=id_token))
+
+		self._sid = None
+		with patch(f"{__name__}.get_user_by_email", return_value="Administrator"):
+			self.assertNotIn("code", self.authorize(id_token_hint=id_token))
+
 	def test_invalid_refresh_token_does_not_leak_lookup(self):
 		# The request thread needs to see the client created in setUp.
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
@@ -1140,6 +1227,15 @@ class TestOAuth20(FrappeRequestTestCase):
 			algorithms=["HS256"],
 			options={"verify_signature": True, "require": ["exp", "iat", "aud"]},
 		)
+
+
+def refuse_oauth_clients(user, client):
+	if client:
+		frappe.throw("Account closed")  # nosemgrep
+
+
+def person_claims(user, client, claims):
+	return {"sub": f"person-{client}", "email": "person@example.com", "iss": "https://other.example.com"}
 
 
 def check_valid_openid_response(access_token=None, client: "FrappeRequestTestCase" = None):
