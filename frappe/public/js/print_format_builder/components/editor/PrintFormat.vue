@@ -274,7 +274,6 @@ let page_number_style = computed(() => {
 	const style = { position: "absolute" };
 	if (pn.includes("Top")) {
 		style.top = margin_top / 2 + "mm";
-		style.transform = "translateY(-50%)";
 	}
 	if (pn.includes("Bottom")) {
 		style.bottom = margin_bottom / 2 + "mm";

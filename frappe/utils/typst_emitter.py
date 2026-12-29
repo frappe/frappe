@@ -1027,8 +1027,8 @@ class TypstEmitter:
 			return self._image(df)
 		if fieldtype == "Attach Image" or df.get("renderer") == "AttachImage":
 			return self._data_field(section, df, value_markup=self._image(df))
-		if fieldtype == "Signature":
-			name = self._embed_image(self.doc.get(df.get("fieldname")))
+		if fieldtype == "Signature" or df.get("renderer") == "Signature":
+			name = self._embed_image(df.get("_value") or self.doc.get(df.get("fieldname")))
 			# Chrome prints the signature at its pixel size; without this, Typst prints it a third larger
 			image = f'#scale({PX_TO_PT:.0%}, reflow: true, image("{name}"))' if name else ""
 			return self._data_field(section, df, value_markup=image)

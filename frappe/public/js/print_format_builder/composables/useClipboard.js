@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { clone_plain, read_json, write_json } from "../utils";
-import { layout_nodes } from "../layout";
+import { fields_outside, layout_nodes } from "../layout";
 
 const CLIPBOARD_KEY = "pfb_clipboard";
 
@@ -36,7 +36,7 @@ export function useClipboard({ selection, layout, insert_section, insert_field }
 	}
 	function copy_selection() {
 		if (is_multi_select.value) {
-			const nodes = [...layout_nodes(layout.value)];
+			const nodes = fields_outside([...layout_nodes(layout.value)], selected_sections.value);
 			set_clipboard({
 				type: "selection",
 				fields: clone_plain(nodes.filter((n) => selected_fields.value.includes(n))),

@@ -41,10 +41,13 @@ frappe.ui.form.on("Print Format", {
 			frm.enable_save();
 		}
 
-		if (frm.doc.standard === "Yes" && frappe.session.user !== "Administrator") {
+		if (
+			frm.doc.standard === "Yes" &&
+			(frappe.session.user !== "Administrator" || !frappe.boot.developer_mode)
+		) {
 			frm.set_intro(__("Please duplicate this to make changes"));
 		}
-		frm.trigger("render_buttons").then(() => frm.trigger("render_convert_button"));
+		frm.trigger("render_buttons").then(() => frm.trigger("render_extra_buttons"));
 		frm.toggle_display("standard", frappe.boot.developer_mode);
 		frm.trigger("hide_absolute_value_field");
 	},
@@ -113,7 +116,11 @@ frappe.ui.form.on("Print Format", {
 				});
 		}
 	},
-	render_convert_button: function (frm) {
+	render_extra_buttons: function (frm) {
+		if (!frm.is_new() && frm.doc.standard === "Yes" && !frappe.boot.developer_mode) {
+			frm.remove_custom_button(__("Edit Format"));
+			frm.add_custom_button(__("Duplicate"), () => frm.copy_doc());
+		}
 		if (frm.is_new() || !frm.doc.print_designer || !frappe.user.has_role("System Manager")) {
 			return;
 		}
@@ -130,7 +137,7 @@ frappe.ui.form.on("Print Format", {
 		if (frm.doc.custom_format) {
 			frm.set_value("print_format_builder_beta", 0);
 		}
-		frm.trigger("render_buttons").then(() => frm.trigger("render_convert_button"));
+		frm.trigger("render_buttons").then(() => frm.trigger("render_extra_buttons"));
 	},
 	doc_type: function (frm) {
 		frm.trigger("hide_absolute_value_field");

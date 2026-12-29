@@ -235,9 +235,9 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertLess(html.find("@media screen"), html.find("padding: 20mm"))
 
 	def test_top_page_number_sits_above_the_page_margin(self):
-		"""A top page number renders flush to the page edge, not below margin_top.
-		The header markup absorbs the margin (padding on everything after the page
-		number) and flags it so browser.py drops the header page's own marginTop —
+		"""A top page number renders in the middle of margin_top, not below it.
+		The header markup absorbs the margin (half above the page number, half
+		below) and flags it so browser.py drops the header page's own marginTop —
 		otherwise the margin would be applied twice and the body would shift."""
 		from unittest.mock import patch
 
@@ -257,13 +257,13 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 		top = chrome_options(page_number="Top Left")
 		self.assertTrue(top["options"]["header-includes-top-margin"])
-		self.assertIn("padding-top:12.0mm", top["html"])
+		self.assertIn("padding:6.0mm 0", top["html"])
 
 		# No letterhead and no header template: the page number is still the only
 		# thing above the margin, so the margin must still be reserved below it.
 		bare = chrome_options(page_number="Top Left", letterhead=False)
 		self.assertTrue(bare["options"]["header-includes-top-margin"])
-		self.assertIn("padding-top:12.0mm", bare["html"])
+		self.assertIn("padding:6.0mm 0", bare["html"])
 
 		# repeat_header_footer off routes page numbers through the minimal overlay.
 		no_repeat = chrome_options(page_number="Top Left", repeat_header_footer=0)

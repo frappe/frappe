@@ -58,7 +58,15 @@
 							@keydown.space.self.prevent="$event.currentTarget.click()"
 							@click="add_to_layout(element)"
 						>
-							<span class="pfb-field-label">{{ element.label }}</span>
+							<span
+								class="pfb-field-label"
+								:class="{ 'pfb-field-label--match': element.matched_column }"
+								>{{
+									element.matched_column
+										? `${element.label} › ${element.matched_column}`
+										: element.label
+								}}</span
+							>
 							<span class="pfb-field-type">{{ element.fieldtype }}</span>
 						</div>
 					</template>
@@ -148,7 +156,7 @@
 							:name="snip.name"
 							:desc="grp.desc"
 							:title="__('Drag into the layout, or click to insert')"
-							@click="store.insert_snippet(snip.name)"
+							@click="add_snippet(snip)"
 						>
 							<template #action>
 								<button
@@ -551,7 +559,9 @@ function add_to_layout(df) {
 	const selected_field = store.selected_field.value;
 	const column = selected_field && !selected_field.remove && column_of(lv, selected_field);
 	if (column) {
-		column.fields.splice(column.fields.indexOf(selected_field) + 1, 0, clone_field(df));
+		const index = column.fields.indexOf(selected_field) + 1;
+		column.fields.splice(index, 0, clone_field(df));
+		select_field(column.fields[index]);
 		return;
 	}
 
@@ -569,6 +579,7 @@ function add_to_layout(df) {
 	const last_column = target_section.columns.slice(-1)[0];
 	if (!last_column) return;
 	last_column.fields.push(clone_field(df));
+	select_field(last_column.fields.at(-1));
 }
 
 function build_field(df) {
@@ -741,16 +752,27 @@ function clone_section_block(block) {
 
 function add_section_block(block) {
 	if (!layout.value) return;
-	if (block.fieldname !== "page_break") return store.insert_section(new_section());
-	const { sections } = layout.value;
-	const selected =
-		store.selected_section.value || section_of(layout.value, store.selected_field.value);
-	store.set_page_break(sections.includes(selected) ? selected : sections.at(-1));
+	if (block.fieldname === "page_break") {
+		const { sections } = layout.value;
+		const selected =
+			store.selected_section.value || section_of(layout.value, store.selected_field.value);
+		return store.set_page_break(sections.includes(selected) ? selected : sections.at(-1));
+	}
+	store.insert_section(new_section());
+	select_section(store.selected_section.value);
+}
+
+function add_snippet(snip) {
+	store.insert_snippet(snip.name);
+	store.scroll_target.value = store.selected_field.value || store.selected_section.value;
 }
 
 // ── computed: field groups (by section break labels) ────────
 let field_groups = computed(() => {
-	const q = search_text.value.toLowerCase();
+	const q = search_text.value.trim().toLowerCase();
+	const matches = (df) =>
+		(df.fieldname || "").toLowerCase().includes(q) ||
+		(df.label || "").toLowerCase().includes(q);
 
 	// the document's own fields sit under its name, the way a section break names its own
 	const groups = [{ label: meta.value.name, fields: [] }];
@@ -777,14 +799,24 @@ let field_groups = computed(() => {
 		if (df.fieldtype === "Column Break") continue;
 		if (!is_printable_docfield(df)) continue;
 
-		if (q) {
-			const match =
-				(df.fieldname || "").toLowerCase().includes(q) ||
-				(df.label || "").toLowerCase().includes(q);
-			if (!match) continue;
+		const field = build_field(df);
+		if (!matches(df)) {
+			if (df.fieldtype !== "Table") continue;
+			const columns = (frappe.get_meta(df.options)?.fields || []).filter(
+				(col) => is_printable_docfield(col) && matches(col)
+			);
+			const column = columns.find((col) => col.label?.toLowerCase() === q) || columns[0];
+			if (!column) continue;
+			field.matched_column = column.label || column.fieldname;
+			if (!field.table_columns.some((col) => col.fieldname === column.fieldname)) {
+				field.table_columns.push({
+					...pluck(column, ["label", "fieldname", "fieldtype", "options"]),
+					width: 10,
+				});
+			}
 		}
 
-		current.fields.push(build_field(df));
+		current.fields.push(field);
 	}
 
 	return groups.filter((g) => g.fields.length);
@@ -974,6 +1006,10 @@ function handle_slash_key(e) {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-weight: var(--weight-regular);
+}
+
+.pfb-field-label--match {
+	white-space: normal;
 }
 
 .pfb-field-type {

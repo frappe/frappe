@@ -1071,18 +1071,18 @@ class PrintFormatGenerator:
 			self.layout or {}, kind, cint(self.print_settings.get("repeat_header_footer")), in_preview
 		)
 
-	def _reserve_top_margin(self, html: str) -> str:
-		"""Reserve the page's top margin *below* the page number.
+	def _reserve_top_margin(self, page_no_html: str) -> str:
+		"""Reserve half of the page's top margin above the page number and half below.
 
 		browser.py then drops the header page's own ``marginTop`` (via the
-		``header-includes-top-margin`` option), so the number sits flush to the
-		paper edge while everything after it keeps the configured margin.
+		``header-includes-top-margin`` option), so the number sits inside the
+		margin while everything after it keeps its place.
 		"""
 		top_margin = float(self.print_format.margin_top or 0)
 		if not top_margin:
-			return html
+			return page_no_html
 		self._header_absorbs_top_margin = True
-		return f'<div style="padding-top:{top_margin}mm">{html}</div>'
+		return f'<div style="padding:{top_margin / 2}mm 0">{page_no_html}</div>'
 
 	def _render_page_no_overlay(self, kind: str) -> str | None:
 		"""Return only the page-number HTML for kind ('header'/'footer'), or None."""
@@ -1094,7 +1094,7 @@ class PrintFormatGenerator:
 		page_no_html = self._page_number_html(page_pos)
 		if not is_header:
 			return page_no_html
-		return page_no_html + self._reserve_top_margin("")
+		return self._reserve_top_margin(page_no_html)
 
 	def _render_overlay(self, kind: str, with_page_no: bool = True, show_on: str | None = None) -> str | None:
 		"""Render letterhead, layout.header/footer, and page number for the Chrome overlay.
@@ -1124,7 +1124,7 @@ class PrintFormatGenerator:
 		parts = []
 		body_parts = []
 		if is_header and page_no_html:
-			parts.append(page_no_html)
+			parts.append(self._reserve_top_margin(page_no_html))
 		if letterhead_html:
 			body_parts.append(
 				'<div class="letter-head">' + frappe.render_template(letterhead_html, ctx) + "</div>"
@@ -1150,8 +1150,6 @@ class PrintFormatGenerator:
 		if not is_header and page_no_html:
 			body_parts.append(page_no_html)
 
-		if is_header and page_no_html:
-			body_parts = [self._reserve_top_margin("\n".join(body_parts))]
 		parts.extend(body_parts)
 
 		# Jinja branches can leave a tag open; unbalanced, the PDF parser folds the body into the overlay.
@@ -1455,7 +1453,7 @@ class PrintFormatGenerator:
 		fieldtype = df.get("fieldtype", "Data")
 		df["renderer"] = self._FIELD_RENDERERS.get(fieldtype) or fieldtype.replace(" ", "")
 		df["section"] = section
-		self.prepare_html(df)
+		self.prepare_html(df, section)
 		self.prepare_barcode(df)
 		self.prepare_linked_field(df)
 		self.prepare_static_text(df)
@@ -1501,12 +1499,53 @@ class PrintFormatGenerator:
 				kept.append(row)
 		df["_rows"] = kept
 
-	def prepare_html(self, df):
-		if df.get("renderer") == "HTML" and not df.get("_hidden"):
-			rendered = frappe.render_template(  # nosemgrep: frappe-semgrep-rules.rules.security.frappe-ssti
-				df.get("html") or "", self.jinja_context
-			)
+	def prepare_html(self, df, section):
+		if df.get("renderer") not in ("HTML", "FieldTemplate"):
+			return
+		if df.get("_hidden") or section.get("_hidden"):
+			return
+		if df["renderer"] == "HTML":
+			rendered = self._render_block(df.get("html") or "", self.jinja_context, df, section)
 			df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
+			return
+		template = frappe.db.get_value(
+			"Print Format Field Template",
+			df.get("field_template"),
+			["template", "template_file", "standard"],
+			as_dict=True,
+		)
+		if template:
+			source = template.template_file if template.standard else template.template
+			context = {"doc": self.doc, "copy_label": self.jinja_context["copy_label"]}
+			df["_html"] = self._render_block(source or "", context, df, section)
+
+	def _render_block(self, template, context, df, section):
+		from frappe.utils.jinja import get_jenv, get_template, guess_is_path, safe_render_flags
+
+		messages = len(frappe.local.message_log)
+		try:
+			if guess_is_path(template):
+				compiled = get_template(template)
+			elif ".__" in template:
+				frappe.throw(_("Illegal template"))
+			else:
+				compiled = get_jenv().from_string(template)
+			with safe_render_flags():
+				return compiled.render(context)
+		except Exception as e:
+			if hasattr(e, "http_status_code"):
+				raise
+			del frappe.local.message_log[messages:]
+			frappe.log_error(title=f"Print format block failed: {self.print_format.name}", defer_insert=True)
+			block = df.get("label") or df.get("field_template") or df.get("fieldname") or _("HTML")
+			if section.get("label"):
+				block = _("{0} in {1}").format(block, section["label"])
+			frappe.throw(
+				_("{0} has a mistake: {1}").format(
+					frappe.bold(frappe.utils.escape_html(block)), frappe.utils.escape_html(str(e)[:300])
+				),
+				title=_("Print Format Error"),
+			)
 
 	def prepare_barcode(self, df):
 		"""Draw Barcode layout elements on the server, so every renderer prints them."""
@@ -1552,9 +1591,16 @@ class PrintFormatGenerator:
 			df["renderer"] = "AttachImage"
 			df["_value"] = value
 			return
+		if target_df.fieldtype == "Signature":
+			df["renderer"] = "Signature"
+			df["_value"] = value
+			return
 		if target_df.fieldtype in ("Code", "JSON"):
 			df["renderer"] = "Code"
 			df["_value"] = value
+			return
+		if target_df.fieldtype == "Check" and (value or df.get("show_empty")):
+			df["_value"] = _("Yes") if value else _("No")
 			return
 		df["options"] = target_df.options
 		df["_value"] = frappe.format_value(value, df=target_df, doc=self.doc)

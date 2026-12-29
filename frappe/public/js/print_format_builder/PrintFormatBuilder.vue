@@ -390,7 +390,10 @@ function handle_keydown(e) {
 	if (e.ctrlKey || e.metaKey) {
 		if (e.key === "z" || e.key === "Z" || e.key === "y") {
 			// rich text editors and dialogs keep their own undo
-			if (is_typing_context()) return;
+			const el = document.activeElement;
+			const is_switch_or_slider =
+				el?.matches("[type=checkbox], [type=range]") && !el.closest(".modal");
+			if (is_typing_context() && !is_switch_or_slider) return;
 			e.preventDefault();
 			if (e.key === "y" || e.shiftKey) $store.redo();
 			else $store.undo();
@@ -577,6 +580,7 @@ const doc_picker_df = computed(() => {
 	if (!meta || $store.needs_setup.value) return null;
 	return {
 		fieldname: "preview_doc",
+		label: __("Record"),
 		fieldtype: "Link",
 		options: meta.name,
 		placeholder: __("Pick a {0} to preview...", [__(meta.name)]),
@@ -639,10 +643,6 @@ onMounted(() => {
 
 	$store.fetch().then(() => {
 		nextTick(observe_canvas);
-		if ($store.print_format.value?.custom_format) {
-			frappe.set_route("Form", "Print Format", props.print_format_name);
-			return;
-		}
 		if (!$store.layout.value) {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();

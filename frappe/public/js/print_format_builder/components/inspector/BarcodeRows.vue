@@ -23,7 +23,6 @@
 	<SizeRow
 		:label="__('Size')"
 		:min="40"
-		:max="500"
 		:fallback="selected_field.barcode_format === 'QR' ? 130 : 200"
 		:model-value="selected_field.width"
 		@update:model-value="(v) => (selected_field.width = v)"

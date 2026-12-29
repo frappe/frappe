@@ -59,6 +59,7 @@
 	{%- elif doc.meta.is_submittable and doc.docstatus == 2 -%}
 	<div document-status="cancelled"><h4>{{ _("CANCELLED") }}</h4></div>
 	{%- endif -%}
+	{%- set own_css = (print_format.css or '') ~ (print_style.css or '' if print_style and not print_style.standard else '') ~ (letterhead.custom_css or '' if letterhead else '') -%}
 	{% for section in layout.sections %}
 	{%- if not section.get('_hidden') -%}
 	{#- Skip labelled sections where every data field is empty -#}
@@ -122,7 +123,10 @@
 		{%- set ns3.section_style = ns3.section_style + section.custom_style|string -%}
 	{%- endif -%}
 	<div class="section {{ resolve_class({'page-break': section.page_break, 'keep-together': section.keep_together}) }}{{ ' section--grid' if section.field_borders else '' }}{{ ' section--grid-' + section.grid_borders if section.field_borders and section.grid_borders else '' }}" data-section="{{ loop.index0 }}"{% if ns3.section_style %} style="{{ ns3.section_style|e }}"{% endif %}>
-		{% if section.label and section.show_label != 'hide' %}
+		{%- set has_label = section.label and section.show_label != 'hide' -%}
+		{%- set has_body = has_label and 'display' not in (section.custom_style or '')|string and 'section' not in own_css %}
+		{% if has_body %}<div class="section-body">{% endif %}
+		{% if has_label %}
 		<div class="section-label">{{ isolate_direction(_(section.label)|e) }}</div>
 		{% endif %}
 
@@ -148,6 +152,7 @@
 			</div>
 			{% endfor %}
 		</div>
+		{% if has_body %}</div>{% endif %}
 	</div>
 	{%- endif -%}
 	{%- endif -%}

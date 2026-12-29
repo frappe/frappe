@@ -1,6 +1,6 @@
 import { nextTick, ref } from "vue";
 
-const VERSION_FIELDS = [
+export const VERSION_FIELDS = [
 	"font",
 	"font_size",
 	"page_number",
