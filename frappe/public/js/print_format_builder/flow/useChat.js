@@ -77,6 +77,7 @@ export function useChat({ page, stored_session, on_session }) {
 	const models = ref([]);
 	const model = ref(null);
 	const starting = ref(false);
+	const switching_model = ref(false);
 
 	const socket = frappe.realtime.socket;
 	const steps = new Map();
@@ -358,8 +359,17 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	async function set_model(name) {
+		const previous = model.value;
 		model.value = name;
-		if (session.value) await api("set_model", { session: session.value, model: name });
+		if (!session.value) return;
+		switching_model.value = true;
+		try {
+			await api("set_model", { session: session.value, model: name });
+		} catch {
+			model.value = previous;
+		} finally {
+			switching_model.value = false;
+		}
 	}
 
 	async function stop() {
@@ -397,6 +407,7 @@ export function useChat({ page, stored_session, on_session }) {
 		partial,
 		running,
 		starting,
+		switching_model,
 		status,
 		replies,
 		approval,

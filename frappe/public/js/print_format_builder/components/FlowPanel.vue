@@ -149,6 +149,7 @@
 					class="form-control form-control-sm pfb-flow-model"
 					:value="model"
 					:title="__('Model')"
+					:disabled="busy || switching_model"
 					@change="chat.set_model($event.target.value)"
 				>
 					<option v-for="m in models" :key="m.name" :value="m.name">
@@ -170,7 +171,7 @@
 					data-variant="outline"
 					data-icon-button="true"
 					:title="__('Send')"
-					:disabled="!text.trim() || busy || Boolean(uploading) || Boolean(approval)"
+					:disabled="!text.trim() || cannot_send"
 					@click="send()"
 					v-html="frappe.utils.icon('arrow-up', 'sm')"
 				></button>
@@ -196,7 +197,18 @@ const chat = useChat({
 	stored_session: first_request.value ? null : read_json(chat_key),
 	on_session: (session) => write_json(chat_key, session),
 });
-const { turns, partial, running, starting, status, replies, approval, models, model } = chat;
+const {
+	turns,
+	partial,
+	running,
+	starting,
+	switching_model,
+	status,
+	replies,
+	approval,
+	models,
+	model,
+} = chat;
 
 const text = ref("");
 const files = ref([]);
@@ -207,6 +219,9 @@ const file_ref = ref(null);
 const uploading = ref(0);
 
 const sending = ref(false);
+const cannot_send = computed(
+	() => busy.value || switching_model.value || Boolean(uploading.value || approval.value)
+);
 const busy = computed(() => sending.value || running.value || starting.value);
 const attached = computed(() =>
 	page.value.blocks.filter((block) => !dropped.value.includes(block.label))
@@ -248,7 +263,7 @@ function pick(idea) {
 
 async function send(message = text.value) {
 	message = message.trim();
-	if (!message || busy.value || approval.value || uploading.value) return;
+	if (!message || cannot_send.value) return;
 	const sent = { text: text.value, files: files.value };
 	text.value = "";
 	files.value = [];
