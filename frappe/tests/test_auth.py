@@ -4,7 +4,9 @@ import datetime
 import inspect
 import time
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
+import pyotp
 import requests
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
@@ -13,10 +15,11 @@ import frappe
 from frappe.auth import LoginAttemptTracker, validate_api_key_secret, validate_auth
 from frappe.core.doctype.user.user import generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
-from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds
+from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, get_sessions_to_clear
 from frappe.tests.test_api import FrappeAPITestCase
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import get_datetime, get_site_url, now
+from frappe.twofactor import clear_default, get_otpsecret_for_, set_default
+from frappe.utils import add_days, get_datetime, get_site_url, get_test_client, getdate, now, today
 from frappe.utils.data import add_to_date
 from frappe.www.login import _generate_temporary_login_link, _send_login_link, send_login_link
 
@@ -204,6 +207,147 @@ class TestAuth(FrappeTestCase):
 		expiry_time = next(x for x in client.session.cookies if x.name == "sid").expires
 		current_time = datetime.datetime.now(tz=pytz.UTC).timestamp()
 		self.assertAlmostEqual(get_expiry_in_seconds(), expiry_time - current_time, delta=60 * 60)
+
+
+class TestPasswordReset(FrappeAPITestCase):
+	password = "Starting-password-42W"
+	update_method = "/api/method/frappe.core.doctype.user.user.update_password"
+
+	def setUp(self):
+		super().setUp()
+		self.TEST_CLIENT = get_test_client()
+		self.user = f"password-reset-{frappe.generate_hash(length=10)}@example.com"
+		enqueue = frappe.enqueue
+
+		# Contact jobs from a request can outlive the test user.
+		def enqueue_without_contact(method, *args, **kwargs):
+			if method == "frappe.core.doctype.user.user.create_contact" and kwargs["user"].name == self.user:
+				return
+			return enqueue(method, *args, **kwargs)
+
+		self.enterContext(patch("frappe.enqueue", enqueue_without_contact))
+		self.sendmail = self.enterContext(patch("frappe.sendmail", return_value=True))
+		self.all_role_2fa = frappe.db.get_value("Role", "All", "two_factor_auth")
+		frappe.get_doc(
+			doctype="User",
+			email=self.user,
+			first_name="Password Reset",
+			new_password=self.password,
+			send_welcome_email=0,
+		).insert()
+		self.addCleanup(self.cleanup_user)
+		frappe.db.set_value("Role", "All", "two_factor_auth", 1)
+
+	def cleanup_user(self):
+		frappe.db.set_value("Role", "All", "two_factor_auth", self.all_role_2fa)
+		clear_default(self.user + "_otpsecret")
+		frappe.delete_doc("User", self.user, force=True)
+		frappe.db.commit()
+
+	def login_with_expired_password(self):
+		previous = frappe.db.get_single_value("System Settings", "force_user_to_reset_password")
+		self.addCleanup(
+			frappe.db.set_single_value, "System Settings", "force_user_to_reset_password", previous
+		)
+		frappe.db.set_single_value("System Settings", "force_user_to_reset_password", 1)
+		frappe.db.set_value("User", self.user, "last_password_reset_date", add_days(today(), -2))
+		frappe.db.commit()
+		self.sendmail.reset_mock()
+		response = self.post("/api/method/login", {"usr": self.user, "pwd": self.password})
+		self.assertEqual(response.status_code, 200)
+		if tmp_id := response.json.get("tmp_id"):
+			self.addCleanup(
+				frappe.cache.delete_value,
+				[tmp_id + suffix for suffix in ("_usr", "_pwd", "_otp_secret", "_token")],
+			)
+		return response.json
+
+	@change_settings("System Settings", enable_two_factor_auth=0, commit=True)
+	def test_forced_password_reset_emails_link(self):
+		response = self.login_with_expired_password()
+		self.assert_reset_link_emailed(response)
+
+	def assert_reset_link_emailed(self, response):
+		self.assertEqual(response["message"], "Password Reset")
+		self.assertNotIn("redirect_to", response)
+		self.sendmail.assert_called_once()
+		mail = self.sendmail.call_args.kwargs
+		self.assertEqual(mail["recipients"], self.user)
+		self.assertIn("/update-password?key=", mail["args"]["link"])
+
+	@change_settings("System Settings", enable_two_factor_auth=1, two_factor_method="Email", commit=True)
+	def test_forced_password_reset_waits_for_2fa(self):
+		response = self.login_with_expired_password()
+		self.assertIn("tmp_id", response)
+		self.assertEqual(response["verification"]["method"], "Email")
+		self.assertNotEqual(response.get("message"), "Password Reset")
+		self.assertNotIn("redirect_to", response)
+		self.assertFalse(frappe.db.get_value("User", self.user, "reset_password_key"))
+
+	@change_settings(
+		"System Settings",
+		enable_two_factor_auth=1,
+		two_factor_method="OTP App",
+		allow_consecutive_login_attempts=2,
+		commit=True,
+	)
+	def test_forced_password_reset_emails_link_after_verification(self):
+		self.enterContext(self.freeze_time(datetime.datetime.now()))
+		secret = get_otpsecret_for_(self.user)
+		set_default(self.user + "_otplogin", 1)
+		self.addCleanup(clear_default, self.user + "_otplogin")
+		tmp_id = self.login_with_expired_password()["tmp_id"]
+
+		response = self.post("/api/method/login", {"tmp_id": tmp_id, "otp": "wrong-code"})
+		self.assertEqual(response.status_code, 401)
+		self.sendmail.assert_not_called()
+
+		response = self.post("/api/method/login", {"tmp_id": tmp_id, "otp": pyotp.TOTP(secret).now()})
+		self.assertEqual(response.status_code, 200)
+		self.assertFalse(get_sessions_to_clear(self.user, force=True))
+		self.assertNotIn("/update-password", response.get_data(as_text=True))
+		self.assert_reset_link_emailed(response.json)
+
+	def reset_password(self):
+		link = frappe.get_doc("User", self.user)._reset_password()
+		key = parse_qs(urlparse(link).query)["key"][0]
+		frappe.db.commit()
+		response = self.post(
+			self.update_method, {"key": key, "new_password": "Fresh-password-89Y", "logout_all_sessions": 1}
+		)
+		self.assertEqual(response.status_code, 200)
+		return response.json["message"]
+
+	@change_settings("System Settings", enable_two_factor_auth=1, two_factor_method="Email", commit=True)
+	def test_password_reset_with_2fa_goes_to_login(self):
+		self.assertEqual(self.reset_password(), "/login")
+		self.assertEqual(self.TEST_CLIENT.get_cookie("sid").value, "Guest")
+		self.assertFalse(frappe.db.get_value("User", self.user, "reset_password_key"))
+		self.assertEqual(frappe.db.get_value("User", self.user, "last_password_reset_date"), getdate())
+
+	@change_settings("System Settings", enable_two_factor_auth=0, commit=True)
+	def test_password_reset_without_2fa_logs_in(self):
+		self.reset_password()
+		self.assertEqual(self.get("/api/method/frappe.auth.get_logged_user").json["message"], self.user)
+
+	@change_settings("System Settings", enable_two_factor_auth=0, commit=True)
+	def test_password_change_keeps_user_logged_in(self):
+		login = self.post("/api/method/login", {"usr": self.user, "pwd": self.password})
+		self.assertEqual(login.status_code, 200)
+		with change_settings(
+			"System Settings", enable_two_factor_auth=1, two_factor_method="Email", commit=True
+		):
+			response = self.post(
+				self.update_method,
+				{
+					"old_password": self.password,
+					"new_password": "Fresh-password-89Y",
+					"logout_all_sessions": 1,
+				},
+			)
+			self.assertEqual(response.status_code, 200)
+			self.assertNotEqual(response.json["message"], "/login")
+			self.assertEqual(self.get("/api/method/frappe.auth.get_logged_user").json["message"], self.user)
 
 
 class TestRequestIP(FrappeTestCase):
