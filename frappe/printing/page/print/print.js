@@ -17,6 +17,10 @@ frappe.pages["print"].on_page_load = function (wrapper) {
 			frappe.model.with_doc(doctype, docname, () => {
 				let frm = { doctype: doctype, docname: docname };
 				frm.doc = frappe.get_doc(doctype, docname);
+				if (!frm.doc) {
+					frappe.show_not_found();
+					return;
+				}
 				frappe.model.with_doctype(doctype, () => {
 					frm.meta = frappe.get_meta(route[1]);
 					frm.meta.module &&
@@ -25,12 +29,11 @@ frappe.pages["print"].on_page_load = function (wrapper) {
 				});
 			});
 		} else {
-			print_view.frm = frappe.route_options.frm.doctype
+			const frm = frappe.route_options.frm.doctype
 				? frappe.route_options.frm
 				: frappe.route_options.frm.frm;
 			delete frappe.route_options.frm;
-			let meta = print_view.frm.meta;
-			print_view.show(print_view.frm);
+			print_view.show(frm);
 		}
 	});
 };
@@ -151,6 +154,7 @@ frappe.ui.form.PrintView = class {
 					"print_format",
 					this.selected_format()
 				);
+				this.drop_choices_set_by_format();
 				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 			},
 		});
@@ -187,7 +191,8 @@ frappe.ui.form.PrintView = class {
 				return { filters: { letter_head_for: "DocType" } };
 			},
 			change: function () {
-				this.set_description(this.get_value() ? description : "");
+				print_view.chosen_letterhead = this.get_value();
+				this.set_description(print_view.chosen_letterhead ? description : "");
 				print_view.preview();
 			},
 		});
@@ -214,8 +219,14 @@ frappe.ui.form.PrintView = class {
 			else this.page_overrides[key] = value;
 			this.preview();
 		};
-		const make = (df) =>
-			frappe.ui.form.make_control({ df, parent: this.page_settings, render_input: 1 });
+		this.page_fields = {};
+		const make = (df) => {
+			this.page_fields[df.fieldname] = frappe.ui.form.make_control({
+				df,
+				parent: this.page_settings,
+				render_input: 1,
+			});
+		};
 		make({
 			fieldtype: "Select",
 			fieldname: "pdf_page_size",
@@ -279,7 +290,7 @@ frappe.ui.form.PrintView = class {
 			<div class="form-group"><div class="print-style-options"></div></div>
 		</div>`).appendTo(this.sidebar);
 		const print_view = this;
-		frappe.ui.form.make_control({
+		this.font_field = frappe.ui.form.make_control({
 			df: {
 				fieldtype: "Select",
 				fieldname: "print_font",
@@ -384,12 +395,7 @@ frappe.ui.form.PrintView = class {
 		this.page.add_menu_item(__("Full Page"), () =>
 			this.render_page("/printview?", false, this.get_print_format()?.pdf_generator)
 		);
-		this.page.add_menu_item(
-			__("Refresh"),
-			() => this.refresh_print_format(),
-			false,
-			"Shift+R"
-		);
+		this.page.add_menu_item(__("Refresh"), () => this.reload_doc(), false, "Shift+R");
 		if (frappe.model.can_write("Print Format")) {
 			this.page.add_menu_item(__("Set as Default Format"), () => this.make_default_format());
 		}
@@ -416,10 +422,15 @@ frappe.ui.form.PrintView = class {
 	}
 
 	show(frm) {
+		const is_other_doc =
+			this.frm?.doctype !== frm.doctype || this.shown_docname !== frm.docname;
 		this.frm = frm;
+		this.shown_docname = frm.docname;
+		if (is_other_doc) this.reset_choices();
 		this.set_title();
 		this.set_breadcrumbs();
 		this.setup_customize_dialog();
+		this.toggle_unsaved_notice();
 
 		let tasks = [
 			this.set_default_print_format,
@@ -442,8 +453,42 @@ frappe.ui.form.PrintView = class {
 		this.page.set_breadcrumbs(items);
 	}
 
-	setup_additional_settings() {
+	reset_choices() {
 		this.additional_settings = {};
+		this.chosen_language = null;
+		this.chosen_letterhead = null;
+		this.print_style = null;
+		this.print_font = null;
+		this.font_field?.set_input("");
+		if (this.style_picker) this.render_style_options();
+		Object.keys(this.page_fields || {}).forEach((key) => this.reset_page_override(key));
+	}
+
+	reset_page_override(key) {
+		delete this.page_overrides[key];
+		this.page_fields[key].set_input("");
+	}
+
+	drop_choices_set_by_format() {
+		const layout = this.get_format_layout();
+		if (layout.letter_head != null) this.chosen_letterhead = null;
+		if (!this.frm.doc.language && this.get_print_format().default_print_language) {
+			this.chosen_language = null;
+		}
+		if (!this.page_fields) return;
+		if (layout.page?.size) this.reset_page_override("pdf_page_size");
+		if (layout.page?.orientation) this.reset_page_override("page_orientation");
+	}
+
+	get_format_layout() {
+		try {
+			return JSON.parse(this.get_print_format().format_data || "{}") || {};
+		} catch (_) {
+			return {};
+		}
+	}
+
+	setup_additional_settings() {
 		this.sidebar_dynamic_section.empty();
 		frappe
 			.xcall("frappe.printing.page.print.print.get_print_settings_to_show", {
@@ -458,6 +503,7 @@ frappe.ui.form.PrintView = class {
 			let field = this.add_sidebar_item(
 				{
 					...df,
+					default: this.additional_settings[df.fieldname] ?? df.default,
 					change: () => {
 						const val = field.get_value();
 						this.additional_settings[field.df.fieldname] = val;
@@ -542,6 +588,26 @@ frappe.ui.form.PrintView = class {
 		);
 	}
 
+	reload_doc() {
+		const frm = this.frm;
+		const { doctype, docname, doc } = frm;
+		if (doc.__unsaved) {
+			this.refresh_print_format();
+			return;
+		}
+		frappe.model.remove_from_locals(doctype, docname);
+		frappe.model.with_doc(doctype, docname, () => {
+			if (this.frm !== frm || frm.docname !== docname) return;
+			const saved_doc = frappe.get_doc(doctype, docname);
+			if (!saved_doc) {
+				frappe.show_not_found();
+				return;
+			}
+			frm.doc = saved_doc;
+			this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
+		});
+	}
+
 	refresh_print_format() {
 		this.toggle_style_picker();
 		this.set_default_print_language();
@@ -549,24 +615,9 @@ frappe.ui.form.PrintView = class {
 	}
 
 	async update_letterhead_for_print_format() {
-		const format_name = this.selected_format();
-		if (!format_name || format_name === "Standard") {
-			return this.set_default_letterhead();
-		}
-		const { format_data } = this.get_print_format(format_name);
-		let letter_head = null;
-		try {
-			letter_head = format_data ? JSON.parse(format_data)?.letter_head : null;
-		} catch (_) {
-			// malformed format_data — fall through to default letterhead
-		}
-		if (letter_head) {
-			this.set_letterhead_value(letter_head);
-		} else if (letter_head === "") {
-			this.set_letterhead_value("");
-		} else {
-			return this.set_default_letterhead();
-		}
+		const letter_head = this.chosen_letterhead ?? this.get_format_layout().letter_head;
+		if (letter_head == null) return this.set_default_letterhead();
+		this.set_letterhead_value(letter_head);
 	}
 
 	setup_customize_dialog() {
@@ -684,6 +735,12 @@ frappe.ui.form.PrintView = class {
 	}
 
 	set_default_letterhead() {
+		const { doc } = this.frm;
+		const set_value = (name) => {
+			if (this.frm.doc === doc && this.chosen_letterhead == null) {
+				this.set_letterhead_value(name);
+			}
+		};
 		const get_default = () =>
 			frappe.db
 				.get_value(
@@ -692,20 +749,18 @@ frappe.ui.form.PrintView = class {
 					"name"
 				)
 				.then(({ message }) => {
-					this.set_letterhead_value(message?.name || "");
+					set_value(message?.name || "");
 				});
 
-		if (!this.frm.doc.letter_head) return get_default();
+		if (!doc.letter_head) return get_default();
 
 		return frappe.db
-			.get_value("Letter Head", { name: this.frm.doc.letter_head, disabled: 0 }, "name")
-			.then(({ message }) =>
-				message?.name ? this.set_letterhead_value(message.name) : get_default()
-			);
+			.get_value("Letter Head", { name: doc.letter_head, disabled: 0 }, "name")
+			.then(({ message }) => (message?.name ? set_value(message.name) : get_default()));
 	}
 
 	set_user_lang() {
-		this.lang_code = this.language_field
+		this.chosen_language = this.lang_code = this.language_field
 			? this.language_field.get_value()
 			: this.language_selector.val();
 	}
@@ -713,7 +768,10 @@ frappe.ui.form.PrintView = class {
 	set_default_print_language() {
 		let print_format = this.get_print_format();
 		this.lang_code =
-			this.frm.doc.language || print_format.default_print_language || frappe.boot.lang;
+			this.chosen_language ||
+			this.frm.doc.language ||
+			print_format.default_print_language ||
+			frappe.boot.lang;
 		if (this.language_field) this.language_field.set_input(this.lang_code);
 		else this.language_selector.val(this.lang_code);
 	}
@@ -732,6 +790,20 @@ frappe.ui.form.PrintView = class {
 
 	renders_via_generator(print_format) {
 		return !print_format.custom_format && !print_format.raw_printing;
+	}
+
+	toggle_unsaved_notice() {
+		this.$unsaved_notice?.remove();
+		if (!this.frm.doc.__unsaved) return;
+		this.$unsaved_notice = frappe.ui
+			.alert({
+				title: __(
+					"This document has unsaved changes. Save it first, or they may be missing from Print and PDF."
+				),
+				theme: "yellow",
+				css_class: "print-unsaved-notice",
+			})
+			.prependTo(this.print_wrapper);
 	}
 
 	preview() {
@@ -899,7 +971,7 @@ frappe.ui.form.PrintView = class {
 				iframeDoc.addEventListener("keydown", (e) => {
 					if (e.shiftKey && e.key.toLowerCase() === "r") {
 						e.preventDefault();
-						this.refresh_print_format();
+						this.reload_doc();
 					}
 				});
 
