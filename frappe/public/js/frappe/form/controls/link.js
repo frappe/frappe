@@ -18,7 +18,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				<a class="btn-clear" style="display: inline-flex;" title="${__("Clear Link")}">
 					${frappe.utils.icon("x", "xs")}
 				</a>
-				<a class="btn-open" tabindex="-1" style="display: inline-flex;" title="${__("Open Link")}">
+				<a class="btn-open" tabindex="-1" style="display: inline-flex;" title="${this.get_open_link_title()}">
 					${frappe.utils.icon("arrow-right", "xs")}
 				</a>
 			</span>
@@ -70,6 +70,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		this.translate_values = true;
 		this.setup_buttons();
 		this.setup_awesomeplete();
+		this.setup_open_link_shortcut();
 		this.bind_change_event();
 	}
 
