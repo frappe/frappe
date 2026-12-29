@@ -41,6 +41,7 @@ from frappe.desk.desk_views import DeskViews
 from frappe.desk.doctype.sidebar_item.sidebar_item import (
 	as_payload_row,
 	as_payload_shape,
+	item_type_columns,
 	payload_columns,
 	set_item_columns,
 )
@@ -2300,18 +2301,19 @@ def allowed_added_item(item: dict, perm_ctx) -> bool:
 	Only added items are checked. Everything else went through `filter_sidebar_items` already,
 	and checking twice would cost a permission check per item per module on every boot.
 
-	A row that links nowhere, such as a Section Break or a spacer, is never blocked, the same
-	exception the filter makes. The check uses `is_linked`, the same test that decides a row's
-	identity, rather than testing for a link type: a section written before item types carried
-	`link_type`'s old column default, so it arrives claiming to be a DocType link to nothing, and
-	only Administrator may see a DocType called None. Which rule decides is the item's type's.
+	Which rule decides is the item's type's. An unlinked row whose type is Derived From Children is
+	never blocked: its members are not here to ask.
 	"""
-	from frappe.desk.doctype.sidebar_item_type.visibility import ItemVisibility
+	from frappe.desk.doctype.sidebar_item_type.visibility import DERIVED_FROM_CHILDREN, ItemVisibility
 
-	if not item.get("added") or not is_linked(item):
+	if not item.get("added"):
 		return True
 
-	return bool(ItemVisibility(perm_ctx).visible([item]))
+	visibility = ItemVisibility(perm_ctx)
+	if not is_linked(item) and visibility.rule(item_type_columns(item)[0]) == DERIVED_FROM_CHILDREN:
+		return True
+
+	return bool(visibility.visible([item]))
 
 
 def append_derived_items(items, rows, perm_ctx, hidden=()):
