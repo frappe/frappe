@@ -13,11 +13,7 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
-<<<<<<< HEAD
-=======
-from frappe.core.doctype.file.utils import find_file_by_url
 from frappe.core.utils import html_to_plain_text
->>>>>>> 62e5d06 (fix(email): build text/plain from HTML as plain text in get_email())
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.utils import (
 	EMAIL_STRING_PATTERN,
@@ -30,11 +26,6 @@ from frappe.utils import (
 	scrub_urls,
 	split_emails,
 	strip,
-<<<<<<< HEAD
-	to_markdown,
-=======
-	validate_email_address,
->>>>>>> 62e5d06 (fix(email): build text/plain from HTML as plain text in get_email())
 )
 from frappe.utils.pdf import get_pdf
 
