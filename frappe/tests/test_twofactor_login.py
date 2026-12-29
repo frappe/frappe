@@ -99,6 +99,18 @@ class TestTwoFactorLogin(FrappeTestCase):
 		self.assert_logged_in(response)
 		self.assertEqual(get_otpsecret_for_(self.user), self.secret)
 
+	def test_enrolled_otp_app_with_only_secret_cached(self):
+		defaults = frappe.defaults.get_defaults_for("__2fa")
+		set_default(self.user + "_otplogin", 1)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		# Another request cached the secret before the setup flag was committed.
+		frappe.cache.hset("defaults", "__2fa", defaults)
+
+		tmp_id = self.start_login(method="OTP App")
+		response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.TOTP(self.secret).now()})
+		self.assert_logged_in(response)
+		self.assertTrue(frappe.db.get_default(self.user + "_otplogin", parent="__2fa"))
+
 	def test_enrolled_otp_app_login(self):
 		set_default(self.user + "_otplogin", 1)
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit

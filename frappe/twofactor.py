@@ -19,7 +19,17 @@ PARENT_FOR_DEFAULTS = "__2fa"
 
 
 def get_default(key):
-	return frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	value = frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	if value is not None or not key.endswith("_otplogin"):
+		return value
+
+	# Another request may have cached the secret before setup finished.
+	value = frappe.db.get_value(
+		"DefaultValue", {"parent": PARENT_FOR_DEFAULTS, "defkey": key}, "defvalue", order_by="creation asc"
+	)
+	if value is not None:
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
+	return value
 
 
 def set_default(key, value):
@@ -129,8 +139,7 @@ def get_otpsecret_for_(user):
 	if otp_secret := get_default(key):
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
-	# Discard the snapshot taken before a concurrent setup may have committed.
-	frappe.db.commit()
+	frappe.db.commit()  # Discard the snapshot from before a concurrent setup.  # nosemgrep
 	# Lock the user first, since there may be no default to lock yet.
 	frappe.db.get_value("User", user, for_update=True)
 	otp_secret = frappe.db.get_value(
@@ -141,13 +150,13 @@ def get_otpsecret_for_(user):
 		for_update=True,
 	)
 	if otp_secret:
-		frappe.db.commit()
+		frappe.db.commit()  # Release the user lock before sending the code.  # nosemgrep
 		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
 	otp_secret = b32encode(os.urandom(10)).decode("utf-8")
 	set_default(key, encrypt(otp_secret))
-	frappe.db.commit()
+	frappe.db.commit()  # Save the secret and release the lock before sending the code.  # nosemgrep
 
 	return otp_secret
 
