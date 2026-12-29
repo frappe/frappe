@@ -267,7 +267,7 @@ function field_has_content(f) {
 		const value = store.linked_values.value[linked_target(f, store.meta.value, doc)?.key];
 		return value != null && value !== "";
 	}
-	if (f.fieldtype === "Repeater") return !!(f.source && doc[f.source]?.length);
+	if (f.fieldtype === "Repeater") return store.printed_rows(f).length > 0;
 	if (f.fieldtype === "Table")
 		return !!(
 			store.printed_rows(f).length &&
