@@ -10,6 +10,12 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     concurrency:
       group: release-${{ github.ref_name }}
     steps:
@@ -17,35 +23,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: 20
-      - name: Setup dependencies
-        run: |
-          npm install @semantic-release/git @semantic-release/exec --no-save
-      - name: Get Frappe Release Bot token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.FRAPPE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.FRAPPE_BOT_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
       - name: Create Release
+        id: release
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          GIT_AUTHOR_NAME: "frappe-release-bot[bot]"
-          GIT_AUTHOR_EMAIL: "346168705+frappe-release-bot[bot]@users.noreply.github.com"
-          GIT_COMMITTER_NAME: "frappe-release-bot[bot]"
-          GIT_COMMITTER_EMAIL: "346168705+frappe-release-bot[bot]@users.noreply.github.com"
-        run: npx semantic-release
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -nE 's/^__version__ = "(.*)"/\1/p' frappe/__init__.py)"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          if ! git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null; then
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+          fi
+          gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Sync release into hotfix branch
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.ref_name }}
           BASE: ${{ github.ref_name }}-hotfix
         run: |
@@ -63,7 +59,7 @@ jobs:
       - name: Comment on released pull requests
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch origin "$GITHUB_REF_NAME" --tags --force
           tag=$(git tag --points-at "origin/$GITHUB_REF_NAME" 'v*' | head -1)
@@ -81,3 +77,25 @@ jobs:
                 gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=released" > /dev/null
                 sleep 2
               done
+
+  assets:
+    name: Assets
+    needs: release
+    if: needs.release.outputs.tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/on_release.yml
+    with:
+      tag_name: ${{ needs.release.outputs.tag }}
+    secrets:
+      CI_PAT: ${{ secrets.CI_PAT }}
+
+  notes:
+    name: Notes
+    needs: release
+    if: needs.release.outputs.tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release_notes.yml
+    with:
+      tag_name: ${{ needs.release.outputs.tag }}
