@@ -803,7 +803,7 @@ def format_datetime(datetime_string: DateTimeLikeObject, format_string: str | No
 	from babel.core import UnknownLocaleError
 
 	if not datetime_string:
-		return
+		return ""
 
 	datetime = get_datetime(datetime_string)
 	if not format_string:

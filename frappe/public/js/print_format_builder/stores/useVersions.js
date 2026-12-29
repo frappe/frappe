@@ -1,6 +1,6 @@
 import { nextTick, ref } from "vue";
 
-const VERSION_FIELDS = [
+export const VERSION_FIELDS = [
 	"font",
 	"font_size",
 	"page_number",
@@ -29,6 +29,7 @@ export function useVersions({
 	get_preview_format_doc,
 	adopt_layout,
 	pause_history,
+	resume_history,
 	clear_selection,
 }) {
 	const versions = ref([]);
@@ -87,22 +88,25 @@ export function useVersions({
 			if (!edit_state) {
 				edit_state = get_preview_format_doc();
 				edit_dirty = dirty.value;
-				pause_history(true);
+				pause_history();
 			}
 			viewing_version.value = version;
 			show_version_fields(fields);
 		});
 	}
-	function forget_version() {
+	function get_edited_doc() {
+		return edit_state || get_preview_format_doc();
+	}
+	function forget_version(options) {
 		edit_state = null;
 		viewing_version.value = null;
-		pause_history(false);
+		resume_history(options);
 	}
 	function exit_version() {
 		if (!edit_state) return;
 		const was_dirty = edit_dirty;
 		show_version_fields(edit_state);
-		forget_version();
+		forget_version({ same_layout: true });
 		nextTick(() => (dirty.value = was_dirty));
 	}
 	function toggle_history() {
@@ -125,6 +129,7 @@ export function useVersions({
 		delete_version,
 		restore_version,
 		view_version,
+		get_edited_doc,
 		forget_version,
 		exit_version,
 		toggle_history,

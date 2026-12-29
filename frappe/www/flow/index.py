@@ -17,8 +17,10 @@ def get_context(context):
 		frappe.local.flags.redirect_location = f"/login?{urlencode({'redirect-to': frappe.request.path})}"
 		raise frappe.Redirect
 	from frappe.flow.launcher import ISLAND
+	from frappe.flow.lib.model import throw_if_turned_off
 	from frappe.utils import get_assets_json
 
+	throw_if_turned_off()
 	assets = get_assets_json()
 	context.island_js = assets.get(f"{ISLAND}.island.js")
 	context.island_css = assets.get(f"{ISLAND}.island.css")

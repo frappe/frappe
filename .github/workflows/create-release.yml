@@ -12,20 +12,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Entire Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Setup dependencies
         run: |
-          npm install @semantic-release/git @semantic-release/exec --no-save
+          npm install --no-save semantic-release@25.0.9 @semantic-release/git@11.0.1 @semantic-release/exec@7.1.0
       - name: Get Frappe Release Bot token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.FRAPPE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.FRAPPE_BOT_PRIVATE_KEY }}
@@ -40,4 +40,4 @@ jobs:
           GIT_AUTHOR_EMAIL: "346168705+frappe-release-bot[bot]@users.noreply.github.com"
           GIT_COMMITTER_NAME: "frappe-release-bot[bot]"
           GIT_COMMITTER_EMAIL: "346168705+frappe-release-bot[bot]@users.noreply.github.com"
-        run: npx semantic-release
+        run: npx --no semantic-release

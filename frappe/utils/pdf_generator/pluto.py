@@ -19,6 +19,12 @@ JINJA_TAG = re.compile(r"{%.*?%}|{{.*?}}|{#.*?#}", re.DOTALL)
 BASE_STYLE = (
 	"@page { size: auto !important; margin: auto !important; } * { font-variant-ligatures: no-contextual; }"
 )
+# PlutoPrint ignores break-after: avoid, but keeps a table caption with the first row
+KEEP_HEADING_STYLE = (
+	".print-format-doc .section > .section-body "
+	"{ display: table !important; table-layout: fixed; width: 100%; border-spacing: 0; } "
+	".print-format-doc .section-body > .section-label { display: table-caption; }"
+)
 CSS_IN_HTML = re.compile(
 	r"(<style\b[^>]*>.*?</style>|\sstyle\s*=\s*(?:\"[^\"]*\"|'[^']*'))", re.IGNORECASE | re.DOTALL
 )
@@ -191,6 +197,8 @@ class PlutoPage:
 		document_width = book.get_document_width()
 		if document_width > content_width + 1 and CONTAINER_QUERY.search(self.html):
 			book = self._book(width, height, margins, page_style, container_width=document_width)
+		if not book.get_page_count():
+			book = self._book(width, height, margins, f"{page_style} html {{ min-height: 1px; }}")
 		stream = BytesIO()
 		book.write_to_pdf_stream(stream)
 		return stream.getvalue() if raw else PdfReader(stream)
@@ -217,7 +225,7 @@ class PlutoPage:
 		html = CSS_IN_HTML.sub(
 			lambda css: resolve_container_queries(css.group(0), container_width), self.html
 		)
-		book.load_html(html, user_style=BASE_STYLE + user_style, base_url=get_host_url())
+		book.load_html(html, user_style=BASE_STYLE + KEEP_HEADING_STYLE + user_style, base_url=get_host_url())
 		return book
 
 

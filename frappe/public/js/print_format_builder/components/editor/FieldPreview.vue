@@ -37,7 +37,7 @@
 			:class="{ 'label--no-colon': df.hide_colon }"
 			:style="label_text_style(df)"
 		>
-			{{ df.label }}
+			<span class="label-text">{{ df.label }}</span>
 		</div>
 		<div
 			class="value"
@@ -62,7 +62,7 @@
 			:class="{ 'label--no-colon': df.hide_colon }"
 			:style="label_text_style(df)"
 		>
-			{{ df.label }}
+			<span class="label-text">{{ df.label }}</span>
 		</div>
 		<div
 			class="value"
@@ -95,7 +95,11 @@
 				{{ preview_doc[df.fieldname] }}
 			</template>
 			<!-- Mirrors the star SVG of templates/print_format/macros/Rating.html -->
-			<template v-else-if="df.fieldtype == 'Rating' && preview_doc[df.fieldname]">
+			<template
+				v-else-if="
+					df.fieldtype == 'Rating' && (preview_doc[df.fieldname] || df.show_empty)
+				"
+			>
 				<svg
 					v-for="i in rating_stars.total"
 					:key="i"

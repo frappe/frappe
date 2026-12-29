@@ -91,6 +91,7 @@ export function getStore(print_format_name) {
 		reflow_dragged_group,
 		insert_section,
 		insert_field,
+		set_page_break,
 		remove_section,
 	} = useLayoutMutations(layout, selection);
 	const {
@@ -102,16 +103,20 @@ export function getStore(print_format_name) {
 		load_preview_doc,
 		persisted_preview_doc_name,
 	} = usePreviewDoc(print_format, print_format_name);
-	const { condition_state, is_visible } = useConditions(layout, preview_doc);
+	const { condition_state, is_visible, printed_rows, column_prints } = useConditions(
+		layout,
+		preview_doc
+	);
 
 	// methods
-	function fetch() {
+	function fetch({ keep_history = false } = {}) {
 		return new Promise((resolve) => {
 			frappe.model.clear_doc("Print Format", print_format_name);
 			frappe.model.with_doc("Print Format", print_format_name, () => {
 				let _print_format = frappe.get_doc("Print Format", print_format_name);
 				if (!_print_format) return frappe.show_not_found();
 				frappe.model.with_doctype(_print_format.doc_type, () => {
+					if (keep_history) pause_history();
 					meta.value = frappe.get_meta(_print_format.doc_type);
 					print_format.value = _print_format;
 					// the builder edits the draft; what prints stays on the format itself
@@ -133,12 +138,10 @@ export function getStore(print_format_name) {
 						selected_section.value = null;
 						selected_letterhead.value = false;
 						selected_lh_footer.value = false;
+						keep_history ? resume_history({ same_layout: true }) : reset_history();
+						nextTick(() => (dirty.value = converted));
 
-						load_letterhead({ reload: true }).then(() => {
-							reset_history();
-							nextTick(() => (dirty.value = converted));
-							resolve();
-						});
+						load_letterhead({ reload: true }).then(resolve);
 					});
 				});
 			});
@@ -171,8 +174,12 @@ export function getStore(print_format_name) {
 				if (!name) return (letterhead.value = null);
 				return frappe.db.exists("Letter Head", name).then((exists) =>
 					exists
-						? frappe.db.get_doc("Letter Head", name).then((doc) => {
-								if (seq === letterhead_seq) letterhead.value = doc;
+						? Promise.resolve(
+								find_failed_letterhead(name) ||
+									frappe.db.get_doc("Letter Head", name)
+						  ).then((doc) => {
+								if (seq !== letterhead_seq) return;
+								letterhead.value = doc;
 						  })
 						: seq === letterhead_seq && (letterhead.value = null)
 				);
@@ -242,9 +249,10 @@ export function getStore(print_format_name) {
 		redo,
 		reset: reset_history,
 		pause: pause_history,
+		resume: resume_history,
 		can_undo,
 		can_redo,
-	} = useLayoutHistory(layout, clear_selection);
+	} = useLayoutHistory(layout, print_format, selection);
 
 	function clear_selection() {
 		selected_field.value = null;
@@ -263,6 +271,7 @@ export function getStore(print_format_name) {
 		save_letterhead,
 		autosave_letterhead,
 		flush_letterhead,
+		find_failed_letterhead,
 		autosave,
 		resume_autosave,
 		flush,
@@ -275,6 +284,8 @@ export function getStore(print_format_name) {
 		viewing_version,
 		get_preview_format_doc,
 		fetch,
+		get_edited_doc: () => history_panel.get_edited_doc(),
+		forget_version: () => history_panel.forget_version(),
 		after_replace: () => history_panel.refresh_if_open(),
 	});
 	const history_panel = useVersions({
@@ -289,6 +300,7 @@ export function getStore(print_format_name) {
 		get_preview_format_doc,
 		adopt_layout,
 		pause_history,
+		resume_history,
 		clear_selection,
 	});
 	const { forget_version, exit_version, toggle_history, close_history, load_versions } =
@@ -335,7 +347,9 @@ export function getStore(print_format_name) {
 	function change_letterhead(_letterhead, { keep_clean = false } = {}) {
 		const seq = ++letterhead_seq;
 		flush_letterhead();
-		return frappe.db.get_doc("Letter Head", _letterhead).then((doc) => {
+		const loaded =
+			find_failed_letterhead(_letterhead) || frappe.db.get_doc("Letter Head", _letterhead);
+		return Promise.resolve(loaded).then((doc) => {
 			if (seq !== letterhead_seq) return;
 			letterhead.value = doc;
 			// persist the letter head name inside format_data (layout) so it
@@ -460,6 +474,8 @@ export function getStore(print_format_name) {
 		preview_doc_name,
 		condition_state,
 		is_visible,
+		printed_rows,
+		column_prints,
 		preview_values,
 		preview_child_values,
 		linked_values,
@@ -501,6 +517,7 @@ export function getStore(print_format_name) {
 		select_section,
 		select_letterhead,
 		insert_section,
+		set_page_break,
 		remove_section,
 		get_default_layout,
 		change_letterhead,

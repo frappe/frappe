@@ -4,7 +4,10 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls v-if="!$store.needs_setup.value" />
+		<PrintFormatControls
+			v-if="!$store.needs_setup.value"
+			:inert="Boolean($store.versions.viewing.value)"
+		/>
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
@@ -28,7 +31,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Undo')"
-						:disabled="!$store.can_undo.value"
+						:disabled="
+							!$store.can_undo.value || Boolean($store.versions.viewing.value)
+						"
 						@click="$store.undo()"
 						v-html="frappe.utils.icon('undo-2', 'sm')"
 					></button>
@@ -39,7 +44,9 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Redo')"
-						:disabled="!$store.can_redo.value"
+						:disabled="
+							!$store.can_redo.value || Boolean($store.versions.viewing.value)
+						"
 						@click="$store.redo()"
 						v-html="frappe.utils.icon('redo-2', 'sm')"
 					></button>
@@ -95,7 +102,11 @@
 					@start-default="on_start_default"
 					@start-blank="on_start_blank"
 				/>
-				<component :is="PrintFormat" v-else />
+				<component
+					:is="PrintFormat"
+					v-else
+					:inert="Boolean($store.versions.viewing.value)"
+				/>
 			</div>
 		</div>
 		<FieldInspector v-if="!$store.needs_setup.value" />
@@ -176,8 +187,13 @@ function toggle_history() {
 }
 
 watch(
-	[() => $store.selected_field.value, () => $store.selected_section.value],
-	([field, section]) => {
+	[
+		() => $store.selected_field.value,
+		() => $store.selected_section.value,
+		() => $store.layout.value,
+	],
+	([field, section, layout], [, , old_layout]) => {
+		if (layout !== old_layout) return;
 		if ((field || section) && $store.versions.open.value) $store.versions.close();
 	}
 );
@@ -473,7 +489,11 @@ function handle_keydown(e) {
 	const dialog_open = Array.from(document.querySelectorAll(".frappe-dialog")).some(
 		(el) => el.offsetParent !== null
 	);
-	if (dialog_open) return;
+	if (dialog_open || e.defaultPrevented) return;
+	if (is_typing_context() && !document.activeElement.matches("[type=checkbox], [type=range]")) {
+		document.activeElement.blur();
+		return;
+	}
 
 	const sf = $store.selected_field.value;
 	const ss = $store.selected_section.value;
@@ -557,6 +577,7 @@ const doc_picker_df = computed(() => {
 	if (!meta || $store.needs_setup.value) return null;
 	return {
 		fieldname: "preview_doc",
+		label: __("Record"),
 		fieldtype: "Link",
 		options: meta.name,
 		placeholder: __("Pick a {0} to preview...", [__(meta.name)]),
@@ -619,10 +640,6 @@ onMounted(() => {
 
 	$store.fetch().then(() => {
 		nextTick(observe_canvas);
-		if ($store.print_format.value?.custom_format) {
-			frappe.set_route("Form", "Print Format", props.print_format_name);
-			return;
-		}
 		if (!$store.layout.value) {
 			$store.layout.value = $store.get_default_layout();
 			$store.draft.save();
@@ -725,6 +742,10 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .pfb-viewing-restore {
 	margin-left: auto;
+}
+
+.builder-root :deep(.pfb-sidebar[inert]) {
+	opacity: 0.6;
 }
 
 .print-format-container.pfb-viewing {

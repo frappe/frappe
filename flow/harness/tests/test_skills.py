@@ -24,7 +24,7 @@ from flow_harness.session.skills import (
 	parse_skill_command,
 	parse_skill_invocation,
 )
-from flow_harness.session.store import SessionStore
+from flow_harness.session.store import PolicyError, SessionStore
 from flow_harness.tools import BUILTIN_TOOLS, BUNDLED_TOOLS
 from flow_harness.tools.tool import ToolContext
 
@@ -106,6 +106,24 @@ def test_discovery_refuses_symlinks_out_of_the_allowed_roots(tmp_path):
 
 	assert catalog.skills == ()
 	assert [item.message for item in catalog.diagnostics] == ["skill is outside allowed roots"] * 2
+
+
+def test_a_skill_linked_from_a_hidden_folder_is_left_out_and_the_session_reopens(tmp_path, monkeypatch):
+	home = tmp_path / "home"
+	project = tmp_path / "project"
+	home.mkdir()
+	monkeypatch.setenv("HOME", str(home))
+	_skill(project / ".claude" / "skills", "review")
+	(project / ".agents").mkdir()
+	(project / ".agents" / "skills").symlink_to(project / ".claude" / "skills", target_is_directory=True)
+	data = str(tmp_path / "data")
+
+	for ignore_hidden_files, expected in ((True, []), (False, ["review"])):
+		fence = {"allowed_roots": [str(project)], "ignore_hidden_files": ignore_hidden_files}
+		created = SessionStore(data, **fence).create(SessionConfig(cwd=str(project)))
+		reopened = SessionStore(data, **fence).get(created.id)
+		assert [skill.name for skill in created.skill_catalog.skills] == expected
+		assert reopened.skill_catalog == created.skill_catalog
 
 
 def test_skill_limit_does_not_hide_project_override(tmp_path):
@@ -362,6 +380,47 @@ def test_the_store_refuses_skills_outside_its_roots(tmp_path, monkeypatch):
 	unfenced = SessionStore(data, allowed_roots=[]).create(SessionConfig(cwd=str(project)))
 	with pytest.raises(ValueError, match="stored skill 'review' is outside allowed roots"):
 		SessionStore(data, allowed_roots=[str(project)]).get(unfenced.id)
+
+
+def test_a_stored_skill_must_have_its_folder_in_the_roots(tmp_path, monkeypatch):
+	home = tmp_path / "home"
+	project = tmp_path / "project"
+	home.mkdir()
+	monkeypatch.setenv("HOME", str(home))
+	_skill(project / ".agents" / "skills", "review")
+	data = str(tmp_path / "data")
+	fence = {"allowed_roots": [str(project)], "ignore_hidden_files": True}
+	created = SessionStore(data, **fence).create(SessionConfig(cwd=str(project)))
+	manifest = next((tmp_path / "data" / "sessions").rglob(f"{created.id}.skills.json"))
+
+	# the project's own skills folder is hidden, and still allowed
+	assert [s.name for s in SessionStore(data, **fence).get(created.id).skill_catalog.skills] == ["review"]
+
+	stored = json.loads(manifest.read_text())
+	# the folder is the root's parent, the folder is hidden, the file is hidden
+	for path in (project, project / ".private" / "SKILL.md", project / ".notes.md"):
+		stored["skills"][0]["canonical_path"] = str(path)
+		manifest.write_text(json.dumps(stored))
+		with pytest.raises(PolicyError, match="stored skill 'review' is outside allowed roots"):
+			SessionStore(data, **fence).get(created.id)
+
+
+def test_a_skill_in_a_hidden_file_or_outside_through_the_cwd_is_left_out(tmp_path, monkeypatch):
+	home = tmp_path / "home"
+	project = tmp_path / "project"
+	home.mkdir()
+	monkeypatch.setenv("HOME", str(home))
+	hidden = project / ".agents" / "skills" / "hidden"
+	hidden.mkdir(parents=True)
+	(project / ".notes.md").write_text("---\nname: hidden\ndescription: Notes\n---\n")
+	(hidden / "SKILL.md").symlink_to(project / ".notes.md")
+	_skill(tmp_path / "outside" / ".agents" / "skills", "review")
+	(tmp_path / "outside" / "folder").mkdir()
+	(project / "linked").symlink_to(tmp_path / "outside" / "folder", target_is_directory=True)
+	store = SessionStore(str(tmp_path / "data"), allowed_roots=[str(project)], ignore_hidden_files=True)
+
+	for cwd in (str(project), f"{project}/linked/.."):
+		assert store.create(SessionConfig(cwd=cwd)).skill_catalog.skills == ()
 
 
 class _ReadsSkillModel(Model):

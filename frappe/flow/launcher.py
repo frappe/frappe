@@ -5,7 +5,7 @@
 
 import frappe
 from frappe.flow.api.setup import can_connect
-from frappe.flow.lib.model import is_enabled
+from frappe.flow.lib.model import is_enabled, is_turned_off
 from frappe.utils import get_assets_json
 from frappe.utils.jinja_globals import bundled_asset
 
@@ -25,6 +25,7 @@ def add_to_page(response, request):
 		or response.mimetype != "text/html"
 		or request.path.split("/")[1] not in get_app_roots()
 		or not frappe.has_permission("Flow Session", "read")
+		or is_turned_off()
 		or not (is_enabled() or can_connect())
 	):
 		return

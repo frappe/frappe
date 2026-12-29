@@ -51,12 +51,13 @@ runs:
       git config --global advice.detachedHead false
 
   - name: Clone
-    uses: actions/checkout@v6
+    uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
     with:
+      persist-credentials: false
       path: frappe-src
 
   - name: Setup Python
-    uses: actions/setup-python@v6
+    uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
     with:
       python-version: ${{ inputs.python-version }}
 
@@ -69,7 +70,7 @@ runs:
           exit 1
       fi
 
-  - uses: actions/setup-node@v6
+  - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
     with:
       node-version: ${{ inputs.node-version }}
 
@@ -79,7 +80,7 @@ runs:
 
   - name: Restore yarn cache
     id: yarn-cache-restore
-    uses: actions/cache/restore@v4
+    uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: ${{ steps.yarn-cache.outputs.dir }}
       key: yarn-${{ runner.os }}-${{ hashFiles('frappe-src/yarn.lock', 'frappe-src/studio/frontend/yarn.lock', 'frappe-src/flow/yarn.lock') }}
@@ -90,7 +91,7 @@ runs:
     shell: bash -e {0}
     run: echo "version=$(lsb_release -rs)" >> "$GITHUB_OUTPUT"
 
-  - uses: astral-sh/setup-uv@v6
+  - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
     with:
       enable-cache: true
       save-cache: ${{ github.ref == 'refs/heads/develop' }}
@@ -116,7 +117,7 @@ runs:
     run: echo "APT_PACKAGES=libcups2-dev redis-server mariadb-client libmariadb-dev postgresql-client-18 libpq-dev" >> $GITHUB_ENV
 
   - name: Install System Dependencies
-    uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+    uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
     with:
       packages: ${{ env.APT_PACKAGES }}
 
@@ -136,6 +137,11 @@ runs:
       uv tool install frappe-bench
 
   - shell: bash -e {0}
+    env:
+      DISABLE_WEB: ${{ inputs.disable-web }}
+      ENABLE_COVERAGE: ${{ inputs.enable-coverage }}
+      DISABLE_SOCKETIO: ${{ inputs.disable-socketio }}
+      DISABLE_WORKERS: ${{ inputs.disable-workers }}
     run: |
       # Init Bench
       start_time=$(date +%s)
@@ -152,25 +158,25 @@ runs:
       # Trim Procfile for CI
       sed -i '/^watch:/d' Procfile
       sed -i '/^schedule:/d' Procfile
-      if [ "${{ inputs.disable-web }}" == "true" ]; then
+      if [ "$DISABLE_WEB" == "true" ]; then
         sed -i '/^web:/d' Procfile
-      elif [ "${{ inputs.enable-coverage }}" == "true" ]; then
+      elif [ "$ENABLE_COVERAGE" == "true" ]; then
         sed -i 's|^web: bench serve|web: bench serve --with-coverage|' Procfile
       fi
-      if [ "${{ inputs.disable-socketio }}" == "true" ]; then
+      if [ "$DISABLE_SOCKETIO" == "true" ]; then
         sed -i '/^socketio:/d' Procfile
       fi
-      if [ "${{ inputs.disable-workers }}" == "true" ]; then
+      if [ "$DISABLE_WORKERS" == "true" ]; then
         sed -i '/^worker[^:]*:/d' Procfile
       fi
 
       # Tests declare the services they need with requires_test_service(). Derive those flags from the same inputs that trim the Procfile, so a job cannot  start a service it tells the tests is absent (or the reverse).
-      if [ "${{ inputs.disable-web }}" == "true" ]; then
+      if [ "$DISABLE_WEB" == "true" ]; then
         echo "FRAPPE_TEST_WEB_SERVER=0" >> "$GITHUB_ENV"
       else
         echo "FRAPPE_TEST_WEB_SERVER=1" >> "$GITHUB_ENV"
       fi
-      if [ "${{ inputs.disable-workers }}" == "true" ]; then
+      if [ "$DISABLE_WORKERS" == "true" ]; then
         echo "FRAPPE_TEST_BACKGROUND_WORKER=0" >> "$GITHUB_ENV"
       else
         echo "FRAPPE_TEST_BACKGROUND_WORKER=1" >> "$GITHUB_ENV"
@@ -181,6 +187,8 @@ runs:
 
   - id: built-assets
     shell: bash -e {0}
+    env:
+      NODE_VERSION: ${{ inputs.node-version }}
     run: |
       # Key the built assets on every tracked file the asset build reads
       cd "${GITHUB_WORKSPACE}/apps/frappe"
@@ -188,12 +196,12 @@ runs:
         git ls-files -s -- . ':!*.py' ':!*.md' ':!.github'
         git ls-files -s -- frappe/bundler.py frappe/hooks.py frappe/commands/utils.py frappe/gettext frappe/studio
       } | sha256sum | cut -d' ' -f1)
-      echo "key=built-assets-${{ runner.os }}-node${{ inputs.node-version }}-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
+      echo "key=built-assets-${{ runner.os }}-node$NODE_VERSION-${NODE_ENV:-development}-${hash}" >> "$GITHUB_OUTPUT"
 
   - name: Restore built assets
     id: built-assets-restore
     if: ${{ inputs.build-assets == 'true' }}
-    uses: actions/cache/restore@v4
+    uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: |
         ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -207,7 +215,7 @@ runs:
 
   - name: Restore island toolchain
     id: island-toolchain-restore
-    uses: actions/cache/restore@v4
+    uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
       key: island-toolchain-${{ runner.os }}-node${{ inputs.node-version }}-${{ hashFiles('frappe-src/island-toolchain/yarn.lock') }}
@@ -221,6 +229,8 @@ runs:
       echo -e "\033[33mSetup Chromium: $((end_time - start_time)) seconds\033[0m"
 
   - shell: bash -e {0}
+    env:
+      BUILD_ASSETS: ${{ inputs.build-assets }}
     run: |
       # Install dev/test dependencies (python and node deps are independent,
       # so install them concurrently)
@@ -230,7 +240,7 @@ runs:
       dev_pid=$!
 
       node_pid=""
-      if [ "${{ inputs.build-assets }}" == "true" ]; then
+      if [ "$BUILD_ASSETS" == "true" ]; then
         bench setup requirements --node &
         node_pid=$!
       fi
@@ -245,6 +255,7 @@ runs:
 
   - shell: bash -e {0}
     env:
+      DB_ROOT_PASSWORD: ${{ inputs.db-root-password }}
       DB: ${{ inputs.db }}
       BUILD_ASSETS: ${{ inputs.build-assets }}
       ASSETS_RESTORED: ${{ steps.built-assets-restore.outputs.cache-hit }}
@@ -262,7 +273,7 @@ runs:
         DB_ROOT_PWD="travis"
       else
         DB_ROOT_USER="root"
-        DB_ROOT_PWD="${{ inputs.db-root-password }}"
+        DB_ROOT_PWD="$DB_ROOT_PASSWORD"
       fi
 
       # Reduce durability for CI speed — the DB is ephemeral, so trading crash
@@ -348,7 +359,7 @@ runs:
 
   - name: Save built assets
     if: ${{ github.ref == 'refs/heads/develop' && inputs.build-assets == 'true' && steps.built-assets-restore.outputs.cache-hit != 'true' }}
-    uses: actions/cache/save@v4
+    uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: |
         ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -362,14 +373,14 @@ runs:
 
   - name: Save yarn cache
     if: ${{ github.ref == 'refs/heads/develop' && inputs.build-assets == 'true' && steps.yarn-cache-restore.outputs.cache-hit != 'true' }}
-    uses: actions/cache/save@v4
+    uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: ${{ steps.yarn-cache.outputs.dir }}
       key: ${{ steps.yarn-cache-restore.outputs.cache-primary-key }}
 
   - name: Save island toolchain
     if: ${{ github.ref == 'refs/heads/develop' && inputs.build-assets == 'true' && steps.island-toolchain-restore.outputs.cache-hit != 'true' }}
-    uses: actions/cache/save@v4
+    uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
     with:
       path: ${{ github.workspace }}/apps/frappe/island-toolchain/node_modules
       key: ${{ steps.island-toolchain-restore.outputs.cache-primary-key }}

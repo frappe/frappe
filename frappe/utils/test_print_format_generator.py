@@ -235,9 +235,9 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertLess(html.find("@media screen"), html.find("padding: 20mm"))
 
 	def test_top_page_number_sits_above_the_page_margin(self):
-		"""A top page number renders flush to the page edge, not below margin_top.
-		The header markup absorbs the margin (padding on everything after the page
-		number) and flags it so browser.py drops the header page's own marginTop —
+		"""A top page number renders in the middle of margin_top, not below it.
+		The header markup absorbs the margin (half above the page number, half
+		below) and flags it so browser.py drops the header page's own marginTop —
 		otherwise the margin would be applied twice and the body would shift."""
 		from unittest.mock import patch
 
@@ -257,13 +257,13 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 		top = chrome_options(page_number="Top Left")
 		self.assertTrue(top["options"]["header-includes-top-margin"])
-		self.assertIn("padding-top:12.0mm", top["html"])
+		self.assertIn("padding:6.0mm 0", top["html"])
 
 		# No letterhead and no header template: the page number is still the only
 		# thing above the margin, so the margin must still be reserved below it.
 		bare = chrome_options(page_number="Top Left", letterhead=False)
 		self.assertTrue(bare["options"]["header-includes-top-margin"])
-		self.assertIn("padding-top:12.0mm", bare["html"])
+		self.assertIn("padding:6.0mm 0", bare["html"])
 
 		# repeat_header_footer off routes page numbers through the minimal overlay.
 		no_repeat = chrome_options(page_number="Top Left", repeat_header_footer=0)
@@ -783,6 +783,29 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		flood = [f"doc.idx == {i}" for i in range(MAX_CONDITIONS + 50)]
 		self.assertEqual(len(check_conditions("ToDo", todo.name, flood)), MAX_CONDITIONS)
 
+	def test_check_conditions_lists_the_rows_that_print(self):
+		"""A row condition answers with the rows the print keeps: a broken one keeps every
+		row, and anything that is not a table of the document is ignored."""
+		from frappe.utils.print_format_generator import check_conditions
+
+		contact = self._make_contact_with_email()
+		result = check_conditions(
+			"Contact",
+			contact.name,
+			[],
+			[
+				["email_ids", "row.email_id == 'pfg@example.com'"],
+				["email_ids", "row.email_id == 'other@example.com'"],
+				["email_ids", "row.nope("],
+				["first_name", "row.idx"],
+			],
+		)
+		printed = {"rows": {"email_ids": [contact.email_ids[0].name]}}
+		self.assertEqual(result["row.email_id == 'pfg@example.com'"], printed)
+		self.assertEqual(result["row.email_id == 'other@example.com'"], {"rows": {"email_ids": []}})
+		self.assertEqual(result["row.nope("], printed)
+		self.assertNotIn("row.idx", result)
+
 	# ------------------------------------------------------------------ #
 	# PrintFormatGenerator: section / zone rendering
 	# ------------------------------------------------------------------ #
@@ -1273,8 +1296,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.assertNotIn("* { display: none", html)
 		self.assertIn('class="pfb-repeater-cell" style="text-align: left"', html)
 
-	def test_blank_table_column_header_falls_back_to_fieldname(self):
-		"""A child-table column with an empty label should render its fieldname as the header."""
+	def test_table_column_header_falls_back_to_fieldname_only_without_a_label(self):
+		"""A child-table column with no label prints its fieldname, a cleared label prints empty."""
 		import re
 
 		from frappe.utils.print_format_generator import get_html
@@ -1310,7 +1333,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 												"fieldname": "email_ids",
 												"label": "Emails",
 												"table_columns": [
-													{"fieldname": "email_id", "label": "", "width": 100}
+													{"fieldname": "email_id", "width": 70},
+													{"fieldname": "is_primary", "label": "", "width": 30},
 												],
 											}
 										]
@@ -1328,7 +1352,8 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		self.addCleanup(pf.delete, ignore_permissions=True)
 
 		html = get_html("Contact", contact.name, pf.name)
-		self.assertRegex(html, r"email_id\s*</th>")
+		headings = [h.strip() for h in re.findall(r"<th class=\"column-header[^>]*>(.*?)</th>", html, re.S)]
+		self.assertEqual(headings, ["email_id", ""])
 
 	# ------------------------------------------------------------------ #
 	# Repeater block
@@ -1426,6 +1451,24 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		html = get_html("Contact", contact.name, pf.name)
 		self.assertIn("pfb-repeater", html)
 		self.assertIn('Email: <span dir="ltr">pfg@example.com</span>', html)
+
+	def test_left_to_right_values_keep_their_order_in_a_right_to_left_print(self):
+		from frappe.utils.jinja_globals import isolate_direction
+
+		html = "<div><p>14-inch <b>laptop</b>.</p><p>فاتورة 14</p></div>"
+		self.assertEqual(isolate_direction(html), html)
+		self.addCleanup(setattr, frappe.local, "lang", frappe.local.lang)
+		frappe.local.lang = "ar"
+		self.assertEqual(
+			isolate_direction(html),
+			'<div><p><span dir="ltr">14-inch <b>laptop</b>.</span></p><p>فاتورة 14</p></div>',
+		)
+		self.assertEqual(
+			isolate_direction("Deliver <b>now.<br>(هام) الدفع.</b><br>-14.00"),
+			'<span dir="ltr">Deliver <b>now.</b></span><br/><b>(هام) الدفع.</b><br/><span dir="ltr">-14.00</span>',
+		)
+		self.assertEqual(isolate_direction("-14.00"), '<span dir="ltr">-14.00</span>')
+		self.assertEqual(isolate_direction("a &lt;b&gt;"), '<span dir="ltr">a &lt;b&gt;</span>')
 
 	def test_repeater_with_missing_columns_key_does_not_crash(self):
 		"""A repeater whose source is set but with no repeater_columns key must not raise."""

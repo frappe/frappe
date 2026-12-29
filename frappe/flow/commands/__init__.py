@@ -23,7 +23,6 @@ def setup():
 		lifecycle.ensure_running()
 	else:
 		lifecycle.restart()
-	_run_on_every_flow_site(_sync_tools)
 	click.secho(lifecycle.status(), fg="green")
 
 
@@ -32,10 +31,8 @@ def start():
 	"""Start the daemon unless it already answers."""
 	from frappe.flow.daemon import lifecycle
 
-	if lifecycle.ensure_running():
-		_run_on_every_flow_site(_sync_tools)
-	else:
-		click.echo("already running; `bench flow-server restart` loads new extensions")
+	if not lifecycle.ensure_running():
+		click.echo("already running")
 	click.secho(lifecycle.status(), fg="green")
 
 
@@ -68,7 +65,6 @@ def restart():
 			"supervisor runs the flow server; restart it with supervisorctl or `pilot processes restart frappe`"
 		)
 	lifecycle.restart()
-	_run_on_every_flow_site(_sync_tools)
 	click.secho(lifecycle.status(), fg="green")
 
 
@@ -98,14 +94,6 @@ def _provision(site: str) -> None:
 
 	lifecycle.provision_site()
 	click.echo(f"provisioned {site}")
-
-
-def _sync_tools(_site: str) -> None:
-	"""Mirror the daemon's extension tools as Flow Tool rows on this site."""
-	from frappe.flow.doctype.flow_tool.flow_tool import sync_server_tools
-
-	sync_server_tools()
-	frappe.db.commit()  # a bench command has no request to commit its writes; nosemgrep: frappe-manual-commit
 
 
 commands = [flow_server]

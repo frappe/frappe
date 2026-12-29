@@ -4,6 +4,7 @@ import { HTML_CONTENT_FIELDTYPES, is_image, is_merge_html, is_merge_image } from
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg|bmp|ico)(\?.*)?$/i;
 const blank = (v) => v === null || v === undefined || v === "";
+const isolate_direction = (text) => (text && frappe.utils.is_rtl() ? `\u2068${text}\u2069` : text);
 
 export function useFieldFormat(props, store, preview_doc) {
 	const preview_value = computed(() => {
@@ -65,6 +66,11 @@ export function useFieldFormat(props, store, preview_doc) {
 		return parts.join("; ");
 	}
 
+	function long_word_style(col, row) {
+		const words = strip_html(row[col.fieldname]).split(/\s+/);
+		return words.some((word) => word.length > 20) ? "overflow-wrap: anywhere" : "";
+	}
+
 	function frame_style(df) {
 		return {
 			...(df.table_radius != null ? { "--pfb-radius": df.table_radius + "px" } : {}),
@@ -83,10 +89,12 @@ export function useFieldFormat(props, store, preview_doc) {
 				if (tok.t === "s") return tok.v || "";
 				const server = store.preview_child_values.value?.[props.df.source]?.[i]?.[tok.v];
 				if (!blank(server)) {
-					return frappe.utils.html2text(String(server));
+					return isolate_direction(frappe.utils.html2text(String(server)));
 				}
 				const child_df = repeater_child_df(tok.v);
-				return child_df ? format_cell(row || {}, child_df) : row?.[tok.v] ?? "";
+				return isolate_direction(
+					child_df ? format_cell(row || {}, child_df) : row?.[tok.v] ?? ""
+				);
 			})
 			.join("");
 	}
@@ -105,7 +113,7 @@ export function useFieldFormat(props, store, preview_doc) {
 			return frappe.utils.html2text(String(server));
 		}
 		const rows = preview_doc.value?.[df.fieldname] || [];
-		if (!rows.length) return "—";
+		if (!rows.length) return df.show_empty ? "" : "—";
 		const child_meta = frappe.get_meta(df.options);
 		const link_field = child_meta?.fields.find((f) => f.fieldtype === "Link");
 		if (!link_field) return "—";
@@ -214,7 +222,9 @@ export function useFieldFormat(props, store, preview_doc) {
 		if (!is_merge_html(mf)) {
 			return (
 				merged_label(mf) +
-				frappe.utils.escape_html(String(format_merged(row, i, mf) ?? ""))
+				isolate_direction(
+					frappe.utils.escape_html(String(format_merged(row, i, mf) ?? ""))
+				)
 			);
 		}
 		const server = store.preview_child_values.value?.[props.df.fieldname]?.[i]?.[mf.fieldname];
@@ -248,12 +258,24 @@ export function useFieldFormat(props, store, preview_doc) {
 		};
 	}
 
+	const printed_rows = computed(() => store.printed_rows(props.df));
+
+	function rows_note(shown) {
+		const printed = printed_rows.value.length;
+		const total = preview_doc.value?.[props.df.source || props.df.fieldname]?.length;
+		if (printed < total) return __("{0} of {1} rows print", [printed, total]);
+		return printed > shown ? __("+ {0} more rows print", [printed - shown]) : "";
+	}
+
 	return {
+		printed_rows,
+		rows_note,
 		preview_value,
 		preview_value_html,
 		rating_stars,
 		is_image_field,
 		cell_style,
+		long_word_style,
 		frame_style,
 		repeater_cell,
 		multiselect_display,

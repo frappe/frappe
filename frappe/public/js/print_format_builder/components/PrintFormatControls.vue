@@ -152,7 +152,7 @@
 							:name="snip.name"
 							:desc="grp.desc"
 							:title="__('Drag into the layout, or click to insert')"
-							@click="store.insert_snippet(snip.name)"
+							@click="add_snippet(snip)"
 						>
 							<template #action>
 								<button
@@ -207,9 +207,9 @@
 							tabindex="0"
 							:aria-expanded="!is_collapsed(section)"
 							:aria-selected="store.selected_sections.value.includes(section)"
-							@click="select_section(section)"
-							@keydown.enter.prevent="select_section(section)"
-							@keydown.space.prevent="select_section(section)"
+							@click="select_section(section, $event)"
+							@keydown.enter.prevent="select_section(section, $event)"
+							@keydown.space.prevent="select_section(section, $event)"
 						>
 							<button
 								class="pfb-tree-chevron"
@@ -376,7 +376,14 @@ import {
 } from "../utils";
 import BlockCard from "./BlockCard.vue";
 import EmptyState from "./EmptyState.vue";
-import { column_of, zone_label as zone_label_of, zone_of, zones } from "../layout";
+import {
+	column_of,
+	fields,
+	section_of,
+	zone_label as zone_label_of,
+	zone_of,
+	zones,
+} from "../layout";
 import { field_menu_options, section_menu_options } from "../composables/useNodeMenu";
 import { computed, onMounted, onUnmounted, nextTick, ref, watch, inject } from "vue";
 
@@ -548,7 +555,9 @@ function add_to_layout(df) {
 	const selected_field = store.selected_field.value;
 	const column = selected_field && !selected_field.remove && column_of(lv, selected_field);
 	if (column) {
-		column.fields.splice(column.fields.indexOf(selected_field) + 1, 0, clone_field(df));
+		const index = column.fields.indexOf(selected_field) + 1;
+		column.fields.splice(index, 0, clone_field(df));
+		select_field(column.fields[index]);
 		return;
 	}
 
@@ -566,6 +575,7 @@ function add_to_layout(df) {
 	const last_column = target_section.columns.slice(-1)[0];
 	if (!last_column) return;
 	last_column.fields.push(clone_field(df));
+	select_field(last_column.fields.at(-1));
 }
 
 function build_field(df) {
@@ -581,13 +591,16 @@ function build_field(df) {
 	return out;
 }
 
-function select_section(section) {
-	store.scroll_target.value = section;
-	store.select_section(section);
+const is_additive = (e) => !!(e && (e.metaKey || e.ctrlKey || e.shiftKey));
+
+function select_section(section, e) {
+	const additive = !zone_label(section) && is_additive(e);
+	if (!additive) store.scroll_target.value = section;
+	store.select_section(section, additive);
 }
 
 function select_field(field, section, e) {
-	const additive = !!(e && (e.metaKey || e.ctrlKey || e.shiftKey));
+	const additive = is_additive(e);
 	if (!additive) store.scroll_target.value = field;
 	store.select_field(field, additive);
 }
@@ -606,8 +619,11 @@ const vNodeMenu = {
 			},
 			on_open: () => {
 				const { field, section } = el._pfb_node;
-				if (field) store.select_field(field);
-				else store.select_section(section);
+				if (field) {
+					if (!store.selected_fields.value.includes(field)) store.select_field(field);
+				} else if (!store.selected_sections.value.includes(section)) {
+					store.select_section(section);
+				}
 			},
 		});
 	},
@@ -690,7 +706,9 @@ const section_icon = (section) =>
 const section_label = (section) =>
 	section.label ||
 	zone_label(section) ||
-	(section.page_break ? __("Page Break") : __("Untitled section"));
+	(section.page_break && fields(section).next().done
+		? __("Page Break")
+		: __("Untitled section"));
 
 const { is_collapsed, toggle_collapse } = store;
 
@@ -730,7 +748,19 @@ function clone_section_block(block) {
 
 function add_section_block(block) {
 	if (!layout.value) return;
-	store.insert_section(block.fieldname === "page_break" ? clone_as_section() : new_section());
+	if (block.fieldname === "page_break") {
+		const { sections } = layout.value;
+		const selected =
+			store.selected_section.value || section_of(layout.value, store.selected_field.value);
+		return store.set_page_break(sections.includes(selected) ? selected : sections.at(-1));
+	}
+	store.insert_section(new_section());
+	select_section(store.selected_section.value);
+}
+
+function add_snippet(snip) {
+	store.insert_snippet(snip.name);
+	store.scroll_target.value = store.selected_field.value || store.selected_section.value;
 }
 
 // ── computed: field groups (by section break labels) ────────

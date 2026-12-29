@@ -24,7 +24,9 @@ CHUNK_DOCTYPE = "Flow Knowledge Chunk"
 BATCH = 500
 
 
-def enqueue_ingestion(source: str, rebuild: bool = False, deduplicate: bool = False) -> None:
+def enqueue_ingestion(
+	source: str, rebuild: bool = False, deduplicate: bool = False, only_if_pending: bool = False
+) -> None:
 	frappe.enqueue(
 		"frappe.flow.knowledge.ingest.ingest_source",
 		queue="long",
@@ -33,18 +35,21 @@ def enqueue_ingestion(source: str, rebuild: bool = False, deduplicate: bool = Fa
 		deduplicate=deduplicate,
 		source=source,
 		rebuild=rebuild,
+		only_if_pending=only_if_pending,
 	)
 
 
 def sync_due_sources() -> None:
-	"""Daily scheduler: rebuild sources missing from the vector store and enqueue an incremental
-	sweep for every other auto-sync DocType source."""
+	"""Daily scheduler: rebuild sources that are Pending or missing from the vector store and
+	enqueue an incremental sweep for every other auto-sync DocType source."""
 	from frappe.flow.knowledge import store
 
+	# their job hasn't run yet, or was skipped while Flow was off
+	pending = set(frappe.get_all("Flow Knowledge Source", filters={"status": "Pending"}, pluck="name"))
 	# backups leave out the vector store, so a restored site has chunks but no table
 	if not store.table_exists() and frappe.db.exists(CHUNK_DOCTYPE, {}):
 		for source in frappe.get_all("Flow Knowledge Source", pluck="name"):
-			enqueue_ingestion(source, rebuild=True)
+			enqueue_ingestion(source, rebuild=True, only_if_pending=source in pending)
 		return
 
 	missing = set()
@@ -54,6 +59,8 @@ def sync_due_sources() -> None:
 			"Flow Knowledge Source", filters={"status": "Completed", "chunk_count": [">", 0]}, pluck="name"
 		)
 		missing = set(completed) - store.indexed_sources()
+	for source in pending:
+		enqueue_ingestion(source, rebuild=True, deduplicate=True, only_if_pending=True)
 	for source in missing:
 		enqueue_ingestion(source, rebuild=True, deduplicate=True)
 	sources = frappe.get_all(
@@ -61,7 +68,7 @@ def sync_due_sources() -> None:
 		filters={"source_type": "DocType", "auto_sync": 1},
 		pluck="name",
 	)
-	for source in set(sources) - missing:
+	for source in set(sources) - pending - missing:
 		enqueue_ingestion(source)
 
 
@@ -90,31 +97,47 @@ def enqueue_reconciliation(source: str) -> None:
 	)
 
 
-def ingest_source(source: str, rebuild: bool = False) -> None:
+def ingest_source(source: str, rebuild: bool = False, only_if_pending: bool = False) -> None:
 	"""Worker: bring a source's chunks in both stores up to date.
 
 	rebuild forces a full re-chunk of a DocType source (purge + reset watermark) so
 	new chunk settings apply to rows whose content is otherwise unchanged. Single-doc
-	sources rebuild on every run regardless."""
+	sources rebuild on every run regardless.
+	only_if_pending skips a source that another job has synced meanwhile."""
+	from frappe.flow.lib.model import is_turned_off
 	from frappe.utils.background_jobs import get_queues_timeout
 	from frappe.utils.synchronization import filelock
 
+	if is_turned_off():
+		return
 	# one job per source at a time, else chunks get duplicated
 	with filelock(f"flow_knowledge_source_{source}", timeout=get_queues_timeout()["long"]):
+		if only_if_pending:
+			# for_update reads the latest status
+			status = frappe.db.get_value("Flow Knowledge Source", source, "status", for_update=True)
+			if status != "Pending":
+				return
 		_ingest_source(source, rebuild)
 
 
 def _ingest_source(source: str, rebuild: bool) -> None:
-	doc = frappe.get_doc("Flow Knowledge Source", source)
+	from frappe.flow.knowledge import store
+
+	doc = frappe.get_doc("Flow Knowledge Source", source, for_update=True)
+	# an earlier rebuild was skipped
+	if doc.status == "Pending" and doc.chunk_count and not doc.last_synced_at:
+		rebuild = True
 	doc.db_set("status", "Processing", update_modified=False)
 	frappe.db.commit()  # the status shows while the job runs; nosemgrep: frappe-manual-commit
 
 	try:
 		settings = frappe.get_cached_doc("Flow Knowledge Settings")
 		if doc.source_type == "DocType":
-			if rebuild:
+			if rebuild or (
+				not store.has_source(doc.name) and frappe.db.exists(CHUNK_DOCTYPE, {"source": doc.name})
+			):
 				purge_source(doc.name)
-				doc.db_set("last_synced_at", None, update_modified=False)
+				doc.db_set({"last_synced_at": None, "chunk_count": 0}, update_modified=False)
 				frappe.db.commit()  # the vector store has no rollback; nosemgrep: frappe-manual-commit
 			_sync_doctype(doc, settings)
 		else:
@@ -128,10 +151,18 @@ def _ingest_source(source: str, rebuild: bool) -> None:
 		raise
 
 	count = frappe.db.count(CHUNK_DOCTYPE, {"source": doc.name})
-	doc.db_set(
-		{"status": "Completed", "chunk_count": count, "error_log": None},
-		update_modified=False,
-	)
+	frappe.db.commit()  # a save right now can't fail the job; nosemgrep: frappe-manual-commit
+	# Pending if edited or resynced meanwhile
+	if frappe.db.get_value(doc.doctype, source, "status", for_update=True) == "Processing":
+		doc.db_set(
+			{
+				"status": "Completed",
+				"chunk_count": count,
+				"error_log": None,
+				"last_synced_at": doc.last_synced_at,
+			},
+			update_modified=False,
+		)
 	frappe.db.commit()  # the status shows while the job runs; nosemgrep: frappe-manual-commit
 
 
@@ -253,7 +284,7 @@ def _sync_doctype(doc, settings) -> None:
 	elif not first_run:
 		_remove_stale(doc, ref, watermark, matched_refs)
 
-	doc.db_set("last_synced_at", sweep_start, update_modified=False)
+	doc.last_synced_at = sweep_start
 
 
 def _upsert_page(doc, settings, meta, fields, page, matched_refs, *, track_exits) -> None:
@@ -426,7 +457,7 @@ def _mark_failed(source: str) -> None:
 	error = frappe.get_traceback(with_context=True)
 	frappe.db.set_value(
 		"Flow Knowledge Source",
-		source,
+		{"name": source, "status": "Processing"},
 		{"status": "Failed", "error_log": error},
 		update_modified=False,
 	)

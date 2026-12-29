@@ -156,7 +156,13 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 				if (!is_null(v)) ret[f.df.fieldname] = v;
 			}
 
-			if ((this.is_dialog || this.doctype === "Web Form") && f.df.reqd && !f.value) {
+			const is_typing = ignore_errors && f.$input?.is(":focus");
+			if (
+				(this.is_dialog || this.doctype === "Web Form") &&
+				f.df.reqd &&
+				!f.value &&
+				!is_typing
+			) {
 				f.refresh_input();
 			}
 

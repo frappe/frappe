@@ -23,7 +23,7 @@ from frappe.printing.fieldtypes import MERGE_IMAGE_FIELDTYPES, is_image_column
 from frappe.printing.layout import iter_nodes, zone_repeats, zone_show_on
 from frappe.translate import get_parent_language
 from frappe.utils.html_utils import unescape_html
-from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.jinja_globals import is_left_to_right, is_rtl
 
 #: px (builder/CSS space) → pt (Typst space)
 PX_TO_PT = 0.75
@@ -566,8 +566,16 @@ def _text_value(html_ish: str) -> str:
 	return re.sub(r"^[^\S\u2002\u2003]+", "", unescape_html(value).rstrip())
 
 
-def _ltr_email(value: str, df) -> str:
-	return f"\u2066{value}\u2069" if value and df and df.get("options") == "Email" else value
+def _isolate_direction(value: str, df=None) -> str:
+	"""Typst twin of jinja_globals.isolate_direction, for plain text."""
+	if value and df and df.get("options") == "Email":
+		return f"\u2066{value}\u2069"
+	if not value or not is_rtl():
+		return value
+	return "\n".join(
+		f"\u2066{line}\u2069" if line.strip() and is_left_to_right(PAGE_NUMBER_TOKEN.sub("", line)) else line
+		for line in value.split("\n")
+	)
 
 
 class TypstEmitter:
@@ -784,20 +792,17 @@ class TypstEmitter:
 		if not columns:
 			return ""
 		shrink = section.get("justify") in SHRINK_JUSTIFY
-		rendered = [
+		rendered_columns = [
 			self._column(section, c, shrink=shrink, first_column=i == 0, last_column=i == len(columns) - 1)
 			for i, c in enumerate(columns)
 		]
-		rendered_columns = [body for body, _printed in rendered]
 		if not any(rendered_columns):
-			return ""
-		if section.get("label") and not zone and not any(printed for _body, printed in rendered):
 			return ""
 
 		grid = self._columns_grid(section, columns, rendered_columns)
 		body = grid
 		if section.get("label") and section.get("show_label") != "hide" and not zone:
-			label = f"#text(size: 1.1em, weight: 700, {q(_(section['label']))})"
+			label = f"#text(size: 1.1em, weight: 700, {q(_isolate_direction(_(section['label'])))})"
 			if section.get("field_borders"):
 				pad = f"{pt(section.get('cell_padding'), 8)}pt"
 				color = safe_color(section.get("border_color")) or "#e2e2e2"
@@ -930,8 +935,7 @@ class TypstEmitter:
 			rendered = [(df, f"#pad(left: {left}pt, right: {right}pt)[{body}]") for df, body in rendered]
 		parts = [body for _, body in rendered]
 		if not parts:
-			return "", False
-		printed = any(not self._is_placeholder(df) for df, _ in rendered)
+			return ""
 		if section.get("field_borders") and section.get("grid_borders") != "columns" and len(parts) > 1:
 			pad = pt(section.get("cell_padding"), 8)
 			ruled = [
@@ -945,10 +949,7 @@ class TypstEmitter:
 			body = "#stack(spacing: 8pt,\n" + ",\n".join(f"[{p}]" for p in parts) + ")"
 		if padding:
 			body = f"#pad(top: {pt(padding.get('top'))}pt, bottom: {pt(padding.get('bottom'))}pt)[{body}]"
-		return (self._shrink_to_content(rendered, body) if shrink else body), printed
-
-	def _is_placeholder(self, df) -> bool:
-		return bool(df.get("show_empty")) and not self._formatted_value({**df, "show_empty": 0})
+		return self._shrink_to_content(rendered, body) if shrink else body
 
 	@staticmethod
 	def _shrink_to_content(rendered, body: str) -> str:
@@ -1043,6 +1044,7 @@ class TypstEmitter:
 		text = (df.get("_text") if "_text" in df else _(df.get("text") or "")).strip()
 		if not text:
 			return ""
+		text = _isolate_direction(text)
 		parts = PAGE_NUMBER_TOKEN.split(text) if in_zone else [text]
 		markup = "".join(
 			PAGE_NUMBER_COUNTERS[part] if i % 2 else typst_escape(part) for i, part in enumerate(parts)
@@ -1067,7 +1069,7 @@ class TypstEmitter:
 
 	def _formatted_value(self, df):
 		if df.get("fieldtype") == "Linked Field" or df.get("_value") is not None:
-			return _ltr_email(_text_value(df.get("_value") or ""), df)
+			return _isolate_direction(_text_value(df.get("_value") or ""), df)
 		fieldname = df.get("fieldname")
 		if not fieldname:
 			return ""
@@ -1078,8 +1080,8 @@ class TypstEmitter:
 		if df.get("fieldtype") == "Check":
 			return _("Yes") if frappe.utils.cint(value) else _("No")
 		if df.get("fieldtype") == "Attach":
-			return frappe.utils.cstr(value).rsplit("/", 1)[-1]
-		return _ltr_email(_text_value(self.doc.get_formatted(fieldname)), df)
+			return _isolate_direction(frappe.utils.cstr(value).rsplit("/", 1)[-1])
+		return _isolate_direction(_text_value(self.doc.get_formatted(fieldname)), df)
 
 	def _label_color(self, df=None) -> str:
 		return (
@@ -1103,7 +1105,7 @@ class TypstEmitter:
 				(show_label == "inline" and section.get("field_orientation") != "left-right")
 				or self.print_format.get("show_label_colon")
 			) and not df.get("hide_colon")
-			label = muted_text(_(df["label"]) + (":" if colon else ""), label_color)
+			label = muted_text(_isolate_direction(_(df["label"])) + (":" if colon else ""), label_color)
 		value_args = [q(value)]
 		if value_color:
 			value_args.insert(0, f'fill: rgb("{value_color}")')
@@ -1327,10 +1329,10 @@ class TypstEmitter:
 						continue
 					if tok.get("t") == "f":
 						value = _text_value(row.get_formatted(tok.get("v")))
-						parts.append(_ltr_email(value, row.meta.get_field(tok.get("v"))))
+						parts.append(_isolate_direction(value, row.meta.get_field(tok.get("v"))))
 					else:
 						parts.append(str(tok.get("v") or ""))
-				text = "".join(parts)
+				text = _isolate_direction("".join(parts))
 				cells.append(f"[#text({fill}{q(text)})]" if text else "[]")
 
 		return (
@@ -1357,7 +1359,8 @@ class TypstEmitter:
 		]
 
 		header_cells = [
-			f"#text(weight: 600, size: 0.85em, {q(_(col.get('label') or ''))})" for col in columns
+			f"#text(weight: 600, size: 0.85em, {q(_isolate_direction(_(col.get('label') or '')))})"
+			for col in columns
 		]
 		pages = [[]]
 		for i, row in enumerate(rows):
@@ -1422,7 +1425,7 @@ class TypstEmitter:
 	def _block_label(self, df) -> str:
 		if not df.get("label") or (df.get("show_label") or "show") == "hide":
 			return ""
-		return muted_text(_(df["label"]), self._label_color()) + "\n#v(3pt)\n"
+		return muted_text(_isolate_direction(_(df["label"])), self._label_color()) + "\n#v(3pt)\n"
 
 	def _table_cell(self, row, col) -> str:
 		from frappe.utils.print_format_generator import format_field_value
@@ -1456,7 +1459,7 @@ class TypstEmitter:
 				value = _text_value("" if raw is None else str(raw))
 				if not value.strip():
 					continue
-				value = _ltr_email(value, row.meta.get_field(fieldname))
+				value = _isolate_direction(value, row.meta.get_field(fieldname))
 				label = ""
 				if mf.get("show_label"):
 					doctype = row.get("doctype")
@@ -1472,6 +1475,8 @@ class TypstEmitter:
 					line = muted_text(value)
 					if label:
 						line = f'#text(size: 0.85em, weight: 600, fill: rgb("{MUTED}"), {q(label)}) {line}'
+				if label and is_rtl() and is_left_to_right(label + value):
+					line = f"\u2066{line}\u2069"
 				lines.append(line)
 			if not lines:
 				body = ""
@@ -1500,7 +1505,7 @@ class TypstEmitter:
 				return ""
 			return f'#box(width: 100%, height: 75pt)[#image("{name}", width: 100%, height: 100%, fit: "contain")]'
 		email_df = col if col.get("options") else getattr(row, "meta", None) and row.meta.get_field(fieldname)
-		value = _ltr_email(_text_value(format_field_value(row, col)), email_df)
+		value = _isolate_direction(_text_value(format_field_value(row, col)), email_df)
 		return f"#text({q(value)})"
 
 	def _table_thumb(self, row, col, img_fn, merged) -> str:

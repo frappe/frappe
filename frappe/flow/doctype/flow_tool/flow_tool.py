@@ -35,7 +35,7 @@ class FlowTool(Document):
 		slug: DF.Data
 		summary: DF.SmallText | None
 		title: DF.Data
-		type: DF.Literal["Imported", "Script", "Server"]
+		type: DF.Literal["Imported", "Script"]
 	# end: auto-generated types
 
 	def validate(self):
@@ -48,6 +48,7 @@ class FlowTool(Document):
 		validate_immutable(
 			self, ("type", "import_path", "description", "requires_confirmation", "background")
 		)
+		self._validate_imported_by_app()
 
 	def on_update(self):
 		"""`enabled` and `code` are the two edits the flow server would have to be told about."""
@@ -132,19 +133,19 @@ class FlowTool(Document):
 					_("Script tools must not specify an Import Path."),
 					title=_("Unexpected Import Path"),
 				)
-		elif self.type == "Server":
-			if not self.is_system_generated:
-				frappe.throw(
-					_("Server tools come from the flow server's extensions; add an extension instead."),
-					title=_("Server Tool"),
-				)
-			if self.import_path or self.code:
-				frappe.throw(
-					_("Server tools have no code here; the flow server provides them."),
-					title=_("Unexpected Code"),
-				)
 		else:
-			frappe.throw(_("Type must be Imported, Script or Server."), title=_("Invalid Type"))
+			frappe.throw(_("Type must be Imported or Script."), title=_("Invalid Type"))
+
+	def _validate_imported_by_app(self):
+		"""Apps write theirs with ignore_permissions, from the `flow_tools` and `flow_agents` hooks,
+		or ship them as fixtures."""
+		if self.type != "Imported" or self.flags.ignore_permissions or frappe.flags.in_fixtures:
+			return
+		if self.has_value_changed("type") or self.has_value_changed("import_path"):
+			frappe.throw(
+				_("Only an app can add an Imported tool, through its <code>flow_tools</code> hook."),
+				title=_("Not Allowed"),
+			)
 
 	def _warn_if_server_scripts_disabled(self):
 		from frappe.utils.safe_exec import is_safe_exec_enabled
@@ -194,41 +195,6 @@ class FlowTool(Document):
 					_("Code must not call <code>main()</code> directly (line {0}).").format(node.lineno),
 					title=_("Invalid Code"),
 				)
-
-
-def sync_server_tools() -> None:
-	"""Mirror this site's extension tools as Server rows: add new ones, refresh
-	descriptions, and delete rows whose tool is gone along with the agent rows naming them."""
-	from frappe.flow.daemon import lifecycle
-	from frappe.flow.tools.builtins import BUILTIN_TOOLS
-
-	folder = lifecycle.site_extensions_dir()
-	rows = lifecycle.extension_tools([folder]) if folder.is_dir() else []
-	live = {row["name"]: row["description"] for row in rows}
-	mirrored = set(frappe.get_all("Flow Tool", {"type": "Server"}, pluck="name"))
-	for name in mirrored - set(live):
-		frappe.db.delete("Flow Agent Tool", {"tool": name})
-		frappe.delete_doc("Flow Tool", name, ignore_permissions=True)
-	for name, description in live.items():
-		if name in mirrored:
-			frappe.db.set_value("Flow Tool", name, "description", description)
-		elif not SLUG_PATTERN.match(name):
-			frappe.log_error(title=f"Extension tool {name!r} is not a valid slug; skipped")
-		elif "__" in name:
-			frappe.log_error(title=f"Extension tool {name!r} has __, which app tools use; skipped")
-		elif frappe.db.exists("Flow Tool", name) or name in {tool.name for tool in BUILTIN_TOOLS}:
-			frappe.log_error(title=f"Flow Tool {name!r} is not a Server tool; extension tool skipped")
-		else:
-			frappe.get_doc(
-				{
-					"doctype": "Flow Tool",
-					"slug": name,
-					"title": name.replace("_", " ").title(),
-					"type": "Server",
-					"description": description,
-					"is_system_generated": 1,
-				}
-			).insert(ignore_permissions=True)
 
 
 @frappe.whitelist(methods=["GET", "POST"])

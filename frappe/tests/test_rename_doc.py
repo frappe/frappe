@@ -172,6 +172,31 @@ class TestRenameDoc(IntegrationTestCase):
 
 		self.assertEqual(merged_todo_doc.priority, second_todo_doc.priority)
 
+	def test_merge_is_stopped_when_both_docs_have_a_unique_link(self):
+		link = {
+			"label": "Task",
+			"fieldname": "task",
+			"fieldtype": "Link",
+			"options": self.test_doctype,
+			"unique": 1,
+		}
+		linked_doctype = new_doctype(fields=[link]).insert().name
+		source, target = (
+			frappe.get_doc(doctype=self.test_doctype, description="merge").insert().name for _ in range(2)
+		)
+		source_link = frappe.get_doc(doctype=linked_doctype, task=source).insert()
+		target_link = frappe.get_doc(doctype=linked_doctype, task=target).insert()
+
+		frappe.db.savepoint("before_merge")
+		with self.assertRaisesRegex(frappe.DuplicateEntryError, f"{linked_doctype}.*task"):
+			frappe.rename_doc(self.test_doctype, source, target, merge=True, force=True)
+		frappe.db.rollback(save_point="before_merge")
+		self.assertEqual(frappe.db.get_value(linked_doctype, source_link.name, "task"), source)
+
+		target_link.delete()
+		frappe.rename_doc(self.test_doctype, source, target, merge=True, force=True)
+		self.assertEqual(frappe.db.get_value(linked_doctype, source_link.name, "task"), target)
+
 	def test_rename_controllers(self):
 		"""Rename doctypes with controller code paths"""
 		# check if module exists exists;
