@@ -422,8 +422,8 @@ defineExpose({ new_chat });
 }
 .pfb-flow-chip-remove {
 	display: inline-flex;
-	padding: 6px;
-	margin: -6px;
+	padding: calc(var(--spacing) * 1.5);
+	margin: calc(var(--spacing) * -1.5);
 	border: 0;
 	background: none;
 	color: inherit;
