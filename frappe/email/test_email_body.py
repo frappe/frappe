@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import base64
+import email
 import os
 import re
 from email import charset
@@ -129,6 +130,30 @@ Hey John Doe!
 This is the text version of this email
 """
 		self.assertTrue(text_content in self.email_string)
+
+	def test_text_part_from_table_layout_html_is_plain_text(self):
+		email_html = """
+<table width="100%"><tr><td>
+	<table><tr><td>
+		<p>Your verification code is 123456</p>
+		<p><a href="https://example.com/verify">Verify your email</a></p>
+	</td></tr></table>
+</td></tr></table>
+"""
+		mail = email.message_from_string(
+			get_email(
+				recipients=["test@example.com"],
+				sender="me@example.com",
+				subject="Test Subject",
+				content=email_html,
+			).as_string()
+		)
+		text_part = next(part for part in mail.walk() if part.get_content_type() == "text/plain")
+		text = text_part.get_payload(decode=True).decode()
+
+		self.assertIn("Your verification code is 123456", text)
+		self.assertIn("https://example.com/verify", text)
+		self.assertNotIn("|", text)
 
 	def test_email_content(self):
 		html_head = """
