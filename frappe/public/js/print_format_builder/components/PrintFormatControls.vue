@@ -375,6 +375,7 @@ import EmptyState from "./EmptyState.vue";
 import {
 	column_of,
 	fields,
+	has_gap_after,
 	new_section,
 	section_of,
 	zone_label as zone_label_of,
@@ -733,15 +734,18 @@ let snippet_groups = computed(() =>
 );
 
 function clone_section_block(block) {
-	return block.fieldname === "page_break"
-		? clone_as_section()
-		: new_section(layout.value.sections.length);
+	return block.fieldname === "page_break" ? clone_as_section() : new_section(true);
 }
 
 function add_section_block(block) {
 	if (!layout.value) return;
-	if (block.fieldname !== "page_break") return store.insert_section(clone_section_block(block));
 	const { sections } = layout.value;
+	if (block.fieldname !== "page_break") {
+		const above = sections.includes(store.selected_section.value)
+			? store.selected_section.value
+			: sections.at(-1);
+		return store.insert_section(new_section(has_gap_after(above)));
+	}
 	const selected =
 		store.selected_section.value || section_of(layout.value, store.selected_field.value);
 	store.set_page_break(sections.includes(selected) ? selected : sections.at(-1));

@@ -16,9 +16,11 @@ export function* fields(zone) {
 
 const SECTION_GAP_PX = 24;
 
-export function new_section(index) {
+export const has_gap_after = (section) => Boolean(section) && !section.page_break;
+
+export function new_section(has_gap) {
 	const section = { label: "", columns: [{ label: "", fields: [] }] };
-	if (index) section.margin = { top: SECTION_GAP_PX, right: 0, bottom: 0, left: 0 };
+	if (has_gap) section.margin = { top: SECTION_GAP_PX, right: 0, bottom: 0, left: 0 };
 	return section;
 }
 

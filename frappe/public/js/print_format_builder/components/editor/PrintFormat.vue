@@ -91,7 +91,7 @@ import LetterHeadZoneEditor from "../letterhead/LetterHeadZoneEditor.vue";
 import PrintFormatSection from "./PrintFormatSection.vue";
 import SectionInsert from "./SectionInsert.vue";
 import { useSectionInsert } from "../../composables/useSectionInsert";
-import { new_section } from "../../layout";
+import { has_gap_after, new_section } from "../../layout";
 import { DRAG_OPTIONS, setDragging, field_uid } from "../../utils";
 import { computed, inject, watch, nextTick, onMounted, onUnmounted, ref } from "vue";
 
@@ -177,13 +177,15 @@ const { insert_at, insert_props, on_mousemove } = useSectionInsert(store);
 
 function add_section_at(index) {
 	insert_at.value = null;
-	layout.value.sections.splice(index, 0, new_section(index));
+	const { sections } = layout.value;
+	sections.splice(index, 0, new_section(has_gap_after(sections[index - 1])));
 }
 
 function on_section_add(evt) {
 	const { newIndex, from } = evt;
 	const section = layout.value.sections[newIndex];
-	if (!newIndex && from.matches(".pfb-section-blocks")) delete section.margin;
+	const above = layout.value.sections[newIndex - 1];
+	if (from.matches(".pfb-section-blocks") && !has_gap_after(above)) delete section.margin;
 	// If a page-break placeholder was dropped, convert it: remove the placeholder
 	// and set page_break on the section that now precedes it.
 	if (section && !section.page_break) store.select_section(section);
