@@ -500,6 +500,11 @@ frappe.ui.form.on("User", {
 		});
 	},
 	revoke_api_keys(frm) {
+		if (frm.is_dirty()) {
+			frappe.msgprint(__("Save or discard your changes before revoking API keys."));
+			return;
+		}
+
 		frappe.confirm(
 			__(
 				"Revoke the API key and secret for this user? Integrations using these credentials will stop working."
