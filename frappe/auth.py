@@ -230,6 +230,8 @@ class LoginManager:
 	def make_session(
 		self, resume: bool = False, session_end: str | None = None, audit_user: str | None = None
 	):
+		user_before_login = frappe.session.user
+
 		# start session
 		frappe.local.session_obj = Session(
 			user=self.user,
@@ -243,6 +245,8 @@ class LoginManager:
 		# reset user if changed to Guest
 		self.user = frappe.local.session_obj.user
 		frappe.local.session = frappe.local.session_obj.data
+		if user_before_login in ("", "Guest") and self.user != "Guest":
+			add_data_to_monitor(auth_method="login")
 		self.clear_active_sessions()
 		if not resume:
 			self.run_trigger("on_session_creation")
@@ -641,7 +645,8 @@ def validate_auth():
 	user_before_auth = frappe.session.user
 
 	if user_before_auth not in ("", "Guest"):
-		add_data_to_monitor(auth_method="session")
+		resumed = frappe.local.login_manager.resume
+		add_data_to_monitor(auth_method="session" if resumed else "login")
 
 	if len(authorization_header) == 2:
 		validate_oauth(authorization_header)
