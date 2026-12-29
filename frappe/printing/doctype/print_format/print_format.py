@@ -680,6 +680,7 @@ def edit_draft(name: str, edits: list | str):
 	_check_layout(layout)
 	payload = {**draft, **edited, "format_data": frappe.as_json(layout)}
 	_check_draft(doc, payload)
+	_check_settings(doc)
 	doc.db_set("draft_data", frappe.as_json(payload))
 	return {"changed": True, "unknown_fields": _unknown_fields(layout, doc.doc_type)}
 
@@ -763,6 +764,18 @@ def _apply_edit(edited: dict, edit: dict):
 			target[last] = value
 	else:
 		frappe.throw(_("The edit of {0} needs value, insert or remove").format(path))
+
+
+def _check_settings(doc):
+	doc._validate_selects()
+	for field in DRAFT_SETTINGS:
+		df = doc.meta.get_field(field)
+		if df.fieldtype not in ("Int", "Float") or not doc.get(field):
+			continue
+		try:
+			float(doc.get(field))
+		except (TypeError, ValueError):
+			frappe.throw(_("{0} must be a number").format(_(df.label)))
 
 
 def _check_layout(layout):
