@@ -107,7 +107,7 @@ function row_listeners(row) {
 
 <style scoped>
 .pfb-bulk-actions {
-	padding-top: 16px;
+	padding-top: calc(var(--spacing) * 4);
 }
 
 .pfb-bulk-remove {
