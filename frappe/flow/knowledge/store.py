@@ -90,6 +90,7 @@ def table_dimension() -> int | None:
 
 
 def has_source(source: str) -> bool:
+	"""Whether the source has any vectors."""
 	with _connect() as db:
 		if _shape(db, TABLE_NAME) is None:
 			return False
