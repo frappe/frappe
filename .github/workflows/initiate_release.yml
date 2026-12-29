@@ -20,6 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         version: ["15", "16"]
+    concurrency:
+      group: weekly-release-${{ matrix.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
