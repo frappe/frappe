@@ -97,7 +97,7 @@
 			</draggable>
 
 			<draggable
-				class="mt-2"
+				class="pfb-section-blocks mt-2"
 				:list="section_blocks"
 				:group="{ name: 'sections', pull: 'clone', put: false }"
 				:sort="false"
