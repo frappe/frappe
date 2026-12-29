@@ -2162,6 +2162,16 @@ def generate_keys(user: str):
 	return {"api_key": user_details.api_key, "api_secret": api_secret}
 
 
+@frappe.whitelist(methods=["POST"])
+def revoke_api_keys(user: str) -> None:
+	"""Remove the user's key pair for token-based authentication."""
+	frappe.only_for("System Manager")
+	user_doc: User = frappe.get_doc("User", user)
+	user_doc.api_key = None
+	user_doc.api_secret = None
+	user_doc.save()
+
+
 @frappe.whitelist(methods=["POST"], allow_website_user=True)
 def switch_theme(theme: str):
 	if theme in ["Dark", "Light", "Automatic"]:
