@@ -8,6 +8,7 @@ pull_request_rules:
               - author!=ankush
               - author!=frappe-pr-bot
               - author!=frappe-release-bot[bot]
+              - author!=github-actions[bot]
               - author!=mergify[bot]
           - or:
               - base=version-16
