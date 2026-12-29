@@ -197,46 +197,7 @@ class FlowTool(Document):
 				)
 
 
-<<<<<<< HEAD
-def sync_server_tools() -> None:
-	"""Mirror this site's extension tools as Server rows: add new ones, refresh
-	descriptions, and delete rows whose tool is gone along with the agent rows naming them."""
-	from frappe.flow.daemon import lifecycle
-	from frappe.flow.tools.builtins import BUILTIN_TOOLS
-
-	folder = lifecycle.site_extensions_dir()
-	rows = lifecycle.extension_tools([folder]) if folder.is_dir() else []
-	live = {row["name"]: row["description"] for row in rows}
-	mirrored = set(frappe.get_all("Flow Tool", {"type": "Server"}, pluck="name"))
-	for name in mirrored - set(live):
-		frappe.db.delete("Flow Agent Tool", {"tool": name})
-		frappe.delete_doc("Flow Tool", name, ignore_permissions=True)
-	for name, description in live.items():
-		if name in mirrored:
-			frappe.db.set_value("Flow Tool", name, "description", description)
-		elif not SLUG_PATTERN.match(name):
-			frappe.log_error(title=f"Extension tool {name!r} is not a valid slug; skipped")
-		elif "__" in name:
-			frappe.log_error(title=f"Extension tool {name!r} has __, which app tools use; skipped")
-		elif frappe.db.exists("Flow Tool", name) or name in {tool.name for tool in BUILTIN_TOOLS}:
-			frappe.log_error(title=f"Flow Tool {name!r} is not a Server tool; extension tool skipped")
-		else:
-			frappe.get_doc(
-				{
-					"doctype": "Flow Tool",
-					"slug": name,
-					"title": name.replace("_", " ").title(),
-					"type": "Server",
-					"description": description,
-					"is_system_generated": 1,
-				}
-			).insert(ignore_permissions=True)
-
-
 @frappe.whitelist()
-=======
-@frappe.whitelist(methods=["GET", "POST"])
->>>>>>> 9ccccbe (refactor(flow): simplify tool types)
 def unavailable_tools() -> list[str]:
 	"""The tools that cannot run while server scripts are off: execute and every Script tool.
 	A user who cannot read tools gets those on the agents they can read."""

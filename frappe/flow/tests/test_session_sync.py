@@ -408,7 +408,7 @@ class TestSync(IntegrationTestCase):
 	def test_only_a_function_an_app_lists_is_called(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "flow_on_complete"):
 			self.session.chat("hi", on_complete="frappe.ping")
-		for agent in (self.agent, Agent(name="Pinger", instructions="x")):
+		for agent in (self.agent, Agent(name="Pinger", model=self.model.name, instructions="x")):
 			with (
 				self.subTest(type(agent).__name__),
 				patch.object(sessions, "new_session") as new_session,

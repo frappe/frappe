@@ -20,19 +20,13 @@ CHECK_TIMEOUT = 30
 
 
 def is_enabled() -> bool:
-<<<<<<< HEAD
 	"""Whether Flow can chat on this site: an enabled chat model with its own key or address, or
 	whose provider is enabled, or a Grove key in site config that Flow's first open turns into
 	them. The same for every user; callers check the user's access to Flow themselves."""
-	state = frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)
-	return state["ready"] or (not state["has_grove"] and bool(_first_key(frappe.conf)))
-=======
-	"""Whether Flow can chat on this site: an enabled agent runs on a chat model that can answer.
-	The same for every user; callers check the user's access to Flow themselves."""
 	if is_turned_off():
 		return False
-	return frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)["ready"]
->>>>>>> 0210e61 (feat(flow): add a setting to turn flow off)
+	state = frappe.cache.get_value(ENABLED_CACHE_KEY, generator=_enabled_state)
+	return state["ready"] or (not state["has_grove"] and bool(_first_key(frappe.conf)))
 
 
 def is_turned_off() -> bool:

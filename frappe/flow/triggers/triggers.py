@@ -9,10 +9,7 @@ from typing import TYPE_CHECKING
 from jinja2.sandbox import SandboxedEnvironment
 
 import frappe
-<<<<<<< HEAD
-=======
-from frappe.flow.lib.model import agent_model, is_turned_off
->>>>>>> 0210e61 (feat(flow): add a setting to turn flow off)
+from frappe.flow.lib.model import is_turned_off
 
 if TYPE_CHECKING:
 	from frappe.model.document import Document
@@ -30,13 +27,9 @@ def dispatch(doc: Document, method: str | None = None) -> None:
 	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_install_db:
 		return
 
-<<<<<<< HEAD
 	triggers = _doctype_triggers(doc.doctype, method)
-=======
-	triggers = [t for t in _doctype_triggers(doc.doctype, method) if agent_model(t.agent)]
 	if not triggers or is_turned_off():
 		return
->>>>>>> 0210e61 (feat(flow): add a setting to turn flow off)
 	# a deleted document can't be loaded once the job runs, so it travels with the job
 	deleted_doc = doc.as_dict() if method == "on_trash" else None
 

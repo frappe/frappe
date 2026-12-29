@@ -81,7 +81,6 @@ class TestTurnOff(UnitTestCase):
 		doc = frappe._dict(doctype="ToDo", name="x")
 		with (
 			patch.object(triggers, "_doctype_triggers", return_value=[trigger]),
-			patch.object(triggers, "agent_model", return_value="M"),
 			patch.object(frappe, "has_permission", return_value=True),
 			patch.object(frappe, "get_all", return_value=[trigger]),
 			patch.object(frappe.db, "set_value"),
