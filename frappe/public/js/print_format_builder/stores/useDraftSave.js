@@ -112,7 +112,9 @@ export function useDraftSave({
 	}
 	function ask_which_to_keep() {
 		return new Promise((resolve) => {
+			let chosen = false;
 			const choose = (action) => () => {
+				chosen = true;
 				dialog.hide();
 				action().catch(retry_if_possible).then(resolve);
 			};
@@ -123,6 +125,7 @@ export function useDraftSave({
 				primary_action: choose(keep_mine),
 				secondary_action_label: __("Load the latest version"),
 				secondary_action: choose(load_latest),
+				on_hide: () => chosen || resolve(),
 			});
 			dialog.$body.append(
 				`<p>${__(
