@@ -210,13 +210,22 @@ class TestAuth(FrappeTestCase):
 
 
 class TestPasswordReset(FrappeAPITestCase):
-	user = "password-reset@example.com"
 	password = "Starting-password-42W"
 	update_method = "/api/method/frappe.core.doctype.user.user.update_password"
 
 	def setUp(self):
 		super().setUp()
 		self.TEST_CLIENT = get_test_client()
+		self.user = f"password-reset-{frappe.generate_hash(length=10)}@example.com"
+		enqueue = frappe.enqueue
+
+		# Contact jobs from a request can outlive the test user.
+		def enqueue_without_contact(method, *args, **kwargs):
+			if method == "frappe.core.doctype.user.user.create_contact" and kwargs["user"].name == self.user:
+				return
+			return enqueue(method, *args, **kwargs)
+
+		self.enterContext(patch("frappe.enqueue", enqueue_without_contact))
 		self.sendmail = self.enterContext(patch("frappe.sendmail", return_value=True))
 		self.all_role_2fa = frappe.db.get_value("Role", "All", "two_factor_auth")
 		frappe.get_doc(
@@ -243,6 +252,7 @@ class TestPasswordReset(FrappeAPITestCase):
 		frappe.db.set_single_value("System Settings", "force_user_to_reset_password", 1)
 		frappe.db.set_value("User", self.user, "last_password_reset_date", add_days(today(), -2))
 		frappe.db.commit()
+		self.sendmail.reset_mock()
 		response = self.post("/api/method/login", {"usr": self.user, "pwd": self.password})
 		self.assertEqual(response.status_code, 200)
 		if tmp_id := response.json.get("tmp_id"):
