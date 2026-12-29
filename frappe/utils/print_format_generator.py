@@ -1500,11 +1500,26 @@ class PrintFormatGenerator:
 		df["_rows"] = kept
 
 	def prepare_html(self, df, section):
-		if df.get("renderer") != "HTML" or df.get("_hidden"):
+		if df.get("renderer") not in ("HTML", "FieldTemplate") or df.get("_hidden"):
 			return
+		if df["renderer"] == "HTML":
+			rendered = self._render_block(df.get("html") or "", self.jinja_context, df, section)
+			df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
+			return
+		template = frappe.db.get_value(
+			"Print Format Field Template",
+			df.get("field_template"),
+			["template", "template_file", "standard"],
+			as_dict=True,
+		)
+		if template:
+			source = template.template_file if template.standard else template.template
+			context = {"doc": self.doc, "copy_label": self.jinja_context["copy_label"]}
+			df["_html"] = self._render_block(source or "", context, df, section)
+
+	def _render_block(self, template, context, df, section):
 		from frappe.utils.jinja import get_jenv, get_template, guess_is_path, safe_render_flags
 
-		template = df.get("html") or ""
 		messages = len(frappe.local.message_log)
 		try:
 			if guess_is_path(template):
@@ -1514,13 +1529,13 @@ class PrintFormatGenerator:
 			else:
 				compiled = get_jenv().from_string(template)
 			with safe_render_flags():
-				rendered = compiled.render(self.jinja_context)
+				return compiled.render(context)
 		except Exception as e:
 			if hasattr(e, "http_status_code"):
 				raise
 			del frappe.local.message_log[messages:]
-			frappe.log_error(title=f"HTML block failed: {self.print_format.name}", defer_insert=True)
-			block = df.get("label") or df.get("fieldname") or _("HTML")
+			frappe.log_error(title=f"Print format block failed: {self.print_format.name}", defer_insert=True)
+			block = df.get("label") or df.get("field_template") or df.get("fieldname") or _("HTML")
 			if section.get("label"):
 				block = _("{0} in {1}").format(block, section["label"])
 			frappe.throw(
@@ -1529,7 +1544,6 @@ class PrintFormatGenerator:
 				),
 				title=_("Print Format Error"),
 			)
-		df["_html"] = BeautifulSoup(f"<body>{rendered}</body>", "html5lib").body.decode_contents()
 
 	def prepare_barcode(self, df):
 		"""Draw Barcode layout elements on the server, so every renderer prints them."""
