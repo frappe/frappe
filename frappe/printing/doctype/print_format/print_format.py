@@ -673,7 +673,7 @@ def edit_draft(name: str, edits: list | str):
 	draft = _draft_payload(current)
 	layout = frappe.parse_json(draft.get("format_data") or doc.format_data)
 	edited = {field: draft.get(field, doc.get(field)) for field in DRAFT_SETTINGS}
-	edited["layout"] = layout if isinstance(layout, dict) else {}
+	edited["layout"] = _fill_layout(layout, doc.doc_type) if isinstance(layout, dict) else {}
 	for edit in edits:
 		_apply_edit(edited, edit)
 	layout = edited.pop("layout")
@@ -682,6 +682,46 @@ def edit_draft(name: str, edits: list | str):
 	_check_draft(doc, payload)
 	doc.db_set("draft_data", frappe.as_json(payload))
 	return {"changed": True, "unknown_fields": _unknown_fields(layout, doc.doc_type)}
+
+
+def _fill_layout(layout: dict, doctype: str) -> dict:
+	"""Add the empty zones and default table columns that the editor shows for a layout without them."""
+	for zone in ("header", "footer"):
+		layout[zone] = layout.get(zone) or {"columns": [{"label": "", "fields": []}]}
+	for _where, zone in iter_zones(layout):
+		for df in iter_fields(zone):
+			if df.get("fieldtype") != "Table" or isinstance(df.get("table_columns"), list):
+				continue
+			field = frappe.get_meta(doctype).get_field(df.get("fieldname"))
+			df["options"] = df.get("options") or (field and field.options)
+			if df["options"]:
+				df["table_columns"] = _default_table_columns(df["options"])
+	return layout
+
+
+def _default_table_columns(child_doctype: str) -> list[dict]:
+	fields = [
+		df
+		for df in frappe.get_meta(child_doctype).fields
+		if df.fieldtype not in ("Section Break", "Column Break") and not df.print_hide
+	]
+	fields = [df for df in fields if df.in_list_view] or fields
+	columns, total = [], 0
+	for df in fields:
+		if total >= 100:
+			break
+		width = 20 if df.width else 10
+		total += width
+		columns.append(
+			{
+				"label": df.label,
+				"fieldname": df.fieldname,
+				"fieldtype": df.fieldtype,
+				"options": df.options,
+				"width": width,
+			}
+		)
+	return columns
 
 
 def _apply_edit(edited: dict, edit: dict):
