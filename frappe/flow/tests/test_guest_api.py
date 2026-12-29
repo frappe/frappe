@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import hashlib
+from unittest.mock import patch
 
 import frappe
 from frappe.flow.api import guest
@@ -19,6 +20,7 @@ class TestGuestApi(ApiCase):
 
 	def setUp(self):
 		super().setUp()
+		self.enterContext(patch.object(frappe.db, "commit"))  # a tool call commits
 		frappe.get_doc(
 			{
 				"doctype": "Flow Tool",
