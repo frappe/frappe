@@ -458,6 +458,7 @@ export function getStore(print_format_name) {
 		adopt_layout,
 		load_letterhead,
 		clear_selection,
+		after_autosave,
 	});
 
 	return {

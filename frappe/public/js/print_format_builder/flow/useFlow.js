@@ -52,6 +52,7 @@ export function useFlow({
 	adopt_layout,
 	load_letterhead,
 	clear_selection,
+	after_autosave,
 }) {
 	const open = ref(false);
 	const ready = ref(can_chat());
@@ -95,6 +96,7 @@ export function useFlow({
 		}),
 		read,
 		adopt_draft,
+		adopt_missed_draft,
 	}));
 
 	function read() {
@@ -129,7 +131,13 @@ export function useFlow({
 		return last_adoption;
 	}
 
-	async function load_draft() {
+	async function adopt_missed_draft() {
+		const { modified } = await fetch_draft();
+		await after_autosave();
+		if (modified > print_format.value.modified) await adopt_draft();
+	}
+
+	function fetch_draft() {
 		const request = {
 			method: "frappe.client.get_value",
 			type: "GET",
@@ -140,10 +148,11 @@ export function useFlow({
 			},
 		};
 		const give_up_at = Date.now() + LOAD_TIMEOUT;
-		const { draft_data, modified } = await call_until_answered(
-			request,
-			() => Date.now() < give_up_at
-		);
+		return call_until_answered(request, () => Date.now() < give_up_at);
+	}
+
+	async function load_draft() {
+		const { draft_data, modified } = await fetch_draft();
 		const { format_data, ...settings } = JSON.parse(draft_data);
 		const new_layout = JSON.parse(format_data);
 		add_default_columns(new_layout, meta.value);

@@ -205,6 +205,11 @@ export function useChat({ page, stored_session, on_session }) {
 				const rows = (data.entries || []).sort((a, b) => a.seq - b.seq);
 				replaying = !cursor;
 				rows.forEach(apply);
+				if (
+					replaying &&
+					[...steps.values()].some((step) => step.edits && step.state === "done")
+				)
+					page.value.adopt_missed_draft().catch(() => {});
 				replaying = false;
 				partial.value = "";
 				(data.preview || []).forEach(apply);
