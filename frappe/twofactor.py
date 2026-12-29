@@ -290,7 +290,7 @@ def get_link_for_qrcode(user, totp_uri):
 	lifespan = int(frappe.db.get_single_value("System Settings", "lifespan_qrcode_image")) or 240
 	frappe.cache.set_value(key_uri, totp_uri, expires_in_sec=lifespan)
 	frappe.cache.set_value(key_user, user, expires_in_sec=lifespan)
-	return get_url(f"/qrcode?k={key}")
+	return get_url(f"/qrcode?k={key}", allow_header_override=False)
 
 
 def send_token_via_sms(otpsecret, token=None, phone_no=None):
