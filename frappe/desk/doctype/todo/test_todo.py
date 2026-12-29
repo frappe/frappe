@@ -45,7 +45,9 @@ class TestToDo(IntegrationTestCase):
 		].fetch_from = "assigned_by.full_name"
 		todo_meta.save()
 
-		todo.reload()
+		frappe.clear_cache(doctype="ToDo")
+
+		todo = frappe.get_doc("ToDo", todo.name)
 		todo.save()
 
 		self.assertEqual(

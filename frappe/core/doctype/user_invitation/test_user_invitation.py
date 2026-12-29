@@ -43,13 +43,13 @@ class IntegrationTestUserInvitation(IntegrationTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		super().tearDownClass()
+		frappe.set_user("Administrator")
 		IntegrationTestUserInvitation.delete_all_invitations()
 		IntegrationTestUserInvitation.delete_all_user_roles()
 		frappe.db.delete("Email Queue")
 		for user_email in emails:
 			if frappe.db.exists("User", user_email):
 				frappe.delete_doc("User", user_email)
-		frappe.set_user("Administrator")
 		# some of the code under test commit internally
 		frappe.db.commit()  # nosemgrep
 
@@ -87,6 +87,12 @@ class IntegrationTestUserInvitation(IntegrationTestCase):
 		sent_emails = self.get_email_messages()
 		self.assertEqual(len(sent_emails), 1)
 		self.assertIn("invited", sent_emails[0].message.lower())
+
+	def test_administrator_email_cannot_be_invited(self):
+		invitation = self.get_dummy_invitation()
+		invitation.email = frappe.db.get_value("User", "Administrator", "email")
+
+		self.assertRaises(frappe.ValidationError, invitation.insert)
 
 	def test_update_invitation_status_to_expired(self):
 		invitation = self.get_dummy_invitation()

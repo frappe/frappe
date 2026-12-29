@@ -61,6 +61,8 @@ export default class GridRow {
 				null,
 				this.grid.docfields
 			);
+		} else if (this.doc) {
+			this.docfields = this.grid.docfields.map((df) => ({ ...df }));
 		}
 	}
 
@@ -120,12 +122,9 @@ export default class GridRow {
 						console.trace(e);
 					});
 			} else {
-				let data = null;
-				if (this.grid.df.get_data) {
-					data = this.grid.df.get_data();
-				} else {
-					data = this.grid.df.data;
-				}
+				// the grid reads df.data, often a copy of df.get_data(), so edit that copy
+				const data = this.grid.get_data();
+				this.grid.df.data = data;
 
 				const index = data.findIndex((d) => d.name === this.doc.name);
 
@@ -185,10 +184,17 @@ export default class GridRow {
 			"Update"
 		);
 	}
-	refresh() {
-		if (this.frm && this.doc) {
-			this.doc = locals[this.doc.doctype][this.doc.name];
+	sync_doc_from_locals() {
+		// re-point to the latest copy of this row in `locals`.
+		// unnamed (unsaved) rows aren't addressable by name there, so they keep
+		// the doc they were rendered with instead of getting dropped or
+		// cross-linked to another unnamed row.
+		if (this.frm && this.doc?.name) {
+			this.doc = locals[this.doc.doctype]?.[this.doc.name] || this.doc;
 		}
+	}
+	refresh() {
+		this.sync_doc_from_locals();
 
 		if (this.grid.template && !this.grid.meta.editable_grid) {
 			this.render_template();
@@ -726,9 +732,6 @@ export default class GridRow {
 				? this._format_static_value(this.doc[df.fieldname], df, this.doc)
 				: __(df.label, null, df.parent);
 
-			if (this.doc && df.fieldtype === "Select") {
-				txt = __(txt);
-			}
 			let column;
 			if (!this.columns[df.fieldname] && !this.show_search) {
 				column = this.make_column(df, width, txt, ci);
@@ -741,7 +744,7 @@ export default class GridRow {
 
 			// background color for cell
 			if (this.doc) {
-				if (df.reqd && !txt) {
+				if (df.reqd && !txt && !df.hidden_due_to_dependency) {
 					column.addClass("error");
 				}
 				if (column.is_invalid) {
@@ -1050,6 +1053,7 @@ export default class GridRow {
 
 		$col.field_area = $('<div class="field-area"></div>').appendTo($col).toggle(false);
 		$col.static_area = $('<div class="static-area ellipsis"></div>').appendTo($col).html(txt);
+		this.fit_static_pills($col.static_area[0]);
 
 		// set title attribute to see full label for columns in the heading row
 		if (!this.doc) {
@@ -1167,16 +1171,17 @@ export default class GridRow {
 		let field_change_function = df.change;
 
 		if (!field.df.change) {
-			field.df.change = (e) => {
-				this.refresh_dependency();
+			field.df.change = function (e) {
+				const grid_row = this.grid_row || this.layout?.grid_row || me;
+				grid_row.refresh_dependency();
 				// trigger onchange with current grid row field as "this"
 				if (field_onchange_function) {
-					field_onchange_function.apply(field, [e]);
+					field_onchange_function.apply(this, [e]);
 				} else if (field_change_function) {
-					field_change_function.apply(field, [e]);
+					field_change_function.apply(this, [e]);
 				}
 
-				me.refresh_field(field.df.fieldname);
+				grid_row.refresh_field(this.df.fieldname);
 			};
 		}
 
@@ -1346,15 +1351,12 @@ export default class GridRow {
 			return this;
 		}
 
-		if (this.frm) {
-			// reload doc
-			this.doc = locals[this.doc.doctype][this.doc.name];
-		}
+		this.sync_doc_from_locals();
 
 		// hide other
 		var open_row = this.get_open_form();
 
-		if (show === undefined) show = !open_row;
+		if (show === undefined) show = open_row !== this;
 
 		// call blur
 		document.activeElement && document.activeElement.blur();
@@ -1498,11 +1500,72 @@ export default class GridRow {
 	// Static cells clip to a single line, so building the full rich-text HTML per cell
 	// is wasted work — show stripped text instead, like the list view does.
 	_format_static_value(value, df, doc) {
+		if (df?.hidden_due_to_dependency) {
+			return "";
+		}
 		const RICH_TEXT_FIELDTYPES = ["Text Editor", "HTML Editor", "Markdown Editor"];
 		if (df && RICH_TEXT_FIELDTYPES.includes(df.fieldtype)) {
 			return strip_html(cstr(value));
 		}
+		if (["Link", "Dynamic Link"].includes(df?.fieldtype)) {
+			this.fetch_missing_link_title(df, value);
+		}
+		// the combobox field shows pills while editing, so the other rows show them too
+		if (
+			["Table MultiSelect", "MultiSelectPills"].includes(df?.fieldtype) &&
+			frappe.ui.form.is_combobox_link_enabled()
+		) {
+			return this._static_pills(value, df);
+		}
 		return frappe.format(this._escape_for_format(value, df), df, null, doc);
+	}
+
+	_static_pills(value, df) {
+		let labels = value || [];
+		if (df.fieldtype === "Table MultiSelect") {
+			const link_field = frappe.form.get_table_multiselect_link_field(df);
+			if (!link_field) return "";
+			labels = labels.map((row) =>
+				frappe.utils.unescape_html(
+					strip_html(frappe.format(row[link_field.fieldname], link_field, null, row))
+				)
+			);
+		}
+		if (!labels.length) return "";
+		const pill = frappe.ui.MultiCombobox.pill_html;
+		const pills = labels.map((label) => pill(cstr(label))).join("");
+		const more = pill("", { css_class: "es-combobox__more" });
+		return `<span class="es-combobox__pills grid-static-pills flex min-w-0 items-center gap-1">${pills}${more}</span>`;
+	}
+
+	// one line of pills, the rest on +N: fitted now, and again when the cell is resized or shown
+	fit_static_pills(static_area) {
+		const box = static_area.querySelector(":scope > .grid-static-pills");
+		if (!box) return;
+		frappe.ui.MultiCombobox.fit_one_line(box, { short: true });
+		this.pills_observer ??= new ResizeObserver((entries) => {
+			for (const { target } of entries) {
+				const pills = target.querySelector(":scope > .grid-static-pills");
+				if (pills) frappe.ui.MultiCombobox.fit_one_line(pills, { short: true });
+			}
+		});
+		this.pills_observer.observe(static_area);
+	}
+
+	fetch_missing_link_title(df, value) {
+		const doctype = df.fieldtype === "Dynamic Link" ? this.doc?.[df.options] : df.options;
+		if (
+			!value ||
+			!(frappe.boot?.link_title_doctypes || []).includes(doctype) ||
+			frappe.utils.get_link_title(doctype, value) !== undefined
+		) {
+			return;
+		}
+		frappe.utils.fetch_link_title(doctype, value).then(() => {
+			if (frappe.utils.get_link_title(doctype, value) !== undefined) {
+				this.refresh_field(df.fieldname);
+			}
+		});
 	}
 
 	refresh_field(fieldname, txt) {
@@ -1515,6 +1578,7 @@ export default class GridRow {
 
 		// format values if no frm
 		if (df && this.doc) {
+			this.set_dependant_property(df);
 			txt = this._format_static_value(this.doc[fieldname], df, this.doc);
 		}
 
@@ -1526,8 +1590,12 @@ export default class GridRow {
 		let column = this.columns[fieldname];
 		if (column) {
 			column.static_area.html(txt || "");
+			this.fit_static_pills(column.static_area[0]);
 			if (df && df.reqd) {
-				column.toggleClass("error", !!(txt === null || txt === ""));
+				column.toggleClass(
+					"error",
+					!df.hidden_due_to_dependency && (txt === null || txt === "")
+				);
 			}
 		}
 
@@ -1630,6 +1698,9 @@ export default class GridRow {
 			field.df[property] = value;
 			field.refresh();
 		};
+
+		const df = this.docfields?.find((d) => d.fieldname === fieldname);
+		if (df) df[property] = value;
 
 		if (this.grid_form) {
 			set_property(this.grid_form.fields_dict[fieldname]);

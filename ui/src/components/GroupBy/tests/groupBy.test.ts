@@ -3,8 +3,10 @@ import {
   columnId,
   effectiveSort,
   findGroupByField,
+  formatRating,
   getAggregateFields,
   getGroupByFields,
+  groupsByAssignee,
   isAggregateTaken,
   isCompleteAggregate,
   parseGroupBy,
@@ -40,6 +42,7 @@ describe("getGroupByFields", () => {
       "sales_person",
       "close_date",
       "secret",
+      "_assign",
       "owner",
       "modified_by",
       "_user_tags",
@@ -58,9 +61,28 @@ describe("getGroupByFields", () => {
             label: "Age",
             is_virtual: 1,
           },
-        ])
-      )
-    ).toEqual(["region", "owner", "modified_by", "_user_tags", "docstatus"]);
+        ]),
+      ),
+    ).toEqual([
+      "region",
+      "_assign",
+      "owner",
+      "modified_by",
+      "_user_tags",
+      "docstatus",
+    ]);
+  });
+
+  it("leaves out excluded fields, standard ones included", () => {
+    expect(names(getGroupByFields(FIELDS, ["sales_person", "owner"]))).toEqual([
+      "status",
+      "close_date",
+      "secret",
+      "_assign",
+      "modified_by",
+      "_user_tags",
+      "docstatus",
+    ]);
   });
 });
 
@@ -99,10 +121,19 @@ describe("getAggregateFields", () => {
             },
             { fieldname: "stars", fieldtype: "Rating", label: "Stars" },
           ],
-          "sum"
-        )
-      )
+          "sum",
+        ),
+      ),
     ).toEqual(["cost"]);
+  });
+
+  it("leaves out excluded fields, standard ones included", () => {
+    expect(names(getAggregateFields(FIELDS, "sum", ["probability"]))).toEqual([
+      "grand_total",
+    ]);
+    expect(
+      names(getAggregateFields(FIELDS, "max", ["close_date", "modified"])),
+    ).toEqual(["grand_total", "probability", "creation"]);
   });
 
   it("also offers dates and the standard timestamps to min and max", () => {
@@ -120,8 +151,12 @@ describe("findGroupByField", () => {
   it("finds a Meta field, or a standard field", () => {
     expect(findGroupByField(FIELDS, "status")?.label).toBe("Status");
     expect(findGroupByField(FIELDS, "owner")?.label).toBe("Created By");
+    expect(findGroupByField(FIELDS, "_assign")).toMatchObject({
+      label: "Assigned To",
+      options: "User",
+    });
     expect(findGroupByField(FIELDS, "docstatus")?.label).toBe(
-      "Document Status"
+      "Document Status",
     );
     expect(findGroupByField(FIELDS, "missing")).toBeUndefined();
   });
@@ -132,7 +167,7 @@ describe("isCompleteAggregate", () => {
     expect(isCompleteAggregate({ function: "count" })).toBe(true);
     expect(isCompleteAggregate({ function: "sum" })).toBe(false);
     expect(
-      isCompleteAggregate({ function: "sum", fieldname: "grand_total" })
+      isCompleteAggregate({ function: "sum", fieldname: "grand_total" }),
     ).toBe(true);
   });
 });
@@ -153,7 +188,7 @@ describe("isAggregateTaken", () => {
       isAggregateTaken(aggregates, 2, {
         function: "sum",
         fieldname: "grand_total",
-      })
+      }),
     ).toBe(true);
   });
 
@@ -162,7 +197,7 @@ describe("isAggregateTaken", () => {
       isAggregateTaken(aggregates, 2, {
         function: "avg",
         fieldname: "grand_total",
-      })
+      }),
     ).toBe(false);
   });
 
@@ -177,7 +212,7 @@ describe("isAggregateTaken", () => {
       isAggregateTaken(aggregates, 1, {
         function: "sum",
         fieldname: "grand_total",
-      })
+      }),
     ).toBe(false);
   });
 });
@@ -191,7 +226,7 @@ describe("serializeGroupBy", () => {
           { function: "count" },
           { function: "sum", fieldname: "grand_total" },
         ],
-      })
+      }),
     ).toEqual({
       fields: [
         "status",
@@ -207,8 +242,19 @@ describe("serializeGroupBy", () => {
   it("orders by the group fields when there is nothing to aggregate", () => {
     expect(
       serializeGroupBy({ fields: ["status", "sales_person"], aggregates: [] })
-        .order_by
+        .order_by,
     ).toBe("status asc, sales_person asc");
+  });
+});
+
+describe("groupsByAssignee", () => {
+  it("is on only while _assign is a group field", () => {
+    expect(
+      groupsByAssignee({ fields: ["status", "_assign"], aggregates: [] }),
+    ).toBe(true);
+    expect(groupsByAssignee({ fields: ["status"], aggregates: [] })).toBe(
+      false,
+    );
   });
 });
 
@@ -240,7 +286,7 @@ describe("parseGroupBy", () => {
           { function: "sum" },
           "count",
         ],
-      })
+      }),
     ).toEqual({ fields: ["status"], aggregates: [{ function: "count" }] });
   });
 
@@ -255,7 +301,7 @@ describe("parseGroupBy", () => {
           { function: "avg", fieldname: "grand_total" },
           { function: "sum", fieldname: "grand_total" },
         ],
-      })
+      }),
     ).toEqual({
       fields: ["status"],
       aggregates: [
@@ -272,7 +318,7 @@ describe("columnId", () => {
     expect(columnId("status")).toBe("status");
     expect(columnId({ function: "count" })).toBe("count:");
     expect(columnId({ function: "sum", fieldname: "grand_total" })).toBe(
-      "sum:grand_total"
+      "sum:grand_total",
     );
   });
 });
@@ -284,7 +330,7 @@ describe("parseGroupBy widths", () => {
         fields: ["status"],
         aggregates: [],
         widths: { status: "240px", "count:": 5, bad: null },
-      })
+      }),
     ).toEqual({
       fields: ["status"],
       aggregates: [],
@@ -294,7 +340,7 @@ describe("parseGroupBy widths", () => {
 
   it("leaves widths out when none survive", () => {
     expect(
-      parseGroupBy({ fields: ["status"], aggregates: [], widths: ["240px"] })
+      parseGroupBy({ fields: ["status"], aggregates: [], widths: ["240px"] }),
     ).toEqual({ fields: ["status"], aggregates: [] });
   });
 });
@@ -314,7 +360,7 @@ describe("serializeGroupBy sort", () => {
         ...groupBy,
         fields: ["status", "sales_person"],
         sort: [{ fieldname: "sales_person", direction: "desc" }],
-      }).order_by
+      }).order_by,
     ).toBe("sales_person desc, status asc");
   });
 
@@ -323,7 +369,7 @@ describe("serializeGroupBy sort", () => {
       serializeGroupBy({
         ...groupBy,
         sort: [{ fieldname: "sum:grand_total", direction: "asc" }],
-      }).order_by
+      }).order_by,
     ).toBe("_aggregate_1 asc, status asc");
   });
 
@@ -332,7 +378,7 @@ describe("serializeGroupBy sort", () => {
       serializeGroupBy({
         ...groupBy,
         sort: [{ fieldname: "avg:probability", direction: "asc" }],
-      }).order_by
+      }).order_by,
     ).toBe("_aggregate_0 desc, status asc");
   });
 });
@@ -366,13 +412,13 @@ describe("serializeGroupByTotals", () => {
       serializeGroupByTotals({
         fields: ["status"],
         aggregates: [{ function: "avg", fieldname: "grand_total" }],
-      })
+      }),
     ).toEqual({ fields: [{ AVG: "grand_total", as: "_aggregate_0" }] });
   });
 
   it("has nothing to total without aggregates", () => {
     expect(
-      serializeGroupByTotals({ fields: ["status"], aggregates: [] })
+      serializeGroupByTotals({ fields: ["status"], aggregates: [] }),
     ).toBeNull();
   });
 });
@@ -384,11 +430,12 @@ describe("getGroupByFields fieldtypes", () => {
         getGroupByFields([
           { fieldname: "ref", fieldtype: "Dynamic Link", label: "Reference" },
           { fieldname: "city", fieldtype: "Autocomplete", label: "City" },
-        ])
-      )
+        ]),
+      ),
     ).toEqual([
       "ref",
       "city",
+      "_assign",
       "owner",
       "modified_by",
       "_user_tags",
@@ -405,7 +452,7 @@ describe("parseGroupBy sort and totals", () => {
         aggregates: [],
         sort: [{ fieldname: "status", direction: "asc" }],
         showTotals: true,
-      })
+      }),
     ).toEqual({
       fields: ["status"],
       aggregates: [],
@@ -421,7 +468,35 @@ describe("parseGroupBy sort and totals", () => {
         aggregates: [],
         sort: [{ fieldname: "status", direction: "sideways" }],
         showTotals: "yes",
-      })
+      }),
     ).toEqual({ fields: ["status"], aggregates: [] });
+  });
+});
+
+describe("Rating fields", () => {
+  const RATED: RawMetaField[] = [
+    { fieldname: "rating", fieldtype: "Rating", label: "Rating" },
+    { fieldname: "grand_total", fieldtype: "Currency", label: "Grand Total" },
+  ];
+  const names = (fields: { fieldname: string }[]) =>
+    fields.map((f) => f.fieldname);
+
+  it("can be grouped by", () => {
+    expect(names(getGroupByFields(RATED))).toContain("rating");
+  });
+
+  it("can be averaged and ranged but not summed", () => {
+    expect(names(getAggregateFields(RATED, "avg"))).toEqual([
+      "rating",
+      "grand_total",
+    ]);
+    expect(names(getAggregateFields(RATED, "max"))).toContain("rating");
+    expect(names(getAggregateFields(RATED, "sum"))).toEqual(["grand_total"]);
+  });
+
+  it("shows a rating on its star scale", () => {
+    expect(formatRating(0.6)).toBe("3 / 5");
+    expect(formatRating(0.54)).toBe("2.7 / 5");
+    expect(formatRating(0.5, "10")).toBe("5 / 10");
   });
 });

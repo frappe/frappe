@@ -210,6 +210,28 @@ class TestMaskFieldsBehaviour(IntegrationTestCase):
 		self.assertEqual(rows[0]["secret_data"], "XXXXXXXX")
 		self.assertEqual(rows[0]["public_data"], "visible_to_all")
 
+	def test_assignee_groups_mask_for_non_admin(self):
+		from frappe.desk.listview import get_assignee_groups
+
+		frappe.set_user(self.TEST_USER)
+		rows = get_assignee_groups(
+			self.dt,
+			["secret_data", "public_data", "_assign", {"MAX": "secret_data", "as": "latest"}],
+			"secret_data, public_data, _assign",
+			{"name": self.docname},
+		)
+		self.assertEqual(
+			rows,
+			[
+				{
+					"secret_data": "XXXXXXXX",
+					"public_data": "visible_to_all",
+					"_assign": None,
+					"latest": "XXXXXXXX",
+				}
+			],
+		)
+
 	def test_db_get_list_does_not_mask_for_admin(self):
 		rows = frappe.db.get_list(
 			self.dt,
@@ -490,6 +512,26 @@ class TestMaskFieldsInChildTable(IntegrationTestCase):
 			child_meta_dict = next(d for d in get_meta_bundle(self.dt) if d["name"] == self.child_dt)
 			self.assertEqual(child_meta_dict["masked_fields"], [])
 		finally:
+			self._revoke_mask_permission()
+
+	def test_form_meta_flags_each_masked_field(self):
+		"""The form meta bundle marks each masked field itself, so a client reading only the
+		fields (such as the UI field kit) knows to show the placeholder as read-only text."""
+		from frappe.desk.form.load import get_meta_bundle
+
+		def flagged(user):
+			frappe.set_user(user)
+			bundle = {d["name"]: d for d in get_meta_bundle(self.dt)}
+			return {f["fieldname"] for f in bundle[self.child_dt]["fields"] if f.get("masked")}
+
+		self.assertEqual(flagged(self.TEST_USER), {"secret_note", "rate"})
+		self.assertEqual(flagged("Administrator"), set())
+
+		self._grant_mask_permission()
+		try:
+			self.assertEqual(flagged(self.TEST_USER), set())
+		finally:
+			frappe.set_user("Administrator")
 			self._revoke_mask_permission()
 
 

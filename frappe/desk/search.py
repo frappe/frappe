@@ -10,11 +10,11 @@ import frappe
 # Backward compatbility
 from frappe import _, bold, is_whitelisted, validate_and_sanitize_search_inputs
 from frappe.database.schema import SPECIAL_CHAR_PATTERN
+from frappe.handler import is_valid_http_method
 from frappe.model import get_permitted_fields
 from frappe.model.db_query import get_order_by
 from frappe.permissions import has_permission
 from frappe.utils import cint, cstr, escape_html, sbool, unique
-from frappe.utils.caching import http_cache
 from frappe.utils.data import make_filter_tuple
 
 PAGE_LENGTH_FOR_LINK_VALIDATION = 25_000
@@ -32,11 +32,11 @@ class LinkSearchResults(TypedDict):
 	value: str
 	description: str
 	label: NotRequired[str]
+	image: NotRequired[str]
 
 
 # this is called by the Link Field
 @frappe.whitelist()
-@http_cache(max_age=60, stale_while_revalidate=5 * 60)
 def search_link(
 	doctype: str,
 	txt: str,
@@ -48,19 +48,65 @@ def search_link(
 	ignore_user_permissions: bool = False,
 	*,
 	link_fieldname: str | None = None,
+	start: int = 0,
+	include_image: bool = False,
+	keep_order: bool = False,
 ) -> list[LinkSearchResults]:
+	"""Rows for a Link field's dropdown, one page from `start`."""
 	results = search_widget(
 		doctype,
 		txt.strip(),
 		query,
 		searchfield=searchfield,
+		start=cint(start),
 		page_length=page_length,
 		filters=filters,
 		reference_doctype=reference_doctype,
 		ignore_user_permissions=ignore_user_permissions,
 		link_fieldname=link_fieldname,
+		keep_order=sbool(keep_order),
 	)
-	return build_for_autosuggest(results, doctype=doctype)
+	rows = build_for_autosuggest(results, doctype=doctype)
+	if sbool(include_image):
+		add_images(rows, doctype)
+	return rows
+
+
+def get_image_field(doctype: str) -> str | None:
+	"""The DocType's image_field, if it is a real column this user may read."""
+	# select-only access covers the search fields, not the image
+	if frappe.only_has_select_perm(doctype) or not frappe.has_permission(doctype, "read"):
+		return None
+	meta = frappe.get_meta(doctype)
+	if not meta.image_field:
+		return None
+	df = meta.get_field(meta.image_field)
+	if not df or getattr(df, "is_virtual", False):
+		return None
+	# don't return an image field the user can't read
+	if df.permlevel and df.permlevel not in meta.get_permlevel_access("read"):
+		return None
+	return meta.image_field
+
+
+def add_images(rows: list[LinkSearchResults], doctype: str) -> None:
+	"""Set `image` on each row via a by-name lookup, so custom queries work too."""
+	image_field = get_image_field(doctype)
+	if not image_field or not rows:
+		return
+	# a Link field may list records outside the user's permissions; their images stay hidden
+	images = dict(
+		frappe.get_list(
+			doctype,
+			filters={"name": ["in", [r["value"] for r in rows]]},
+			fields=["name", image_field],
+			as_list=True,
+		)
+	)
+	for row in rows:
+		image = images.get(row["value"])
+		if image:
+			row["image"] = image
 
 
 def make_dict_from_filter_list(filters: list) -> dict:
@@ -94,6 +140,8 @@ def search_widget(
 	for_link_validation: bool = False,
 	# this param has been added temporarily for compatibility - may be removed later
 	query_filters_as_dict: bool = False,
+	# skip the relevance re-sort so paged results keep one order
+	keep_order: bool = False,
 ):
 	if ignore_user_permissions:
 		if reference_doctype and link_fieldname:
@@ -102,10 +150,13 @@ def search_widget(
 			)
 		else:
 			frappe.logger().error(
-				"setting ignore_user_permissions=True requires reference_doctype and link_fieldname to be set. "
-				f"Got reference_doctype={reference_doctype}, link_fieldname={link_fieldname}. Ignoring flag."
+				"setting ignore_user_permissions=True requires reference_doctype and link_fieldname to be set. Ignoring flag."
 			)
 			ignore_user_permissions = False
+
+	if ignore_user_permissions:
+		# past user permissions, return only what a link dropdown shows
+		searchfield, filter_fields = None, None
 
 	start = cint(start)
 	page_length = cint(page_length)
@@ -132,6 +183,7 @@ def search_widget(
 		filters = {}
 
 	if query:  # Query = custom search query i.e. python function
+		query = frappe.override_whitelisted_method(query)
 		meta = frappe.get_meta(doctype)
 		# For translated doctypes, pass empty txt, no offset and a large page_length so the custom
 		# query returns all records without SQL-level text filtering or paging; Python-level
@@ -147,7 +199,9 @@ def search_widget(
 			frappe.flags.ignore_user_permissions_for_doctype = doctype
 
 		try:
-			is_whitelisted(frappe.get_attr(query))
+			query_fn = frappe.get_attr(query)
+			is_whitelisted(query_fn)
+			is_valid_http_method(query_fn)
 			# guarded by is_whitelisted above
 			# nosemgrep: frappe-semgrep-rules.rules.security.frappe-codeinjection-eval
 			values = frappe.call(
@@ -177,11 +231,8 @@ def search_widget(
 		finally:
 			frappe.flags.ignore_user_permissions_for_doctype = None
 
-		if not for_link_validation:
-			if meta.translated_doctype:
-				values = filter_translated(values, txt, as_dict)
-				values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
-				values = values[start : start + page_length]
+		if not for_link_validation and meta.translated_doctype:
+			values = page_translated(values, txt, as_dict, start, page_length)
 
 		return values
 
@@ -244,7 +295,8 @@ def search_widget(
 
 	order_by_based_on_meta = get_order_by(doctype, meta)
 	# `idx` is number of times a document is referred, check link_count.py
-	order_by = f"idx desc, {order_by_based_on_meta}"
+	# sort by `name` last so pages don't repeat or skip rows
+	order_by = f"idx desc, {order_by_based_on_meta}, `tab{doctype}`.`name` asc"
 
 	# With an empty `txt`, LOCATE always returns 1, so `_relevance` is the same constant for
 	# every row. The sort key then changes no ordering, but is still evaluated per row and
@@ -279,15 +331,12 @@ def search_widget(
 
 	if not for_link_validation:
 		if meta.translated_doctype:
-			values = filter_translated(values, txt, as_dict)
-
-		# Sorting the values array so that relevant results always come first
-		# This will first bring elements on top in which query is a prefix of element
-		# Then it will bring the rest of the elements and sort them in lexicographical order
-		values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
-
-		if meta.translated_doctype:
-			values = values[start : start + page_length]
+			values = page_translated(values, txt, as_dict, start, page_length)
+		elif not keep_order:
+			# Sorting the values array so that relevant results always come first
+			# This will first bring elements on top in which query is a prefix of element
+			# Then it will bring the rest of the elements and sort them in lexicographical order
+			values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
 
 		# remove _relevance from results
 		if add_relevance:
@@ -300,6 +349,14 @@ def search_widget(
 	return values
 
 
+def page_translated(values: list, txt: str, as_dict: bool, start: int, page_length: int) -> list:
+	"""Translated doctypes are matched in Python: filter, sort by relevance and page here.
+	Every page slices the same order."""
+	values = filter_translated(values, txt, as_dict)
+	values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
+	return values[start : start + page_length]
+
+
 def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, link_doctype: str) -> bool:
 	"""Return whether the search may ignore user permissions; throw if the field does not allow it."""
 
@@ -309,6 +366,9 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 	def can_search(*fields):
 		# a read-only or hidden field has no search box, so only a crafted request names it
 		return not any(field.read_only or field.hidden for field in fields)
+
+	if not can_fill_form(form_doctype):
+		return False
 
 	meta = frappe.get_meta(form_doctype)
 	matched_child_field = None
@@ -410,6 +470,16 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 	return True
 
 
+def can_fill_form(doctype: str) -> bool:
+	"""Whether the user may create or edit `doctype`, or for a child table, a form that holds it."""
+	from frappe.desk.form.linked_with import get_parent_doctypes
+
+	forms = get_parent_doctypes([doctype])[doctype] if frappe.is_table(doctype) else [doctype]
+	return any(
+		has_permission(form, ptype, print_logs=False) for form in forms for ptype in ("create", "write")
+	)
+
+
 def get_std_fields_list(meta, key):
 	# get additional search fields
 	sflist = ["name"]
@@ -470,8 +540,9 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	value = _(key.name if as_dict else key[0])
-	return (cstr(value).casefold().startswith(query.casefold()) is not True, value)
+	name = cstr(key.name if as_dict else key[0])
+	value = _(name)
+	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
 
 
 def filter_translated(values, txt: str, as_dict: bool) -> list:
@@ -480,8 +551,9 @@ def filter_translated(values, txt: str, as_dict: bool) -> list:
 		result
 		for result in values
 		if any(
-			re.search(f"{re.escape(txt)}.*", _(cstr(value)) or "", re.IGNORECASE)
+			re.search(f"{re.escape(txt)}.*", text, re.IGNORECASE)
 			for value in (result.values() if as_dict else result)
+			for text in (cstr(value), _(cstr(value)))
 		)
 	]
 

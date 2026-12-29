@@ -29,16 +29,6 @@ frappe.xcall = function (method, params, type, opts = {}) {
 
 // generic server call (call page, object)
 frappe.call = function (opts) {
-	if (!frappe.is_online()) {
-		// the same toast as the offline event in dom.js, so calls made while offline don't stack copies
-		frappe.ui.toast({
-			id: "connection-status",
-			type: "warning",
-			message: __("Connection Lost"),
-			description: __("You are not connected to Internet. Retry after sometime."),
-			duration: 3000,
-		});
-	}
 	if (typeof arguments[0] === "string") {
 		opts = {
 			method: arguments[0],
@@ -229,6 +219,17 @@ frappe.request.call = function (opts) {
 		},
 	};
 
+	if (opts.silent) {
+		for (const status of [403, 404, 413, 500, 502, 504, 508]) {
+			statusCode[status] = function (xhr) {
+				if (status === 403 && frappe.request.handle_session_expiry(xhr.responseJSON)) {
+					return;
+				}
+				opts.error_callback && opts.error_callback();
+			};
+		}
+	}
+
 	var exception_handlers = {
 		QueryTimeoutError: function () {
 			frappe.utils.play_sound("error");
@@ -326,6 +327,16 @@ frappe.request.call = function (opts) {
 		})
 		.fail(function (xhr, textStatus) {
 			try {
+				if (textStatus === "error" && xhr.status === 0) {
+					// the same toast as the offline event in dom.js, so failed calls don't stack copies
+					frappe.ui.toast({
+						id: "connection-status",
+						type: "warning",
+						message: __("Connection Lost"),
+						description: __("Could not reach the server. Please try again."),
+						duration: 3000,
+					});
+				}
 				if (
 					xhr.getResponseHeader("content-type") == "application/json" &&
 					xhr.responseText
@@ -342,7 +353,7 @@ frappe.request.call = function (opts) {
 						// frappe.exceptions.CustomError: (1024, ...) -> CustomError
 						var exception = data.exception.split(".").at(-1).split(":").at(0);
 						var exception_handler = exception_handlers[exception];
-						if (exception_handler) {
+						if (exception_handler && !opts.silent) {
 							exception_handler(data);
 							return;
 						}
@@ -644,11 +655,11 @@ frappe.request.report_error = function (xhr, request_opts) {
 
 		let parts = strip(exc).split("\n");
 
-		let dialog_html = parts[parts.length - 1];
+		let dialog_html = frappe.utils.escape_html(parts[parts.length - 1]);
 
 		if (data._exc_source) {
 			dialog_html += "<br>";
-			dialog_html += `Possible source of error: ${data._exc_source.bold()} `;
+			dialog_html += `Possible source of error: ${frappe.utils.bold(data._exc_source)} `;
 		}
 
 		frappe.error_dialog.$body.html(dialog_html);

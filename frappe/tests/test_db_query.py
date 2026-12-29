@@ -26,18 +26,24 @@ EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 @contextmanager
 def setup_test_user(set_user=False):
 	test_user = frappe.get_doc("User", "test@example.com")
-	user_roles = frappe.get_roles()
-	test_user.remove_roles(*user_roles)
-	test_user.add_roles("Blogger")
+	original_user = frappe.session.user
+	original_roles = [role.role for role in test_user.roles]
 
-	if set_user:
-		frappe.set_user(test_user.name)
+	try:
+		test_user.set("roles", [])
+		test_user.append_roles("Blogger")
+		test_user.save(ignore_permissions=True)
 
-	yield test_user
+		if set_user:
+			frappe.set_user(test_user.name)
 
-	test_user.reload()
-	test_user.remove_roles("Blogger")
-	test_user.add_roles(*user_roles)
+		yield test_user
+	finally:
+		frappe.set_user(original_user)
+		test_user.reload()
+		test_user.set("roles", [])
+		test_user.append_roles(*original_roles)
+		test_user.save(ignore_permissions=True)
 
 
 @contextmanager
@@ -199,6 +205,7 @@ class TestDBQuery(IntegrationTestCase):
 
 		test2user = frappe.get_doc("User", "test2@example.com")
 		test2user.add_roles("Blogger")
+		self.addCleanup(test2user.remove_roles, "Blogger")
 		frappe.set_user("test2@example.com")
 
 		# this will get match conditions for Blog Post
@@ -220,7 +227,7 @@ class TestDBQuery(IntegrationTestCase):
 			in build_match_conditions(as_condition=False)
 		)
 		# get as conditions
-		if frappe.db.db_type == "mariadb":
+		if frappe.db.db_type in {"mariadb", "sqlite"}:
 			assertion_string = """(((ifnull(`tabTest Blog Post`.`name`, '')='' or `tabTest Blog Post`.`name` in ('_Test Blog Post 1', '_Test Blog Post'))))"""
 		elif frappe.db.db_type == "postgres":
 			assertion_string = """(((ifnull(cast(`tabTest Blog Post`.`name` as varchar), '')='' or cast(`tabTest Blog Post`.`name` as varchar) in ('_Test Blog Post 1', '_Test Blog Post'))))"""
@@ -388,13 +395,19 @@ class TestDBQuery(IntegrationTestCase):
 		# single date should include entire day
 		start = "2021-01-01"
 		cond = get_between_date_filter([start, start], datetime_df)
-		self.assertQueryEqual(cond, f"'{start} 00:00:00.000000' AND '{start} 23:59:59.999999'")
+		self.assertQueryEqual(
+			cond,
+			f"'{frappe.db.format_datetime(start)}' AND "
+			f"'{frappe.db.format_datetime(f'{start} 23:59:59.999999')}'",
+		)
 
 		# datetime field on datetime type should remain same
 		start = "2021-01-01 01:01:00"
 		end = "2022-01-02 12:23:43"
 		cond = get_between_date_filter([start, end], datetime_df)
-		self.assertQueryEqual(cond, f"'{start}.000000' AND '{end}.000000'")
+		self.assertQueryEqual(
+			cond, f"'{frappe.db.format_datetime(start)}' AND '{frappe.db.format_datetime(end)}'"
+		)
 
 	def test_comments_blob_not_readable(self):
 		with setup_test_user(set_user=True):
@@ -697,6 +710,9 @@ class TestDBQuery(IntegrationTestCase):
 
 		# user permission for only one root folder
 		add_user_permission("Nested DocType", "Level 1 A", "test2@example.com")
+		test2user = frappe.get_doc("User", "test2@example.com")
+		test2user.add_roles("Blogger")
+		self.addCleanup(test2user.remove_roles, "Blogger")
 
 		from frappe.core.page.permission_manager.permission_manager import update
 
@@ -1162,6 +1178,10 @@ class TestDBQuery(IntegrationTestCase):
 			self.assertTrue('strpos( cast("tabautoinc_dt_test"."name" as varchar), \'1\')' in query)
 			self.assertTrue("strpos( cast(name as varchar), '1')" in query)
 			self.assertTrue('where cast("tabautoinc_dt_test"."name" as varchar) = \'1\'' in query)
+		elif frappe.db.db_type == "sqlite":
+			self.assertIn('INSTR("tabautoinc_dt_test"."name", \'1\')', query)
+			self.assertIn("INSTR(name, '1')", query)
+			self.assertIn('WHERE "tabautoinc_dt_test"."name" = 1', query)
 		else:
 			self.assertTrue("locate('1', `tabautoinc_dt_test`.`name`)" in query)
 			self.assertTrue("locate('1', name)" in query)
@@ -1247,6 +1267,87 @@ class TestDBQuery(IntegrationTestCase):
 		)[0]
 
 		self.assertTrue(dashboard_settings)
+
+	def test_permission_query_condition_supports_pypika(self):
+		"""The legacy DatabaseQuery path must also accept a pypika criterion from a hook."""
+		from frappe.desk.doctype.dashboard_settings.dashboard_settings import (
+			create_dashboard_settings,
+		)
+		from frappe.model.db_query import DatabaseQuery
+
+		self.user = "test@example.com"
+		create_dashboard_settings(self.user)
+
+		with self.patch_hooks(
+			{
+				"permission_query_conditions": {
+					"Dashboard Settings": ["frappe.tests.test_query.test_permission_hook_criterion"]
+				}
+			}
+		):
+			db_query = DatabaseQuery("Dashboard Settings", user=self.user)
+			conditions = db_query.get_permission_query_conditions()
+
+			# The criterion must be rendered to a namespaced SQL string (the `tab`-prefixed
+			# table name is dialect-independent; only the surrounding quote char differs).
+			self.assertIn("tabDashboard Settings", conditions)
+			self.assertIn("name", conditions)
+
+			# And the rendered string must be valid SQL that selects the user's record.
+			rows = frappe.db.sql(
+				f"SELECT name FROM `tabDashboard Settings` WHERE {conditions}",
+				as_dict=True,
+			)
+			self.assertTrue(any(r.name == self.user for r in rows))
+
+	def test_permission_criterion_escapes_values_safely(self):
+		"""Values inside a pypika permission criterion must be driver-escaped, not inlined raw.
+
+		pypika's bare quote-doubling is unsafe on MariaDB (backslash is an escape char), so the
+		legacy path must route values through frappe.db.escape. A backslash must be doubled and a
+		quote-breakout attempt must stay inside the string literal.
+		"""
+		from frappe.model.db_query import DatabaseQuery
+
+		payload = "back\\slash' OR 1=1 -- "
+		Dashboard = frappe.qb.DocType("Dashboard Settings")
+		rendered = DatabaseQuery("Dashboard Settings")._render_permission_criterion(Dashboard.name == payload)
+
+		# The value must appear exactly as frappe.db.escape produces it (driver-quality escaping:
+		# backslash doubled, quote escaped) — never the raw breakout sequence.
+		self.assertIn(frappe.db.escape(payload), rendered)
+		self.assertNotIn("slash' OR", rendered)
+
+	def test_permission_criterion_or_stays_grouped(self):
+		from frappe.model.db_query import DatabaseQuery
+
+		open_todo = frappe.get_doc(doctype="ToDo", description="_Test OR Group", status="Open").insert()
+		closed_todo = frappe.get_doc(doctype="ToDo", description="_Test OR Group", status="Closed").insert()
+		with self.patch_hooks(
+			{
+				"permission_query_conditions": {
+					"ToDo": [
+						"frappe.tests.test_db_query.todo_description_hook",
+						"frappe.tests.test_db_query.todo_open_hook",
+					]
+				}
+			}
+		):
+			names = DatabaseQuery("ToDo").execute(pluck="name", user="test@example.com")
+
+		self.assertIn(open_todo.name, names)
+		self.assertNotIn(closed_todo.name, names)
+
+	def test_permission_criterion_values_are_inlined_as_is(self):
+		from frappe.model.db_query import DatabaseQuery
+
+		todo = frappe.get_doc(doctype="ToDo", description="100% %(param2)s").insert()
+		with self.patch_hooks(
+			{"permission_query_conditions": {"ToDo": ["frappe.tests.test_db_query.todo_placeholder_hook"]}}
+		):
+			names = DatabaseQuery("ToDo").execute(pluck="name", user="test@example.com")
+
+		self.assertEqual(names, [todo.name])
 
 	def test_virtual_doctype(self):
 		"""Test that virtual doctypes can be queried using get_all"""
@@ -1416,6 +1517,18 @@ class TestDBQuery(IntegrationTestCase):
 		self.assertTrue(len(result[0]["roles"]) > 0, "Child table is empty")
 		self.assertNotIn("name", result[0], "Injected 'name' field leaked into the final output")
 
+	def test_setup_test_user_restores_user_and_roles(self):
+		original_user = frappe.session.user
+		test_user = frappe.get_doc("User", "test@example.com")
+		original_roles = {role.role for role in test_user.roles}
+
+		with setup_test_user(set_user=True):
+			self.assertEqual(frappe.session.user, test_user.name)
+			self.assertEqual({role.role for role in test_user.reload().roles}, {"Blogger"})
+
+		self.assertEqual(frappe.session.user, original_user)
+		self.assertEqual({role.role for role in test_user.reload().roles}, original_roles)
+
 	def test_distinct_with_injected_name_raises(self):
 		with self.assertRaises(frappe.ValidationError):
 			frappe.qb.get_query(
@@ -1530,7 +1643,7 @@ class TestReportView(IntegrationTestCase):
 		user = frappe.get_doc("User", "test@example.com")
 		add_child_table_to_blog_post()
 
-		user_roles = frappe.get_roles()
+		user_roles = [role.role for role in user.roles]
 		user.remove_roles(*user_roles)
 		user.add_roles("Blogger")
 
@@ -1682,6 +1795,9 @@ class TestReportView(IntegrationTestCase):
 
 
 def add_child_table_to_blog_post():
+	if not frappe.db.exists("DocType", "Test Blog Post"):
+		setup_for_tests()
+
 	child_table = frappe.get_doc(
 		{
 			"doctype": "DocType",
@@ -1755,3 +1871,17 @@ def create_nested_doctype_records():
 		d = frappe.new_doc("Nested DocType")
 		d.update(r)
 		d.insert(ignore_permissions=True, ignore_if_duplicate=True)
+
+
+def todo_description_hook(user, doctype=None):
+	ToDo = frappe.qb.DocType("ToDo")
+	return (ToDo.description == "_Test OR Group") | (ToDo.description == "_Test OR Other")
+
+
+def todo_open_hook(user, doctype=None):
+	return frappe.qb.DocType("ToDo").status == "Open"
+
+
+def todo_placeholder_hook(user, doctype=None):
+	ToDo = frappe.qb.DocType("ToDo")
+	return (ToDo.description == "100% %(param2)s") | (ToDo.description == "_Test OR Other")

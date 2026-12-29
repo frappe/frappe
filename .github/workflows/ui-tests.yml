@@ -2,6 +2,7 @@ name: UI
 
 on:
   pull_request:
+  merge_group:
   repository_dispatch:
     types: [frappe-framework-change]
   workflow_dispatch:
@@ -10,12 +11,14 @@ on:
     - cron: "0 0 * * *"
 
 concurrency:
-  group: ui-develop-${{ github.event_name }}-${{ github.event.number }}
+  group: ui-develop-${{ github.event_name }}-${{ github.event.number || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   # Do not change this as GITHUB_TOKEN is being used by roulette
   contents: read
+  # To download the bench, the site and the assets that other runs saved
+  actions: read
 
 jobs:
   checkrun:
@@ -24,6 +27,8 @@ jobs:
 
     outputs:
       build: ${{ steps.check-build.outputs.build }}
+      studio: ${{ steps.check-build.outputs.studio }}
+      flow: ${{ steps.check-build.outputs.flow }}
 
     steps:
       - name: Clone
@@ -36,6 +41,8 @@ jobs:
         env:
           TYPE: "ui"
           PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           REPO_NAME: ${{ github.repository }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -43,26 +50,35 @@ jobs:
     name: Tests (Cypress)
     uses: ./.github/workflows/_base-ui-tests.yml
     with:
-      parallel-runs: 3
-      enable-coverage: ${{ github.event_name != 'pull_request' }}
+      parallel-runs: 4
       fake-success: ${{ needs.checkrun.outputs.build != 'strawberry' }}
+      studio: ${{ needs.checkrun.outputs.studio == 'strawberry' }}
     needs: checkrun
 
-  coverage:
-    name: Coverage Wrap Up
-    needs: [test, checkrun]
-    if: ${{ github.event_name != 'pull_request' }}
+  flow:
+    name: Flow Page Tests
+    needs: checkrun
+    if: ${{ needs.checkrun.outputs.flow == 'strawberry' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Clone
-        uses: actions/checkout@v6
-      - name: Download artifacts
-        uses: actions/download-artifact@v7.0.0
-      - name: Upload python coverage data
-        uses: codecov/codecov-action@v5
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
         with:
-          name: UIBackend
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
-          verbose: true
-          flags: server-ui
+          node-version: 24
+          cache: yarn
+          cache-dependency-path: flow/yarn.lock
+
+      # node --test alone: the page's tests need no site
+      - name: Run Page Tests
+        run: |
+          cd flow
+          yarn install --frozen-lockfile
+          yarn test
+
+      - name: Build the Page
+        run: |
+          mkdir -p "${RUNNER_TEMP}/bench/sites" "${RUNNER_TEMP}/bench/apps"
+          cd flow
+          FRAPPE_BENCH_ROOT="${RUNNER_TEMP}/bench" yarn build

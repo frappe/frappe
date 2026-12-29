@@ -53,6 +53,24 @@ function strip_trailing_slash(path) {
 	return path.replace(/\/$/, "");
 }
 
+frappe.ui.open_user_settings = function (tab = "profile") {
+	return frappe
+		.require("user_settings_dialog.bundle.js")
+		.then(() => frappe.ui.show_user_settings(tab))
+		.catch((e) => {
+			console.error("Failed to load user_settings_dialog.bundle.js", e);
+			frappe.ui.toast({
+				message: __("Could not open My Settings. Please refresh the page."),
+				type: "error",
+			});
+		});
+};
+
+// Banners an app shows for its own modules (see erpnext's sidebar_banners.js). Each is a function
+// returning { module, app, icon, installed: { title, message }, promo: { title, message, link } },
+// so its strings are translated when the sidebar renders.
+frappe.ui.sidebar_banners = frappe.ui.sidebar_banners || [];
+
 frappe.ui.Sidebar = class Sidebar {
 	constructor() {
 		if (!frappe.boot.setup_complete) {
@@ -100,83 +118,19 @@ frappe.ui.Sidebar = class Sidebar {
 
 		this.$promotional_banners = this.wrapper.find(".promotional-banners");
 		this.$promotional_banners.empty();
-		this.promotional_banners = [];
-		this.get_crm_banner(module);
-		this.get_helpdesk_banner(module);
+		this.promotional_banners = frappe.ui.sidebar_banners
+			.map((make_banner) => make_banner())
+			.filter((banner) => banner.module === module)
+			.map(({ app, installed, promo, icon }) => {
+				const installed_app = (frappe.boot.apps_data.apps || []).find(
+					(a) => a.name === app
+				);
+				return installed_app?.route
+					? { ...installed, link: installed_app.route, icon, is_internal: true }
+					: { ...promo, icon };
+			});
 
 		this.render_promotional_banners();
-	}
-
-	get_crm_banner(module) {
-		if (module != "CRM") return;
-
-		const icon =
-			$(`<svg width="16" height="16" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M0 11.2C0 7.27963 0 5.31945 0.762954 3.82207C1.43407 2.50493 2.50493 1.43407 3.82207 0.762954C5.31945 0 7.27963 0 11.2 0H16.8C20.7204 0 22.6806 0 24.1779 0.762954C25.4951 1.43407 26.5659 2.50493 27.237 3.82207C28 5.31945 28 7.27963 28 11.2V16.8C28 20.7204 28 22.6806 27.237 24.1779C26.5659 25.4951 25.4951 26.5659 24.1779 27.237C22.6806 28 20.7204 28 16.8 28H11.2C7.27963 28 5.31945 28 3.82207 27.237C2.50493 26.5659 1.43407 25.4951 0.762954 24.1779C0 22.6806 0 20.7204 0 16.8V11.2Z" fill="#DB4EE0"/>
-<path d="M5.02441 6.58252V9.09486H20.4627V10.9791L15.0135 16.3806V19.3201H12.9676V16.3806C12.9676 16.3806 9.78529 13.1774 8.62962 12.0469H5.03698L10.0156 17.0087C10.3045 17.2851 10.4678 17.6745 10.4678 18.0765V21.041L17.5259 21.0661V18.0765C17.5259 17.6745 17.6892 17.2851 17.9781 17.0087L22.9751 12.0343V6.58252H5.02441Z" fill="#F1FCFF"/>
-</svg>
-`);
-
-		// if CRM is installed on the site, link to the route configured via add_to_apps_screen
-		const installed_app = (frappe.boot.apps_data.apps || []).find((app) => app.name === "crm");
-		if (installed_app && installed_app.route) {
-			const title = __("Switch to CRM");
-			const message = __("Open Frappe CRM");
-			this.promotional_banners.push({
-				title,
-				message,
-				link: installed_app.route,
-				icon,
-				is_internal: true,
-			});
-			return;
-		}
-
-		const title = __("Switch to Frappe CRM");
-		const message = __(
-			"Sales without complexity, lock-in and per-user costs. Try it for free!"
-		);
-		const link =
-			"https://frappe.io/crm?utm_source=crm-sidebar&utm_medium=sidebar&utm_campaign=frappe-ad";
-
-		this.promotional_banners.push({ title, message, link, icon });
-	}
-
-	get_helpdesk_banner(module) {
-		if (module != "Support") return;
-
-		const icon =
-			$(`<svg width="16" height="16" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M0 11.2C0 7.27963 0 5.31945 0.762954 3.82207C1.43407 2.50493 2.50493 1.43407 3.82207 0.762954C5.31945 0 7.27963 0 11.2 0H16.8C20.7204 0 22.6806 0 24.1779 0.762954C25.4951 1.43407 26.5659 2.50493 27.237 3.82207C28 5.31945 28 7.27963 28 11.2V16.8C28 20.7204 28 22.6806 27.237 24.1779C26.5659 25.4951 25.4951 26.5659 24.1779 27.237C22.6806 28 20.7204 28 16.8 28H11.2C7.27963 28 5.31945 28 3.82207 27.237C2.50493 26.5659 1.43407 25.4951 0.762954 24.1779C0 22.6806 0 20.7204 0 16.8V11.2Z" fill="#7D42FB"/>
-<path d="M22.7237 12.1723V6.65771H5.26367V9.17005H20.2239V11.5568C19.2189 11.8457 18.4904 12.7753 18.4904 13.8681C18.4904 14.961 19.2189 15.878 20.2239 16.1669V18.5536H7.77601V11.9964H5.26367V21.066H22.7362V15.5514L21.2414 14.4836V13.2526L22.7362 12.1849L22.7237 12.1723Z" fill="#EDF7FF"/>
-</svg>
-`);
-
-		// if Helpdesk is installed on the site, link to the route configured via add_to_apps_screen
-		const installed_app = (frappe.boot.apps_data.apps || []).find(
-			(app) => app.name === "helpdesk"
-		);
-		if (installed_app && installed_app.route) {
-			const title = __("Switch to Helpdesk");
-			const message = __("Open Frappe Helpdesk");
-			this.promotional_banners.push({
-				title,
-				message,
-				link: installed_app.route,
-				icon,
-				is_internal: true,
-			});
-			return;
-		}
-
-		const title = __("Switch to Helpdesk");
-		const message = __(
-			"Support without complexity, lock-in and per-user costs. Try it for free!"
-		);
-		const link =
-			"https://frappe.io/helpdesk?utm_source=support-sidebar&utm_medium=sidebar&utm_campaign=frappe-ad";
-
-		this.promotional_banners.push({ title, message, link, icon });
 	}
 
 	render_promotional_banners() {
@@ -414,100 +368,87 @@ frappe.ui.Sidebar = class Sidebar {
 
 	// The user menu, shared by the sidebar's user button and the dock's avatar.
 	create_user_menu({ parent, button, side = "top", align = "start" }) {
-		const me = this;
 		const $btn = button;
-		const $container = parent;
 
 		new frappe.ui.Dropdown({
-			trigger: $container,
+			trigger: parent,
 			side,
 			align,
-			options: [
-				{
-					group: "",
-					options: [
-						{
-							name: "my-space",
-							label: __("My Space"),
-							icon: "user",
-							href: "/desk/private",
-							condition: () => !!frappe.boot.desk_settings.show_my_space,
-						},
-						{
-							name: "settings",
-							label: __("Settings"),
-							icon: "settings",
-							onclick: function () {
-								// Not in the desk bundle, so it is loaded on click.
-								frappe
-									.require("user_settings_dialog.bundle.js")
-									.then(() => frappe.ui.show_user_settings("profile"))
-									.catch((e) => {
-										console.error(
-											"Sidebar: failed to load user_settings_dialog.bundle.js",
-											e
-										);
-										frappe.ui.toast({
-											message: __(
-												"Could not open Settings. Please refresh the page."
-											),
-											type: "error",
-										});
-									});
-							},
-						},
-						{
-							name: "workspace-selector",
-							label: __("Manage Dock"),
-							icon: "monitor",
-							// A module in no app has no dock to arrange.
-							condition: () => !!me.get_sidebar_app(),
-							onclick: function () {
-								// Not in the desk bundle, so it is loaded on click.
-								frappe
-									.require("arrangement_editor.bundle.js")
-									.then(() => new frappe.ui.DockManager())
-									.catch((e) => {
-										console.error(
-											"Sidebar: failed to load arrangement_editor.bundle.js",
-											e
-										);
-										frappe.ui.toast({
-											message: __(
-												"Could not open the dock manager. Please refresh the page."
-											),
-											type: "error",
-										});
-									});
-							},
-						},
-						{
-							name: "reload",
-							label: __("Reload"),
-							icon: "rotate-ccw",
-							onclick: function () {
-								frappe.ui.toolbar.clear_cache();
-							},
-						},
-					],
-				},
-				{
-					group: "",
-					options: [
-						{
-							name: "logout",
-							label: __("Logout"),
-							icon: "log-out",
-							onclick: function () {
-								frappe.app.logout();
-							},
-						},
-					],
-				},
-			],
+			options: this.user_menu_options(),
 			on_open: () => $btn.addClass("user-menu-active"),
 			on_close: () => $btn.removeClass("user-menu-active"),
 		});
+	}
+
+	// Also listed by the phone Profile page (desk/page/profile).
+	user_menu_options() {
+		const me = this;
+		return [
+			{
+				group: "",
+				options: [
+					{
+						name: "my-space",
+						label: __("My Space"),
+						icon: "user",
+						href: "/desk/private",
+						condition: () => !!frappe.boot.desk_settings.show_my_space,
+					},
+					{
+						name: "settings",
+						label: __("My Settings"),
+						icon: "settings",
+						onclick: () => frappe.ui.open_user_settings(),
+					},
+					{
+						name: "workspace-selector",
+						label: __("Manage Dock"),
+						icon: "monitor",
+						// A module in no app has no dock to arrange.
+						condition: () => !!me.get_sidebar_app(),
+						onclick: function () {
+							// Not in the desk bundle, so it is loaded on click.
+							frappe
+								.require("arrangement_editor.bundle.js")
+								.then(() => new frappe.ui.DockManager())
+								.catch((e) => {
+									console.error(
+										"Sidebar: failed to load arrangement_editor.bundle.js",
+										e
+									);
+									frappe.ui.toast({
+										message: __(
+											"Could not open the dock manager. Please refresh the page."
+										),
+										type: "error",
+									});
+								});
+						},
+					},
+					{
+						name: "reload",
+						label: __("Reload"),
+						icon: "rotate-ccw",
+						onclick: function () {
+							frappe.ui.toolbar.clear_cache();
+						},
+					},
+				],
+			},
+			{
+				group: "",
+				options: [
+					{
+						name: "logout",
+						label: __("Logout"),
+						icon: "log-out",
+						onclick: function () {
+							frappe.app.logout();
+						},
+					},
+				],
+			},
+		];
 	}
 
 	highlight_active_item() {
@@ -607,10 +548,9 @@ frappe.ui.Sidebar = class Sidebar {
 		}
 	}
 
+	// The items list, not a lookup inside the wrapper: the phone's navigation sheet borrows it.
 	empty() {
-		if (this.wrapper.find(".sidebar-items")[0]) {
-			this.wrapper.find(".sidebar-items").html("");
-		}
+		this.$items_container.html("");
 		this.items = [];
 	}
 	make_sidebar() {
@@ -635,10 +575,10 @@ frappe.ui.Sidebar = class Sidebar {
 			let no_items_message = $(
 				"<div class='flex' style='padding: 30px'> No Sidebar Items </div>"
 			);
-			this.wrapper.find(".sidebar-items").append(no_items_message);
+			this.$items_container.append(no_items_message);
 		}
 	}
-	// Search, notifications and background tasks, as rows in a band under the header.
+	// Search, notifications, Flow and background tasks, as rows in a band under the header.
 	add_standard_items(items) {
 		if (this.standard_items_setup) return;
 		this.standard_items = [];
@@ -659,6 +599,17 @@ frappe.ui.Sidebar = class Sidebar {
 			class: "sidebar-notification hidden",
 			suffix: "<span class='notification-count hidden' aria-live='polite'></span>",
 			onClick: () => frappe.ui.sidebar_panels.toggle("notifications"),
+		});
+		this.standard_items.push({
+			label: __("Flow"),
+			icon: "flow",
+			standard: true,
+			type: "Button",
+			class: "sidebar-flow",
+			suffix: { keyboard_shortcut: "ctrl+i" },
+			// the panel that frappe/flow/launcher.py adds to the page for those who may use Flow
+			onClick: () => window.flow?.toggle(),
+			condition: () => frappe.flow.can_offer(),
 		});
 		this.$standard_items_band = this.wrapper.find(".standard-items-band");
 		this.standard_items.forEach((w) => {
@@ -690,7 +641,7 @@ frappe.ui.Sidebar = class Sidebar {
 
 	remove_item(item, index) {}
 
-	// Close the drawer on a click anywhere but the sidebar, the dock or the page's own toggle.
+	// Close the drawer on a click anywhere but the sidebar or the dock.
 	setup_click_away() {
 		$(document)
 			// Rebuilt on some navigations, so drop the old handler instead of stacking another.
@@ -700,7 +651,7 @@ frappe.ui.Sidebar = class Sidebar {
 				// Panels mount beside the sidebar but still belong to it.
 				if (
 					$(e.target).closest(
-						".body-sidebar, .dock, .sidebar-toggle-btn, .sidebar-panel, .sidebar-collapse-arrow"
+						".body-sidebar, .dock, .sidebar-panel, .sidebar-collapse-arrow"
 					).length
 				)
 					return;
@@ -867,6 +818,9 @@ frappe.ui.Sidebar = class Sidebar {
 	shell_can_show(shell, route, { listed_only = false } = {}) {
 		if (!shell || !frappe.boot.module_sidebars?.[shell]) return false;
 
+		// A shared page counts as listed in every shell.
+		if (frappe.router.page_info_for(route)?.shared_page) return true;
+
 		const entity = this.entity_from_route(route);
 		if (!entity) return false;
 
@@ -881,6 +835,9 @@ frappe.ui.Sidebar = class Sidebar {
 	// The shell a URL for this route should name: the URL's own if it can show the route, then the
 	// one on screen, then the server's map.
 	shell_for_route(route) {
+		// A system page opens in no shell, so the sidebar on screen is left as it is.
+		if (frappe.router.page_info_for(route)?.system_page) return null;
+
 		// A private page's shell is its owner's, whatever module it is filed under.
 		if (route[0] === "Workspaces" && route[1] === "private") {
 			const name = route[2];
@@ -905,11 +862,13 @@ frappe.ui.Sidebar = class Sidebar {
 
 		// A jump was not made from the shell on screen, so sharing an app is not enough to stay.
 		// Nor is a row in the Private shell, which is a shortcut and not where the entity belongs.
+		// A shared page belongs in every shell, Private included, so it stays there too.
 		const listed_only = frappe.router.is_jump;
-		const on_screen =
-			listed_only && this.current_module === frappe.ui.PRIVATE_SHELL
-				? null
-				: this.current_module;
+		const leaves_private =
+			listed_only &&
+			this.current_module === frappe.ui.PRIVATE_SHELL &&
+			!frappe.router.page_info_for(route)?.shared_page;
+		const on_screen = leaves_private ? null : this.current_module;
 		if (on_screen && this.shell_can_show(on_screen, route, { listed_only })) return on_screen;
 
 		return this.canonical_shell_for(route);
@@ -1120,7 +1079,9 @@ frappe.ui.Sidebar = class Sidebar {
 			canonical: this.canonical_shell_for(route),
 			resolved: this.shell_for_route(route),
 		};
-		info.reason = !info.resolved
+		info.reason = frappe.router.page_info_for(route)?.system_page
+			? "a system page opens in no shell"
+			: !info.resolved
 			? "the route names no entity, so nothing decides a shell"
 			: info.resolved === info.shell_in_url
 			? `the URL names "${info.shell_in_url}" and it can show this route`

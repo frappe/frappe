@@ -7,6 +7,7 @@ import frappe
 from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.desk.reportview import _reorder_by_visible_names, export_query, extract_fieldnames, get
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 
 class TestReportview(IntegrationTestCase):
@@ -14,6 +15,25 @@ class TestReportview(IntegrationTestCase):
 		super().setUp()
 		previous_form_dict = frappe.local.form_dict
 		self.addCleanup(setattr, frappe.local, "form_dict", previous_form_dict)
+
+	def test_get_leaves_out_comments_field(self):
+		with self.set_user("test@example.com"):
+			todo = self.make_todo("Report view comments field")
+			todo.add_comment("Comment", "First comment")
+			frappe.local.form_dict = frappe._dict(
+				doctype="ToDo",
+				fields=["name", "_comments", "`tabToDo`.`_comments`"],
+				filters={"name": todo.name},
+				with_comment_count=1,
+			)
+			result = get()
+			self.assertEqual(result["keys"], ["name", "_comment_count"])
+			self.assertEqual(result["values"], [[todo.name, 1]])
+
+			frappe.local.form_dict = frappe._dict(
+				doctype="ToDo", fields=["name"], filters=[["ToDo", "_comments", "like", "%a%"]]
+			)
+			self.assertRaises(frappe.DataError, get)
 
 	def test_csv(self):
 		from csv import QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC, DictReader
@@ -127,6 +147,45 @@ class TestReportview(IntegrationTestCase):
 		exported_members = [cell for row in rows for cell in row if cell in set(members)]
 		self.assertEqual(sorted(exported_members), sorted(members))
 
+	def test_export_query_keeps_child_table_filters(self):
+		from csv import reader
+		from io import StringIO
+
+		members = [
+			create_user(email).name
+			for email in ("test_rv_a@example.com", "test_rv_b@example.com", "test_rv_c@example.com")
+		]
+		exporter = create_user("test_rv_export@example.com")
+
+		group = frappe.get_doc(
+			{
+				"doctype": "User Group",
+				"name": "Report Export Child Filter",
+				"user_group_members": [{"user": user} for user in members],
+			}
+		).insert()
+		self.addCleanup(group.delete)
+
+		for restriction in (
+			{"selected_items": json.dumps([group.name])},
+			{"visible_names": json.dumps([group.name])},
+		):
+			with self.set_user(exporter.name):
+				frappe.local.form_dict = frappe._dict(
+					doctype="User Group",
+					file_format_type="CSV",
+					fields=["`tabUser Group`.`name`", "`tabUser Group Member`.`user`"],
+					filters=[["User Group Member", "user", "=", members[1]]],
+					**restriction,
+				)
+				export_query()
+
+			with StringIO(frappe.response["filecontent"].decode("utf-8")) as buf:
+				rows = list(reader(buf))[1:]
+
+			exported_members = [cell for row in rows for cell in row if cell in set(members)]
+			self.assertEqual(exported_members, [members[1]], restriction)
+
 	def test_extract_fieldname(self):
 		self.assertEqual(
 			extract_fieldnames("count(distinct `tabPhoto`.name) as total_count")[0], "tabPhoto.name"
@@ -192,6 +251,8 @@ class TestReportview(IntegrationTestCase):
 		)
 
 		frappe.db.delete("Email Queue")
+		user_email = frappe.get_cached_value("User", frappe.session.user, "email")
+		frappe.db.delete("Email Unsubscribe", {"email": user_email})
 		export_query()
 		email_queue = frappe.get_all("Email Queue")
 
@@ -271,6 +332,32 @@ class TestReportview(IntegrationTestCase):
 			self.assertEqual(result["keys"], ["name", "User Group Member:user"])
 			self.assertEqual(result["values"][0][1], "test@example.com")
 			self.assertEqual(frappe.local.response["_link_titles"]["User::test@example.com"], full_name)
+
+	def test_get_sends_link_titles_for_fields_that_ignore_user_permissions(self):
+		self.enable_link_titles("User")
+		viewer = get_user_by_email("test@example.com")
+		assigner = get_user_by_email("test1@example.com")
+		user_permission = frappe.get_doc(
+			doctype="User Permission", user=viewer, allow="User", for_value=viewer
+		).insert()
+		self.addCleanup(user_permission.delete)
+
+		with self.set_user(viewer):
+			todo = frappe.get_doc(
+				doctype="ToDo",
+				description="Assigned by another user",
+				allocated_to=viewer,
+				assigned_by=assigner,
+			).insert()
+			self.get_rows(
+				doctype="ToDo",
+				fields=["name", "assigned_by"],
+				filters={"name": todo.name},
+				with_link_titles=1,
+			)
+
+		full_name = frappe.db.get_value("User", assigner, "full_name")
+		self.assertEqual(frappe.local.response["_link_titles"][f"User::{assigner}"], full_name)
 
 	def get_todo_rows(self, name, **extra_params):
 		return self.get_rows(

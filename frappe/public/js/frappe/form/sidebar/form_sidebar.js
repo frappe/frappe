@@ -61,6 +61,7 @@ frappe.ui.form.Sidebar = class {
 			this.frm.attachments.refresh();
 			this.frm.shared.refresh();
 
+			Object.assign(frappe.tags.colors, this.frm.get_docinfo()?.tag_colors);
 			this.frm.tags && this.frm.tags.refresh(this.frm.get_docinfo()?.tags);
 
 			this.refresh_web_view_count();
@@ -184,6 +185,7 @@ frappe.ui.form.Sidebar = class {
 					},
 					fieldname: ["frequency"],
 				},
+				type: "QUERY",
 				callback: function (res) {
 					let el = me.sidebar.find(".auto-repeat-status");
 					el.find("span").html(__("Repeats {0}", [__(res.message.frequency)]));
@@ -266,6 +268,7 @@ frappe.ui.form.Sidebar = class {
 				doctype: this.frm.doctype,
 				name: this.frm.docname,
 			},
+			type: "QUERY",
 			callback: (r) => {
 				// docinfo will be synced
 				if (callback) callback(r.docinfo);

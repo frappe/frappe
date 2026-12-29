@@ -1,0 +1,236 @@
+name: SQLite Individual
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+concurrency:
+  # Another label's event gets its own group, so it cannot cancel a run in progress.
+  group: sqlite-individual-tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}${{ github.event.action == 'labeled' && github.event.label.name != 'sqlite' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  # To download the bench and the assets that other runs saved
+  actions: read
+
+env:
+  # Fewer, busier runners: each shard pays about 2 minutes of setup, so 2 shards of 4
+  # workers finish close to 4 shards of 2 on fewer runner-minutes.
+  SHARDS: 2
+  # Test processes that run side by side in one shard, each on its own copy of the site.
+  WORKERS: 4
+  DB: sqlite
+  PILOT_SHA: a9dffc14d002bc2a3a3bda3a6eab92f165472cb7
+  PILOT_HOME: /home/runner/pilot
+  BENCH: /home/runner/pilot/benches/ci
+  # The uv cache and the bench are on different file systems.
+  UV_LINK_MODE: copy
+
+jobs:
+  discover:
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      || (contains(github.event.pull_request.labels.*.name, 'sqlite')
+      && (github.event.action != 'labeled' || github.event.label.name == 'sqlite')) }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+      tests: ${{ steps.set-tests.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: set-tests
+        run: |
+          tests=$(find frappe -type f -name 'test_*.py' -print0 | xargs -0 grep -l 'def test_' | awk '{
+              gsub(/^\.\//, "", $0)
+              gsub(/\.py$/, "", $0)
+              gsub(/\//, ".", $0)
+              print
+          }' | sort | jq -R . | jq -sc .)
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+      - id: set-matrix
+        run: |
+          matrix=$(jq -nc --argjson count "$SHARDS" '{"include": [range(1; $count + 1) | {"shard": .}]}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # This profile deliberately has no web server. The setup script exports to avoid deadlock failures
+    env:
+      NODE_ENV: production
+      SELECTED_TESTS: ${{ join(fromJson(needs.discover.outputs.tests), ' ') }}
+      SHARD: ${{ matrix.shard }}
+      FRAPPE_TEST_SMTP_SERVER: 0
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
+    name: Integration (SQLite, ${{ matrix.shard }})
+    steps:
+      # The same setup as the MariaDB job in _base-server-tests.yml: steps that need
+      # nothing from each other start together, the longest in the background.
+
+      # In memory the bench extracts without disk writes, which stall Docker.
+      - &mount
+        name: Mount the bench folder in memory
+        run: |
+          sudo mkdir -p "$PILOT_HOME"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g),mode=755" tmpfs "$PILOT_HOME"
+
+      # The push runs of version-16-hotfix save this bench. An artifact, because merge
+      # queue runs cannot read the caches of this branch. A fork can upload any name,
+      # so only the runs of this repository count.
+      - &bench-download
+        id: bench-download
+        name: Restore the Pilot bench
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # In pieces, as one connection can take over a minute.
+          artifacts="repos/$GITHUB_REPOSITORY/actions/artifacts"
+          if id=$(gh api "$artifacts?name=pilot-bench-$PILOT_SHA.tar.zst&per_page=100" --jq '
+              [.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty') && [ -n "$id" ] &&
+            url=$(curl -fsS --output /dev/null --write-out '%{redirect_url}' \
+              --header "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$artifacts/$id/zip") &&
+            aria2c --quiet --split=16 --max-connection-per-server=16 --min-split-size=8M \
+              --dir=/dev/shm --out=bench.tar.zst "$url" &&
+            tar -C "$PILOT_HOME" --use-compress-program=unzstd -xf /dev/shm/bench.tar.zst; then
+            echo "Restored the bench"
+          else
+            find "$PILOT_HOME" -mindepth 1 -delete
+          fi
+          rm -f /dev/shm/bench.tar.zst
+
+      # The apt cache step below resolves package versions from these lists.
+      - &apt-update
+        id: apt-update
+        name: Update apt package lists
+        background: true
+        run: sudo apt-get update -qq
+
+      # Steps that start together can read an empty event.json
+      # (actions/runner#4641), so these avoid actions that read it.
+      # Switch back once actions/runner#4643 is released.
+      - &tools
+        parallel:
+          - name: Check out the code
+            run: |
+              git init --quiet "$GITHUB_WORKSPACE"
+              git -C "$GITHUB_WORKSPACE" fetch --quiet --depth 1 --no-tags \
+                "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+              git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
+          - name: Set up Python
+            uses: actions/setup-python@v6
+            with:
+              python-version: '3.14'
+          # Node 24 from the tool cache, downloaded only if missing.
+          - name: Set up Node
+            run: |
+              node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/24.*/x64 2>/dev/null | sort -V | tail -n 1 || true)
+              if [ -z "$node_dir" ]; then
+                version=$(curl -fsSL https://nodejs.org/dist/index.json |
+                  jq -r '[.[] | select(.version | startswith("v24."))][0].version')
+                node_dir="$RUNNER_TEMP/node-$version"
+                mkdir -p "$node_dir"
+                curl -fsSL "https://nodejs.org/dist/$version/node-$version-linux-x64.tar.xz" |
+                  tar -xJ -C "$node_dir" --strip-components=1
+              fi
+              echo "$node_dir/bin" >> "$GITHUB_PATH"
+          - name: Set up uv
+            uses: astral-sh/setup-uv@v6
+            with:
+              enable-cache: false
+
+      - &wait-apt
+        name: Wait for apt-get update
+        wait: apt-update
+
+      - &system
+        id: system
+        name: Install system packages
+        background: true
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        with:
+          packages: libcups2-dev redis-server mariadb-client libmariadb-dev
+
+      - &wkhtmltopdf
+        id: wkhtmltopdf
+        name: Install wkhtmltopdf
+        background: true
+        run: bash .github/helper/server_tests.sh wkhtmltopdf
+
+      - &wait-bench
+        name: Wait for the Pilot bench and the system packages
+        wait: [bench-download, system]
+
+      # The script holds the longer steps of this job.
+      - &bench
+        id: bench
+        name: Update the Pilot bench
+        env:
+          PACKAGES_HASH: ${{ hashFiles('pyproject.toml', 'flow/harness/pyproject.toml', 'package.json', 'yarn.lock', 'studio/frontend/package.json', 'studio/frontend/yarn.lock', 'flow/package.json', 'flow/yarn.lock', 'island-toolchain/package.json', 'island-toolchain/yarn.lock') }}
+        run: bash .github/helper/server_tests.sh bench
+
+      # Created in the background while the assets are prepared.
+      - &site
+        id: site
+        name: Create Site
+        background: true
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+        run: bash .github/helper/server_tests.sh site
+
+      # A current bench has Chromium, unless frappe now needs another version.
+      - &chrome
+        id: chrome
+        name: Set up Chromium
+        background: true
+        run: pilot -b ci frappe setup-chrome
+
+      - &assets
+        name: Prepare assets
+        env:
+          PYTHONWARNINGS: "ignore:Unimplemented abstract methods {'locate_file'}:DeprecationWarning"
+          GH_TOKEN: ${{ github.token }}
+          BENCH_STATE: ${{ steps.bench.outputs.state }}
+        run: bash .github/helper/server_tests.sh assets
+
+      - &wait-site
+        name: Wait for the site, Chromium and wkhtmltopdf
+        wait: [site, chrome, wkhtmltopdf]
+
+      - name: Run Tests
+        run: bash .github/helper/server_tests.sh tests
+
+  http-integration:
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      || (contains(github.event.pull_request.labels.*.name, 'sqlite')
+      && (github.event.action != 'labeled' || github.event.label.name == 'sqlite')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Run the HTTP contract separately with required service(s)
+    env:
+      NODE_ENV: production
+    name: SQLite HTTP integration
+    steps:
+      # The same setup steps as the job above.
+      - *mount
+      - *bench-download
+      - *apt-update
+      - *tools
+      - *wait-apt
+      - *system
+      - *wkhtmltopdf
+      - *wait-bench
+      - *bench
+      - *site
+      - *chrome
+      - *assets
+      - *wait-site
+
+      - name: Run HTTP-dependent SQLite tests
+        run: bash .github/helper/server_tests.sh web-tests

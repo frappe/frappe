@@ -3,6 +3,7 @@
 import datetime
 import json
 import threading
+from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _, scrub
@@ -14,8 +15,9 @@ from frappe.model.document import Document
 from frappe.modules import make_boilerplate
 from frappe.modules.export_file import export_to_files
 from frappe.utils import cint, cstr
-from frappe.utils.safe_exec import check_safe_sql_query, safe_exec
-from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder
+
+if TYPE_CHECKING:
+	from frappe.utils.xlsxutils import XLSXMetadata
 
 
 class Report(Document):
@@ -34,6 +36,8 @@ class Report(Document):
 		add_total_row: DF.Check
 		add_translate_data: DF.Check
 		columns: DF.Table[ReportColumn]
+		default_print_format: DF.Link | None
+		description: DF.SmallText | None
 		disable_prepared_report_automation: DF.Check
 		disabled: DF.Check
 		doctype_to_sync: DF.Table[DoctypeToSync]
@@ -86,6 +90,9 @@ class Report(Document):
 
 		if self.report_type == "Report Builder":
 			self.update_report_json()
+
+		if self.has_value_changed("default_print_format"):
+			self.validate_default_print_format()
 
 	def before_insert(self):
 		self.set_doctype_roles()
@@ -180,6 +187,8 @@ class Report(Document):
 		if not self.query:
 			frappe.throw(_("Must specify a Query to run"), title=_("Report Document Error"))
 
+		from frappe.utils.safe_exec import check_safe_sql_query
+
 		check_safe_sql_query(self.query)
 
 		result = [list(t) for t in frappe.db.sql(self.query, filters)]
@@ -232,6 +241,8 @@ class Report(Document):
 		return self.get_module_method("execute")(frappe._dict(filters))
 
 	def execute_script(self, filters):
+		from frappe.utils.safe_exec import safe_exec
+
 		# server script
 		loc = {"filters": frappe._dict(filters), "data": None, "result": None}
 		safe_exec(self.report_script, None, loc, script_filename=f"Report {self.name}")
@@ -452,9 +463,32 @@ class Report(Document):
 		):
 			frappe.throw(_("Standard reports can only be created in developer mode."))
 
+	def validate_default_print_format(self):
+		if not self.default_print_format:
+			return
+
+		pf = frappe.db.get_value(
+			"Print Format",
+			self.default_print_format,
+			["report", "print_format_for", "disabled"],
+			as_dict=True,
+		)
+
+		if not pf or pf.report != self.name or pf.print_format_for != "Report" or pf.disabled:
+			frappe.throw(_("Selected Print Format is invalid for this Report."))
+
+	@frappe.whitelist()
+	def set_print_defaults(self, print_format: str | None = None) -> None:
+		if not self.has_permission("write"):
+			frappe.throw(_("You are not allowed to edit the report."))
+
+		self.default_print_format = print_format
+		self.validate_default_print_format()
+		self.db_set("default_print_format", print_format, update_modified=False)
+
 	@frappe.whitelist()
 	def toggle_disable(self, disable: bool):
-		if not self.has_permission("write"):
+		if not frappe.has_permission(self.doctype, "write", doc=self):
 			frappe.throw(_("You are not allowed to edit the report."))
 
 		self.db_set("disabled", cint(disable))

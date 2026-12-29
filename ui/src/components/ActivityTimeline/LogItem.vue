@@ -1,7 +1,7 @@
 <template>
 	<!-- ps-[13px] aligns row text with the card text (1px border + px-3) -->
 	<div
-		class="flex flex-1 flex-col gap-2 ps-[13px] text-sm font-medium leading-6 text-ink-gray-6"
+		class="flex flex-1 flex-col gap-2 ps-[13px] text-base font-medium leading-6 text-ink-gray-6"
 	>
 		<!-- log one-liner or attachment log -->
 		<div class="flex items-start gap-1.5">

@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
 
-from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
@@ -10,22 +9,6 @@ from frappe.mcp.test_utils import McpTestCase
 
 
 class TestSettings(McpTestCase):
-	@contextmanager
-	def settings(self, **values):
-		doc = frappe.get_doc("System Settings")
-		original = {field: doc.get(field) for field in ("enable_mcp", "server_name", "agent_instructions")}
-		try:
-			doc.update(values)
-			doc.save()
-			frappe.db.commit()  # nosemgrep
-			yield
-		finally:
-			frappe.set_user("Administrator")
-			doc = frappe.get_doc("System Settings")
-			doc.update(original)
-			doc.save()
-			frappe.db.commit()  # nosemgrep
-
 	def initialize(self, headers=None):
 		return self.request(
 			{
@@ -86,6 +69,32 @@ class TestSettings(McpTestCase):
 	def test_enable_setting_controls_endpoint_even_with_legacy_site_config(self):
 		with self.settings(enable_mcp=1), patch.dict(frappe.conf, {"disable_mcp_server": True}):
 			self.assertEqual(self.ping().status_code, 200)
+
+	def test_configured_website_role_can_use_document_tools(self):
+		_, authorization = self.create_user("MCP Website User", desk_access=False)
+		headers = {"Authorization": authorization}
+		with self.settings(enable_mcp=1, additional_mcp_roles=[]):
+			self.assertEqual(self.ping(headers=headers).status_code, 403)
+			self.assertEqual(self.ping().status_code, 200)
+
+		with self.settings(enable_mcp=1, additional_mcp_roles=[{"role": "MCP Website Tester"}]):
+			response = self.request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers=headers)
+			self.assertEqual(response.status_code, 200)
+			tool_names = {tool["name"] for tool in response.json["result"]["tools"]}
+			self.assertIn("get_document", tool_names)
+			self.assertNotIn("call_method", tool_names)
+			self.assertNotIn("call_document_method", tool_names)
+			call = self.request(
+				{
+					"jsonrpc": "2.0",
+					"id": 2,
+					"method": "tools/call",
+					"params": {"name": "call_method", "arguments": {"method": "frappe.ping"}},
+				},
+				headers=headers,
+			)
+			self.assertEqual(call.status_code, 404)
+			self.assertEqual(call.json["error"]["code"], protocol.METHOD_NOT_FOUND)
 
 	def test_normal_user_cannot_change_settings(self):
 		doc = frappe.get_doc("System Settings")

@@ -6,6 +6,9 @@
  * explicit arguments with lib-level defaults rather than reading globals.
  */
 
+/** Fieldtypes that hold a number. A number has no unset state: Frappe shows `0`. */
+export const NUMBER_FIELDTYPES = ["Int", "Long Int", "Float", "Currency", "Percent"];
+
 /** Locale grouping/decimal table, keyed by Frappe's number-format strings. */
 const NUMBER_FORMAT_INFO: Record<
   string,
@@ -245,6 +248,8 @@ export function formatField(
       // Frappe's Int formatter returns a plain integer, NO grouping — don't route
       // through `formatNumber` (which would group it, e.g. `1,234,567`).
       return String(cint(value));
+    case "Long Int":
+      return String(parseLongInt(value));
     case "Currency":
       return formatCurrency(value, {
         numberFormat,
@@ -261,6 +266,17 @@ export function formatField(
   }
 }
 
+/** Parse a Long Int; past `Number.MAX_SAFE_INTEGER` a string keeps its digits, a number is already rounded. */
+export function parseLongInt(
+  value: unknown,
+  numberFormat = DEFAULT_NUMBER_FORMAT
+): number | string {
+  const digits = integerDigits(value, numberFormat);
+  if (digits == null) return Math.trunc(flt(value, { numberFormat }));
+  const n = Number(digits);
+  return Number.isSafeInteger(n) ? n : digits;
+}
+
 /** Look up a currency's symbol via `Intl`. Returns `null` for an invalid code. */
 export function getCurrencySymbol(currencyCode: string): string | null {
   try {
@@ -275,6 +291,14 @@ export function getCurrencySymbol(currencyCode: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** The integer part of a typed or stored string, sign kept and leading zeros dropped; `null` when it is not a plain number. */
+function integerDigits(value: unknown, numberFormat: string): string | null {
+  if (typeof value !== "string") return null;
+  const plain = stripNumberGroups(value.trim(), numberFormat);
+  const match = /^(-?)\+?0*(\d+)(\.\d*)?$/.exec(plain);
+  return match ? match[1] + match[2] : null;
 }
 
 function roundNumber(
@@ -325,4 +349,15 @@ function roundNumber(
     `[FormLayout] Unknown rounding method "${method}", falling back to Banker's Rounding (legacy)`
   );
   return roundNumber(num, precision, DEFAULT_ROUNDING_METHOD);
+}
+
+const ratingFormat = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 1,
+});
+
+/** A Rating is stored as a fraction of its stars (0.6 of 5 is 3 stars); show it on
+ *  the field's own scale, as "3 / 5". `options` holds the star count, 5 when unset. */
+export function formatRating(value: number, options?: string): string {
+  const stars = Number(options) || 5;
+  return `${ratingFormat.format(value * stars)} / ${stars}`;
 }

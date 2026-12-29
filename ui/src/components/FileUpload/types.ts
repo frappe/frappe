@@ -8,6 +8,8 @@
  * Frappe's `/api/method/upload_file`, but any consumer can inject its own.
  */
 
+import type { InjectionKey } from "vue";
+
 /**
  * Per-upload server options. Mirrors the `upload_file` form fields the default
  * transport sends. Folder defaults to `Home/Attachments`; `optimize` (+ the
@@ -20,6 +22,8 @@ export interface UploadArgs {
   optimize?: boolean;
   maxWidth?: number;
   maxHeight?: number;
+  /** The record the File hangs on; a private file is then readable by whoever can read the record. */
+  attachTo?: { doctype: string; docname: string; fieldname?: string };
 }
 
 /**
@@ -36,7 +40,10 @@ export type UploadTransport = (
     signal: AbortSignal;
     onProgress: (loaded: number, total: number) => void;
   }
-) => Promise<{ file_url: string }>;
+) => Promise<{ file_url: string; name?: string }>;
+
+/** A host's transport for every upload under it, e.g. one that refuses where nothing may be written. */
+export const UploadTransportKey: InjectionKey<UploadTransport> = Symbol("UploadTransport");
 
 /**
  * Upload restrictions, in desk's shape (`max_file_size` in bytes,
@@ -85,6 +92,8 @@ export interface UploadResult {
   file_url: string;
   file_name: string;
   is_private: boolean;
+  /** The File the server made; a link with no record to attach to has none. */
+  name?: string;
 }
 
 /**
@@ -100,6 +109,10 @@ export type ProgressMode = "inline" | "tray" | "field" | "toast";
 
 export interface FileUploadDialogProps {
   open: boolean;
+  /** The record every file in this dialog attaches to. */
+  attachTo?: UploadArgs["attachTo"];
+  /** Whether a file starts private; the user can still change it. Default `true`. */
+  isPrivate?: boolean;
   multiple?: boolean;
   imageOnly?: boolean;
   crop?: boolean;
@@ -107,7 +120,7 @@ export interface FileUploadDialogProps {
   transport?: UploadTransport;
   progressMode?: ProgressMode;
   folder?: string;
-  /** Accepted for API compatibility with the tabbed dialog; not rendered here. */
+  /** The sheet's title on a phone; a computer shows none. */
   title?: string;
   trayLabel?: string;
 }

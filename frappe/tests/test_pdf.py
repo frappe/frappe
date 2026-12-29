@@ -182,6 +182,67 @@ class TestPdf(IntegrationTestCase):
 			self.assertGreaterEqual(baselines[text], bottom, text)
 			self.assertLessEqual(baselines[text], top, text)
 
+	def test_chromium_left_behind_by_a_dead_worker_is_reaped(self):
+		import os
+		import signal
+		import subprocess
+		import time
+
+		import psutil
+
+		from frappe.utils.pdf_generator.chrome_pdf_generator import ChromePDFGenerator
+		from frappe.utils.print_utils import find_or_download_chromium_executable
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		chromium = os.path.realpath(find_or_download_chromium_executable())
+		if not chromium.startswith(
+			os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		):
+			self.skipTest(
+				"Only the Chromium downloaded into the bench is reaped when its parent is not pid 1"
+			)
+		# Not ppid 1: a desktop session reparents orphans to `systemd --user`.
+		holder = subprocess.Popen(
+			["sh", "-c", '"$0" --headless --no-sandbox --remote-debugging-port=0 & wait', chromium],
+			stdout=subprocess.DEVNULL,
+			stderr=subprocess.DEVNULL,
+			start_new_session=True,
+		)
+		self.addCleanup(holder.wait)
+		self.addCleanup(lambda: holder.poll() is None and os.killpg(holder.pid, signal.SIGKILL))
+		deadline = time.monotonic() + 10
+		while (
+			not (orphans := [p for p in psutil.Process(holder.pid).children() if p.exe() == chromium])
+			and time.monotonic() < deadline
+		):
+			time.sleep(0.05)
+		self.assertTrue(orphans)
+
+		generator = ChromePDFGenerator()
+		generator._close_browser()
+
+		_, alive = psutil.wait_procs(orphans, timeout=5)
+		self.assertFalse(alive)
+
+	def test_bulk_pdf_bookmarks_each_document(self):
+		from frappe.utils.print_format import _download_multi_pdf
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		names = [
+			frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+			for description in ("Call Northwind Traders", "Follow up with Litware")
+		]
+
+		_download_multi_pdf("ToDo", frappe.as_json(names))
+
+		reader = PdfReader(io.BytesIO(frappe.local.response.filecontent))
+		self.assertEqual(
+			[(item.title, reader.get_destination_page_number(item)) for item in reader.outline],
+			[(names[0], 0), (names[1], 1)],
+		)
+
 	def test_bulk_pdf_by_doctype_skips_a_deleted_document(self):
 		from frappe.utils.print_format import _download_multi_pdf
 
@@ -196,6 +257,31 @@ class TestPdf(IntegrationTestCase):
 
 		file = frappe.get_doc("File", {"file_name": f"ToDo_{task_id}.pdf"})
 		self.assertEqual(len(PdfReader(io.BytesIO(file.get_content())).pages), 1)
+
+	def test_pdf_renders_while_another_render_has_a_tab_open(self):
+		from frappe.utils.pdf import get_host_url
+		from frappe.utils.pdf_generator.cdp_connection import CDPSocketClient
+		from frappe.utils.pdf_generator.chrome_pdf_generator import ChromePDFGenerator
+		from frappe.utils.pdf_generator.page import Page
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		generator = ChromePDFGenerator()
+		if not generator._devtools_url:
+			generator._set_devtools_url()
+		self.addCleanup(generator._close_browser)
+		generator.add_browser("other-render")
+		self.addCleanup(generator.remove_browser, "other-render")
+		session = CDPSocketClient(generator._devtools_url)
+		session.connect()
+		self.addCleanup(session.disconnect)
+		context, _error = session.send("Target.createBrowserContext", {"disposeOnDetach": True})
+		page = Page(session, context["browserContextId"], "body")
+		page.set_tab_url(get_host_url())
+		page.wait_for_navigate()
+
+		pdf = pdfgen.get_chrome_pdf(None, "<p>body text</p>", {}, None, pdf_generator="chrome")
+		self.assertIn("body text", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
 
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -223,6 +309,22 @@ class TestPdf(IntegrationTestCase):
 		self.assertGreater(len(pages), 1)
 		for number, page in enumerate(pages, start=1):
 			self.assertIn(f"Page {number} of {len(pages)}", page.extract_text())
+
+	def test_footer_visible_last_page_prints_on_last_page_only(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		html = (
+			"<p>row</p>" * 120 + '<div id="footer-html"><p class="visible-last-page">Grand Total</p>'
+			'<p>Page <span class="page"></span> of <span class="topage"></span></p></div>'
+		)
+		renderers = {"chrome": pdfgen.get_chrome_pdf, "PlutoPrint": pdfgen.get_plutoprint_pdf}
+		for pdf_generator, render in renderers.items():
+			with self.subTest(pdf_generator=pdf_generator):
+				pdf = render(None, html, {}, None, pdf_generator=pdf_generator)
+				texts = [page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages]
+				self.assertGreater(len(texts), 1)
+				self.assertNotIn("Grand Total", "".join(texts[:-1]))
+				self.assertIn("Grand Total", texts[-1])
 
 	def _builder_format(self):
 		import json
@@ -341,6 +443,41 @@ class TestPdf(IntegrationTestCase):
 			pdfgen.get_pdf(self.html, smart_shrinking=True)
 			self.assertNotIn("disable-smart-shrinking", captured)
 
+	def test_on_print_pdf_hook_runs_for_builder_downloads(self):
+		from unittest.mock import patch
+
+		from frappe.utils.print_format_generator import download_pdf
+
+		get_hooks = frappe.get_hooks
+		calls = []
+
+		def hooks(hook=None, *args, **kwargs):
+			if hook == "on_print_pdf":
+				return ["frappe.tests.test_pdf.record_print"]
+			return get_hooks(hook, *args, **kwargs)
+
+		print_format = frappe.get_doc(
+			{
+				"doctype": "Print Format",
+				"name": "_Test Builder Format",
+				"doc_type": "ToDo",
+				"standard": "No",
+				"print_format_builder_beta": 1,
+			}
+		).insert()
+		self.addCleanup(print_format.delete)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "print hook"}).insert()
+
+		with (
+			patch.object(frappe, "get_hooks", side_effect=hooks),
+			patch("frappe.tests.test_pdf.record_print", side_effect=lambda **kw: calls.append(kw)),
+		):
+			download_pdf("ToDo", todo.name, print_format=print_format.name)
+
+		self.assertEqual(calls, [{"doctype": "ToDo", "name": todo.name, "print_format": print_format.name}])
+
 	def test_report_pdf_is_scaled_to_fit_the_page(self):
 		from unittest.mock import patch
 
@@ -414,6 +551,18 @@ class TestPdf(IntegrationTestCase):
 
 		# If image was actually retrieved then size will be  in few kbs, else bytes.
 		self.assertGreaterEqual(len(pdf), 10_000)
+
+	def test_inline_private_image_with_encoded_url(self):
+		with open(frappe.get_app_path("frappe", "tests/data/sample_image_for_optimization.jpg"), "rb") as f:
+			content = f.read()
+
+		file = frappe.get_doc(
+			doctype="File", file_name="my image.jpg", content=content, is_private=1
+		).insert()
+		self.addCleanup(file.delete)
+
+		html = pdfgen.inline_private_images(f'<img src="{file.unique_url}">')
+		self.assertIn('src="data:image/jpeg;base64,', html)
 
 	def test_pdf_contains_js_detects_document_level_js(self):
 		content = pdf_with_document_level_js()
@@ -493,3 +642,38 @@ class TestPdf(IntegrationTestCase):
 
 		self.assertAlmostEqual(browser.body_page.options["paperWidth"], 6.93, delta=0.05)
 		self.assertAlmostEqual(browser.body_page.options["paperHeight"], 9.84, delta=0.05)
+
+
+class TestChromeCdpReliability(IntegrationTestCase):
+	"""Unit tests for CDP failure handling — no chromium process involved."""
+
+	def make_client(self):
+		from frappe.utils.pdf_generator.cdp_connection import CDPSocketClient
+
+		client = CDPSocketClient("ws://never-connected")
+		self.addCleanup(client.loop.close)
+		return client
+
+	def test_command_fails_when_the_connection_closes(self):
+		from unittest.mock import AsyncMock
+
+		client = self.make_client()
+		client.connection = AsyncMock()
+		client.connection.send.side_effect = lambda _: client.loop.create_task(client._listen())
+
+		with self.assertRaisesRegex(ConnectionError, "connection closed"):
+			client.send("Page.printToPDF", timeout=1)
+		self.assertFalse(client.pending_messages)
+
+	def test_send_times_out_when_chromium_never_responds(self):
+		class FakeConnection:
+			async def send(self, message):
+				pass
+
+		client = self.make_client()
+		client.connection = FakeConnection()
+		client.COMMAND_TIMEOUT = 0.05
+
+		with self.assertRaisesRegex(TimeoutError, "did not respond"):
+			client.loop.run_until_complete(client._send("Page.printToPDF"))
+		self.assertFalse(client.pending_messages)

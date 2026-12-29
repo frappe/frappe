@@ -28,6 +28,17 @@ NestedSetHierarchy = (
 # split when non-alphabetical character is found
 QUERY_TYPE_PATTERN = re.compile(r"\s*([A-Za-z]*)")
 
+# Statements that can carry a password. Only these are redacted, so data in DML is never touched.
+CREDENTIAL_STATEMENT_PATTERN = re.compile(
+	r"\s*(?:(?:CREATE|ALTER)\s+(?:USER|ROLE)|SET\s+PASSWORD|GRANT)\b", flags=re.IGNORECASE
+)
+# The secret in IDENTIFIED BY '...', WITH PASSWORD '...' and PASSWORD('...').
+# The lookbehind keeps a quoted name such as 'password'@'%' from being taken for the keyword.
+CREDENTIAL_PATTERN = re.compile(
+	r"(?<![\w'\"`])((?:IDENTIFIED\s+BY(?:\s+PASSWORD)?|PASSWORD)\s*\(?\s*)'(?:[^'\\]|\\.|'')*'",
+	flags=re.IGNORECASE,
+)
+
 # Spans whose contents are data, not code. Only the backtick span is rewritten; the rest are
 # matched to be stepped over -- both so a backtick inside one survives, and so an apostrophe inside
 # one cannot pair with the next quote and swallow the identifiers between. Scanned left to right,
@@ -80,6 +91,13 @@ def get_query_type(query: str) -> str:
 
 def is_query_type(query: str, query_type: str | tuple[str, ...]) -> bool:
 	return get_query_type(query).startswith(query_type)
+
+
+def redact_credentials(query: str) -> str:
+	"""Mask passwords in a query before it is logged."""
+	if not CREDENTIAL_STATEMENT_PATTERN.match(query):
+		return query
+	return CREDENTIAL_PATTERN.sub(r"\1'********'", query)
 
 
 def is_pypika_function_object(field: str) -> bool:
@@ -143,12 +161,13 @@ class LazyDecode(LazyString):
 class LazyMogrify(LazyString):
 	__slots__ = ()
 
-	def __init__(self, query, values) -> None:
+	def __init__(self, query, values, db=None) -> None:
 		self.query = query
 		self.values = values
+		self.db = db
 
 	def _setup(self) -> str:
-		return frappe.db.mogrify(self.query, self.values)
+		return (self.db or frappe.db).mogrify(self.query, self.values)
 
 
 def dangerously_reconnect_on_connection_abort(func):

@@ -7,7 +7,9 @@ from pathlib import Path
 
 import frappe
 import frappe.model
+from frappe import _
 from frappe.modules import get_module_path, scrub, scrub_dt_dn
+from frappe.utils import cstr
 
 
 def export_doc(doc):
@@ -144,11 +146,14 @@ def delete_folder(module, dt, dn, record_app=None):
 	# delete folder
 	folder = os.path.dirname(exported_file_path(root, dt, dn))
 
-	if os.path.exists(folder):
+	if os.path.exists(folder) and is_folder_name(dt) and is_folder_name(dn):
 		shutil.rmtree(folder)
 
 
 def create_folder(module, dt, dn, create_init, is_custom_module, record_app=None):
+	if not (is_folder_name(dt) and is_folder_name(dn)):
+		frappe.throw(_("Invalid name for export: {0}").format(dn))
+
 	root = export_root(module, is_custom_module, record_app)
 
 	# create folder
@@ -167,6 +172,8 @@ def get_custom_module_path(module):
 	package = frappe.db.get_value("Module Def", module, "package")
 	if not package:
 		frappe.throw(f"Package must be set for custom Module <b>{module}</b>")
+	if not is_folder_name(module):
+		frappe.throw(_("Invalid module name for export: {0}").format(module))
 
 	path = os.path.join(get_package_path(package), scrub(module))
 	if not Path(path).resolve().is_relative_to(Path(frappe.get_site_path()).resolve()):
@@ -179,9 +186,11 @@ def get_custom_module_path(module):
 
 
 def get_package_path(package):
-	path = os.path.join(
-		frappe.get_site_path("packages"), frappe.db.get_value("Package", package, "package_name")
-	)
+	package_name = frappe.db.get_value("Package", package, "package_name")
+	if not is_folder_name(package_name):
+		frappe.throw(_("Invalid package name: {0}").format(package_name))
+
+	path = os.path.join(frappe.get_site_path("packages"), package_name)
 	if not os.path.exists(path):
 		os.makedirs(path)
 	return path
@@ -196,3 +205,9 @@ def create_init_py(module_path, dt, dn):
 	create_if_not_exists(os.path.join(module_path))
 	create_if_not_exists(os.path.join(module_path, dt))
 	create_if_not_exists(os.path.join(module_path, dt, dn))
+
+
+def is_folder_name(name: str | int | None) -> bool:
+	"""Whether `name` stays one folder or file name when it is joined to a path."""
+	name = cstr(name)
+	return name not in ("", ".", "..") and "/" not in name and "\\" not in name

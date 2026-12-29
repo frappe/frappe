@@ -9,6 +9,7 @@ from oauthlib.openid import RequestValidator
 
 import frappe
 from frappe.integrations.doctype.oauth_client.oauth_client import OAuthClient
+from frappe.mcp import access
 from frappe.utils.data import cstr, get_system_timezone, now_datetime
 
 
@@ -28,11 +29,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
 		# the client previously registered this EXACT redirect uri.
 
-		redirect_uris = (
-			cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris"))
-			.strip()
-			.split(get_url_delimiter())
-		)
+		redirect_uris = cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris")).split()
 
 		if redirect_uri in redirect_uris:
 			return True
@@ -151,6 +148,10 @@ class OAuthWebRequestValidator(RequestValidator):
 					frappe.db.commit()
 				return False
 
+			# RFC 9700 §2.1.1: reject code_verifier when no code_challenge was stored.
+			if request.code_verifier is not None and not code_challenge:
+				return False
+
 			if code_challenge_method == "s256":
 				m = hashlib.sha256()
 				m.update(bytes(request.code_verifier, "utf-8"))
@@ -236,6 +237,11 @@ class OAuthWebRequestValidator(RequestValidator):
 	def validate_bearer_token(self, token, scopes, request):
 		# Remember to check expiration and scope membership
 		otoken = frappe.get_doc("OAuth Bearer Token", token)
+		if access.MCP_SCOPE in otoken.scopes.split():
+			if frappe.request.path != access.MCP_ENDPOINT:
+				return False
+			if not frappe.get_cached_doc("OAuth Client", otoken.client).user_has_allowed_role(otoken.user):
+				return False
 		is_token_valid = (
 			now_datetime() < otoken.expiration_time
 			and otoken.status != "Revoked"

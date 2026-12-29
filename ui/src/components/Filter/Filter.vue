@@ -24,10 +24,15 @@
 		v-if="!model.length"
 		:options="allFields"
 		:modelValue="null"
+		:align="align ?? 'end'"
 		@update:selectedOption="addFilter"
 	>
 		<template #trigger>
-			<Button label="Filter" iconLeft="lucide-list-filter" />
+			<Button
+				class="[--menu-max-width:20rem]"
+				label="Filter"
+				iconLeft="lucide-list-filter"
+			/>
 		</template>
 	</Combobox>
 
@@ -94,8 +99,8 @@
 						</div>
 						<div class="w-[180px]">
 							<component
-								:is="VALUE_CONTROLS[valueControl(f).control]"
-								v-bind="valueControl(f).props"
+								:is="VALUE_CONTROLS[controlOf(f).control]"
+								v-bind="controlOf(f).props"
 								class="w-full"
 								:modelValue="f.value"
 								@update:modelValue="(v) => updateValue(v, i)"
@@ -125,7 +130,7 @@
 					>
 						<template #trigger>
 							<Button
-								class="!text-ink-gray-5"
+								class="!text-ink-gray-5 [--menu-max-width:20rem]"
 								variant="ghost"
 								label="Add Filter"
 								iconLeft="lucide-plus"
@@ -160,6 +165,8 @@ import { valueControl } from "./valueControl";
 import { VALUE_CONTROLS } from "./valueControlComponents";
 
 const props = defineProps<FilterProps>();
+
+const controlOf = (f: Filter) => valueControl(f, { currentUserOption: props.currentUserOption });
 
 // `v-model` is the list of Filter conditions. The component is controlled: it only
 // reads and re-emits this array, never a data resource.

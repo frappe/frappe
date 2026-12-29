@@ -1,7 +1,9 @@
 # Copyright (c) 2024, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import importlib.util
 import json
+import unittest
 
 import frappe
 from frappe.printing.layout import iter_layout_columns
@@ -26,6 +28,7 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				"doctype": "Print Format",
 				"name": name,
 				"doc_type": "ToDo",
+				"pdf_generator": "chrome",
 				"print_format_builder_beta": 1,
 				"custom_format": 0,
 				"standard": "No",
@@ -72,9 +75,9 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 
 	def test_new_non_custom_format_sets_builder_beta(self):
 		"""before_save should set print_format_builder_beta=1 for new non-custom formats."""
-		pf = self._make_print_format()
+		pf = self._make_print_format(pdf_generator=None)
 		self.assertEqual(pf.print_format_builder_beta, 1)
-		self.assertEqual(pf.pdf_generator, "chrome")
+		self.assertEqual(pf.pdf_generator, "PlutoPrint")
 
 	def test_new_custom_format_does_not_set_builder_beta(self):
 		"""before_save must NOT enable builder beta for custom HTML formats."""
@@ -143,20 +146,12 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 	def test_barcode_docfield_with_qr_options_renders_qr(self):
 		"""A dragged Barcode docfield whose options ask for a qr code prints one —
 		decided by the field, without a barcode_format on the layout element."""
-		from frappe.utils.print_format_generator import get_html
+		from unittest.mock import patch
+
+		from frappe.utils.print_format_generator import get_html, get_qr_code
 
 		fieldname = f"_test_qr_{frappe.generate_hash(length=6)}"
-		custom_field = frappe.get_doc(
-			{
-				"doctype": "Custom Field",
-				"dt": "ToDo",
-				"label": "QR",
-				"fieldname": fieldname,
-				"fieldtype": "Barcode",
-				"options": "qrcode",
-			}
-		).insert(ignore_permissions=True)
-		self.addCleanup(custom_field.delete, ignore_permissions=True)
+		qr_field = frappe._dict(fieldname=fieldname, fieldtype="Barcode", options="qrcode", label="QR")
 
 		layout = {
 			"sections": [
@@ -175,10 +170,15 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 		}
 		pf = self._make_print_format(format_data=json.dumps(layout))
 		todo = self._make_todo()
-		frappe.db.set_value("ToDo", todo.name, fieldname, "HELLO-QR")
+		todo.set(fieldname, "HELLO-QR")
+		get_field = todo.meta.get_field
 
-		html = get_html("ToDo", todo.name, pf.name)
-		self.assertIn("data:image/svg+xml;base64", html)
+		def get_field_with_qr(name):
+			return qr_field if name == fieldname else get_field(name)
+
+		with patch.object(todo.meta, "get_field", side_effect=get_field_with_qr):
+			html = get_html("ToDo", todo.name, pf.name, doc=todo)
+		self.assertIn(get_qr_code("HELLO-QR"), html)
 		self.assertNotIn('data-barcode-value="HELLO-QR"', html)
 
 	def test_screen_preview_is_full_page_width(self):
@@ -406,12 +406,53 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 				fieldnames = self._layout_fieldnames(PrintFormatGenerator(pf, todo))
 			self.assertIn("_secret", fieldnames)
 
+	def test_permlevel_restricted_block_sources_are_dropped(self):
+		"""Repeater and Barcode blocks are dropped when the field they print from is restricted."""
+		from unittest.mock import patch
+
+		from frappe.utils.print_format_generator import PrintFormatGenerator
+
+		pf = self._make_print_format()
+		todo = self._make_todo()
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		layout = json.loads(pf.format_data)
+		layout["sections"][0]["columns"][0]["fields"] += [
+			{"fieldtype": "Repeater", "fieldname": "repeater", "source": "_secret"},
+			{"fieldtype": "Barcode", "fieldname": "barcode", "custom": 1, "barcode_field": "_secret"},
+		]
+		pf.format_data = json.dumps(layout)
+		get_field = todo.meta.get_field
+		restricted = frappe._dict(permlevel=1)
+
+		with patch.object(
+			todo.meta, "get_field", side_effect=lambda f: restricted if f == "_secret" else get_field(f)
+		):
+			fieldnames = self._layout_fieldnames(PrintFormatGenerator(pf, todo))
+		self.assertNotIn("repeater", fieldnames)
+		self.assertNotIn("barcode", fieldnames)
+
 	def _layout_fieldnames(self, generator):
 		return [
 			df.get("fieldname")
 			for column in iter_layout_columns(generator.layout)
 			for df in column.get("fields", [])
 		]
+
+	@unittest.skipIf(importlib.util.find_spec("plutoprint") is None, "plutoprint is not installed")
+	def test_plutoprint_choice_is_kept_unless_the_format_needs_chrome(self):
+		from frappe.utils.print_utils import resolve_pdf_generator
+
+		pf = self._make_print_format(pdf_generator="PlutoPrint")
+		self.assertEqual(pf.pdf_generator, "PlutoPrint")
+		self.assertEqual(resolve_pdf_generator(pf), "PlutoPrint")
+
+		jinja = frappe._dict(
+			custom_format=1, pdf_generator="PlutoPrint", html="<div onclick='go()'>{{ doc.name }}</div>"
+		)
+		self.assertEqual(resolve_pdf_generator(jinja), "chrome")
+		self.assertEqual(resolve_pdf_generator(None, "PlutoPrint"), "PlutoPrint")
 
 	def test_typst_pdf_skips_the_html_print_view(self):
 		from unittest.mock import patch

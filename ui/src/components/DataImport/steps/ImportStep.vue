@@ -21,7 +21,7 @@
 					</p>
 				</div>
 				<Progress size="md" :value="percent" />
-				<div class="flex items-center justify-between gap-4 text-sm">
+				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
 					<span class="text-ink-gray-7">
 						{{ rowProgress }}
 						<template v-for="issue in runningIssues" :key="issue.label">
@@ -101,9 +101,13 @@
 
 				<div class="flex items-center justify-between gap-4">
 					<dl class="flex min-w-0 flex-wrap gap-x-6 gap-y-1 text-sm text-ink-gray-6">
-						<div v-for="row in detailRows" :key="row.label" class="flex gap-1">
-							<dt>{{ row.label }}</dt>
-							<dd class="flex gap-1">
+						<div
+							v-for="row in detailRows"
+							:key="row.label"
+							class="flex flex-wrap gap-x-1"
+						>
+							<dt class="whitespace-nowrap">{{ row.label }}</dt>
+							<dd class="contents">
 								<button
 									type="button"
 									class="text-ink-gray-7 hover:underline"
@@ -119,7 +123,7 @@
 				</div>
 			</div>
 
-			<div class="flex items-center justify-between gap-2">
+			<div class="flex flex-wrap items-center justify-between gap-2">
 				<TabButtons
 					v-model="logFilter"
 					:options="filterOptions"
@@ -237,6 +241,7 @@
 <script setup lang="ts">
 import { Badge, Button, Progress, Skeleton, TabButtons, call } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import { usePhone } from "../../../composables/usePhone";
 import { dateFormat } from "../../ActivityTimeline/utils";
 import { METHODS, cint, isImportFinished, parseJson, postDownload } from "../dataImport";
 import {
@@ -423,9 +428,12 @@ watch(
 	{ immediate: true }
 );
 
+const isPhone = usePhone();
+
+// A phone keeps one line: who started the import and when.
 const detailRows = computed(() => {
 	const date = (value?: string) => (value ? dateFormat(value) : "-");
-	return [
+	const rows = [
 		{ label: t("Started by"), user: doc.value.owner, date: date(doc.value.creation) },
 		{
 			label: t("Last modified by"),
@@ -433,6 +441,7 @@ const detailRows = computed(() => {
 			date: date(doc.value.modified),
 		},
 	].filter((row): row is { label: string; user: string; date: string } => !!row.user);
+	return isPhone.value ? rows.slice(0, 1) : rows;
 });
 
 const tabCount = (total: number) =>

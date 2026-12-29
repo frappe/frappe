@@ -991,7 +991,7 @@ class TestClassicConverter(IntegrationTestCase):
 		doc = create_custom_format("User", name)
 		self.addCleanup(frappe.delete_doc, "Print Format", name, force=True)
 		self.assertEqual(doc.print_format_builder_beta, 1)
-		self.assertEqual(doc.pdf_generator, "chrome")
+		self.assertEqual(doc.pdf_generator, "PlutoPrint")
 
 
 class TestPrintFormatChildTableVisibility(IntegrationTestCase):
@@ -1232,6 +1232,7 @@ class TestWeasyPrintEngine(IntegrationTestCase):
 				"doctype": "Print Format",
 				"name": f"_Test WP {frappe.generate_hash(length=6)}",
 				"doc_type": "User",
+				"pdf_generator": "chrome",
 				"print_format_builder_beta": 1,
 				"format_data": frappe.as_json(
 					beta_layout(

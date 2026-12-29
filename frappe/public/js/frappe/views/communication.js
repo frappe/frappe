@@ -37,6 +37,8 @@ frappe.views.CommunicationComposer = class {
 			size: "large",
 			minimizable: true,
 			keep_open: true,
+			// on a phone a focused To field opens its suggestions and the keyboard over the mail
+			no_focus: frappe.is_mobile(),
 		});
 
 		$(this.dialog.$wrapper.find(".form-section").get(0)).addClass("to_section");
@@ -398,7 +400,7 @@ frappe.views.CommunicationComposer = class {
 				},
 				options: () =>
 					formats.map((format) => ({
-						label: format,
+						label: __(format),
 						selected:
 							!!fields.attach_document_print.get_value() &&
 							fields.select_print_format.get_value() === format,
@@ -840,40 +842,31 @@ frappe.views.CommunicationComposer = class {
 			};
 
 			control.get_pill_html = function (value) {
-				const $tag = frappe.ui.badge({
+				return frappe.ui.tag.html({
 					label: this.get_label(value) || value,
-					size: "lg",
-					icon_right: "x",
 					title: value,
+					avatar: { image: me.get_recipient_avatar(value), label: value },
+					dismissible: true,
 					css_class: "email-composer-recipient-tag tb-selected-value",
-					attrs: { "data-value": encodeURIComponent(value), draggable: "true" },
+					attrs: {
+						"data-value": encodeURIComponent(value),
+						draggable: "true",
+						tabindex: "0",
+						"aria-keyshortcuts": "Delete Backspace",
+						"aria-description": __("Press Delete to remove"),
+					},
 				});
-				const photo = me.get_recipient_avatar(value);
-				$tag.prepend(
-					frappe.ui.avatar.html({
-						image: photo,
-						label: value,
-						size: "xs",
-						css_class: "email-composer-tag-avatar",
-					})
-				);
-				$tag.find(".es-badge__label").addClass("pill-label ellipsis");
-				$tag.find(".es-badge__affix").attr({
-					role: "button",
-					tabindex: 0,
-					"aria-label": __("Remove"),
-				});
-				return $tag[0].outerHTML;
 			};
 
-			control.$multiselect_wrapper.on("mousedown", ".es-badge__affix", (e) => {
+			const remove = (e) => {
 				e.preventDefault();
 				this.remove_recipient(control, $(e.currentTarget).closest(".tb-selected-value"));
-			});
-			control.$multiselect_wrapper.on("keydown", ".es-badge__affix", (e) => {
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				this.remove_recipient(control, $(e.currentTarget).closest(".tb-selected-value"));
+			};
+			control.$multiselect_wrapper.on("mousedown", ".es-tag__dismiss", remove);
+			control.$multiselect_wrapper.on("keydown", ".tb-selected-value", (e) => {
+				if (e.key !== "Delete" && e.key !== "Backspace") return;
+				remove(e);
+				control.$input?.trigger("focus");
 			});
 
 			control.$multiselect_wrapper.on("dragstart", ".tb-selected-value", (e) => {
@@ -1093,6 +1086,10 @@ frappe.views.CommunicationComposer = class {
 		$more.remove();
 	}
 
+	is_own_email(sender) {
+		return [cstr(sender), frappe.session.user_email].includes(this.last_email.sender);
+	}
+
 	setup_recipients_if_reply() {
 		if (!this.is_a_reply || !this.last_email) return;
 		let sender = this.dialog.get_value("sender");
@@ -1103,7 +1100,7 @@ frappe.views.CommunicationComposer = class {
 			bcc: this.dialog.fields_dict.bcc,
 		};
 		// If same user replies to their own email, set recipients to last email recipients
-		if (this.last_email.sender == sender) {
+		if (this.is_own_email(sender)) {
 			fields.recipients.set_value(this.as_recipient_list(this.last_email.recipients));
 			if (this.reply_all) {
 				fields.cc.set_value(this.as_recipient_list(this.last_email.cc));
@@ -1113,18 +1110,11 @@ frappe.views.CommunicationComposer = class {
 			fields.recipients.set_value(this.as_recipient_list(this.last_email.sender));
 			if (this.reply_all) {
 				// if sending reply add ( last email's recipients - sender's email_id ) to cc.
-				const recipients = this.last_email.recipients.split(",").map((r) => r.trim());
-				if (!this.cc) {
-					this.cc = "";
+				const cc = frappe.utils.split_emails(this.cc);
+				for (const r of frappe.utils.split_emails(this.last_email.recipients)) {
+					if (!cc.includes(r)) cc.push(r);
 				}
-				const cc_array = this.cc.split(",").map((r) => r.trim());
-				if (this.cc && !this.cc.endsWith(", ")) {
-					this.cc += ", ";
-				}
-				this.cc += recipients
-					.filter((r) => !cc_array.includes(r) && r != sender)
-					.join(", ");
-				this.cc = this.cc.replace(sender + ", ", "");
+				this.cc = cc.filter((r) => frappe.utils.extract_email(r) != sender).join(", ");
 				fields.cc.set_value(this.as_recipient_list(this.cc));
 			}
 		}
@@ -1136,7 +1126,7 @@ frappe.views.CommunicationComposer = class {
 		if (!this.forward && !this.recipients && this.last_email) {
 			this.recipients = this.last_email.sender;
 			// If same user replies to their own email, set recipients to last email recipients
-			if (this.last_email.sender == this.sender) {
+			if (this.is_own_email(this.sender)) {
 				this.recipients = this.last_email.recipients;
 			}
 
@@ -1150,19 +1140,16 @@ frappe.views.CommunicationComposer = class {
 			this.recipients = this.frm && this.frm.timeline.get_recipient();
 		}
 
+		let is_reply = Boolean(this.last_email);
 		if (!this.subject && this.frm) {
 			// get subject from last communication
 			const last = this.frm.timeline.get_last_email();
 
 			if (last) {
 				this.subject = last.subject;
+				is_reply = true;
 				if (!this.recipients) {
 					this.recipients = last.sender;
-				}
-
-				// prepend "Re:"
-				if (strip(this.subject.toLowerCase().split(":")[0]) != "re") {
-					this.subject = __("Re: {0}", [this.subject]);
 				}
 			}
 
@@ -1183,6 +1170,22 @@ frappe.views.CommunicationComposer = class {
 			// converting to str for int names
 			if (!cstr(this.subject).includes(identifier)) {
 				this.subject = `${this.subject} (${identifier})`;
+			}
+		}
+
+		if (is_reply && this.subject) {
+			const add_prefix = (subject) =>
+				this.forward ? __("Fw: {0}", [subject]) : __("Re: {0}", [subject]);
+			const prefix = this.forward ? /^\s*fwd?\s*:/i : /^\s*re\s*:/i;
+			const translated_prefix = add_prefix("").trim().toLowerCase();
+			if (
+				!prefix.test(this.subject) &&
+				!this.subject.trim().toLowerCase().startsWith(translated_prefix)
+			) {
+				this.subject = add_prefix(this.subject);
+				if (!this.title) {
+					this.dialog.set_title(this.subject);
+				}
 			}
 		}
 
@@ -1230,7 +1233,8 @@ frappe.views.CommunicationComposer = class {
 
 	async set_values() {
 		for (const fieldname of ["recipients", "cc", "bcc"]) {
-			await this.dialog.set_value(fieldname, this.as_recipient_list(this[fieldname]));
+			const recipients = this.as_recipient_list(this[fieldname]);
+			if (recipients.length) await this.dialog.set_value(fieldname, recipients);
 		}
 		await this.dialog.set_value("sender", this.sender || "");
 
@@ -1286,6 +1290,8 @@ frappe.views.CommunicationComposer = class {
 
 		if (this.print_format) delete last_edited.select_print_format;
 		if (this.letter_head != null) delete last_edited.select_letter_head;
+		if (this.attach_document_print != null && !this.attach_document_print)
+			delete last_edited.attach_document_print;
 		await this.dialog.set_values(last_edited);
 		this.content_set = true;
 	}
@@ -1317,7 +1323,7 @@ frappe.views.CommunicationComposer = class {
 		const fields = this.dialog.fields_dict;
 		const lang = fields.print_language?.get_value() || "";
 		const parts = [
-			fields.select_print_format?.get_value(),
+			__(fields.select_print_format?.get_value()),
 			fields.select_letter_head?.get_value(),
 			this._language_labels?.[lang] || lang,
 		];
@@ -1582,30 +1588,18 @@ frappe.views.CommunicationComposer = class {
 		const size = attachment.file_size
 			? frappe.form.formatters.FileSize(attachment.file_size)
 			: null;
-		const $badge = frappe.ui.badge({
+		const $tag = frappe.ui.tag({
 			label: size ? `${attachment.file_name} (${size})` : attachment.file_name,
 			icon: "paperclip",
-			icon_right: "x",
-			size: "lg",
 			title: attachment.file_name,
 			css_class: "max-w-xs",
+			dismissible: true,
+			ondismiss: () => {
+				this.selected_attachments?.delete(attachment.name);
+				$row.remove();
+			},
 		});
-		$badge.find(".es-badge__label").addClass("pill-label ellipsis");
-
-		const remove = () => {
-			this.selected_attachments?.delete(attachment.name);
-			$row.remove();
-		};
-		$badge
-			.find(".es-badge__affix")
-			.attr({ role: "button", tabindex: 0, "aria-label": __("Remove") })
-			.on("click", remove)
-			.on("keydown", (e) => {
-				if (e.key !== "Enter" && e.key !== " ") return;
-				e.preventDefault();
-				remove();
-			});
-		return $row.append($badge);
+		return $row.append($tag);
 	}
 
 	setup_email() {
@@ -1880,7 +1874,7 @@ frappe.views.CommunicationComposer = class {
 	async get_signature(sender_email) {
 		let signature = frappe.boot.user.email_signature;
 
-		if (!signature) {
+		if (!signature && frappe.model.can_read("Email Account")) {
 			let filters = {
 				add_signature: 1,
 			};

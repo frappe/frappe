@@ -2,8 +2,9 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 from pypika.dialects import SQLLiteValueWrapper
+from pypika.enums import Dialects
 from pypika.queries import QueryBuilder
-from pypika.terms import Criterion, Function, ValueWrapper
+from pypika.terms import BasicCriterion, Criterion, Function, ValueWrapper
 from pypika.utils import format_alias_sql
 
 import frappe
@@ -34,6 +35,13 @@ class NamedParameterWrapper:
 	def get_parameters(self) -> dict[str, Any]:
 		"""Get dict with parameters and values."""
 		return self.parameters
+
+
+class EscapedValueWrapper:
+	"""Parameter wrapper that inlines each value as an escaped SQL literal."""
+
+	def get_sql(self, param_value: Any, **kwargs) -> str:
+		return frappe.db.escape(param_value, percent=False)
 
 
 class ParameterizedValueWrapper(ValueWrapper):
@@ -124,3 +132,24 @@ class SubQuery(Criterion):
 
 
 subqry = SubQuery
+
+
+class LikeCriterion(BasicCriterion):
+	"""LIKE / NOT LIKE with a backslash escaping `%` and `_` on every database."""
+
+	def get_sql(self, **kwargs: Any) -> str:
+		sql = super().get_sql(**kwargs)
+		if not renders_for_sqlite(kwargs.get("dialect")):
+			return sql
+		pattern = self.right.value if isinstance(self.right, ValueWrapper) else None
+		if isinstance(pattern, str) and "\\" not in pattern:
+			return sql
+		# MariaDB and Postgres escape with a backslash by default; SQLite has no default.
+		# CHAR(92) is a backslash: a quoted one would read as an escaped quote to the placeholder parser.
+		return f"{sql} ESCAPE CHAR(92)"
+
+
+def renders_for_sqlite(dialect: Dialects | None) -> bool:
+	if dialect:
+		return dialect == Dialects.SQLLITE
+	return bool(frappe.db and frappe.db.db_type == "sqlite")

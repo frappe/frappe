@@ -55,7 +55,7 @@ class EmailTemplate(Document):
 		from frappe.email.doctype.email_account.email_account import EmailAccount
 		from frappe.email.email_body import get_footer, get_signature
 
-		if sender:
+		if sender and sender not in frappe.STANDARD_USERS:
 			kwargs = {"match_by_email": sender}
 		else:
 			kwargs = {"match_by_doctype": doc.get("doctype")}
@@ -92,7 +92,7 @@ def get_email_templates(
 
 	reference_doctype = (filters or {}).get("reference_doctype", "")
 
-	return frappe.get_all(
+	return frappe.get_list(
 		"Email Template",
 		filters={"name": ("like", f"%{txt}%")},
 		or_filters=[

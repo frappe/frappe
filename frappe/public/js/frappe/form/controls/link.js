@@ -182,7 +182,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		return false;
 	}
 	new_doc() {
-		this.$input._created_new_doc = true; // This is used to disable HTTP cache on this link field
+		this.$input._created_new_doc = true; // the combobox skips its in-memory caches once after this
 		var doctype = this.get_options();
 		var me = this;
 
@@ -337,7 +337,10 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			const event = o.originalEvent;
 			if (event && [TABKEY, ENTERKEY].includes(event.keyCode)) {
 				const input = me.get_label_value().toLowerCase();
-				if (!input && event.keyCode === TABKEY) {
+				if (
+					event.keyCode === TABKEY &&
+					(!input || me.awesomplete_term !== me.get_label_value())
+				) {
 					e.preventDefault();
 					me.awesomplete.close();
 					return false;
@@ -391,10 +394,18 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 	 * @returns {boolean} - True if input matches the label, value, or description.
 	 */
 	input_matches_item(input, item) {
+		const parts = input.split("%");
 		return (
 			input &&
 			[this.get_translated(item.label ?? item.value), item.value, item.description].some(
-				(value) => cstr(value).toLowerCase().includes(input)
+				(value) => {
+					let text = cstr(value).toLowerCase();
+					return parts.every((part) => {
+						const index = text.indexOf(part);
+						text = text.slice(index + part.length);
+						return index !== -1;
+					});
+				}
 			)
 		);
 	}
@@ -462,10 +473,11 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		if (cache[doctype][term] != null) {
 			// immediately show from cache
 			this.awesomplete.list = cache[doctype][term];
+			this.awesomplete_term = term;
 		}
 
 		const filters = args.filters;
-		let use_get = !term && !this.$input._created_new_doc;
+		let use_get = !term;
 		if (use_get) {
 			const [are_filters_large, filters_str] = this.are_filters_large(filters);
 			use_get = !are_filters_large;
@@ -474,7 +486,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			args.filters = filters_str;
 		}
 		frappe.call({
-			type: use_get ? "GET" : "POST",
+			type: use_get ? "GET" : "QUERY",
 			method: "frappe.desk.search.search_link",
 			no_spinner: true,
 			cache: use_get,
@@ -542,6 +554,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				}
 				cache[doctype][term] = r.message;
 				this.awesomplete.list = cache[doctype][term];
+				this.awesomplete_term = term;
 				this.toggle_href(doctype);
 				r.message.forEach((item) => {
 					frappe.utils.add_link_title(doctype, item.value, item.label);
@@ -976,7 +989,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					docname: value,
 					fields_to_fetch: columns_to_fetch,
 				},
-				can_cache ? "GET" : "POST",
+				can_cache ? "GET" : "QUERY",
 				{ cache: can_cache }
 			)
 			.then((response) => {

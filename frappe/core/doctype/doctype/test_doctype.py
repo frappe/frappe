@@ -23,11 +23,14 @@ from frappe.core.doctype.doctype.doctype import (
 )
 from frappe.core.doctype.rq_job.test_rq_job import wait_for_completion
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.database.schema import get_definition
 from frappe.desk.form.load import getdoc
 from frappe.model.delete_doc import delete_controllers
 from frappe.model.sync import remove_orphan_doctypes
 from frappe.tests import IntegrationTestCase
+from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_table_name
+from frappe.utils.safe_exec import safe_exec
 
 
 class TestDocType(IntegrationTestCase):
@@ -48,6 +51,20 @@ class TestDocType(IntegrationTestCase):
 
 			doc = new_doctype(name).insert()
 			doc.delete()
+
+	def test_controller_files_need_developer_mode(self):
+		with self.enable_safe_exec(), patch.dict(frappe.conf, {"developer_mode": 0}):
+			self.assertRaises(
+				frappe.PermissionError,
+				safe_exec,
+				"frappe.get_doc('DocType', 'ToDo').make_controller_template()",
+			)
+
+	def test_controller_files_need_a_valid_name(self):
+		doctype = frappe.get_doc("DocType", "ToDo")
+		doctype.name = "ToDo\nvalue = 1"
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			self.assertRaises(frappe.NameError, doctype.make_controller_template)
 
 	@skipIf(
 		frappe.conf and frappe.conf.db_type == "sqlite",
@@ -114,8 +131,9 @@ class TestDocType(IntegrationTestCase):
 		doc2.name = "two"
 
 		doc1.insert()
+		frappe.db.savepoint("before_duplicate_insert")
 		self.assertRaises(frappe.UniqueValidationError, doc2.insert)
-		frappe.db.rollback()
+		frappe.db.rollback(save_point="before_duplicate_insert")
 
 		dt.fields[0].unique = 0
 		dt.save()
@@ -705,6 +723,54 @@ class TestDocType(IntegrationTestCase):
 
 		self.assertRaises(frappe.ValidationError, doctype.insert)
 
+	def test_vue_component_options_must_name_an_island_on_this_site(self):
+		def new_vue_component_doctype(island):
+			return new_doctype(
+				fields=[
+					{
+						"label": "Summary",
+						"fieldname": "summary",
+						"fieldtype": "Vue Component",
+						"options": island,
+					}
+				]
+			)
+
+		with patch("frappe.utils.island.get_ui_islands", return_value=["frappe.summary"]):
+			self.assertRaises(frappe.ValidationError, new_vue_component_doctype("frappe.missing").insert)
+			self.assertRaises(frappe.ValidationError, new_vue_component_doctype("").insert)
+			new_vue_component_doctype("frappe.summary").insert()
+
+	def test_a_normal_user_saves_and_loads_a_doc_with_a_vue_component_field(self):
+		role = "Vue Component Tester"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc(doctype="Role", role_name=role, desk_access=1).insert()
+		email = "vue-component-user@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(doctype="User", email=email, first_name="Vue", send_welcome_email=0).insert()
+		frappe.get_doc("User", email).add_roles(role)
+
+		with patch("frappe.utils.island.get_ui_islands", return_value=["frappe.summary"]):
+			doctype = new_doctype(
+				fields=[
+					{"label": "Title", "fieldname": "title", "fieldtype": "Data"},
+					{"fieldname": "summary", "fieldtype": "Vue Component", "options": "frappe.summary"},
+				],
+				permissions=[{"role": role, "read": 1, "write": 1, "create": 1}],
+			).insert()
+
+		with self.set_user(email):
+			doc = frappe.get_doc(
+				doctype=doctype.name, title="Invoice at a glance", summary="not stored"
+			).insert()
+			getdoc(doctype.name, doc.name)
+			loaded = frappe.response.docs[0]
+
+		self.assertEqual(loaded.title, "Invoice at a glance")
+		self.assertIsNone(loaded.get("summary"))
+		self.assertFalse(frappe.db.has_column(doctype.name, "summary"))
+		self.assertEqual(frappe.get_meta(doctype.name).get_field("summary").options, "frappe.summary")
+
 	def test_missing_link_filters_field_is_allowed(self):
 		doctype = new_doctype()
 		doctype.fields[0].__dict__.pop("link_filters", None)
@@ -743,6 +809,7 @@ class TestDocType(IntegrationTestCase):
 		frappe.db.rollback()
 		frappe.clear_cache(doctype="ToDo")
 
+	@patch.dict(frappe.conf, {"developer_mode": 0})
 	def test_no_delete_doc(self):
 		self.assertRaises(frappe.ValidationError, frappe.delete_doc, "DocType", "Address")
 
@@ -812,6 +879,74 @@ class TestDocType(IntegrationTestCase):
 	@unittest.skipUnless(
 		os.access(frappe.get_app_path("frappe"), os.W_OK), "Only run if frappe app paths is writable"
 	)
+	def test_export_types_removes_boilerplate_pass(self):
+		import ast
+		import shutil
+
+		from frappe.modules import get_doc_path, make_boilerplate
+		from frappe.types.exporter import TypeExporter
+
+		for flags in ({}, {"is_virtual": 1}):
+			with self.subTest(**flags):
+				# Same steps as DocType.on_update, without a DB write
+				doctype = new_doctype(custom=0, **flags)
+				folder = get_doc_path(doctype.module, "DocType", doctype.name)
+				os.makedirs(folder)
+				self.addCleanup(shutil.rmtree, folder)
+
+				make_boilerplate("controller._py", doctype)
+				exporter = TypeExporter(doctype)
+				exporter.export_types()
+				code = exporter.controller_path.read_text()
+
+				class_def = next(node for node in ast.parse(code).body if isinstance(node, ast.ClassDef))
+				self.assertIn("# end: auto-generated types", code)
+				self.assertFalse([node for node in class_def.body if isinstance(node, ast.Pass)])
+
+				methods = [node.name for node in class_def.body if isinstance(node, ast.FunctionDef)]
+				if flags.get("is_virtual"):
+					# Virtual boilerplate methods stay below the types block
+					self.assertIn("db_insert", methods)
+					self.assertIn("get_list", methods)
+				else:
+					self.assertFalse(methods)
+					self.assertTrue(code.endswith("# end: auto-generated types\n"))
+
+	def test_export_types_lone_pass_cases(self):
+		import tempfile
+		from pathlib import Path
+
+		from frappe.types.exporter import TypeExporter
+
+		types_block = "\t# begin: auto-generated types\n\tx: int\n\t# end: auto-generated types"
+		header = "from frappe.model.document import Document\n\n\nclass LonePass(Document):\n"
+		cases = {
+			"only pass": ("\tpass\n", "\n"),
+			"pass with spaces": ("    pass  \n", "\n"),
+			"field named password": ("\tpassword = None\n", "\n\n\tpassword = None\n"),
+			"pass then method": (
+				"\tpass\n\n\tdef x(self):\n\t\treturn 1\n",
+				"\n\n\tpass\n\n\tdef x(self):\n\t\treturn 1\n",
+			),
+		}
+
+		exporter = TypeExporter(frappe._dict(name="Lone Pass", module="Core"))
+		with tempfile.TemporaryDirectory() as tmp:
+			exporter.controller_path = Path(tmp) / "lone_pass.py"
+			for case, (body, expected_after_block) in cases.items():
+				with self.subTest(case):
+					exporter.controller_path.write_text(header + body)
+					exporter._replace_or_add_code(types_block)
+					expected = header + types_block + expected_after_block
+					self.assertEqual(exporter.controller_path.read_text(), expected)
+
+					# Re-export must not change the file
+					exporter._replace_or_add_code(types_block)
+					self.assertEqual(exporter.controller_path.read_text(), expected)
+
+	@unittest.skipUnless(
+		os.access(frappe.get_app_path("frappe"), os.W_OK), "Only run if frappe app paths is writable"
+	)
 	@patch.dict(frappe.conf, {"developer_mode": 1})
 	def test_custom_field_deletion(self):
 		"""Custom child tables whose doctype doesn't exist should be auto deleted."""
@@ -868,6 +1003,7 @@ class TestDocType(IntegrationTestCase):
 		os.access(frappe.get_app_path("frappe"), os.W_OK), "Only run if frappe app paths is writable"
 	)
 	@patch.dict(frappe.conf, {"developer_mode": 1})
+	@requires_test_service(TestService.BACKGROUND_WORKER)
 	def test_delete_orphaned_doctypes(self):
 		doctype = new_doctype(custom=0).insert()
 		frappe.db.commit()
@@ -975,6 +1111,10 @@ class TestDocType(IntegrationTestCase):
 		elif frappe.db.db_type == "mariadb":
 			self.assertIn("(30,3)", decimal_field_type.lower())
 
+	def test_decimal_precision_without_length_keeps_default_scale(self):
+		for precision in (0, "0", 2):
+			self.assertEqual(get_definition("Currency", precision=precision), get_definition("Currency"))
+
 	def test_decimal_field_precision_exceeds_length(self):
 		doctype = new_doctype(
 			"Test Decimal Config 2",
@@ -988,6 +1128,42 @@ class TestDocType(IntegrationTestCase):
 			],
 		)
 		self.assertRaises(frappe.ValidationError, doctype.insert)
+
+	def test_decimal_field_length_outside_allowed_range(self):
+		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+		for length in (10, 70):
+			doctype = new_doctype(
+				fields=[{"fieldname": "decimal_field", "fieldtype": "Currency", "length": length}]
+			)
+			self.assertRaises(frappe.ValidationError, doctype.insert)
+
+		doctype = new_doctype(
+			fields=[{"fieldname": "decimal_field", "fieldtype": "Currency", "length": 30}]
+		).insert()
+		frappe.db.set_value("DocField", {"parent": doctype.name, "fieldname": "decimal_field"}, "length", 10)
+		doctype.reload()
+		doctype.description = "Unrelated change"
+		doctype.save()
+
+		custom_field = frappe.get_doc(
+			{
+				"doctype": "Custom Field",
+				"dt": doctype.name,
+				"label": "Custom Amount",
+				"fieldname": "custom_amount",
+				"fieldtype": "Float",
+				"length": 10,
+			}
+		)
+		self.assertRaises(frappe.ValidationError, custom_field.insert)
+		custom_field.length = 30
+		custom_field.insert()
+
+		self.assertRaises(
+			frappe.ValidationError, make_property_setter, doctype.name, "decimal_field", "length", 11, "Int"
+		)
+		make_property_setter(doctype.name, "decimal_field", "length", 30, "Int")
 
 	def test_delete_doc_clears_cache(self):
 		dt = new_doctype(

@@ -1,3 +1,4 @@
+import { ASSIGNED_TO } from "./getFilterableFields";
 import type { Filter, FilterField, FilterOperator, FilterValue } from "./types";
 
 /** One Frappe wire condition: a `[fieldname, operator, value]` triple. */
@@ -29,13 +30,11 @@ const WIRE_OPERATOR: Record<FilterOperator, string> = {
 };
 
 /** Coerce a condition's value into its wire shape. Ported from CRM's
- *  `transformIn`: `like` operators get `%`-wrapped. */
+ *  `transformIn`: `like` operators get `%`-wrapped, a number too (a Number
+ *  quick filter types 50, and `LIKE 50` misses a stored 50.000). */
 function toWireValue(operator: FilterOperator, value: FilterValue): unknown {
-  if (
-    operator.includes("like") &&
-    typeof value === "string" &&
-    !value.includes("%")
-  ) {
+  const isBareText = typeof value === "string" && !value.includes("%");
+  if (operator.includes("like") && (isBareText || typeof value === "number")) {
     return `%${value}%`;
   }
   if (operator === "in" || operator === "not in") {
@@ -75,7 +74,8 @@ const UI_OPERATOR: Record<string, FilterOperator> = {
  * Parse a Frappe wire filter list back into a list of Filters, the inverse of
  * {@link serializeFilters}. A `[fieldname, operator, value]` triple maps the
  * wire operator back to its UI form (a Check field's `=`-boolean surfaces as a
- * `Yes`/`No` equals). Conditions whose field is absent from `fields` are dropped
+ * `Yes`/`No` equals, and an Assigned To `%<user>%` loses its `%` so the user
+ * picker gets the user ID). Conditions whose field is absent from `fields` are dropped
  * (the control can't render a row without Meta). Order is preserved, so two
  * conditions on the same field round-trip as two rows.
  */
@@ -95,7 +95,7 @@ export function parseFilters(
       value = raw ? "Yes" : "No";
     } else {
       operator = UI_OPERATOR[wireOperator];
-      value = raw as FilterValue;
+      value = (fieldname === ASSIGNED_TO ? bareMember(raw) : raw) as FilterValue;
     }
     conditions.push({ field, fieldname, operator, value });
   }
@@ -123,6 +123,13 @@ export function serializeFilters(conditions: Filter[]): WireFilters {
       toWireValue(c.operator, c.value),
     ];
   });
+}
+
+/** `%<user>%` → `<user>`; `serializeFilters` wraps it again. A value with
+ *  wildcards inside stays as stored. */
+function bareMember(raw: unknown): unknown {
+  if (typeof raw !== "string" || !/^%[^%]+%$/.test(raw)) return raw;
+  return raw.slice(1, -1);
 }
 
 function hasValue(condition: Filter): boolean {

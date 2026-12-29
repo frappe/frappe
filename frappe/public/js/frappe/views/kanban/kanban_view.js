@@ -123,6 +123,7 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 				doctype: "Kanban Board",
 				docname: this.board_name,
 			},
+			type: "QUERY",
 			callback: (result) => {
 				this.board_perms = result.message.permissions || {};
 				this.push_menu_items();
@@ -209,8 +210,9 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 	refresh() {
 		this.freeze(true);
 
+		// cards draw their tag pills once, so fetch the colours alongside the cards
 		return Promise.resolve(this.load_lib)
-			.then(() => this.refresh_kanban_pages())
+			.then(() => Promise.all([this.refresh_kanban_pages(), frappe.tags.load_colors()]))
 			.then(() => {
 				this.toggle_result_area();
 				this.before_render();
@@ -600,7 +602,11 @@ frappe.views.KanbanView.get_kanbans = function (doctype) {
 
 	function get_kanban_boards() {
 		return frappe
-			.call("frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards", { doctype })
+			.call({
+				method: "frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards",
+				args: { doctype },
+				type: "GET",
+			})
 			.then((r) => r.message);
 	}
 };

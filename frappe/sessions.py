@@ -21,9 +21,24 @@ from frappe.apps import get_apps, get_default_path, is_desk_apps
 from frappe.cache_manager import clear_user_cache, reset_metadata_version
 from frappe.database import savepoint
 from frappe.query_builder import Order
-from frappe.utils import cint, cstr, get_assets_json
+from frappe.utils import cint, cstr, get_assets_build_version, get_assets_json, get_user_display_id
 from frappe.utils.change_log import has_app_update_notifications
-from frappe.utils.data import add_to_date
+from frappe.utils.data import add_to_date, sha256_hash
+from frappe.utils.island import get_ui_islands
+
+
+def hash_sid(sid: str) -> str:
+	"""Return the stored form of a session id.
+
+	`frappe.session.sid` and the client's cookie both hold the raw sid; only the
+	`Sessions` table and the session cache key off this hash, so leaking either
+	does not yield usable session tokens. "Guest" is shared and public, so it is
+	left as-is.
+	"""
+	if not sid or sid == "Guest":
+		return sid
+
+	return sha256_hash(sid)
 
 
 @frappe.whitelist()
@@ -46,12 +61,12 @@ def clear_sessions(user=None, keep_current=False, force=False):
 	if force:
 		reason = "Force Logged out by the user"
 
-	for sid in get_sessions_to_clear(user, keep_current, force):
-		delete_session(sid, reason=reason)
+	for sid_hash in get_sessions_to_clear(user, keep_current, force):
+		delete_session(sid_hash=sid_hash, reason=reason)
 
 
 def get_sessions_to_clear(user=None, keep_current=False, force=False):
-	"""Return sessions of the current user. Called at login / logout.
+	"""Return stored (hashed) ids of the user's sessions. Called at login / logout.
 
 	:param user: user name (default: current user)
 	:param keep_current: keep current session (default: false)
@@ -70,16 +85,22 @@ def get_sessions_to_clear(user=None, keep_current=False, force=False):
 	if keep_current:
 		if not force:
 			offset = max(0, offset - 1)
-		session_id = session_id.where(session.sid != frappe.session.sid)
+		# sessions are stored under the hash of the sid
+		session_id = session_id.where(session.sid != hash_sid(frappe.session.sid))
 
-	query = (
-		session_id.select(session.sid).offset(offset).limit(100).orderby(session.lastupdate, order=Order.desc)
-	)
+	query = session_id.select(session.sid).orderby(session.lastupdate, order=Order.desc)
 
-	return query.run(pluck=True)
+	return query.run(pluck=True)[offset:]
 
 
-def delete_session(sid=None, user=None, reason="Session Expired"):
+def delete_session(sid=None, user=None, reason="Session Expired", *, sid_hash=None):
+	"""Delete a session.
+
+	:param sid: raw session id, as held by the client
+	:param sid_hash: the stored form of the sid, for callers that only have it
+		(`get_expired_sessions`, `get_sessions_to_clear` and friends all return
+		stored ids). Takes precedence over `sid` if both are given.
+	"""
 	from frappe.core.doctype.activity_log.feed import logout_feed
 
 	if frappe.flags.read_only:
@@ -87,17 +108,24 @@ def delete_session(sid=None, user=None, reason="Session Expired"):
 		# we should just ignore it till database is back up again.
 		return
 
-	if sid and not user:
+	sid_hash = sid_hash or hash_sid(sid)
+	if not sid_hash:
+		# nothing to delete
+		return
+
+	if not user:
 		table = frappe.qb.DocType("Sessions")
-		user_details = frappe.qb.from_(table).where(table.sid == sid).select(table.user).run(as_dict=True)
+		user_details = (
+			frappe.qb.from_(table).where(table.sid == sid_hash).select(table.user).run(as_dict=True)
+		)
 		if user_details:
 			user = user_details[0].get("user")
 
 	logout_feed(user, reason)
-	frappe.db.delete("Sessions", {"sid": sid})
+	frappe.db.delete("Sessions", {"sid": sid_hash})
 	frappe.db.commit(chain=True)
 
-	frappe.cache.hdel("session", sid)
+	frappe.cache.hdel("session", sid_hash)
 
 
 def clear_all_sessions(reason=None):
@@ -105,12 +133,12 @@ def clear_all_sessions(reason=None):
 	frappe.only_for("Administrator")
 	if not reason:
 		reason = "Deleted All Active Session"
-	for sid in frappe.qb.from_("Sessions").select("sid").run(pluck=True):
-		delete_session(sid, reason=reason)
+	for sid_hash in frappe.qb.from_("Sessions").select("sid").run(pluck=True):
+		delete_session(sid_hash=sid_hash, reason=reason)
 
 
 def get_expired_sessions():
-	"""Return list of expired sessions."""
+	"""Return stored (hashed) ids of expired sessions."""
 
 	sessions = frappe.qb.DocType("Sessions")
 	return (
@@ -120,14 +148,16 @@ def get_expired_sessions():
 
 def clear_expired_sessions():
 	"""This function is meant to be called from scheduler"""
-	for sid in get_expired_sessions():
-		delete_session(sid, reason="Session Expired")
+	for sid_hash in get_expired_sessions():
+		delete_session(sid_hash=sid_hash, reason="Session Expired")
 
 
 def get():
 	"""get session boot info"""
 	from frappe.boot import get_bootinfo
 	from frappe.desk.doctype.note.note import get_unseen_notes
+	from frappe.flow.lib.model import is_enabled as is_flow_enabled
+	from frappe.flow.lib.model import is_turned_off as is_flow_turned_off
 	from frappe.utils.change_log import get_change_log
 	from frappe.utils.legacy_gravatar_cleanup import (
 		should_show_gravatar_deletion_prompt,
@@ -164,10 +194,13 @@ def get():
 		bootinfo["metadata_version"] = reset_metadata_version()
 
 	bootinfo.notes = get_unseen_notes()
+	bootinfo.flow_enabled = is_flow_enabled()
+	bootinfo.flow_turned_off = is_flow_turned_off()
 	bootinfo.notification_unread_count = frappe.db.count(
 		"Notification Log", {"read": 0, "for_user": frappe.session.user}
 	)
 	bootinfo.assets_json = get_assets_json()
+	bootinfo.ui_islands = get_ui_islands()
 	bootinfo.read_only = bool(frappe.flags.read_only)
 
 	for hook in frappe.get_hooks("extend_bootinfo"):
@@ -199,6 +232,15 @@ def get_boot_assets_json():
 	return get_assets_json()
 
 
+@frappe.whitelist(methods=["GET"])
+def get_current_build_version() -> str | None:
+	"""Version of the assets the site serves now, or None when it is unknown.
+
+	An open page compares it with the `build_version` it booted with, to know that it is outdated.
+	"""
+	return get_assets_build_version()
+
+
 def get_csrf_token():
 	if not frappe.local.session.data.csrf_token:
 		generate_csrf_token()
@@ -224,8 +266,10 @@ class Session:
 		session_end: str | None = None,
 		audit_user: str | None = None,
 	):
+		request = getattr(frappe.local, "request", None)
 		self.sid = cstr(
-			frappe.form_dict.pop("sid", None) or unquote(frappe.request.cookies.get("sid", "Guest"))
+			frappe.form_dict.pop("sid", None)
+			or unquote(request.cookies.get("sid", "Guest") if request is not None else "Guest")
 		)
 		self.user = user
 		self.user_type = user_type
@@ -239,16 +283,25 @@ class Session:
 
 		if resume:
 			self.resume()
+			if self.user != "Guest":
+				self.validate_user()
 
 		else:
 			if self.user:
 				self.validate_user()
 				self.start(session_end, audit_user)
 
+	@property
+	def sid_hash(self) -> str:
+		"""The stored form of `sid`: what the `Sessions` table and the cache key off."""
+		return hash_sid(self.sid)
+
 	def validate_user(self):
 		if not frappe.get_cached_value("User", self.user, "enabled"):
 			frappe.throw(
-				_("User {0} is disabled. Please contact your System Manager.").format(self.user),
+				_("User {0} is disabled. Please contact your System Manager.").format(
+					get_user_display_id(self.user)
+				),
 				frappe.ValidationError,
 			)
 
@@ -312,12 +365,12 @@ class Session:
 					frappe.as_json(self.data["data"], indent=None, separators=(",", ":")),
 					self.data["user"],
 					now,
-					self.data["sid"],
+					self.sid_hash,
 					"Active",
 				)
 			)
 		).run()
-		frappe.cache.hset("session", self.data.sid, self.data)
+		frappe.cache.hset("session", self.sid_hash, self.data["data"])
 
 	def resume(self):
 		"""non-login request: load a session"""
@@ -361,11 +414,8 @@ class Session:
 		return data
 
 	def get_session_data_from_cache(self):
-		data = frappe.cache.hget("session", self.sid)
-		if data:
-			data = frappe._dict(data)
-			session_data = data.get("data", {})
-
+		session_data = frappe.cache.hget("session", self.sid_hash)
+		if session_data:
 			# set user for correct timezone
 			self.time_diff = frappe.utils.time_diff_in_seconds(
 				frappe.utils.now(), session_data.get("last_updated")
@@ -377,9 +427,9 @@ class Session:
 				and datetime.now(tz=UTC) > datetime.fromisoformat(session_end)
 			):
 				self._delete_session()
-				data = None
+				session_data = None
 
-		return data and data.data
+		return session_data
 
 	def get_session_data_from_db(self):
 		sessions = frappe.qb.DocType("Sessions")
@@ -387,7 +437,7 @@ class Session:
 		record = (
 			frappe.qb.from_(sessions)
 			.select(sessions.user, sessions.sessiondata)
-			.where(sessions.sid == self.sid)
+			.where(sessions.sid == self.sid_hash)
 			.where(sessions.lastupdate > get_expired_threshold())
 		).run()
 
@@ -401,7 +451,7 @@ class Session:
 		return data
 
 	def _delete_session(self):
-		delete_session(self.sid, reason="Session Expired")
+		delete_session(sid_hash=self.sid_hash, reason="Session Expired")
 
 	def start_as_guest(self):
 		"""all guests share the same 'Guest' session"""
@@ -435,7 +485,7 @@ class Session:
 			# update sessions table
 			(
 				frappe.qb.update(Sessions)
-				.where(Sessions.sid == self.data["sid"])
+				.where(Sessions.sid == self.sid_hash)
 				.set(
 					Sessions.sessiondata,
 					frappe.as_json(self.data["data"], indent=None, separators=(",", ":")),
@@ -447,7 +497,7 @@ class Session:
 
 			frappe.db.commit(chain=True)
 			updated_in_db = True
-			frappe.cache.hset("session", self.sid, self.data)
+			frappe.cache.hset("session", self.sid_hash, self.data["data"])
 
 		return updated_in_db
 

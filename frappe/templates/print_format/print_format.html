@@ -60,6 +60,15 @@
 	{%- if letterhead and letterhead.custom_css -%}
 	<style>{{ letterhead.custom_css }}</style>
 	{%- endif -%}
+	{%- if print_filename -%}
+	<script data-frappe-print>
+		(() => {
+			const page_title = document.title;
+			window.addEventListener("beforeprint", () => (document.title = {{ print_filename | tojson }}));
+			window.addEventListener("afterprint", () => (document.title = page_title));
+		})();
+	</script>
+	{%- endif -%}
 </head>
 <body class="print-format-doc{% if print_format and print_format.show_label_colon %} show-label-colon{% endif %}">
 	{{ action_banner or '' }}
@@ -180,6 +189,7 @@
 	{% endfor %}
 	{%- if repeat_frame -%}
 	</td></tr></tbody></table>
+	{%- if frame_footer -%}<div class="print-frame-footer">{{ frame_footer }}</div>{%- endif -%}
 	{%- else -%}
 	{#- Chrome PDF: layout.footer rendered once at the end of body -#}
 	{{ chrome_layout_footer or '' }}
@@ -201,7 +211,7 @@
 	{%- endif -%}
 	{%- endif -%}
 	{{ include_script('print.bundle.js') }}
-	<script>document.querySelectorAll("svg[data-barcode-value]").forEach(render_barcode);</script>
+	<script data-frappe-print>document.querySelectorAll("svg[data-barcode-value]").forEach(render_barcode);</script>
 	{{ trigger_print_script or '' }}
 </body>
 </html>

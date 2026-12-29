@@ -43,6 +43,15 @@
 		overflow: hidden;
 	}
 
+	// docked on a phone, it meets the screen's bottom edge: square corners, clear of the home bar
+	@include media-breakpoint-down(sm) {
+		&:not(.expanded) .modal-content {
+			border-bottom-left-radius: 0;
+			border-bottom-right-radius: 0;
+			padding-bottom: env(safe-area-inset-bottom);
+		}
+	}
+
 	.modal-body {
 		display: flex;
 		flex-direction: column;
@@ -56,6 +65,10 @@
 			flex-direction: column;
 			flex: 1;
 			min-height: 0;
+
+			@include media-breakpoint-down(sm) {
+				flex: 1 0 auto;
+			}
 		}
 	}
 
@@ -167,6 +180,7 @@
 			.control-input-wrapper {
 				flex: 1;
 				width: auto;
+				min-width: 0;
 			}
 
 			.control-input,
@@ -233,40 +247,10 @@
 			@include get_textstyle("base", "regular");
 		}
 
-		// Beats the multiselect's own pill style, which loads later.
 		.table-multiselect .email-composer-recipient-tag {
-			display: inline-flex;
-			flex-shrink: 0;
-			width: fit-content;
-			background: var(--surface-gray-2);
-			height: 24px;
 			// With no row gap, every wrapped line is as tall as a single one.
 			margin-block: 2px;
-			max-width: 100%;
-			border: none;
-			padding-inline: 6px;
-			border-radius: var(--radius-2);
-			color: var(--ink-gray-7);
 			cursor: grab;
-			@include get_textstyle("sm", "regular");
-			line-height: 1.15;
-
-			.email-composer-tag-avatar {
-				flex-shrink: 0;
-			}
-
-			.pill-label {
-				min-width: 0;
-			}
-
-			.es-badge__affix {
-				cursor: pointer;
-
-				&:hover,
-				&:focus-visible {
-					color: var(--ink-gray-9);
-				}
-			}
 		}
 
 		.table-multiselect.is-collapsed {
@@ -379,6 +363,18 @@
 		}
 	}
 
+	// on a phone a long mail grows and the window scrolls as one, not a small box inside it
+	@include media-breakpoint-down(sm) {
+		.email-composer-message-area,
+		.email-composer-message-area .frappe-control {
+			flex: 1 0 auto;
+		}
+
+		.ql-editor {
+			overflow-y: visible;
+		}
+	}
+
 	.email-composer-toolbar-slot {
 		.ql-toolbar.ql-snow {
 			display: flex;
@@ -404,16 +400,6 @@
 
 	.email-composer-attachments {
 		padding: var(--padding-sm) 16px;
-
-		.email-composer-attach-pill .es-badge {
-			.pill-label {
-				min-width: 0;
-			}
-
-			.es-badge__affix {
-				cursor: pointer;
-			}
-		}
 
 		&:has(.attach-list:empty) {
 			padding: 0;

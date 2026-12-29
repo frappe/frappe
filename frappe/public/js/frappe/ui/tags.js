@@ -1,6 +1,107 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
 
+frappe.provide("frappe.tags");
+
+const tint = (hue) => [`--surface-${hue}-2`, `--ink-${hue}-8`];
+// Tag `color` option -> [background, text] tokens; Gray and Black match the badge's gray.
+const TAG_COLOR_TOKENS = {
+	Gray: ["--surface-gray-2", "--ink-gray-6"],
+	Black: ["--surface-gray-10", "--ink-base"],
+	...Object.fromEntries(
+		[
+			"Blue",
+			"Green",
+			"Red",
+			"Pink",
+			"Orange",
+			"Amber",
+			"Yellow",
+			"Cyan",
+			"Teal",
+			"Violet",
+			"Purple",
+		].map((name) => [name, tint(name.toLowerCase())])
+	),
+};
+
+Object.assign(frappe.tags, {
+	colors: {},
+
+	// One call per page; reset_colors() makes the next call fetch again.
+	load_colors() {
+		if (!frappe.tags._colors_promise) {
+			frappe.tags._colors_promise = frappe
+				.xcall("frappe.desk.doctype.tag.tag.get_tag_colors", {}, "GET")
+				.then((colors) => (frappe.tags.colors = colors || {}))
+				.catch(() => (frappe.tags._colors_promise = null));
+		}
+		return frappe.tags._colors_promise;
+	},
+
+	reset_colors() {
+		frappe.tags._colors_promise = null;
+	},
+
+	/** Inline style for a tag pill in its stored colour, or "" when the tag has none. */
+	color_style(tag) {
+		const tokens = TAG_COLOR_TOKENS[frappe.tags.colors[tag]];
+		return tokens ? `background-color: var(${tokens[0]}); color: var(${tokens[1]});` : "";
+	},
+
+	/** The stored colour of a tag as a `data-tag-color` value (tags.scss), or null. */
+	tag_color(tag) {
+		const color = frappe.tags.colors[tag];
+		return TAG_COLOR_TOKENS[color] ? color.toLowerCase() : null;
+	},
+
+	/** The colour a tag shows until its stored one loads; desk_tag_color in tag.py stores the same. */
+	theme(tag) {
+		const themes = ["blue", "green", "amber", "red", "violet"];
+		let hash = 0;
+		for (let i = 0; i < tag.length; i++) {
+			hash = (hash * 31 + tag.charCodeAt(i)) % 997;
+		}
+		return themes[hash % themes.length];
+	},
+
+	tag_opts(tag, opts = {}) {
+		const color = frappe.tags.tag_color(tag);
+		return {
+			label: tag,
+			title: tag,
+			theme: color ? undefined : frappe.tags.theme(tag),
+			...opts,
+			attrs: { "data-tag": tag, ...(color && { "data-tag-color": color }), ...opts.attrs },
+		};
+	},
+
+	/** A user tag as markup (frappe.ui.tag.html options); paint() gives it its stored colour later. */
+	html(tag, opts) {
+		return frappe.ui.tag.html(frappe.tags.tag_opts(tag, opts));
+	},
+
+	/** A user tag as an element (frappe.ui.tag options), in its stored colour once that loads. */
+	make(tag, opts) {
+		const $tag = frappe.ui.tag(frappe.tags.tag_opts(tag, opts));
+		frappe.tags.paint($tag);
+		return $tag;
+	},
+
+	/** Gives the tags in $tags (`[data-tag]`) their stored colours once those load. */
+	paint($tags) {
+		if (!$tags.length) return;
+		frappe.tags.load_colors().then(() => {
+			$tags.each((_, el) => {
+				const color = frappe.tags.tag_color(el.dataset.tag);
+				if (!color) return;
+				el.removeAttribute("data-theme");
+				el.dataset.tagColor = color;
+			});
+		});
+	},
+});
+
 frappe.ui.Tags = class {
 	constructor({ parent, placeholder, tagsList, onTagAdd, onTagRemove, onTagClick, onChange }) {
 		this.tagsList = tagsList || [];
@@ -71,13 +172,14 @@ frappe.ui.Tags = class {
 	}
 
 	activate() {
-		this.$placeholder.hide();
+		// invisible, not hidden: the Tags row keeps its height
+		this.$placeholder.addClass("invisible");
 		this.$inputWrapper.show();
 	}
 
 	deactivate() {
 		this.$inputWrapper.hide();
-		this.$placeholder.show();
+		this.$placeholder.removeClass("invisible");
 	}
 
 	addTag(label) {
@@ -91,7 +193,6 @@ frappe.ui.Tags = class {
 	}
 
 	removeTag(label) {
-		label = frappe.utils.xss_sanitise(label);
 		if (this.tagsList.includes(label)) {
 			this.tagsList.splice(this.tagsList.indexOf(label), 1);
 			this.onTagRemove && this.onTagRemove(label);
@@ -114,48 +215,21 @@ frappe.ui.Tags = class {
 	}
 
 	get_tag(label) {
-		let $tag = frappe.ui.badge({
-			label: label,
-			theme: this.get_tag_theme(label),
-			size: "lg",
-			icon_right: "x",
+		const $tag = frappe.tags.make(label, {
 			css_class: "form-tag",
-			title: label,
-		});
-
-		// the badge's label span; also the onTagClick target
-		$tag.find(".es-badge__label").addClass("pill-label ellipsis");
-
-		// the ✕ is the only click target — the badge itself stays inert
-		const $remove = $tag.find(".es-badge__affix");
-		$remove
-			.attr({ role: "button", tabindex: 0, "aria-label": __("Remove") })
-			.on("click", () => {
+			dismissible: true,
+			ondismiss: () => {
+				const had_focus = $tag[0].contains(document.activeElement);
+				const $row = $tag.closest(".form-tag-row");
+				const $near = $row.next(".form-tag-row").length
+					? $row.next()
+					: $row.prev(".form-tag-row");
 				this.removeTag(label);
-				$tag.closest(".form-tag-row").remove();
-			})
-			.on("keydown", (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					$remove.trigger("click");
-				}
-			});
-
-		if (this.onTagClick) {
-			$tag.on("click", ".pill-label", () => {
-				this.onTagClick(label);
-			});
-		}
+				$row.remove();
+				if (had_focus) ($near.find(".form-tag")[0] || this.$placeholder[0]).focus();
+			},
+			onclick: this.onTagClick && (() => this.onTagClick(label)),
+		});
 		return $tag;
-	}
-
-	get_tag_theme(label) {
-		// same tag → same color, spread over the badge's curated themes
-		const themes = ["blue", "green", "amber", "red", "violet"];
-		let hash = 0;
-		for (let i = 0; i < label.length; i++) {
-			hash = (hash * 31 + label.charCodeAt(i)) % 997;
-		}
-		return themes[hash % themes.length];
 	}
 };

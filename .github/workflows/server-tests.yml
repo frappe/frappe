@@ -3,19 +3,25 @@ name: Server
 on:
   repository_dispatch:
     types: [frappe-framework-change]
+  push:
+    branches:
+      - version-16-hotfix
   pull_request:
+  merge_group:
   workflow_dispatch:
   schedule:
     # Run everday at midnight UTC / 5:30 IST
     - cron: "0 0 * * *"
 
 concurrency:
-  group: server-${{ github.event_name }}-${{ github.event.number }}
+  group: server-${{ github.event_name }}-${{ github.event.number || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   # Do not change this as GITHUB_TOKEN is being used by roulette
   contents: read
+  # To download the bench, the site and the assets that other runs saved
+  actions: read
 
 jobs:
   typecheck:
@@ -38,16 +44,16 @@ jobs:
         env:
           TYPE: "server"
           PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           REPO_NAME: ${{ github.repository }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   test:
     name: Tests
     uses: ./.github/workflows/_base-server-tests.yml
     with:
-      enable-postgres: ${{ contains(github.event.pull_request.labels.*.name, 'postgres') }} # This enables PostgreSQL to run tests
-      enable-sqlite: false  # This will test against both MariaDB and SQLite if enabled
       parallel-runs: 2
-      enable-coverage: ${{ github.event_name != 'pull_request' }}
+      enable-coverage: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) }}
       fake-success: ${{ needs.checkrun.outputs.build != 'strawberry' }}
     needs: checkrun
     secrets: inherit
@@ -65,13 +71,15 @@ jobs:
   coverage:
     name: Coverage Wrap Up
     needs: [test, checkrun]
-    if: ${{ needs.checkrun.outputs.build == 'strawberry' && github.event_name != 'pull_request' }}
+    if: ${{ needs.checkrun.outputs.build == 'strawberry' && !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) }}
     runs-on: ubuntu-latest
     steps:
       - name: Clone
         uses: actions/checkout@v6
       - name: Download artifacts
         uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: coverage-*
       - name: Upload coverage data
         uses: codecov/codecov-action@v5
         with:
@@ -80,6 +88,36 @@ jobs:
           fail_ci_if_error: true
           verbose: true
           flags: server
+
+  save-timings:
+    name: Save Test Timings
+    needs: [test, checkrun]
+    if: ${{ needs.test.result == 'success' && needs.checkrun.outputs.build == 'strawberry' && contains(fromJSON('["push", "workflow_dispatch", "schedule"]'), github.event_name) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download test timings
+        uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: test-timings-mariadb-*
+      - name: Merge test timings
+        run: |
+          python3 -c '
+          import glob, json, os
+          merged = {}
+          for p in sorted(glob.glob("test-timings-mariadb-*/test-timings-*.json")):
+              merged.update(json.load(open(p)))
+          if merged:
+              out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
+              json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
+          '
+      - name: Save test timings
+        if: ${{ github.ref == 'refs/heads/version-16-hotfix' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-timings-v16
+          path: ${{ runner.temp }}/test-timings.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   dispatch:
     name: Downstream

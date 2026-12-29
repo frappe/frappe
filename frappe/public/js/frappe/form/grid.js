@@ -4,8 +4,6 @@
 import GridRow from "./grid_row";
 import GridPagination from "./grid_pagination";
 
-const BULK_EDIT_CSV_HEADER_ROWS = 7; // title, labels, fieldnames, descriptions, 2 instructions, separator
-
 // Static pixel column widths; legacy map migrates old 1-12 `columns`/`colsize`.
 export const GRID_MIN_COLUMN_WIDTH = 60;
 export const GRID_MAX_COLUMN_WIDTH = 600;
@@ -183,7 +181,12 @@ export default class Grid {
 			if ($(e.currentTarget).scrollLeft() > 0) {
 				this.grid_rows.forEach((grid_row) => {
 					grid_row.on_grid_fields.forEach((field) => {
-						if (field.df.fieldtype === "Link" && field.awesomplete) {
+						// a combobox's list follows its cell
+						if (
+							field.df.fieldtype === "Link" &&
+							field.awesomplete &&
+							!field.combobox
+						) {
 							field.awesomplete.close();
 						}
 					});
@@ -292,10 +295,12 @@ export default class Grid {
 			}
 
 			const num_selected_rows = this.get_selected_children().length;
-			const should_hide_add_buttons =
+			// toggleClass flips the class unless it gets a real boolean
+			const should_hide_add_buttons = Boolean(
 				num_selected_rows > 0 ||
-				this.cannot_add_rows ||
-				(this.df && this.df.cannot_add_rows);
+					this.cannot_add_rows ||
+					(this.df && this.df.cannot_add_rows)
+			);
 
 			// toggle "Add row" button
 			this.wrapper.find(".grid-add-row").toggleClass("hidden", should_hide_add_buttons);
@@ -443,7 +448,7 @@ export default class Grid {
 		this.remove_rows_button.toggleClass("hidden", !has_checked);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
-			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
+			Boolean(!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows))
 		);
 
 		const all_checked = !!this.wrapper.find(".grid-heading-row .grid-row-check:checked:first")
@@ -481,7 +486,7 @@ export default class Grid {
 	);
 
 	refresh_duplicate_rows_button() {
-		if (this.df.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
+		if (this.cannot_add_rows || (this.df && this.df.cannot_add_rows)) {
 			return;
 		}
 
@@ -1207,7 +1212,10 @@ export default class Grid {
 					this.df.data = this.get_data() || [];
 				}
 				const defaults = this.docfields.reduce((acc, d) => {
-					acc[d.fieldname] = d.default;
+					acc[d.fieldname] =
+						d.default && frappe.model.is_numeric_field(d.fieldtype)
+							? flt(d.default, null, "#,###.##")
+							: d.default;
 					return acc;
 				}, {});
 
@@ -1240,20 +1248,21 @@ export default class Grid {
 	}
 
 	renumber_based_on_dom() {
-		// renumber based on dom
+		// renumber grid rows based on DOM order
 		let $rows = $(this.parent).find(".rows");
 
 		$rows.find(".grid-row").each((i, item) => {
 			let $item = $(item);
 			let index =
 				(this.grid_pagination.page_index - 1) * this.grid_pagination.page_length + i;
-			let d = this.grid_rows_by_docname[$item.attr("data-name")].doc;
+			let grid_row = $item.data("grid_row");
+			let d = grid_row.doc;
 			d.idx = index + 1;
 			$item.attr("data-idx", d.idx);
 
 			if (this.frm) this.frm.doc[this.df.fieldname][index] = d;
 			this.data[index] = d;
-			this.grid_rows[index] = this.grid_rows_by_docname[d.name];
+			this.grid_rows[index] = grid_row;
 		});
 	}
 
@@ -1609,108 +1618,27 @@ export default class Grid {
 	}
 
 	setup_allow_bulk_edit() {
-		let me = this;
-		if (this.frm && this.frm.get_docfield(this.df.fieldname)?.allow_bulk_edit) {
-			// download
-			this.setup_download();
+		if (!this.frm || !this.frm.get_docfield(this.df.fieldname)?.allow_bulk_edit) return;
 
-			const value_formatter_map = {
-				Date: (val) => (val ? frappe.datetime.user_to_str(val) : val),
-				Int: (val) => cint(val),
-				Check: (val) => cint(val),
-				Float: (val) => flt(val),
-				Currency: (val) => flt(val),
-			};
-
-			// upload
-			frappe.flags.no_socketio = true;
-			$(this.wrapper)
-				.find(".grid-upload")
-				.removeClass("hidden")
-				.on("click", () => {
-					new frappe.ui.FileUploader({
-						as_dataurl: true,
-						allow_multiple: false,
-						restrictions: {
-							allowed_file_types: [".csv"],
-						},
-						on_success(file) {
-							const data = frappe.utils.csv_to_array(
-								frappe.utils.get_decoded_string(file.dataurl)
-							);
-							if (cint(data.length) - BULK_EDIT_CSV_HEADER_ROWS > 5000) {
-								frappe.throw(__("Cannot import table with more than 5000 rows."));
-							}
-							const fieldnames = data[2];
-							me.frm.clear_table(me.df.fieldname);
-							data.forEach((row, i) => {
-								if (i < BULK_EDIT_CSV_HEADER_ROWS) return;
-								if (!row.some((v) => v)) return;
-								const d = me.frm.add_child(me.df.fieldname);
-								row.forEach((value, ci) => {
-									const fieldname = fieldnames[ci];
-									const df = frappe.meta.get_docfield(me.df.options, fieldname);
-									if (df) {
-										d[fieldname] = value_formatter_map[df.fieldtype]
-											? value_formatter_map[df.fieldtype](value)
-											: value;
-									}
-								});
-							});
-
-							me.frm.refresh_field(me.df.fieldname);
-							frappe.msgprint({
-								message: __("Table updated"),
-								title: __("Success"),
-								indicator: "green",
-							});
-						},
-					});
-					return false;
-				});
-		}
+		this.setup_bulk_edit_button(".grid-upload", () =>
+			new frappe.ui.form.GridImport(this).show()
+		);
+		this.setup_bulk_edit_button(".grid-download", () =>
+			new frappe.ui.form.GridImport(this, "read").open_row_exporter()
+		);
 	}
 
-	setup_download() {
-		let title = this.df.label || frappe.model.unscrub(this.df.fieldname);
+	setup_bulk_edit_button(selector, open) {
 		$(this.wrapper)
-			.find(".grid-download")
+			.find(selector)
 			.removeClass("hidden")
 			.on("click", () => {
-				const data = [
-					[__("Bulk Edit {0}", [title])],
-					[],
-					[],
-					[],
-					[__("The CSV format is case sensitive")],
-					[__("Do not edit headers which are preset in the template")],
-					["------"],
-				];
-				const docfields = [];
-				frappe.get_meta(this.df.options).fields.forEach((df) => {
-					if (frappe.model.is_value_type(df.fieldtype)) {
-						data[1].push(df.label);
-						data[2].push(df.fieldname);
-						let description = (df.description || "") + " ";
-						if (df.fieldtype === "Date")
-							description += frappe.boot.sysdefaults.date_format;
-						data[3].push(description);
-						docfields.push(df);
-					}
+				if (this.opening_import) return false;
+				this.opening_import = true;
+				frappe.require("grid_import.bundle.js", () => {
+					this.opening_import = false;
+					open();
 				});
-
-				(this.frm.doc[this.df.fieldname] || []).forEach((d) => {
-					const row = data[2].map((fieldname, i) => {
-						let value = d[fieldname];
-						if (docfields[i].fieldtype === "Date" && value) {
-							value = frappe.datetime.str_to_user(value);
-						}
-						return value || "";
-					});
-					data.push(row);
-				});
-
-				frappe.tools.downloadify(data, null, title);
 				return false;
 			});
 	}

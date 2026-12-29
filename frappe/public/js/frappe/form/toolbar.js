@@ -371,6 +371,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 		this.add_delete();
 		this.add_duplicate();
 		this.add_new();
+		this.add_web_form_request();
 		this.page.add_divider();
 		this.add_audit_trail();
 		this.add_jump_to_field();
@@ -415,6 +416,25 @@ frappe.ui.form.Toolbar = class Toolbar {
 				}
 			);
 		}
+	}
+
+	add_web_form_request() {
+		if (
+			this.frm.is_new() ||
+			!this.frm.perm[0].write ||
+			!frappe.boot.web_form_request_forms[this.frm.doctype]
+		) {
+			return;
+		}
+
+		this.page.add_menu_item(
+			__("Request via Web Form"),
+			() =>
+				frappe.require("web_form_request.bundle.js", () =>
+					new frappe.ui.form.WebFormRequestDialog({ frm: this.frm }).show()
+				),
+			true
+		);
 	}
 
 	add_jump_to_field() {
@@ -1013,7 +1033,9 @@ frappe.ui.form.Toolbar = class Toolbar {
 		let scroll_container = $("html").css("overflow-y", "hidden");
 
 		sidebar_wrapper.find(".close-sidebar").on("click", (e) => this.close_sidebar(e));
-		sidebar_wrapper.on("click", "button:not(.dropdown-toggle)", (e) => this.close_sidebar(e));
+		sidebar_wrapper.on("click", "button:not(.dropdown-toggle, .add-tags-btn)", (e) =>
+			this.close_sidebar(e)
+		);
 
 		this.close_sidebar = () => {
 			scroll_container.css("overflow-y", "");

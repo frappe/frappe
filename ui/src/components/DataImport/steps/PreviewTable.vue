@@ -1,16 +1,13 @@
 <template>
 	<div class="flex w-full min-w-0 flex-col gap-3">
-		<div class="flex items-end justify-between gap-2">
+		<div class="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<h2 class="text-base-semibold text-ink-gray-8">{{ t("Map columns") }}</h2>
 				<p v-if="!isSuccess" class="text-sm text-ink-gray-6">
 					{{ t("Map each file column to a field.") }}
 				</p>
 			</div>
-			<div
-				data-testid="row-count"
-				class="ms-auto whitespace-nowrap text-right text-sm text-ink-gray-6"
-			>
+			<div data-testid="row-count" class="whitespace-nowrap text-sm text-ink-gray-6">
 				{{ rowCountText }}
 			</div>
 		</div>

@@ -90,6 +90,15 @@ describe("quickFilterOperators / quickFilterOperator", () => {
     expect(quickFilterOperator(NAME)).toBe("like");
     expect(hasOperatorToggle(NAME)).toBe(true);
   });
+
+  it("matches Assigned To as a member (like, no toggle), despite its Text fieldtype", () => {
+    const assignedTo = { ...TITLE, fieldname: "_assign", fieldtype: "Text", options: "User" };
+    expect(quickFilterOperators(assignedTo)).toEqual(["like"]);
+    expect(hasOperatorToggle(assignedTo)).toBe(false);
+    expect(applyQuick([], assignedTo, "a1b2c3d4e5")).toMatchObject([
+      { fieldname: "_assign", operator: "like", value: "a1b2c3d4e5" },
+    ]);
+  });
 });
 
 describe("quickValue (read projection)", () => {

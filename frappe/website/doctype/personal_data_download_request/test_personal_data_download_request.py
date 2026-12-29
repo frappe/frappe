@@ -4,6 +4,7 @@ import json
 
 import frappe
 from frappe.contacts.doctype.contact.contact import get_contact_name
+from frappe.core.doctype.user.test_user import test_user
 from frappe.core.doctype.user.user import create_contact
 from frappe.tests import IntegrationTestCase
 from frappe.website.doctype.personal_data_download_request.personal_data_download_request import (
@@ -24,6 +25,36 @@ class TestRequestPersonalData(IntegrationTestCase):
 		expected_data = {"Contact": frappe.get_all("Contact", {"name": contact_name}, ["*"])}
 		expected_data = json.loads(json.dumps(expected_data, default=str))
 		self.assertEqual({"Contact": user_data["Contact"]}, expected_data)
+
+	def test_user_data_of_user_with_generated_id(self):
+		with test_user(roles=[], generated_id=True) as user:
+			create_contact(user=user)
+			attachment = frappe.get_doc(
+				doctype="File",
+				file_name="_test_user_attachment.txt",
+				content="attached to the user",
+				attached_to_doctype="User",
+				attached_to_name=user.name,
+			).insert(ignore_permissions=True)
+			user_data = json.loads(get_user_data(user.name))
+
+			self.assertEqual([d["name"] for d in user_data["User"]], [user.name])
+			self.assertEqual([d["email_id"] for d in user_data["Contact"]], [user.email])
+			self.assertIn(attachment.name, [d["name"] for d in user_data["File"]])
+
+	def test_request_by_email_of_user_with_generated_id(self):
+		with test_user(roles=[], generated_id=True) as user:
+			frappe.set_user("Guest")
+			download_request = frappe.new_doc("Personal Data Download Request")
+			download_request.user = user.email
+			download_request.insert(ignore_permissions=True)
+			frappe.set_user("Administrator")
+
+			self.assertEqual(download_request.user, user.email)
+			self.assertEqual(
+				frappe.db.get_value("Personal Data Download Request", download_request.name, "user"),
+				user.name,
+			)
 
 	def test_file_and_email_creation(self):
 		frappe.set_user("test_privacy@example.com")
@@ -73,6 +104,16 @@ class TestRequestPersonalData(IntegrationTestCase):
 		self.assertNotIn("user_name", valid.as_dict())
 		self.assertNotIn("user_name", invalid.as_dict())
 		self.assertEqual(get_response_shape(valid), get_response_shape(invalid))
+
+	def test_no_request_for_standard_users(self):
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		for requested in filter(None, ("Administrator", "Guest", admin_email)):
+			download_request = frappe.new_doc("Personal Data Download Request")
+			download_request.user = requested
+			download_request.insert(ignore_permissions=True)
+
+			self.assertEqual(download_request.user, requested)
+			self.assertFalse(frappe.db.exists("Personal Data Download Request", download_request.name))
 
 
 def create_user_if_not_exists(email, first_name=None):

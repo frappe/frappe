@@ -1,7 +1,10 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
@@ -13,6 +16,7 @@ from frappe.oauth import OAuthWebRequestValidator
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import get_test_client, make_request, suppress_stdout
 from frappe.tests.utils import make_test_records
+from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils.oauth import build_oauth_url
 
 if TYPE_CHECKING:
@@ -26,11 +30,12 @@ class FrappeRequestTestCase(IntegrationTestCase):
 			from frappe.auth import CookieManager, LoginManager
 			from frappe.utils import set_request
 
-			set_request(path="/")
-			frappe.local.cookie_manager = CookieManager()
-			frappe.local.login_manager = LoginManager()
-			frappe.local.login_manager.login_as("test@example.com")
-			self._sid = frappe.session.sid
+			with patch.object(frappe.local, "request", None, create=True):
+				set_request(path="/")
+				frappe.local.cookie_manager = CookieManager()
+				frappe.local.login_manager = LoginManager()
+				frappe.local.login_manager.login_as("test@example.com")
+				self._sid = frappe.session.sid
 
 		return self._sid
 
@@ -55,6 +60,14 @@ class FrappeRequestTestCase(IntegrationTestCase):
 
 class TestOAuth20(FrappeRequestTestCase):
 	site = frappe.local.site
+
+	@staticmethod
+	def _start_fresh_database_write():
+		frappe.db.rollback()
+		if frappe.db.db_type == "sqlite":
+			# Acquire SQLite's writer slot before delete validation opens a read
+			# snapshot that a finishing web request could invalidate.
+			frappe.db.sql("DELETE FROM `tabOAuth Client` WHERE 1 = 0")
 
 	@classmethod
 	def setUpClass(cls):
@@ -97,6 +110,7 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.client_secret = self.oauth_client.get("client_secret")
 
 	def tearDown(self):
+		self._start_fresh_database_write()
 		self.oauth_client.delete(force=True)
 		frappe.db.rollback()
 
@@ -132,7 +146,7 @@ class TestOAuth20(FrappeRequestTestCase):
 	def test_openid_profile_post_body_token(self):
 		access_token, _token = self._make_bearer_token()
 		# The HTTP request runs in another thread and only sees committed fixtures.
-		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		frappe.db.commit()  # nosemgrep
 
 		openid_response = self.post(
 			"/api/method/frappe.integrations.oauth2.openid_profile",
@@ -146,6 +160,23 @@ class TestOAuth20(FrappeRequestTestCase):
 	def test_invalid_login(self):
 		with suppress_stdout():
 			self.assertFalse(check_valid_openid_response(client=self))
+
+	def test_wellknown_serves_app_files(self):
+		folder = Path(frappe.get_app_path("frappe", "www", ".well-known"))
+		folder.mkdir(exist_ok=True)
+		self.addCleanup(shutil.rmtree, folder)
+		(folder / "test-challenge").write_text("token-123")
+
+		response = self.get("/.well-known/test-challenge")
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.get_data(as_text=True), "token-123")
+		self.assertEqual(response.mimetype, "text/plain")
+
+		(folder / "mcp").mkdir()
+		(folder / "mcp" / "server-card.json").write_text("{}")
+		self.assertEqual(self.get("/.well-known/mcp/server-card.json").mimetype, "application/json")
+		self.assertEqual(self.get("/.well-known/missing").status_code, 404)
+		self.assertEqual(self.get("/.well-known/../hooks.py").status_code, 404)
 
 	def test_authorize_post_preserves_parameters_through_login(self):
 		params = {
@@ -279,6 +310,41 @@ class TestOAuth20(FrappeRequestTestCase):
 		decoded_token = self.decode_id_token(bearer_token.get("id_token"))
 		self.assertEqual(decoded_token["email"], "test@example.com")
 
+	def test_confidential_client_rejects_unsolicited_pkce_verifier(self):
+		update_client_for_auth_code_grant(self.client_id)
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+
+		for verifier in ("420", ""):
+			with self.subTest(code_verifier=verifier):
+				resp = self.get(
+					"/api/method/frappe.integrations.oauth2.authorize",
+					{
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"response_type": "code",
+						"redirect_uri": self.redirect_uri,
+					},
+					follow_redirects=True,
+				)
+				query = parse_qs(resp.request.environ["QUERY_STRING"])
+
+				token_response = self.post(
+					"/api/method/frappe.integrations.oauth2.get_token",
+					headers=self.form_header,
+					data={
+						"grant_type": "authorization_code",
+						"code": query["code"][0],
+						"redirect_uri": self.redirect_uri,
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"code_verifier": verifier,
+					},
+				)
+
+				self.assertEqual(token_response.status_code, 400)
+				self.assertEqual(token_response.json["error"], "invalid_grant")
+				self.assertIsNone(token_response.json.get("access_token"))
+
 	def test_revoke_token(self):
 		client = frappe.get_doc("OAuth Client", self.client_id)
 		client.grant_type = "Authorization Code"
@@ -356,6 +422,7 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(token_response.status_code, 400)
 		self.assertEqual(token_response.json.get("error"), "invalid_grant")
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_login_using_implicit_token(self):
 		oauth_client = frappe.get_doc("OAuth Client", self.client_id)
 		oauth_client.grant_type = "Implicit"
@@ -364,26 +431,30 @@ class TestOAuth20(FrappeRequestTestCase):
 		oauth_client_before = oauth_client.get_doc_before_save()
 		frappe.db.commit()
 
-		session = requests.Session()
-		login(session)
-
 		redirect_destination = None
+		with requests.Session() as session:
+			login(session)
 
-		# Go to Authorize url
-		try:
-			session.get(
-				get_full_url("/api/method/frappe.integrations.oauth2.authorize"),
-				params=encode_params(
-					{
-						"client_id": self.client_id,
-						"scope": self.scope,
-						"response_type": "token",
-						"redirect_uri": self.redirect_uri,
-					}
-				),
-			)
-		except requests.exceptions.ConnectionError as ex:
-			redirect_destination = ex.request.url
+			# Go to Authorize url
+			try:
+				session.get(
+					get_full_url("/api/method/frappe.integrations.oauth2.authorize"),
+					params=encode_params(
+						{
+							"client_id": self.client_id,
+							"scope": self.scope,
+							"response_type": "token",
+							"redirect_uri": self.redirect_uri,
+						}
+					),
+					timeout=30,
+				)
+			except requests.exceptions.ConnectionError as ex:
+				redirect_destination = ex.request.url
+
+		# The web requests committed the token using another connection. Release
+		# this process's older SQLite snapshot before reading and writing again.
+		frappe.db.rollback()
 
 		response_dict = parse_qs(urlparse(redirect_destination).fragment)
 
@@ -392,6 +463,7 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertTrue(response_dict.get("scope"))
 		self.assertTrue(response_dict.get("token_type"))
 		self.assertTrue(check_valid_openid_response(response_dict.get("access_token")[0]))
+		self._start_fresh_database_write()
 		oauth_client.delete(force=True)
 		oauth_client_before.insert()
 		frappe.db.commit()
@@ -487,10 +559,10 @@ def check_valid_openid_response(access_token=None, client: "FrappeRequestTestCas
 	# check openid for email test@example.com
 	if client:
 		openid_response = client.get(URL, headers=headers)
-	else:
-		openid_response = requests.get(get_full_url(URL), headers=headers)
+		return openid_response.status_code == 200
 
-	return openid_response.status_code == 200
+	with requests.get(get_full_url(URL), headers=headers, timeout=30) as openid_response:
+		return openid_response.status_code == 200
 
 
 def login(session):

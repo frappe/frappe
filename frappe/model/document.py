@@ -1,5 +1,6 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import copy
 import datetime
 import functools
 import hashlib
@@ -14,7 +15,19 @@ from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from functools import wraps
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, Optional, Self, TypeAlias, TypeVar, Union, overload, override
+from typing import (
+	TYPE_CHECKING,
+	Any,
+	ClassVar,
+	Literal,
+	Optional,
+	Self,
+	TypeAlias,
+	TypeVar,
+	Union,
+	overload,
+	override,
+)
 
 from werkzeug.exceptions import NotFound
 
@@ -50,6 +63,7 @@ from frappe.utils import (
 	cast_fieldtype,
 	cint,
 	compare,
+	create_batch,
 	cstr,
 	date_diff,
 	file_lock,
@@ -62,7 +76,7 @@ from frappe.utils import (
 )
 from frappe.utils.data import get_absolute_url, get_datetime, get_timedelta, getdate
 from frappe.utils.defaults import get_not_null_defaults
-from frappe.utils.html_utils import has_html_tags, unescape_html
+from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags, unescape_html
 
 if TYPE_CHECKING:
 	from typing import Self
@@ -420,6 +434,8 @@ class _DocumentBase:
 class Document(_DocumentBase):
 	"""All controllers inherit from `Document`."""
 
+	insert_in_bulk: ClassVar[bool] = False
+
 	doctype: DF.Data
 	name: DF.Data | None
 	flags: frappe._dict[str, Any]
@@ -735,8 +751,7 @@ class Document(_DocumentBase):
 
 		# children
 		if not getattr(self.meta, "is_virtual", False):
-			for d in self.get_all_children():
-				d.db_insert()
+			db_insert_children(self)
 
 		self.reset_computed_child_tables()
 		self.run_method("after_insert")
@@ -832,6 +847,8 @@ class Document(_DocumentBase):
 
 		if self._action != "cancel":
 			self._validate()
+		else:
+			self.set_workflow_state_on_cancel()
 
 		if self._action == "update_after_submit":
 			self.validate_update_after_submit()
@@ -1034,13 +1051,18 @@ class Document(_DocumentBase):
 
 	def set_user_and_timestamp(self):
 		self._original_modified = self.modified
-		self.modified = now()
-		self.modified_by = frappe.session.user
+		keep = self.flags.keep_user_and_timestamp
+		if not (keep and self.modified):
+			self.modified = now()
+			self.modified_by = frappe.session.user
 
 		# We'd probably want the creation and owner to be set via API
 		# or Data import at some point, that'd have to be handled here
 		if self.is_new() and not (
-			frappe.flags.in_install or frappe.flags.in_patch or frappe.flags.in_migrate
+			frappe.flags.in_install
+			or frappe.flags.in_patch
+			or frappe.flags.in_migrate
+			or (keep and self.creation)
 		):
 			self.creation = self.modified
 			self.owner = self.modified_by
@@ -1084,7 +1106,7 @@ class Document(_DocumentBase):
 			d._validate_code_fields()
 			d._sync_autoname_field()
 			d._extract_images_from_text_editor()
-			d._sanitize_content()
+			d._sanitize_content(getattr(self, "_action", None))
 			d._save_passwords()
 			d._validate_length()
 		if self.is_new():
@@ -1136,6 +1158,12 @@ class Document(_DocumentBase):
 			validate_workflow(self)
 			if self._action != "save":
 				set_workflow_state_on_action(self, workflow, self._action)
+
+	def set_workflow_state_on_cancel(self):
+		from frappe.model.workflow import set_workflow_state_on_action
+
+		if workflow := self.meta.get_workflow():
+			set_workflow_state_on_action(self, workflow, "cancel")
 
 	def validate_set_only_once(self):
 		"""Validate that fields are not changed if not in insert"""
@@ -1227,6 +1255,30 @@ class Document(_DocumentBase):
 							delattr(child, df.fieldname)
 
 		self.mask_fields()
+
+	def copy_with_fieldlevel_read_permissions(self) -> "Document":
+		"""Return a copy without the values the user is not allowed to read, so that this document stays
+		whole for what is queued on it, such as webhooks and background jobs."""
+		if frappe.session.user == "Administrator" or not self._has_fieldlevel_read_restrictions():
+			return self
+
+		doc = get_doc(copy.deepcopy(self.as_dict()))
+		doc.apply_fieldlevel_read_permissions()
+		return doc
+
+	def _has_fieldlevel_read_restrictions(self) -> bool:
+		"""Whether `apply_fieldlevel_read_permissions` would remove or mask any value for this user."""
+		if self.meta.get_masked_fields():
+			return True
+
+		permlevels = {df.permlevel for df in self.meta.fields if df.permlevel}
+		for table_field in self.meta.get_table_fields(include_computed=True):
+			child_meta = frappe.get_meta(table_field.options)
+			permlevels.update(df.permlevel for df in child_meta.fields if df.permlevel)
+			if child_meta.get_masked_fields(parenttype=self.doctype):
+				return True
+
+		return bool(permlevels - set(self.get_permlevel_access("read")))
 
 	def _restore_masked_fields_from_db(self):
 		"""Restore masked field values from DB so that link-field user-permission checks
@@ -1351,9 +1403,9 @@ class Document(_DocumentBase):
 		original_modified = get_datetime(self._original_modified) if self._original_modified else None
 		if previous_modified != original_modified:
 			frappe.msgprint(
-				_(f"Error: {self.name} ({self.doctype}) has been modified after you have opened it")
-				+ (f" ({previous.modified}, {self.modified}). ")
-				+ _("Please refresh to get the latest document."),
+				_(
+					"Error: {0} ({1}) has been modified after you have opened it. Please refresh to get the latest document."
+				).format(self.name, self.doctype),
 				raise_exception=frappe.TimestampMismatchError,
 			)
 
@@ -1375,7 +1427,7 @@ class Document(_DocumentBase):
 				self._action = "save"
 			elif self.docstatus.is_submitted():
 				self._action = "submit"
-				self.check_permission("submit")
+				self._check_transition_permission("submit")
 			elif self.docstatus.is_cancelled():
 				raise frappe.DocstatusTransitionError(
 					_("Cannot change docstatus from 0 (Draft) to 2 (Cancelled)")
@@ -1386,10 +1438,10 @@ class Document(_DocumentBase):
 		elif to_docstatus == DocStatus.SUBMITTED:
 			if self.docstatus.is_submitted():
 				self._action = "update_after_submit"
-				self.check_permission("submit")
+				self._check_transition_permission("submit")
 			elif self.docstatus.is_cancelled():
 				self._action = "cancel"
-				self.check_permission("cancel")
+				self._check_transition_permission("cancel")
 			elif self.docstatus.is_draft():
 				raise frappe.DocstatusTransitionError(
 					_("Cannot change docstatus from 1 (Submitted) to 0 (Draft)")
@@ -1399,6 +1451,11 @@ class Document(_DocumentBase):
 
 		elif to_docstatus == DocStatus.CANCELLED:
 			raise frappe.ValidationError(_("Cannot edit cancelled document"))
+
+	def _check_transition_permission(self, permtype):
+		self.check_permission(permtype)
+		if (doc_before_save := self.get_doc_before_save()) and not self.flags.ignore_permissions:
+			frappe.has_permission(self.doctype, permtype, doc_before_save, throw=True)
 
 	def set_parent_in_children(self):
 		"""Updates `parent` and `parenttype` property in all children."""
@@ -1453,10 +1510,12 @@ class Document(_DocumentBase):
 		if self.flags.ignore_links or self._action == "cancel":
 			return
 
-		invalid_links, cancelled_links = self.get_invalid_links()
+		children = self.get_all_children()
+		prefetched = self._prefetch_link_values([self, *children])
+		invalid_links, cancelled_links = self.get_invalid_links(prefetched=prefetched)
 
-		for d in self.get_all_children():
-			result = d.get_invalid_links(is_submittable=self.meta.is_submittable)
+		for d in children:
+			result = d.get_invalid_links(is_submittable=self.meta.is_submittable, prefetched=prefetched)
 			invalid_links.extend(result[0])
 			cancelled_links.extend(result[1])
 
@@ -1467,6 +1526,41 @@ class Document(_DocumentBase):
 		if cancelled_links:
 			msg = ", ".join(each[2] for each in cancelled_links)
 			frappe.throw(_("Cannot link cancelled document: {0}").format(msg), frappe.CancelledLinkError)
+
+	def _prefetch_link_values(self, docs):
+		names_by_query = self._get_link_names_to_prefetch(docs)
+		prefetched = {}
+		for (doctype, values_to_fetch), names in names_by_query.items():
+			if len(names) < 2:
+				continue
+
+			rows = prefetched.setdefault((doctype, values_to_fetch), {})
+			for batch in create_batch(list(names), 1000):
+				for row in frappe.db.get_values(
+					doctype, {"name": ("in", batch)}, values_to_fetch, as_dict=True, order_by=None
+				):
+					rows[row.name] = row
+
+		return prefetched
+
+	def _get_link_names_to_prefetch(self, docs):
+		names_by_query = {}
+		metas = {}
+		for doc in docs:
+			is_submittable = self.meta.is_submittable or doc.meta.is_submittable
+			for df in doc.meta._link_fields_to_validate:
+				docname = doc.get(df.fieldname)
+				if df.fieldtype != "Link" or not docname or not isinstance(docname, str) or not df.options:
+					continue
+
+				meta = metas.get(df.options) or metas.setdefault(df.options, frappe.get_meta(df.options))
+				if meta.issingle or meta.get("is_virtual"):
+					continue
+
+				values_to_fetch = doc._get_link_values_to_fetch(df, meta, is_submittable)[1]
+				names_by_query.setdefault((df.options, values_to_fetch), set()).add(docname)
+
+		return names_by_query
 
 	def get_all_children(self, parenttype=None, *, include_computed=False) -> list["Document"]:
 		"""
@@ -1610,7 +1704,8 @@ class Document(_DocumentBase):
 		if not self.docstatus.is_draft():
 			raise frappe.ValidationError(_("Only draft documents can be discarded"), self.docstatus)
 
-		self.check_permission("write")
+		if not self.flags.ignore_permissions:
+			frappe.has_permission(self.doctype, "write", self.name, throw=True)
 
 		self.run_method("before_discard")
 		self.db_set("docstatus", DocStatus.CANCELLED)
@@ -1620,6 +1715,8 @@ class Document(_DocumentBase):
 	@frappe.whitelist()
 	def rename(self, name: str | int, merge: bool = False, force: bool = False, validate_rename: bool = True):
 		"""Rename the document to `name`. This transforms the current object."""
+		if not self.flags.ignore_permissions:
+			frappe.has_permission(self.doctype, "write", self.name, throw=True)
 		return self._rename(name=name, merge=merge, force=force)
 
 	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
@@ -2002,7 +2099,7 @@ class Document(_DocumentBase):
 			{
 				"doctype": "Comment",
 				"comment_type": comment_type,
-				"comment_email": comment_email or frappe.session.user,
+				"comment_email": comment_email,
 				"comment_by": comment_by,
 				"reference_doctype": self.doctype,
 				"reference_name": self.name,
@@ -2132,6 +2229,8 @@ class Document(_DocumentBase):
 		enqueue_after_commit = kwargs.pop("enqueue_after_commit", None)
 		if enqueue_after_commit is None:
 			enqueue_after_commit = True
+		if enqueue_after_commit:
+			frappe.db.after_rollback.add(self.unlock)
 
 		return enqueue(
 			"frappe.model.document.execute_action",
@@ -2211,11 +2310,13 @@ class Document(_DocumentBase):
 
 		return set(assigned_users)
 
-	def add_tag(self, tag):
-		"""Add a Tag to this document"""
+	def add_tag(self, tag, color: str | None = None, app: str | None = None):
+		"""Add a Tag to this document, for `app`, else the app this DocType belongs to"""
 		from frappe.desk.doctype.tag.tag import DocTags
 
-		DocTags(self.doctype).add(self.name, tag)
+		if not app:
+			app = frappe.get_cached_value("Module Def", frappe.get_meta(self.doctype).module, "app_name")
+		DocTags(self.doctype).add(self.name, tag, app=app, color=color)
 
 	def remove_tag(self, tag):
 		"""Remove a Tag to this document"""
@@ -2227,7 +2328,9 @@ class Document(_DocumentBase):
 		"""Return a list of Tags attached to this document"""
 		from frappe.desk.doctype.tag.tag import DocTags
 
-		return DocTags(self.doctype).get_tags(self.name).split(",")[1:]
+		tags = DocTags(self.doctype).get_tags(self.name)
+
+		return [tag for tag in tags.split(",") if tag]
 
 	def deferred_insert(self) -> None:
 		"""Push the document to redis temporarily and insert later.
@@ -2238,7 +2341,10 @@ class Document(_DocumentBase):
 
 		from frappe.deferred_insert import deferred_insert
 
+		creation, owner = self.creation, self.owner
 		self.set_user_and_timestamp()
+		self.creation = creation or self.modified
+		self.owner = owner or self.modified_by
 
 		doc = self.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True)
 		deferred_insert(doctype=self.doctype, records=doc)
@@ -2301,7 +2407,10 @@ class Document(_DocumentBase):
 		Developer Note: Logic in the set method is re-implemented here for perf
 		"""
 
-		self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
+		if isinstance(d, dict) and d.keys().isdisjoint(RESERVED_KEYWORDS):
+			self.__dict__.update(d)
+		else:
+			self.__dict__.update(key_val for key_val in d.items() if key_val[0] not in RESERVED_KEYWORDS)
 		if not self._table_fieldnames or self.flags.get("ignore_children", False):
 			return self
 
@@ -2511,11 +2620,11 @@ class Document(_DocumentBase):
 		return self.meta.get_table_fields(include_computed=include_computed)
 
 	def _evaluate_virtual_field_options(self, options):
-		from frappe.utils.safe_exec import get_safe_globals
+		from frappe.utils.safe_exec import expression_safe_globals
 
 		return frappe.safe_eval(
 			code=options,
-			eval_globals=get_safe_globals(),
+			eval_globals=expression_safe_globals(),
 			eval_locals={"doc": self},
 		)
 
@@ -2572,13 +2681,22 @@ class Document(_DocumentBase):
 				elif fieldtype in float_like_fields and not isinstance(value, float):
 					value = flt(value)
 
-				elif fieldtype == "Read Only" and not isinstance(value, str):
+				elif fieldtype == "Read Only" and value is not None and not isinstance(value, str):
 					value = cstr(value)
 
 				elif (fieldtype in datetime_fields and value == "") or (
 					getattr(df, "unique", False) and cstr(value).strip() == ""
 				):
 					value = None
+
+				elif (
+					convert_dates_to_str
+					and fieldtype in ("Datetime", "Date")
+					and isinstance(value, str)
+					and frappe.db.db_type == "sqlite"
+				):
+					# SQLite keeps the text as given; the other databases cast it to the column's type
+					value = get_datetime(value) if fieldtype == "Datetime" else getdate(value)
 
 			if convert_dates_to_str and isinstance(value, DatetimeTypes):
 				value = str(value)
@@ -2737,17 +2855,24 @@ class Document(_DocumentBase):
 		self.name = None
 		return self.db_insert()
 
+	def _set_name_and_owner_for_insert(self):
+		if not self.name:
+			# name will be set by document class in most cases
+			set_new_name(self)
+
+		if not self.creation:
+			self.creation = self.modified = now()
+			self.owner = self.modified_by = frappe.session.user
+
 	def db_insert(self, ignore_if_duplicate=False):
 		"""INSERT the document (with valid columns) in the database.
 
 		args:
 		        ignore_if_duplicate: ignore primary key collision
-		                                        at database level (postgres)
+		                                        at database level (postgres, sqlite)
 		                                        in python (mariadb)
 		"""
-		if not self.name:
-			# name will be set by document class in most cases
-			set_new_name(self)
+		self._set_name_and_owner_for_insert()
 
 		conflict_handler = ""
 		returning = ""
@@ -2758,13 +2883,17 @@ class Document(_DocumentBase):
 			and frappe.db.db_type == "postgres"
 			and (self.flags.retry_count or 0) < 5
 		):
-			conflict_handler = "on conflict (name) do nothing"
 			if self.meta.autoname == "hash":
+				# A hash name that collides has to be regenerated, so only `name` may be skipped.
+				conflict_handler = "on conflict (name) do nothing"
 				returning = "RETURNING name"
-
-		if not self.creation:
-			self.creation = self.modified = now()
-			self.owner = self.modified_by = frappe.session.user
+			else:
+				# Any unique index, not only the primary key: a doctype named after a unique field
+				# breaks both with one row. Letting postgres skip the row keeps the transaction
+				# usable, which catching the error below would not.
+				conflict_handler = "on conflict do nothing"
+		elif ignore_if_duplicate and frappe.db.db_type == "sqlite":
+			conflict_handler = "on conflict (name) do nothing"
 
 		# if doctype is "DocType", don't insert null values as we don't know who is valid yet
 		d = self.get_valid_dict(
@@ -2805,8 +2934,21 @@ class Document(_DocumentBase):
 					raise frappe.DuplicateEntryError(self.doctype, self.name, e)
 
 			elif frappe.db.is_unique_key_violation(e):
-				# unique constraint
-				self.show_unique_validation_message(e)
+				# A doctype named after a unique field breaks two indexes with one row, and which
+				# one the backend blames is its own choice: MariaDB says PRIMARY and is handled
+				# above, SQLite says the secondary index and arrives here. `ignore_if_duplicate`
+				# has to mean the same thing in both places.
+				if not ignore_if_duplicate:
+					if frappe.db.db_type == "sqlite" and frappe.db.exists(self.doctype, self.name):
+						frappe.msgprint(
+							_("{0} {1} already exists").format(_(self.doctype), frappe.bold(self.name)),
+							title=_("Duplicate Name"),
+							indicator="red",
+						)
+						raise frappe.DuplicateEntryError(self.doctype, self.name, e)
+
+					# unique constraint
+					self.show_unique_validation_message(e)
 
 			else:
 				raise
@@ -2994,7 +3136,7 @@ class Document(_DocumentBase):
 
 		return missing
 
-	def get_invalid_links(self, is_submittable=False):
+	def get_invalid_links(self, is_submittable=False, prefetched=None):
 		"""Return list of invalid links and also update fetch values if not set."""
 
 		is_submittable = is_submittable or self.meta.is_submittable
@@ -3009,63 +3151,20 @@ class Document(_DocumentBase):
 		invalid_links = []
 		cancelled_links = []
 
-		for df in self.meta.get_link_fields() + self.meta.get("fields", {"fieldtype": ("=", "Dynamic Link")}):
+		for df in self.meta._link_fields_to_validate:
 			docname = self.get(df.fieldname)
 			if not docname:
 				continue
 
 			assert isinstance(docname, str | int), f"Unexpected value for field {df.fieldname}: {docname}"
 
-			if df.fieldtype == "Link":
-				doctype = df.options
-				if not doctype:
-					frappe.throw(_("Options not set for link field {0}").format(df.fieldname))
-			else:
-				assert df.fieldtype == "Dynamic Link"
-				doctype = self.get(df.options)
-				if not doctype:
-					frappe.throw(_("{0} must be set first").format(_(self.meta.get_label(df.options))))
-				invalidate_distinct_link_doctypes(df.parent, df.options, doctype)
-
+			doctype = self._get_link_doctype(df)
 			meta = frappe.get_meta(doctype)
 			if not meta.istable:
 				notify_link_count(doctype, docname)
 
-			check_docstatus = is_submittable and frappe.get_meta(doctype).is_submittable
-
-			# get a map of values ot fetch along with this link query
-			# that are mapped as link_fieldname.source_fieldname in Options of
-			# Readonly or Data or Text type fields
-			fields_to_fetch = [
-				_df
-				for _df in self.meta.get_fields_to_fetch(df.fieldname)
-				if not _df.get("fetch_if_empty")
-				or (_df.get("fetch_if_empty") and not self.get(_df.fieldname))
-			]
-			values_to_fetch = (
-				"name",
-				*(_df.fetch_from.split(".")[-1] for _df in fields_to_fetch),
-			)
-			if check_docstatus:
-				values_to_fetch += ("docstatus",)
-
-			if not meta.get("is_virtual"):
-				values = frappe.db.get_value(
-					doctype, docname, values_to_fetch, as_dict=True, cache=True, order_by=None
-				)
-				if not values:  # NOTE: DB Value cache does negative caching, which is hard to remove now.
-					values = frappe.db.get_value(
-						doctype, docname, values_to_fetch, as_dict=True, order_by=None
-					)
-			else:
-				values = frappe.get_doc(doctype, docname).as_dict()
-
-			# fallback to dict with field_to_fetch=None if link field value is not found
-			# (for compatibility, `values` must have same data type)
-			values = values or _dict.fromkeys(values_to_fetch, None)
-
-			if getattr(meta, "issingle", 0):
-				values.name = doctype
+			fields_to_fetch, values_to_fetch = self._get_link_values_to_fetch(df, meta, is_submittable)
+			values = self._get_link_values(doctype, docname, meta, values_to_fetch, prefetched)
 
 			if not df.get("is_virtual"):
 				# MySQL is case insensitive. Preserve case of the original docname in the Link Field.
@@ -3080,12 +3179,62 @@ class Document(_DocumentBase):
 
 			elif (
 				df.fieldname != "amended_from"
-				and check_docstatus
+				and is_submittable
+				and meta.is_submittable
 				and DocStatus(values.docstatus or 0).is_cancelled()
 			):
 				cancelled_links.append((df.fieldname, docname, get_msg(df, docname)))
 
 		return invalid_links, cancelled_links
+
+	def _get_link_doctype(self, df):
+		if df.fieldtype == "Link":
+			if not df.options:
+				frappe.throw(_("Options not set for link field {0}").format(df.fieldname))
+			return df.options
+
+		assert df.fieldtype == "Dynamic Link"
+		doctype = self.get(df.options)
+		if not doctype:
+			frappe.throw(_("{0} must be set first").format(_(self.meta.get_label(df.options))))
+		invalidate_distinct_link_doctypes(df.parent, df.options, doctype)
+		return doctype
+
+	def _get_link_values_to_fetch(self, df, meta, is_submittable):
+		# get a map of values ot fetch along with this link query
+		# that are mapped as link_fieldname.source_fieldname in Options of
+		# Readonly or Data or Text type fields
+		fields_to_fetch = [
+			_df
+			for _df in self.meta.get_fields_to_fetch(df.fieldname)
+			if not _df.get("fetch_if_empty") or not self.get(_df.fieldname)
+		]
+		values_to_fetch = ("name", *(_df.fetch_from.split(".")[-1] for _df in fields_to_fetch))
+		if is_submittable and meta.is_submittable:
+			values_to_fetch += ("docstatus",)
+
+		return fields_to_fetch, values_to_fetch
+
+	def _get_link_values(self, doctype, docname, meta, values_to_fetch, prefetched=None):
+		if meta.get("is_virtual"):
+			values = frappe.get_doc(doctype, docname).as_dict()
+		elif prefetched and (row := prefetched.get((doctype, values_to_fetch), {}).get(docname)):
+			values = row
+		else:
+			values = frappe.db.get_value(
+				doctype, docname, values_to_fetch, as_dict=True, cache=True, order_by=None
+			)
+			if not values:  # NOTE: DB Value cache does negative caching, which is hard to remove now.
+				values = frappe.db.get_value(doctype, docname, values_to_fetch, as_dict=True, order_by=None)
+
+		# fallback to dict with field_to_fetch=None if link field value is not found
+		# (for compatibility, `values` must have same data type)
+		values = values or _dict.fromkeys(values_to_fetch, None)
+
+		if getattr(meta, "issingle", 0):
+			values.name = doctype
+
+		return values
 
 	def set_fetch_from_value(self, doctype, df, values):
 		fetch_from_fieldname = df.fetch_from.split(".")[-1]
@@ -3153,7 +3302,7 @@ class Document(_DocumentBase):
 
 		for phone_field in self.meta.get_phone_fields():
 			phone = self.get(phone_field.fieldname)
-			validate_phone_number_with_country_code(phone, phone_field.fieldname)
+			validate_phone_number_with_country_code(phone, phone_field.fieldname, _(phone_field.label))
 
 		# data_field options defined in frappe.model.data_field_options
 		for data_field in self.meta.get_data_fields():
@@ -3319,13 +3468,15 @@ class Document(_DocumentBase):
 						title=_("Cannot Update After Submit"),
 					)
 
-	def _sanitize_content(self):
+	def _sanitize_content(self, action=None):
 		"""Sanitize HTML and Email in field values. Used to prevent XSS.
 
 		- Ignore if 'Ignore XSS Filter' is checked or fieldtype is 'Code'
 		"""
 		if frappe.flags.in_install:
 			return
+
+		action = action or getattr(self, "_action", None)
 
 		for fieldname, value in self.get_valid_dict(ignore_virtual=True).items():
 			if not value or not isinstance(value, str):
@@ -3348,14 +3499,19 @@ class Document(_DocumentBase):
 				df.get("ignore_xss_filter")
 				or (df.get("fieldtype") in ("Data", "Small Text", "Text") and df.get("options") == "Email")
 				or df.get("fieldtype") in ("Attach", "Attach Image", "Barcode", "Code", "JSON")
-				# cancelled and submit but not update after submit should be ignored
 				or self.docstatus.is_cancelled()
-				or (self.docstatus.is_submitted() and not df.get("allow_on_submit"))
+				# fields locked after submit can't change, so leave them as stored
+				or (action == "update_after_submit" and not df.get("allow_on_submit") and not self.is_new())
+				# same for set-only-once: re-sanitizing a stored value would read as a change
+				or (df.get("set_only_once") and not self.is_new() and not self.meta.istable)
 			):
 				continue
 
-			else:
+			elif has_html_tags(value):
 				sanitized_value = sanitize_html(value, linkify=df and df.fieldtype == "Text Editor")
+
+			elif df and df.fieldtype in ("Text Editor", "HTML Editor", "Markdown Editor"):
+				sanitized_value = escape_unfinished_tags(value)
 
 			self.set(fieldname, sanitized_value)
 
@@ -3694,6 +3850,64 @@ def bulk_insert(
 			frappe.db.commit()
 
 
+BULK_INSERT_SAVEPOINT = "db_insert_in_bulk"
+BULK_INSERT_MIN_ROWS = 5
+
+
+def db_insert_children(doc: Document) -> None:
+	rows_in_bulk = {}
+	for d in doc.get_all_children():
+		if _can_insert_in_bulk(d):
+			rows_in_bulk.setdefault(d.doctype, []).append(d)
+		else:
+			d.db_insert()
+
+	for rows in rows_in_bulk.values():
+		db_insert_in_bulk(rows)
+
+
+def _can_insert_in_bulk(row: Document) -> bool:
+	controller = type(row)
+	return controller.insert_in_bulk and controller.db_insert is Document.db_insert
+
+
+def db_insert_in_bulk(rows: list[Document]) -> None:
+	if len(rows) < BULK_INSERT_MIN_ROWS or frappe.db.auto_commit_on_many_writes:
+		for row in rows:
+			row.db_insert()
+		return
+
+	for row in rows:
+		row._set_name_and_owner_for_insert()
+
+	transaction_writes = frappe.db.transaction_writes
+	frappe.db.savepoint(BULK_INSERT_SAVEPOINT)
+	try:
+		_insert_rows(rows)
+	except Exception as e:
+		if not (frappe.db.is_primary_key_violation(e) or frappe.db.is_unique_key_violation(e)):
+			raise
+
+		frappe.db.rollback(save_point=BULK_INSERT_SAVEPOINT)
+		frappe.db.release_savepoint(BULK_INSERT_SAVEPOINT)
+		frappe.db.transaction_writes = transaction_writes
+		for row in rows:
+			row.db_insert()
+		return
+
+	frappe.db.release_savepoint(BULK_INSERT_SAVEPOINT)
+	for row in rows:
+		row.set("__islocal", False)
+
+
+def _insert_rows(rows: list[Document]) -> None:
+	values = [row.get_valid_dict(convert_dates_to_str=True, ignore_virtual=True) for row in rows]
+	columns = list(values[0])
+	frappe.db.bulk_insert(
+		rows[0].doctype, columns, [[row_values[column] for column in columns] for row_values in values]
+	)
+
+
 def _document_values_generator(
 	documents: Iterable["Document"],
 	columns: list[str],
@@ -3709,9 +3923,11 @@ def _document_values_generator(
 		yield tuple(doc_values.get(col) for col in columns)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unlock_document(doctype: str, name: str):
-	frappe.get_lazy_doc(doctype, name).unlock()
+	doc = frappe.get_lazy_doc(doctype, name)
+	doc.check_permission("write")
+	doc.unlock()
 	frappe.msgprint(frappe._("Document Unlocked"), alert=True)
 
 
@@ -3933,19 +4149,49 @@ def get_document_cache_key(doctype: str, name: str):
 	return f"document_cache::{doctype}::{name}"
 
 
+def _flush_pending_document_cache_clears() -> None:
+	pending = getattr(frappe.db, "_pending_doc_cache_clears", None)
+	if not pending:
+		return
+	frappe.db._pending_doc_cache_clears = set()
+	exact_keys = []
+	first_error: Exception | None = None
+	for doctype, name in pending:
+		if name is not None:
+			exact_keys.append(get_document_cache_key(doctype, name))
+		else:
+			try:
+				frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+			except Exception as e:
+				if first_error is None:
+					first_error = e
+				else:
+					frappe.logger().error(f"Error clearing document cache for {doctype}", exc_info=True)
+	if exact_keys:
+		try:
+			frappe.cache.delete_value(exact_keys)
+		except Exception as e:
+			if first_error is None:
+				first_error = e
+			else:
+				frappe.logger().error("Error clearing document cache keys", exc_info=True)
+	if first_error is not None:
+		raise first_error
+
+
 def clear_document_cache(doctype: str, name: str | None = None) -> None:
+	from frappe.cache_manager import defer_unique_cache_clear
+
 	frappe.db.value_cache.pop(doctype, None)
 
-	def clear_in_redis():
-		if name is not None:
-			frappe.cache.delete_value(get_document_cache_key(doctype, name))
-		else:
-			frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
+	if name is not None:
+		frappe.cache.delete_value(get_document_cache_key(doctype, name))
+	else:
+		frappe.cache.delete_keys(get_document_cache_key(doctype, ""))
 
-	clear_in_redis()
-	if hasattr(frappe.db, "after_commit"):
-		frappe.db.after_commit.add(clear_in_redis)
-		frappe.db.after_rollback.add(clear_in_redis)
+	defer_unique_cache_clear(
+		"_pending_doc_cache_clears", (doctype, name), _flush_pending_document_cache_clears
+	)
 
 	if doctype == "System Settings" and hasattr(frappe.local, "system_settings"):
 		delattr(frappe.local, "system_settings")
