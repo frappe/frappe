@@ -35,6 +35,9 @@ class PDFTransformer:
 				return self._encrypt_raw(body)
 			return body
 
+		body = PdfWriter(clone_from=body)
+		header = header and PdfWriter(clone_from=header)
+
 		body_height = body.pages[0].mediabox.top
 		body_transform = header_height = footer_height = 0
 

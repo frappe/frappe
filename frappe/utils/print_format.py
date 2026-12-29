@@ -297,7 +297,7 @@ def _download_multi_pdf(
 			try:
 				first_page = len(pdf_writer.pages)
 				pdf_writer = print_into_writer(doctype, ss)
-				pdf_writer.add_outline_item(str(ss), first_page)
+				pdf_writer.add_outline_item(title=str(ss), page_number=first_page)
 			except frappe.PermissionError as e:
 				publish_failure(task_id, e)
 				raise
@@ -334,7 +334,7 @@ def _download_multi_pdf(
 				try:
 					first_page = len(pdf_writer.pages)
 					pdf_writer = print_into_writer(doctype_name, doc_name)
-					pdf_writer.add_outline_item(str(doc_name), first_page)
+					pdf_writer.add_outline_item(title=str(doc_name), page_number=first_page)
 				except frappe.PermissionError as e:
 					publish_failure(task_id, e)
 					raise
