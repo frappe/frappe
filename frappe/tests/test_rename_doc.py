@@ -174,54 +174,6 @@ class TestRenameDoc(IntegrationTestCase):
 
 		self.assertEqual(merged_todo_doc.priority, second_todo_doc.priority)
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-	def test_merge_after_assignment_is_removed(self):
-		user = "test@example.com"
-		with self.set_user(user):
-			unassigned, assigned = (
-				frappe.get_doc(doctype=self.test_doctype, description="merge").insert().name for _ in range(2)
-			)
-			for name in (unassigned, assigned):
-				assign_to.add({"doctype": self.test_doctype, "name": name, "assign_to": [user]})
-			assign_to.remove(self.test_doctype, unassigned, user)
-
-			frappe.rename_doc(self.test_doctype, unassigned, assigned, merge=True, force=True)
-
-		self.assertFalse(frappe.db.exists(self.test_doctype, unassigned))
-		self.assertEqual(
-			frappe.parse_json(frappe.db.get_value(self.test_doctype, assigned, "_assign")), [user]
-		)
-
-=======
->>>>>>> 0f2ae7b (test: remove the merge test)
-	def test_merge_is_stopped_when_both_docs_have_a_unique_link(self):
-		link = {
-			"label": "Task",
-			"fieldname": "task",
-			"fieldtype": "Link",
-			"options": self.test_doctype,
-			"unique": 1,
-		}
-		linked_doctype = new_doctype(fields=[link]).insert().name
-		source, target = (
-			frappe.get_doc(doctype=self.test_doctype, description="merge").insert().name for _ in range(2)
-		)
-		source_link = frappe.get_doc(doctype=linked_doctype, task=source).insert()
-		target_link = frappe.get_doc(doctype=linked_doctype, task=target).insert()
-
-		frappe.db.savepoint("before_merge")
-		with self.assertRaisesRegex(frappe.DuplicateEntryError, f"{linked_doctype}.*task"):
-			frappe.rename_doc(self.test_doctype, source, target, merge=True, force=True)
-		frappe.db.rollback(save_point="before_merge")
-		self.assertEqual(frappe.db.get_value(linked_doctype, source_link.name, "task"), source)
-
-		target_link.delete()
-		frappe.rename_doc(self.test_doctype, source, target, merge=True, force=True)
-		self.assertEqual(frappe.db.get_value(linked_doctype, source_link.name, "task"), target)
-
->>>>>>> 8250ed7 (fix: allow merging documents after their assignment is removed)
 	def test_rename_controllers(self):
 		"""Rename doctypes with controller code paths"""
 		# check if module exists exists;
