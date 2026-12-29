@@ -44,15 +44,15 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "Imported",
-   "description": "<code>Imported</code> tools are loaded from a Python module by path. <code>Script</code> tools store code in the database and run it in a <code>safe_exec</code> sandbox. <code>Server</code> tools are extension tools the flow server loaded, mirrored here by the app.",
+   "default": "Script",
+   "description": "<code>Imported</code> tools come from an app's code. <code>Script</code> tools store code in the database and run it in a <code>safe_exec</code> sandbox.",
    "fieldname": "type",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Type",
-   "options": "Script\nImported\nServer",
-   "read_only_depends_on": "eval:doc.is_system_generated",
+   "options": "Script\nImported",
+   "read_only": 1,
    "reqd": 1
   },
   {
@@ -69,7 +69,6 @@
    "read_only_depends_on": "eval:doc.is_system_generated"
   },
   {
-   "depends_on": "eval:doc.type !== 'Server'",
    "description": "Run each call in a background job, so a slow tool doesn't hold a web worker.",
    "fieldname": "background",
    "fieldtype": "Check",
@@ -115,7 +114,7 @@
    "fieldtype": "Data",
    "label": "Import Path",
    "mandatory_depends_on": "eval:doc.type === 'Imported'",
-   "read_only_depends_on": "eval:doc.is_system_generated"
+   "read_only": 1
   },
   {
    "depends_on": "eval:doc.type === 'Script'",
@@ -129,7 +128,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-27 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Tool",
