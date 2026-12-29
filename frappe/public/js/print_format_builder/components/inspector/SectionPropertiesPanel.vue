@@ -99,6 +99,11 @@
 					:model-value="!!selected_section.keep_together"
 					@update:model-value="(v) => set('keep_together', v, false)"
 				/>
+				<ToggleRow
+					:label="__('Page break after')"
+					:model-value="!!selected_section.page_break"
+					@update:model-value="(v) => set('page_break', v, false)"
+				/>
 			</InspectorSection>
 
 			<InspectorSection :label="__('Custom CSS')" :init-open="false" :padded="false">

@@ -436,7 +436,7 @@ test.describe("Print Format Builder — create flow", () => {
 		await inspector.locator(".pfb-col-row button[title='Column settings']").click();
 		await expect(inspector.locator(".pfb-col-editor")).toContainText("Width");
 		await expect(inspector.locator(".pfb-col-editor")).toContainText("Align");
-		await expect(inspector.locator(".pfb-col-editor")).toContainText("Colour");
+		await expect(inspector.locator(".pfb-col-editor")).toContainText("Color");
 	});
 
 	test("slash in a custom table column inserts a field chip", async ({ page, api }) => {
