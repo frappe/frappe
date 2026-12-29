@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 import frappe
@@ -19,6 +20,8 @@ def sendmail_to_system_managers(subject, content):
 @frappe.whitelist(methods=["GET", "POST"])
 def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list | None = None) -> list[dict]:
 	"""Return email ids for a multiselect field."""
+	from frappe.desk.notifications import get_list_unless_timed_out
+
 	if extra_filters:
 		extra_filters = frappe.parse_json(extra_filters)
 
@@ -29,14 +32,27 @@ def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list 
 		filters.extend(extra_filters)
 
 	fields = ["first_name", "middle_name", "last_name", "company_name"]
-	contacts = frappe.get_list(
+	search = partial(
+		get_list_unless_timed_out,
+		frappe.get_list,
 		"Contact",
 		fields=["full_name", "`tabContact Email`.email_id"],
 		filters=filters,
-		or_filters=[[field, "like", f"%{txt}%"] for field in fields]
-		+ [["Contact Email", "email_id", "like", f"%{txt}%"]],
 		limit_page_length=page_length,
+		order_by=None,
 	)
+	contacts = []
+	with frappe.db.execution_timeout(1):
+		# the first two can use an index, the last scans every contact
+		for or_filters in (
+			[["Contact Email", "email_id", "like", f"{txt}%"]],
+			[["name", "like", f"{txt}%"]],
+			[[field, "like", f"%{txt}%"] for field in fields]
+			+ [["Contact Email", "email_id", "like", f"%{txt}%"]],
+		):
+			contacts = search(or_filters=or_filters) or contacts
+			if contacts and len(contacts) == page_length:
+				break
 
 	# The multiselect field will store the `label` as the selected value.
 	# The `value` is just used as a unique key to distinguish between the options.

@@ -795,7 +795,7 @@ frappe.views.CommunicationComposer = class {
 
 	setup_multiselect_queries() {
 		["recipients", "cc", "bcc"].forEach((field) => {
-			this.dialog.fields_dict[field].get_data = () => {
+			this.dialog.fields_dict[field].get_data = frappe.utils.debounce(() => {
 				const control = this.dialog.fields_dict[field];
 				const txt = (control.$input?.val() || "").trim();
 				const args = { txt };
@@ -811,6 +811,8 @@ frappe.views.CommunicationComposer = class {
 					method: "frappe.email.get_contact_list",
 					args: args,
 					callback: (r) => {
+						if (txt !== (control.$input?.val() || "").trim()) return;
+
 						const added = new Set(
 							["recipients", "cc", "bcc"].flatMap((name) =>
 								(this.dialog.fields_dict[name].rows || []).map((row) =>
@@ -823,7 +825,7 @@ frappe.views.CommunicationComposer = class {
 						);
 					},
 				});
-			};
+			}, 300);
 		});
 	}
 
