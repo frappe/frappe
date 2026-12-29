@@ -344,7 +344,7 @@ class TestToolCallback(IntegrationTestCase):
 			patch.object(frappe.db, "commit", side_effect=frappe.db.after_commit.run),
 		):
 			self.call("whoami")
-		self.assertEqual(users, [self.owner])
+		self.assertEqual(users, [OWNER])
 		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_a_background_tool_is_queued_and_its_job_posts_the_result(self):
