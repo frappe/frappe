@@ -54,11 +54,15 @@
 							:title="element.fieldname"
 							@click="add_to_layout(element)"
 						>
-							<span class="pfb-field-label">{{
-								element.matched_column
-									? `${element.label} › ${element.matched_column}`
-									: element.label
-							}}</span>
+							<span
+								class="pfb-field-label"
+								:class="{ 'pfb-field-label--match': element.matched_column }"
+								>{{
+									element.matched_column
+										? `${element.label} › ${element.matched_column}`
+										: element.label
+								}}</span
+							>
 							<span class="pfb-field-type">{{ element.fieldtype }}</span>
 						</div>
 					</template>
@@ -963,6 +967,10 @@ function handle_slash_key(e) {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-weight: var(--weight-regular);
+}
+
+.pfb-field-label--match {
+	white-space: normal;
 }
 
 .pfb-field-type {
