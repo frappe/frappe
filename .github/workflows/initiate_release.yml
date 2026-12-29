@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
@@ -20,17 +20,42 @@ jobs:
       fail-fast: false
       matrix:
         version: ["15", "16"]
+    concurrency:
+      group: weekly-release-${{ matrix.version }}
 
     steps:
-      - uses: octokit/request-action@02f5e7c637a73a3b12ed81015fa7fb5f11cc5d7d # v2.x
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          route: POST /repos/{owner}/{repo}/pulls
-          owner: frappe
-          repo: frappe
-          title: |-
-            "chore: release v${{ matrix.version }}"
-          body: "Automated weekly release."
-          base: version-${{ matrix.version }}
-          head: version-${{ matrix.version }}-hotfix
+          ref: version-${{ matrix.version }}-hotfix
+          fetch-depth: 0
+      - name: Open release pull request
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          base="version-$VERSION"
+          head="release/version-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-edit "origin/$base"
+
+          last=$(git describe --tags --abbrev=0 --match "v$VERSION.*" "origin/$base")
+          if git diff --quiet "$last" HEAD; then
+            echo "Nothing to release since $last"
+            exit 0
+          fi
+
+          IFS=. read -r major minor patch <<< "${last#v}"
+          if git log --format=%s "$last..HEAD" | grep -E '^feat(\([^)]*\))?:' > /dev/null; then
+            next="$major.$((minor + 1)).0"
+          else
+            next="$major.$minor.$((patch + 1))"
+          fi
+
+          sed -i -E "s/^__version__ = .*/__version__ = \"$next\"/" frappe/__init__.py
+          git commit -am "chore(release): bump version to $next"
+          git push --force origin "HEAD:refs/heads/$head"
+
+          if [ "$(gh pr list --base "$base" --head "$head" --state open --json number --jq length)" = "0" ]; then
+            gh pr create --base "$base" --head "$head" --title "chore: release v$VERSION" --body "Automated weekly release."
+          fi
