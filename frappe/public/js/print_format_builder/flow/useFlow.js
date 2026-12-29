@@ -97,15 +97,7 @@ export function useFlow({
 		adopt_draft,
 	}));
 
-	function snapshot() {
-		const settings = Object.fromEntries(
-			SETTINGS.map((key) => [key, print_format.value[key] ?? null])
-		);
-		return { ...settings, layout: serialize_layout(clone_plain(layout.value)) };
-	}
-
 	function read() {
-		const { layout: saved_layout, ...settings } = snapshot();
 		return {
 			name: print_format.value.name,
 			doc_type: print_format.value.doc_type,
@@ -114,8 +106,10 @@ export function useFlow({
 			blocks: Object.fromEntries(
 				list_blocks(layout.value, meta.value.name).map(({ path, label }) => [path, label])
 			),
-			settings,
-			layout: saved_layout,
+			settings: Object.fromEntries(
+				SETTINGS.map((key) => [key, print_format.value[key] ?? null])
+			),
+			layout: serialize_layout(clone_plain(layout.value)),
 			to_change_it: HOW_TO_CHANGE,
 		};
 	}

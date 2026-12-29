@@ -393,7 +393,6 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	return {
-		session,
 		turns,
 		partial,
 		running,
