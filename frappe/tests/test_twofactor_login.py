@@ -63,7 +63,7 @@ class TestTwoFactorLogin(FrappeTestCase):
 		self.assert_logged_in(response)
 
 	def test_pending_login_runs_no_cmd(self):
-		frappe.client_cache.delete_value("installed_app_modules")
+		frappe.cache.delete_value("installed_app_modules")
 		response = self.post_login(
 			{"usr": self.user, "pwd": self.password, "cmd": "frappe.auth.get_logged_user"}
 		)
