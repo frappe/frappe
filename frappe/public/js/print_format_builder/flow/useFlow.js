@@ -5,6 +5,7 @@ import { list_blocks } from "./blocks";
 import { block_ideas, format_ideas } from "./ideas";
 import { call_until_answered } from "./retry";
 
+const LOAD_TIMEOUT = 60_000;
 const SETTINGS = [
 	"font",
 	"font_size",
@@ -134,7 +135,7 @@ export function useFlow({
 	}
 
 	async function load_draft() {
-		const { draft_data, modified } = await call_until_answered({
+		const request = {
 			method: "frappe.client.get_value",
 			type: "GET",
 			args: {
@@ -142,7 +143,12 @@ export function useFlow({
 				filters: print_format.value.name,
 				fieldname: ["draft_data", "modified"],
 			},
-		});
+		};
+		const give_up_at = Date.now() + LOAD_TIMEOUT;
+		const { draft_data, modified } = await call_until_answered(
+			request,
+			() => Date.now() < give_up_at
+		);
 		const { format_data, ...settings } = JSON.parse(draft_data);
 		const new_layout = JSON.parse(format_data);
 		add_default_columns(new_layout, meta.value);
