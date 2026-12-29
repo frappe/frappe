@@ -11,6 +11,7 @@ import pytz
 from bs4 import BeautifulSoup
 
 import frappe
+from frappe.core.utils import html_to_plain_text
 from frappe.email.doctype.email_queue.email_queue import SendMailContext, get_email_retry_limit, send_now
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_to_date, get_system_timezone, now_datetime
@@ -330,6 +331,23 @@ class TestEmailQueue(FrappeTestCase):
 
 		self.assertIn("Mumbai,", html_words)
 		self.assertEqual([word for word in text.split() if "://" not in word], html_words)
+
+	def test_plain_text_keeps_contact_addresses_and_image_descriptions(self):
+		for html, text in (
+			('<a href="mailto:jane@example.com">Email Jane</a>', "Email Jane (jane@example.com)"),
+			('<a href="mailto:jane@example.com">jane@example.com</a>', "jane@example.com"),
+			(
+				'<a href="mailto:jane@example.com?subject=Hello">Email Jane</a>',
+				"Email Jane (jane@example.com)",
+			),
+			('<a href="tel:+911234567890">Call us</a>', "Call us (+911234567890)"),
+			('<a href="javascript:void(0)">Open</a>', "Open"),
+			('<img src="cid:logo" alt="Example logo">', "Example logo"),
+			('<img src="data:image/png;base64,iVBORw0KGgo=" alt="Chart">', "Chart"),
+			('<p>Logo: <img src="cid:logo"></p>', "Logo:"),
+		):
+			with self.subTest(html=html):
+				self.assertEqual(html_to_plain_text(html), text)
 
 	def get_sent_parts(self, brand_logo=None, message="<p>Hello</p>", **kwargs):
 		"""Return the decoded plain-text and HTML parts of a message sent to customer@example.com."""
