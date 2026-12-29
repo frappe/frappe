@@ -3,6 +3,8 @@
 
 import json
 import os
+import shutil
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
@@ -48,6 +50,23 @@ class TestPackage(FrappeTestCase):
 			self.assertEqual(doctype["doctype"], "DocType")
 			self.assertEqual(doctype["name"], "Test DocType for Package")
 			self.assertEqual(doctype["fields"][0]["fieldname"], "test_field")
+
+	def test_release_exports_only_custom_modules(self):
+		package = self.make_package("test-app-module-package")
+		frappe.db.set_value("Module Def", "Geo", "package", package.name)
+
+		with patch("frappe.core.doctype.package_release.package_release.export_doc") as export_doc:
+			self.make_release(package)
+		export_doc.assert_not_called()
+
+	def make_package(self, package_name):
+		self.addCleanup(shutil.rmtree, frappe.get_site_path("packages", package_name), True)
+		return frappe.get_doc(doctype="Package", name=package_name, package_name=package_name).insert()
+
+	def make_release(self, package):
+		release = frappe.get_doc(doctype="Package Release", package=package.name, publish=1).insert()
+		self.addCleanup(os.remove, frappe.get_site_path("public", release.path.lstrip("/")))
+		return release
 
 
 def make_test_package():
