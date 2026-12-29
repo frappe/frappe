@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Flow Agent", {
 	async refresh(frm) {
+		if (frappe.boot.flow_turned_off) return;
 		const { message } = await frappe.call({
 			method: "frappe.flow.doctype.flow_tool.flow_tool.unavailable_tools",
 			type: "GET",

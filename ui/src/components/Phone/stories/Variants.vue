@@ -6,5 +6,6 @@ import { Phone } from "../index";
 	<div class="flex w-full max-w-sm flex-col gap-3">
 		<Phone variant="subtle" placeholder="Subtle" />
 		<Phone variant="outline" placeholder="Outline" />
+		<Phone variant="ghost" placeholder="Ghost" />
 	</div>
 </template>

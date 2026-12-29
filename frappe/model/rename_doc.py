@@ -235,8 +235,8 @@ def rename_doc(
 
 
 def update_assignments(old: str, new: str, doctype: str) -> None:
-	old_assignments = frappe.parse_json(frappe.db.get_value(doctype, old, "_assign")) or []
-	new_assignments = frappe.parse_json(frappe.db.get_value(doctype, new, "_assign")) or []
+	old_assignments = frappe.parse_json(frappe.db.get_value(doctype, old, "_assign") or "[]")
+	new_assignments = frappe.parse_json(frappe.db.get_value(doctype, new, "_assign") or "[]")
 	common_assignments = list(set(old_assignments).intersection(new_assignments))
 
 	for user in common_assignments:
@@ -455,7 +455,17 @@ def update_link_field_values(link_fields: list[dict], old: str, new: str, doctyp
 
 			# when a document with autoincrement naming is renamed, the old and new values are int
 			# but link field values are always stored as varchar, so casting the values to string
-			frappe.db.set_value(parent, {docfield: cstr(old)}, docfield, cstr(new), update_modified=False)
+			try:
+				frappe.db.set_value(parent, {docfield: cstr(old)}, docfield, cstr(new), update_modified=False)
+			except Exception as e:
+				if not frappe.db.is_unique_key_violation(e):
+					raise
+				frappe.throw(
+					_(
+						"Cannot replace {0} with {1} in {2} (field {3}) because a matching record for {1} already exists. Delete one of the two records and try again."
+					).format(bold(old), bold(new), bold(_(parent)), bold(docfield)),
+					frappe.DuplicateEntryError,
+				)
 
 		# update cached link_fields as per new
 		if doctype == "DocType" and field["parent"] == old:

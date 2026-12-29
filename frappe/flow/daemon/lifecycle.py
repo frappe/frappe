@@ -5,7 +5,6 @@
 
 Bench-wide state: <bench>/sites/flow-server/. Each site's secret: <site>/site_config.json.
 Each site's sessions: <site>/private/flow/.
-Extensions an admin adds by hand: <site>/private/flow/extensions/, loaded by the daemon for that site.
 Runtime files: <bench>/flow-server/. Logs: the bench's logs directory.
 """
 
@@ -25,14 +24,12 @@ import click
 
 import frappe
 from frappe.flow.daemon.client import DaemonClient, DaemonError
-from frappe.flow.doctype.flow_tool.flow_tool import sync_server_tools
 from frappe.installer import update_site_config
 from frappe.utils import get_bench_path
 from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 
 START_TIMEOUT = 30
-EXTENSIONS_DIR = "extensions"
 STOP_TIMEOUT = 5
 UMASK = 0o077  # session transcripts and the socket are the bench user's alone
 LOCK = "flow_server"
@@ -65,14 +62,12 @@ INHERITED_ENV = (
 def after_install() -> None:
 	provision_site()
 	_run_or_warn(ensure_running)
-	_run_or_warn(sync_server_tools)
 
 
 def after_migrate() -> None:
-	"""Restarts so `bench update` ships new daemon code, then mirrors its extension tools."""
+	"""Restarts so `bench update` ships new daemon code."""
 	provision_site()
 	_run_or_warn(_restart_if_needed)
-	_run_or_warn(sync_server_tools)
 
 
 def _restart_if_needed() -> None:
@@ -102,11 +97,6 @@ def provision_site() -> None:
 def session_root() -> Path:
 	"""The site's public files folder, which sessions use as their cwd."""
 	return Path(frappe.get_site_path("public", "files")).resolve()
-
-
-def site_extensions_dir() -> Path:
-	"""Extensions an admin adds over SSH; the daemon loads the folder for this site at start."""
-	return site_data_dir() / EXTENSIONS_DIR
 
 
 def site_data_dir() -> Path:
@@ -248,7 +238,6 @@ def _prepare() -> tuple[list[str], dict[str, str]]:
 	runtime_dir().mkdir(parents=True, exist_ok=True)
 	env = {name: os.environ[name] for name in INHERITED_ENV if name in os.environ}
 	env["FLOW_TENANTS"] = json.dumps(tenant_template())
-	# extension tools pass the daemon's cap on their own
 	env["FLOW_POLICY"] = json.dumps(
 		{"tool_allowlist": ["read", "grep", "subagent", "web_fetch", "web_search"]}
 	)
@@ -276,7 +265,6 @@ def tenant_template() -> dict:
 		# Frappe serves the site this header names
 		"callback_headers": {"X-Frappe-Site-Name": "{site}"},
 		"data_dir": str(site / "private" / "flow"),
-		"extensions": [str(site / "private" / "flow" / EXTENSIONS_DIR)],
 	}
 
 
@@ -366,22 +354,6 @@ def _redis_url() -> str | None:
 	socketio process also reads, so one bus serves every site's relay."""
 	conf = frappe.get_common_site_config()
 	return conf.flow_redis_url or conf.redis_queue
-
-
-def extension_tools(folders: list[Path]) -> list[dict]:
-	"""The tools the daemon would load from `folders`, listed by the harness without serving."""
-	if not folders:
-		return []
-	proc = subprocess.run(
-		[str(_flow_bin()), "extension-tools", *(str(folder) for folder in folders)],
-		capture_output=True,
-		text=True,
-	)
-	if proc.stderr.strip():
-		click.secho(proc.stderr.strip(), fg="yellow")
-	if proc.returncode != 0:
-		raise RuntimeError("flow extension-tools failed; see the messages above")
-	return json.loads(proc.stdout)["tools"]
 
 
 def _is_daemon(pid: int) -> bool:

@@ -32,6 +32,7 @@ from frappe.utils import cint, date_diff, datetime, today
 from frappe.utils.ip_network import get_client_ip
 from frappe.utils.password import (
 	MAX_PASSWORD_SIZE,
+	check_api_secret,
 	check_password,
 	get_decrypted_password,
 	validate_password_size,
@@ -833,8 +834,12 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 	if not docname:
 		reject_api_key_auth("invalid API key")
 	form_dict = frappe.local.form_dict
-	doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
-	if doc_secret and hmac.compare_digest(api_secret.encode(), doc_secret.encode()):
+	if doctype == "User":
+		is_valid_secret = check_api_secret(docname, api_secret)
+	else:
+		doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
+		is_valid_secret = doc_secret and hmac.compare_digest(api_secret.encode(), doc_secret.encode())
+	if is_valid_secret:
 		if doctype == "User":
 			user = frappe.db.get_value(doctype="User", filters={"api_key": api_key}, fieldname=["name"])
 		else:
