@@ -71,7 +71,7 @@ watch(
 	margin-bottom: 0;
 }
 .pfb-insp-color-refusal {
-	padding-top: 4px;
+	padding-top: var(--spacing);
 	color: var(--ink-red-7);
 	overflow-wrap: anywhere;
 }
