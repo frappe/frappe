@@ -59,7 +59,7 @@
 	{%- elif doc.meta.is_submittable and doc.docstatus == 2 -%}
 	<div document-status="cancelled"><h4>{{ _("CANCELLED") }}</h4></div>
 	{%- endif -%}
-	{%- set own_css = (print_format.css or '') ~ (print_style.css or '' if print_style and not print_style.standard else '') -%}
+	{%- set own_css = (print_format.css or '') ~ (print_style.css or '' if print_style and not print_style.standard else '') ~ (letterhead.custom_css or '' if letterhead else '') -%}
 	{% for section in layout.sections %}
 	{%- if not section.get('_hidden') -%}
 	{#- Skip labelled sections where every data field is empty -#}
