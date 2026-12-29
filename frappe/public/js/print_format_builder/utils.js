@@ -717,7 +717,7 @@ export function text_field_paths(text, meta) {
 }
 
 export function opens_field_menu(text) {
-	return /(^|[\s(])\/$/.test(text);
+	return /(?<![\p{L}\p{M}\p{N}]|https?:\/?)\/$/iu.test(text);
 }
 
 export function value_field_opts(fields) {
