@@ -385,6 +385,8 @@ function remove_column(index) {
 .print-format-section-container.pfb-layer-hover > .print-format-section,
 .print-format-section-container:hover:not(:has(.field--preview:hover, .field--chip:hover))
 	> .print-format-section {
+	position: relative;
+	z-index: 1;
 	outline: var(--pfb-ring);
 }
 
