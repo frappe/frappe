@@ -15,7 +15,7 @@ permissions:
 jobs:
   test:
     name: Patch
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     services:
@@ -121,7 +121,7 @@ jobs:
         if: ${{ steps.check-build.outputs.build == 'strawberry' }}
         run: |
           cd ~/frappe-bench/
-          wget https://frappeframework.com/files/v13-frappe.sql.gz
+          wget https://docs.frappe.io/files/v13-frappe.sql.gz
           bench --site test_site --force restore ~/frappe-bench/v13-frappe.sql.gz
 
           source env/bin/activate

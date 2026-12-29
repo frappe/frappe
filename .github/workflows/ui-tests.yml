@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     strategy:
@@ -153,9 +153,10 @@ jobs:
         if: ${{ steps.check-build.outputs.build == 'strawberry' }}
         run: |
           cd ~/frappe-bench/
-          bench --site test_site run-ui-tests frappe --headless -- --record
+          bench --site test_site run-ui-tests frappe --headless -- --record --browser electron
         env:
           CYPRESS_RECORD_KEY: 4a48f41c-11b3-425b-aa88-c58048fa69eb
+          YARN_IGNORE_ENGINES: true
 
       - name: Show bench console if tests failed
         if: ${{ failure() }}
