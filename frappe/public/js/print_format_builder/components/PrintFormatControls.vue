@@ -368,7 +368,7 @@ import {
 } from "../utils";
 import BlockCard from "./BlockCard.vue";
 import EmptyState from "./EmptyState.vue";
-import { column_of, zone_label as zone_label_of, zone_of, zones } from "../layout";
+import { column_of, new_section, zone_label as zone_label_of, zone_of, zones } from "../layout";
 import { field_menu_options, section_menu_options } from "../composables/useNodeMenu";
 import { computed, onMounted, onUnmounted, nextTick, ref, watch, inject } from "vue";
 
@@ -712,17 +712,15 @@ let snippet_groups = computed(() =>
 	}))
 );
 
-function new_section() {
-	return { label: "", columns: [{ label: "", fields: [] }] };
-}
-
 function clone_section_block(block) {
-	return block.fieldname === "page_break" ? clone_as_section() : new_section();
+	return block.fieldname === "page_break"
+		? clone_as_section()
+		: new_section(layout.value.sections.length);
 }
 
 function add_section_block(block) {
 	if (!layout.value) return;
-	store.insert_section(block.fieldname === "page_break" ? clone_as_section() : new_section());
+	store.insert_section(clone_section_block(block));
 }
 
 // ── computed: field groups (by section break labels) ────────

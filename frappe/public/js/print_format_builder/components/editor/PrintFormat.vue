@@ -91,6 +91,7 @@ import LetterHeadZoneEditor from "../letterhead/LetterHeadZoneEditor.vue";
 import PrintFormatSection from "./PrintFormatSection.vue";
 import SectionInsert from "./SectionInsert.vue";
 import { useSectionInsert } from "../../composables/useSectionInsert";
+import { new_section } from "../../layout";
 import { DRAG_OPTIONS, setDragging, field_uid } from "../../utils";
 import { computed, inject, watch, nextTick, onMounted, onUnmounted, ref } from "vue";
 
@@ -176,10 +177,7 @@ const { insert_at, insert_props, on_mousemove } = useSectionInsert(store);
 
 function add_section_at(index) {
 	insert_at.value = null;
-	layout.value.sections.splice(index, 0, {
-		label: "",
-		columns: [{ label: "", fields: [] }],
-	});
+	layout.value.sections.splice(index, 0, new_section(index));
 }
 
 function on_section_add(evt) {
