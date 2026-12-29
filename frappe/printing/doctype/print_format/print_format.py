@@ -2,7 +2,7 @@
 # License: MIT. See LICENSE
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import frappe
 import frappe.utils
@@ -10,6 +10,7 @@ from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
 from frappe.model.document import Document
 from frappe.printing.layout import iter_fields, iter_nodes, iter_zones
+from frappe.utils import create_batch
 from frappe.utils.jinja import validate_template
 
 #: The fields the builder may hold in `draft_data`. Everything the builder can edit
@@ -93,6 +94,7 @@ class PrintFormat(Document):
 		raw_printing: DF.Check
 		report: DF.Link | None
 		roles: DF.TableMultiSelect[HasRole]
+		save_pdf_on_submit: DF.Check
 		show_label_colon: DF.Check
 		show_section_headings: DF.Check
 		standard: DF.Literal["No", "Yes"]
@@ -145,14 +147,6 @@ class PrintFormat(Document):
 	def validate(self):
 		from frappe.utils.print_utils import get_pdf_generators, resolve_pdf_generator
 
-		known = get_pdf_generators()
-		if not self.pdf_generator:
-			generator = resolve_pdf_generator(self)
-			if generator in known:
-				self.pdf_generator = generator
-		elif self.pdf_generator not in known:
-			self.pdf_generator = "chrome"
-
 		if (
 			self.standard == "Yes"
 			and not frappe.local.conf.get("developer_mode")
@@ -160,7 +154,15 @@ class PrintFormat(Document):
 			and not frappe.flags.in_install
 			and not frappe.in_test
 		):
-			frappe.throw(frappe._("Standard Print Format cannot be updated"))
+			self.validate_standard_format_changes()
+		else:
+			known = get_pdf_generators()
+			if not self.pdf_generator:
+				generator = resolve_pdf_generator(self)
+				if generator in known:
+					self.pdf_generator = generator
+			elif self.pdf_generator not in known:
+				self.pdf_generator = "chrome"
 
 		# old_doc_type is required for clearing item cache
 		self.old_doc_type = frappe.db.get_value("Print Format", self.name, "doc_type")
@@ -190,8 +192,50 @@ class PrintFormat(Document):
 
 		self.validate_colors()
 		self.validate_conditions()
+		if self.has_value_changed("format_data"):
+			self.validate_templates()
 		self.validate_typst_renderer()
 		self.validate_plutoprint_renderer()
+		self.validate_save_pdf_on_submit()
+
+	def validate_save_pdf_on_submit(self):
+		if not self.get("save_pdf_on_submit") or self.disabled:
+			return
+
+		label = frappe.bold(self.meta.get_translated_label("save_pdf_on_submit"))
+		if self.print_format_for == "Report" or self.raw_printing or self.print_format_type == "JS":
+			message = _("Clear {0}. Report, raw printing and JS formats have no PDF to save.").format(label)
+		elif (meta := frappe.get_meta(self.doc_type)) and (not meta.is_submittable or meta.is_virtual):
+			message = _(
+				"Clear {0}. Only documents that can be submitted and are not virtual save a PDF."
+			).format(label)
+		elif self.roles:
+			message = _(
+				"Clear {0} or remove the roles. Anyone who can read the document could open the saved PDF."
+			).format(label)
+		else:
+			return
+		frappe.throw(message, title=_("PDF cannot be saved on submit"))
+
+	def validate_standard_format_changes(self):
+		from frappe.modules.import_file import ignore_values
+
+		def app_values(doc):
+			values = doc.as_dict(
+				no_default_fields=True,
+				convert_dates_to_str=True,
+				no_child_table_fields=True,
+				no_private_properties=True,
+			)
+			for fieldname in ignore_values.get(self.doctype, ()):
+				values.pop(fieldname, None)
+			return values
+
+		before = self.get_doc_before_save()
+		if not before or app_values(self) != app_values(before):
+			frappe.throw(_("Standard Print Format cannot be updated"))
+
+		self.modified = frappe.utils.get_datetime(before.modified) + timedelta(microseconds=1)
 
 	def validate_paper_size(self):
 		if self.paper_size != "Custom" or self.print_format_builder_beta or self.raw_printing:
@@ -330,6 +374,33 @@ class PrintFormat(Document):
 					title=_("Invalid Condition"),
 				)
 
+	def validate_templates(self):
+		"""Refuse a layout whose Jinja cannot compile, since every print would fail."""
+		from jinja2 import TemplateSyntaxError
+
+		from frappe.utils.jinja import get_jenv
+
+		try:
+			layout = frappe.parse_json(self.format_data) if self.format_data else None
+		except ValueError:
+			return
+		if not isinstance(layout, dict):
+			return
+
+		jenv = get_jenv()
+		for where, template in _iter_templates(layout):
+			try:
+				jenv.from_string(template)
+			except TemplateSyntaxError as e:
+				frappe.throw(
+					_("{0} has a mistake on line {1}: {2}").format(
+						frappe.bold(frappe.utils.escape_html(where)),
+						e.lineno,
+						frappe.utils.escape_html(e.message),
+					),
+					title=_("Invalid Template"),
+				)
+
 	def validate_colors(self):
 		for fieldname in ("label_color", "value_color"):
 			value = self.get(fieldname)
@@ -346,8 +417,25 @@ class PrintFormat(Document):
 		if self.doc_type:
 			frappe.clear_cache(doctype=self.doc_type)
 
+		before = self.get_doc_before_save()
+		if self.get("save_pdf_on_submit") and (not before or before.get("save_pdf_on_submit")):
+			self.end_stored_prints(keep_doctype=self.doc_type)
+		else:
+			self.end_stored_prints()
+
 		self.export_doc()
 		self.clear_default_print_format_if_disabled()
+
+	def end_stored_prints(self, keep_doctype: str | None = None) -> None:
+		# a site that is not migrated yet has no table
+		if not frappe.db.table_exists("Stored Print"):
+			return
+		filters = {"print_format": self.name}
+		if keep_doctype:
+			filters["reference_doctype"] = ("!=", keep_doctype)
+		names = frappe.get_all("Stored Print", filters, pluck="name")
+		for batch in create_batch(names, 1000):
+			frappe.db.set_value("Stored Print", {"name": ("in", batch)}, "print_format", "")
 
 	def clear_default_print_format_if_disabled(self):
 		"""If this format is disabled while set as its DocType's default, unset it as default."""
@@ -363,17 +451,15 @@ class PrintFormat(Document):
 		)
 
 	def clear_default_print_format(self) -> bool:
-		meta = frappe.get_meta(self.doc_type)
-		if meta.default_print_format != self.name:
+		if frappe.get_meta(self.doc_type).default_print_format != self.name:
 			return False
 
-		if meta.custom:
-			frappe.db.set_value("DocType", self.doc_type, "default_print_format", "")
-		else:
-			delete_property_setter(self.doc_type, "default_print_format")
-
-		frappe.clear_cache(doctype=self.doc_type)
+		clear_default_print_format(self.doc_type)
 		return True
+
+	def before_rename(self, old: str, new: str, merge: bool = False) -> None:
+		if merge:
+			self.end_stored_prints()
 
 	def after_rename(self, old: str, new: str, *args, **kwargs):
 		if self.doc_type:
@@ -404,6 +490,7 @@ class PrintFormat(Document):
 			frappe.clear_cache(doctype=self.doc_type)
 			if frappe.db.exists("DocType", self.doc_type):
 				self.clear_default_print_format()
+		self.end_stored_prints()
 
 
 def _iter_conditions(layout):
@@ -418,6 +505,24 @@ def _iter_conditions(layout):
 			for col in table_columns if isinstance(table_columns, list) else []:
 				if isinstance(col, dict):
 					yield from _condition(col, col.get("label") or label, "column_condition")
+
+
+def _iter_templates(layout):
+	"""Yield (label, template) for the Jinja that a beta layout renders."""
+	global_variables = layout.get("global_variables")
+	if isinstance(global_variables, str):
+		yield _("Global variables"), global_variables
+	for where, df in iter_nodes(layout):
+		template = None
+		if df.get("fieldtype") == "HTML":
+			template = df.get("html")
+		elif df.get("fieldtype") == "Field Template" and df.get("field_template"):
+			template = frappe.db.get_value(
+				"Print Format Field Template", {"name": df["field_template"], "standard": 0}, "template"
+			)
+		if isinstance(template, str):
+			label = df.get("label") or df.get("fieldname") or _("Field")
+			yield _("{0} in {1}").format(label, where), template
 
 
 def _condition(holder, label, key):
@@ -454,7 +559,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 	doc.name = name
 	doc.print_format_builder_beta = 1
 	from frappe.printing.doctype.print_format.classic_converter import (
-		create_default_layout,
+		create_standard_copy_layout,
 		renders_from_file,
 	)
 
@@ -478,7 +583,7 @@ def create_custom_format(doctype: str, name: str | int, based_on: str = "Standar
 		doc.set("copies", [{"label": label} for label in get_copy_labels(source)])
 	else:
 		# seed the layout so the format prints something before its first Save & Apply
-		doc.format_data = frappe.as_json(create_default_layout(frappe.get_meta(doctype)))
+		doc.format_data = frappe.as_json(create_standard_copy_layout(frappe.get_meta(doctype)))
 	doc.insert()
 	return doc
 
@@ -805,14 +910,36 @@ def discard_draft(name: str, modified: str | datetime):
 	return doc.modified
 
 
+def clear_default_print_format(doctype: str) -> None:
+	if frappe.get_meta(doctype).custom:
+		frappe.db.set_value("DocType", doctype, "default_print_format", "")
+	delete_property_setter(doctype, "default_print_format")
+
+	frappe.clear_cache(doctype=doctype)
+
+
 @frappe.whitelist(methods=["POST"])
-def make_default(name: str):
-	"""Set print format as default"""
+def make_default(name: str, doctype: str | None = None):
+	"""Set print format as default. "Standard" clears the default of `doctype`."""
+	if name == "Standard" and doctype:
+		customized_in = "DocType" if frappe.get_meta(doctype).custom else "Customize Form"
+		frappe.has_permission(customized_in, "write", throw=True, ignore_share_permissions=True)
+		clear_default_print_format(doctype)
+		frappe.msgprint(
+			_("{0} is now default print format for {1} doctype").format(
+				frappe.bold(_("Standard")), frappe.bold(_(doctype))
+			)
+		)
+		return
+
 	print_format = frappe.get_doc("Print Format", name)
 	print_format.check_permission("write")
+	if print_format.disabled:
+		frappe.throw(_("Enable {0} before you make it the default.").format(frappe.bold(name)))
 
 	doctype = frappe.get_doc("DocType", print_format.doc_type)
 	if doctype.custom:
+		delete_property_setter(doctype.name, "default_print_format")
 		doctype.default_print_format = name
 		doctype.save()
 	else:

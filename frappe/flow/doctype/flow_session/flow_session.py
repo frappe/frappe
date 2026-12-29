@@ -23,9 +23,10 @@ from frappe.flow.lib.session import (
 	call_on_complete,
 	fail_running,
 	flow_server,
-	is_guest_chat,
+	is_open_to_caller,
 	sync_with_retry,
 	throw_server_error,
+	validate_on_complete,
 )
 from frappe.model.document import Document
 from frappe.utils import get_datetime_in_timezone, get_system_timezone, get_weekday, getdate
@@ -54,8 +55,8 @@ class FlowSession(Document):
 		agent: DF.Link
 		approval_mode: DF.Literal["Ask", "Auto", "Auto-approve"]
 		attachments: DF.Table[FlowSessionAttachment]
+		chat_token: DF.Data | None
 		general_access: DF.Literal["Restricted", "Everyone"]
-		guest_token: DF.Data | None
 		last_synced_seq: DF.Int
 		messages: DF.Table[FlowSessionMessage]
 		model: DF.Link | None
@@ -85,7 +86,7 @@ class FlowSession(Document):
 
 	def on_trash(self):
 		try:
-			_delete_server_session(self.name)
+			DaemonClient.delete_session_for_site(self.name)
 		except DaemonError as exc:
 			throw_server_error(exc)
 		_delete_runs([self.name])
@@ -172,7 +173,9 @@ class FlowSession(Document):
 		config = {
 			"session_id": self.name,
 			"title": self.title,
-			**model_config(self.current_model(), check_permission=not is_guest_chat(agent)),
+			**model_config(
+				self.current_model(), check_permission=not is_open_to_caller(agent, self.chat_token)
+			),
 			**agent.session_tool_config(self.name),
 			"subagents": agent.subagent_configs(self.name, context),
 			"skills_enabled": False,
@@ -227,7 +230,7 @@ class FlowSession(Document):
 		"""Start a turn and return its Running Flow Run, or the active run it joined.
 		`attachments` are File names whose content travels with this turn; with them, `input`
 		may be empty. Once the run ends, Flow calls the function at the dotted path
-		`on_complete` with it."""
+		`on_complete` with it; its app lists it under the `flow_on_complete` hook."""
 		from frappe.flow.doctype.flow_session_attachment.flow_session_attachment import (
 			build_turn,
 			cleanup_indexed_files,
@@ -239,6 +242,9 @@ class FlowSession(Document):
 
 		if not (input or "").strip() and not attachments:
 			frappe.throw(_("Message is required."), title=_("Invalid Message"))
+		if on_complete:
+			# don't start the run if it isn't listed in the flow_on_complete hook
+			validate_on_complete(on_complete)
 		self._assert_can_run()
 		self.sync()
 		turn = build_turn(self, expand_skill_command(self.agent, input), attachments or [])
@@ -346,14 +352,14 @@ class FlowSession(Document):
 		from frappe.flow.lib.model import model_config
 
 		agent = frappe.get_doc("Flow Agent", self.agent)
-		guest = is_guest_chat(agent)
-		if not guest:
+		is_open = is_open_to_caller(agent, self.chat_token)
+		if not is_open:
 			frappe.has_permission("Flow Agent", "read", agent.name, throw=True)
 		if not agent.enabled:
 			frappe.throw(_("Flow Agent {0} is disabled.").format(agent.name), title=_("Disabled Agent"))
 		if self.model and not frappe.db.exists("Flow Model", self.model):
 			frappe.throw(_("This chat's model was deleted. Pick another model."), title=_("Model Deleted"))
-		model_config(self.current_model(), check_permission=not guest)
+		model_config(self.current_model(), check_permission=not is_open)
 
 	def set_model(self, model: str) -> None:
 		self._send_model(model)
@@ -499,23 +505,13 @@ def _publish_access_notice(notice: dict[str, Any]) -> None:
 		redis.Redis.from_url(url).publish(f"flow-access:{frappe.local.site}", json.dumps(notice))
 
 
-def _delete_server_session(name: str) -> None:
-	"""Drop the flow server's copy of a session; one it no longer has is fine."""
-	with DaemonClient.for_site() as client:
-		try:
-			client.delete_session(name)
-		except DaemonError as exc:
-			if exc.status != 404:
-				raise
-
-
 def _delete_server_sessions(names: list[str]) -> tuple[list[str], bool]:
 	"""Drop the flow server's copies of these chats. Return the ones it let go, and whether it
 	stopped answering. A chat with a run still going is kept for a later purge."""
 	deleted = []
 	for name in names:
 		try:
-			_delete_server_session(name)
+			DaemonClient.delete_session_for_site(name)
 		except DaemonError as exc:
 			if exc.status == 409:
 				continue

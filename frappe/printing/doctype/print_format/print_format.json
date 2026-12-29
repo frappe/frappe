@@ -18,6 +18,7 @@
   "disabled",
   "pdf_generator",
   "pdf_standard",
+  "save_pdf_on_submit",
   "paper_size",
   "paper_width",
   "paper_height",
@@ -431,13 +432,22 @@
    "fieldtype": "Table",
    "label": "Copies",
    "options": "Print Format Copy"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.save_pdf_on_submit || (doc.print_format_for == \"DocType\" && !doc.raw_printing)",
+   "description": "Saves the PDF when the document is submitted and uses it for reprints.",
+   "fieldname": "save_pdf_on_submit",
+   "fieldtype": "Check",
+   "label": "Save PDF on Submit",
+   "no_copy": 1
   }
  ],
  "icon": "printer",
  "idx": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 12:00:00.000000",
+ "modified": "2026-12-21 16:14:19.865506",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",

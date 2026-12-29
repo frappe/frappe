@@ -67,7 +67,6 @@ class TestDaemonLifecycle(UnitTestCase):
 					"callback_hosts": ["127.0.0.1:8001"],
 					"callback_headers": {"X-Frappe-Site-Name": "{site}"},
 					"data_dir": str(site / "private" / "flow"),
-					"extensions": [str(site / "private" / "flow" / "extensions")],
 				},
 			)
 		bench = frappe._dict(flow_server_url="https://erp.example.com/")
@@ -87,7 +86,6 @@ class TestDaemonLifecycle(UnitTestCase):
 			template = json.loads(json.dumps(lifecycle.tenant_template()).replace("{site}", self.site))
 			self.assertEqual(template["allowed_roots"][0], str(lifecycle.session_root()))
 			self.assertEqual(template["data_dir"], str(lifecycle.site_data_dir()))
-			self.assertEqual(template["extensions"], [str(lifecycle.site_extensions_dir())])
 
 	def test_a_site_gets_its_secret_once(self):
 		with patch.object(lifecycle, "update_site_config") as config:
@@ -138,7 +136,7 @@ class TestDaemonLifecycle(UnitTestCase):
 			template = lifecycle.tenant_template()
 		command, kwargs = popen.call_args.args[0], popen.call_args.kwargs
 		self.assertEqual(command[:2], [str(self.flow_bin), "serve"])
-		self.assertEqual(  # each site's extensions folder comes from the template
+		self.assertEqual(
 			command[2:],
 			[
 				"--uds",
@@ -162,39 +160,18 @@ class TestDaemonLifecycle(UnitTestCase):
 		self.assertEqual(kwargs["umask"], 0o077)
 		self.assertEqual(lifecycle.pid_file().read_text(), "4242")
 
-	def test_extension_tools_runs_the_harness_listing(self):
-		listed = subprocess.CompletedProcess([], 0, stdout='{"tools": [{"name": "hello"}]}', stderr="")
-		with patch.object(subprocess, "run", return_value=listed) as run:
-			self.assertEqual(lifecycle.extension_tools([Path("/ext")]), [{"name": "hello"}])
-		self.assertEqual(run.call_args.args[0], [str(self.flow_bin), "extension-tools", "/ext"])
-		self.assertEqual(lifecycle.extension_tools([]), [])
-
-		failed = subprocess.CompletedProcess([], 1, stdout="", stderr="boom")
-		with (
-			patch.object(subprocess, "run", return_value=failed),
-			patch.object(click, "secho") as secho,
-			self.assertRaisesRegex(RuntimeError, "extension-tools failed"),
-		):
-			lifecycle.extension_tools([Path("/ext")])
-		self.assertEqual(secho.call_args.args[0], "boom")
-
 	def test_failing_steps_warn_without_failing_install_or_migrate(self):
 		for hook in (lifecycle.after_install, lifecycle.after_migrate):
 			with (
 				self.subTest(hook=hook.__name__),
 				patch.object(lifecycle, "supervised", self.supervised),
 				patch.object(frappe, "get_common_site_config", return_value={"flow_server_manager": "typo"}),
-				patch.object(lifecycle, "sync_server_tools", side_effect=RuntimeError("no listing")) as sync,
 				patch.object(subprocess, "Popen") as popen,
 				patch.object(click, "secho") as secho,
 			):
 				hook()
-			warnings = [call.args[0] for call in secho.call_args_list]
-			self.assertIn("flow_server_manager must be local or supervisor", warnings[0])
-			# the sync still runs, and warns too
-			self.assertTrue(any("no listing" in warning for warning in warnings[1:]))
+			self.assertIn("flow_server_manager must be local or supervisor", secho.call_args_list[0].args[0])
 			popen.assert_not_called()
-			sync.assert_called_once()
 
 	def test_a_lock_another_migrate_holds_warns_without_failing_install_or_migrate(self):
 		lock = self.runtime.parent / "config" / f"{lifecycle.LOCK}.lock"
@@ -203,25 +180,20 @@ class TestDaemonLifecycle(UnitTestCase):
 				self.subTest(hook=hook.__name__),
 				FileLock(lock),
 				patch.object(lifecycle, "filelock", partial(filelock, timeout=0)),
-				patch.object(lifecycle, "sync_server_tools") as sync,
 				patch.object(click, "secho") as secho,
 			):
 				hook()
 				self.assertIn("Failed to aquire lock", secho.call_args_list[0].args[0])
-				sync.assert_called_once()
 
 	def test_migrate_restarts_only_a_daemon_flow_runs_itself(self):
-		(self.partition / "extensions").mkdir(parents=True)  # new extensions wait for the manager too
 		for supervised, restarts in ((False, 1), (True, 0)):
 			with (
 				self.subTest(supervised=supervised),
 				patch.object(lifecycle, "supervised", return_value=supervised),
 				patch.object(lifecycle, "restart") as restart,
-				patch.object(lifecycle, "sync_server_tools") as sync,
 			):
 				lifecycle.after_migrate()
 			self.assertEqual(restart.call_count, restarts)
-			sync.assert_called_once()
 
 	def test_entry_points_act_inside_the_global_lock(self):
 		for entrypoint, up, steps, result in (
@@ -331,17 +303,15 @@ class TestDaemonLifecycle(UnitTestCase):
 		start.assert_not_called()
 		popen.assert_not_called()
 
-	def test_install_waits_for_supervisor_before_syncing_tools(self):
+	def test_install_waits_for_supervisor(self):
 		self.install_flow_bin()
-		events = []
 		with (
 			patch.object(lifecycle, "supervised", return_value=True),
-			patch.object(lifecycle, "_wait_for_supervisor", side_effect=lambda: events.append("ready")),
-			patch.object(lifecycle, "sync_server_tools", side_effect=lambda: events.append("sync")),
+			patch.object(lifecycle, "_wait_for_supervisor") as wait,
 			patch.object(subprocess, "Popen") as popen,
 		):
 			lifecycle.after_install()
-		self.assertEqual(events, ["ready", "sync"])
+		wait.assert_called_once()
 		popen.assert_not_called()
 
 	def test_serve_becomes_the_daemon_in_the_foreground(self):

@@ -7,10 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import traceback
+from pathlib import Path
 
 import click
 
 import frappe
+from frappe import _
 from frappe.bundler import get_node_env
 from frappe.studio.doctype.studio_component.studio_component import find_component
 from frappe.studio.utils import (
@@ -20,6 +22,7 @@ from frappe.studio.utils import (
 	get_exported_app_folders,
 	get_exported_app_name,
 	get_studio_folder,
+	read_exported_app,
 	walk_blocks,
 )
 from frappe.utils import get_files_path
@@ -49,6 +52,7 @@ class StudioAppBuilder:
 	def __init__(self, studio_app: str, is_standard: bool, frappe_app: str | None = None):
 		self.app_name = studio_app
 		self.is_standard = is_standard
+		self.publish_as_island = False
 		self.frappe_app = frappe_app
 		self.components = set()
 		self.studio_component_blocks = {}
@@ -85,6 +89,7 @@ class StudioAppBuilder:
 					f"No export folder found for app '{self.app_name}'",
 					f"Expected the exported app at {self.app_folder}.",
 				)
+			self.publish_as_island = bool(read_exported_app(self.app_folder).get("publish_as_island"))
 			self.get_app_components_from_files()
 			self._validate_components_resolved()
 			self.get_page_scripts_from_files()
@@ -96,6 +101,9 @@ class StudioAppBuilder:
 			self.tailwind_content = get_tailwind_content(self.app_folder)
 			self._run_vite_build()
 		else:
+			self.publish_as_island = bool(
+				frappe.db.get_value("Studio App", self.app_name, "publish_as_island")
+			)
 			with tempfile.TemporaryDirectory() as temp_root:
 				# The same `studio/<app>/` layout as an export: the `@app/` resolver finds this
 				# path segment in the importing file's path.
@@ -200,6 +208,9 @@ class StudioAppBuilder:
 
 		if not self.is_standard:
 			command += ["--database-app"]
+
+		if self.publish_as_island:
+			command += ["--publish-as-island"]
 
 		studio_app_path = frappe.get_app_source_path("frappe", "studio", "frontend")
 		result = subprocess.run(
@@ -332,8 +343,7 @@ class StudioAppBuilder:
 		imports resolve the same way in the build."""
 		if not script or name in self.component_scripts:
 			return
-		path = os.path.join(self.app_folder, "studio_components", f"{name}.js")
-		write_build_file(path, script)
+		path = write_build_file(self.app_folder, f"studio_components/{name}.js", script)
 		self.component_scripts[name] = path
 		self._add_icons(script)
 		self._add_page_source(script)
@@ -411,11 +421,14 @@ def build_custom_apps() -> None:
 	"""Build all published custom (DB) studio apps for the current site.
 	Requires site context (DB access).
 	"""
+	from frappe.studio.doctype.studio_app.studio_app import validate_app_name
+
 	custom_apps = get_published_custom_apps()
 
 	for app_name in custom_apps:
 		click.echo(f"\nBuilding Custom Studio App: {app_name}")
 		try:
+			validate_app_name(app_name)
 			StudioAppBuilder(app_name, is_standard=False).build()
 		except Exception as e:
 			click.secho(f"Failed to build {app_name}: {e}", fg="red")
@@ -460,7 +473,7 @@ def write_db_files_to_folder(studio_app: str, app_folder: str) -> list[dict]:
 
 	frappe.create_folder(app_folder)
 	for file in get_db_files(studio_app):
-		write_build_file(os.path.join(app_folder, file["path"]), file["content"])
+		write_build_file(app_folder, file["path"], file["content"])
 
 	pages = frappe.get_all(
 		"Studio Page",
@@ -470,17 +483,27 @@ def write_db_files_to_folder(studio_app: str, app_folder: str) -> list[dict]:
 	page_scripts = []
 	for page in pages:
 		stem = frappe.scrub(page.page_title)
-		path = os.path.join(app_folder, "studio_page", stem, f"{stem}.js")
-		write_build_file(path, page.script)
+		path = write_build_file(app_folder, f"studio_page/{stem}/{stem}.js", page.script)
 		page_scripts.append({"page_name": page.name, "file_path": path})
 	return page_scripts
 
 
-def write_build_file(path: str, content: str) -> None:
-	frappe.create_folder(os.path.dirname(path))
+def write_build_file(app_folder: str, path: str, content: str) -> str:
+	"""Write a database file into `app_folder` and return its full path."""
+	from frappe.studio.files import ALLOWED_DB_FILE_EXTENSIONS, TAILWIND_CONFIG_FILES
+
+	full_path = os.path.join(app_folder, path)
+	is_inside = Path(full_path).resolve().is_relative_to(Path(app_folder).resolve())
+	is_config = os.path.basename(path).lower() in TAILWIND_CONFIG_FILES
+	# The build matches extensions by case and takes `?` as the start of an import query.
+	is_source = os.path.splitext(path)[1] in ALLOWED_DB_FILE_EXTENSIONS and "?" not in path
+	if not is_inside or is_config or not is_source:
+		frappe.throw(_("{0} cannot be part of an app build.").format(path))
+	frappe.create_folder(os.path.dirname(full_path))
 	# nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
-	with open(path, "w", encoding="utf-8") as f:
+	with open(full_path, "w", encoding="utf-8") as f:
 		f.write(content)
+	return full_path
 
 
 def get_tailwind_content(folder: str) -> list[str]:

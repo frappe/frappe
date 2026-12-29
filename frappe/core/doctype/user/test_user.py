@@ -386,6 +386,24 @@ class TestUser(IntegrationTestCase):
 		# system manager now added by Administrator
 		self.assertTrue("System Manager" in [d.role for d in me.get("roles")])
 
+	def test_user_cannot_bypass_own_ip_restriction(self):
+		field = "bypass_restrict_ip_check_if_2fa_enabled"
+		user = get_user_by_email("testperm@example.com")
+		frappe.get_doc("User", user).remove_roles("System Manager")
+		frappe.db.set_value("User", user, {"restrict_ip": "10.10.10.10", field: 0})
+		self.addCleanup(frappe.db.set_value, "User", user, {"restrict_ip": None, field: 0})
+
+		# the user can't lift the IP restriction set on them
+		frappe.set_user("testperm@example.com")
+		set_value("User", user, field, 1)
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.get_value("User", user, field), 0)
+
+		# a System Manager still can
+		with test_user(roles=["System Manager"]) as manager, self.set_user(manager.name):
+			set_value("User", user, field, 1)
+		self.assertEqual(frappe.db.get_value("User", user, field), 1)
+
 	def test_delete_user(self):
 		new_user = frappe.get_doc(
 			doctype="User", email="test-for-delete@example.com", first_name="Tester Delete User"
@@ -818,6 +836,24 @@ class TestUser(IntegrationTestCase):
 			frappe.rename_doc(
 				"User", unrelated, "test_user_rename_pending_unrelated_new@example.com", force=True
 			)
+
+	def test_user_merge_keeps_only_the_target_desktop_layout(self):
+		source, target = (
+			frappe.get_doc(doctype="User", email=f"test_user_merge_{role}@example.com", first_name=role)
+			.insert(ignore_permissions=True)
+			.name
+			for role in ("source", "target")
+		)
+		for user in (source, target):
+			frappe.get_doc(doctype="Desktop Layout", user=user, layout="{}").insert(ignore_permissions=True)
+
+		# a renamed user's layout keeps the user's old name as its own
+		renamed = frappe.rename_doc("User", source, "test_user_merge_renamed@example.com", force=True)
+		frappe.rename_doc("User", renamed, target, merge=True, force=True)
+
+		self.assertFalse(frappe.db.exists("User", renamed))
+		self.assertFalse(frappe.db.exists("Desktop Layout", source))
+		self.assertEqual(frappe.db.get_value("Desktop Layout", target, "user"), target)
 
 	def test_user_rename_updates_private_workspace(self):
 		old_email = "test_user_rename_ws@example.com"

@@ -109,6 +109,11 @@ def make(
 		print_format_doc = _print_format_doc_or_none(print_format, doctype)
 		print_format = print_format_doc.name if print_format_doc else "Standard"
 
+		if doctype and name:
+			from frappe.www.printview import validate_print_for_docstatus
+
+			validate_print_for_docstatus(frappe.get_doc(doctype, name))
+
 	if raw_html and not (
 		email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	):

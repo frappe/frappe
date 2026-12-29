@@ -12,6 +12,8 @@ The build registers the island. An island's name is its asset key without `.isla
 
 Amended by [0018](0018-each-app-builds-its-page-islands.md). Each app now builds its own page islands into its own dist, so a page island's app comes from its URL like any other's.
 
+Amended by [0019](0019-resolve-studio-islands-on-demand.md). The server also resolves Studio islands on demand from each app's build manifest.
+
 Filtering is not a gate. An island's bundle is a public static file, and what it draws is protected by the app's own API. The hook never gated anything either.
 
 Two builds writing one key is an error `writeIslandAssets` reports, because two islands claiming one name is two hosts drawing the wrong thing, and whichever built last would win silently.

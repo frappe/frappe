@@ -4,10 +4,7 @@
 		class="builder-root"
 		:class="{ 'pfb-multi-select': $store.is_multi_select.value }"
 	>
-		<PrintFormatControls
-			v-if="!$store.needs_setup.value"
-			:inert="Boolean($store.flow.editing_off.value)"
-		/>
+		<PrintFormatControls v-if="!$store.needs_setup.value" :inert="editing_is_off" />
 		<div class="canvas-area">
 			<!-- Canvas toolbar: sample data picker, zoom, preview toggle -->
 			<div class="canvas-toolbar" v-if="!$store.needs_setup.value">
@@ -31,9 +28,7 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Undo')"
-						:disabled="
-							!$store.can_undo.value || Boolean($store.flow.editing_off.value)
-						"
+						:disabled="!$store.can_undo.value || editing_is_off"
 						@click="$store.undo()"
 						v-html="frappe.utils.icon('undo-2', 'sm')"
 					></button>
@@ -44,9 +39,7 @@
 						data-size="sm"
 						data-icon-button="true"
 						:title="__('Redo')"
-						:disabled="
-							!$store.can_redo.value || Boolean($store.flow.editing_off.value)
-						"
+						:disabled="!$store.can_redo.value || editing_is_off"
 						@click="$store.redo()"
 						v-html="frappe.utils.icon('redo-2', 'sm')"
 					></button>
@@ -115,11 +108,7 @@
 					@start-default="on_start_default"
 					@start-blank="on_start_blank"
 				/>
-				<component
-					:is="PrintFormat"
-					v-else
-					:inert="Boolean($store.flow.editing_off.value)"
-				/>
+				<component :is="PrintFormat" v-else :inert="editing_is_off" />
 			</div>
 		</div>
 		<FieldInspector v-if="!$store.needs_setup.value || $store.flow.open.value" />
@@ -194,6 +183,10 @@ provide("print_settings_rev", print_settings_rev);
 function toggle_preview() {
 	show_preview.value = !show_preview.value;
 }
+
+const editing_is_off = computed(() =>
+	Boolean($store.versions.viewing.value || $store.flow.editing_off.value)
+);
 
 function toggle_flow() {
 	if ($store.versions.open.value) $store.versions.close();
@@ -401,8 +394,7 @@ function is_typing_context() {
 }
 
 function handle_keydown(e) {
-	if (show_preview.value || $store.versions.viewing.value || $store.flow.editing_off.value)
-		return;
+	if (show_preview.value || editing_is_off.value) return;
 	// Zoom shortcuts: Ctrl+= / Ctrl+- / Ctrl+0
 	if (e.ctrlKey || e.metaKey) {
 		if (e.key === "z" || e.key === "Z" || e.key === "y") {

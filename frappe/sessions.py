@@ -21,7 +21,7 @@ from frappe.apps import get_apps, get_default_path, is_desk_apps
 from frappe.cache_manager import clear_user_cache, reset_metadata_version
 from frappe.database import savepoint
 from frappe.query_builder import Order
-from frappe.utils import cint, cstr, get_assets_json, get_user_display_id
+from frappe.utils import cint, cstr, get_assets_build_version, get_assets_json, get_user_display_id
 from frappe.utils.change_log import has_app_update_notifications
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.island import get_ui_islands
@@ -157,6 +157,7 @@ def get():
 	from frappe.boot import get_bootinfo
 	from frappe.desk.doctype.note.note import get_unseen_notes
 	from frappe.flow.lib.model import is_enabled as is_flow_enabled
+	from frappe.flow.lib.model import is_turned_off as is_flow_turned_off
 	from frappe.utils.change_log import get_change_log
 	from frappe.utils.legacy_gravatar_cleanup import (
 		should_show_gravatar_deletion_prompt,
@@ -194,6 +195,7 @@ def get():
 
 	bootinfo.notes = get_unseen_notes()
 	bootinfo.flow_enabled = is_flow_enabled()
+	bootinfo.flow_turned_off = is_flow_turned_off()
 	bootinfo.notification_unread_count = frappe.db.count(
 		"Notification Log", {"read": 0, "for_user": frappe.session.user}
 	)
@@ -228,6 +230,15 @@ def get():
 @frappe.whitelist(methods=["GET", "POST"])
 def get_boot_assets_json():
 	return get_assets_json()
+
+
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
+def get_current_build_version() -> str | None:
+	"""Version of the assets the site serves now, or None when it is unknown.
+
+	An open page compares it with the `build_version` it booted with, to know that it is outdated.
+	"""
+	return get_assets_build_version()
 
 
 def get_csrf_token():

@@ -35,10 +35,12 @@ KEYWORD_BONUS = 0.1
 
 
 def sync(doc: FlowAgentMemory) -> None:
-	"""Upsert an Active memory; drop it for any other status. A failure fails the save."""
+	"""Upsert an Active memory, or fail the save; drop it for any other status."""
+	if doc.status != "Active":
+		remove(doc.name)  # works while Flow is off
+		return
 	dimension = ensure_table()
-	# embed first, so a failed call keeps the old row
-	rows = _rows([doc], dimension) if doc.status == "Active" else []
+	rows = _rows([doc], dimension)  # embed first, so a failed call keeps the old row
 	with _connect(write=True) as db:
 		db.execute(f"delete from {TABLE_NAME} where id = ?", (doc.name,))
 		_insert(db, rows)

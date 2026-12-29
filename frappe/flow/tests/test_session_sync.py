@@ -5,6 +5,7 @@ import json
 from unittest.mock import Mock, call, patch
 
 import frappe
+from frappe.flow import Agent
 from frappe.flow.api import api
 from frappe.flow.daemon.client import DaemonClient
 from frappe.flow.lib import session as sessions
@@ -22,6 +23,7 @@ from frappe.flow.tests.test_fake_daemon import (
 from frappe.tests import IntegrationTestCase
 
 ON_COMPLETE = "frappe.flow.tests.test_session_sync.ended"
+OTHER_ON_COMPLETE = "frappe.flow.tests.test_session_sync.other"
 
 
 def ended(run):
@@ -32,6 +34,7 @@ class TestSync(IntegrationTestCase):
 	"""The log recorder: the flow server's log rows become Flow Runs and transcript rows."""
 
 	def setUp(self):
+		self.enterContext(self.patch_hooks({"flow_on_complete": [ON_COMPLETE, OTHER_ON_COMPLETE]}))
 		self.model = frappe.get_doc(
 			{"doctype": "Flow Model", "title": "Sync Model", "model_id": "openai/gpt-4o-mini", "enabled": 1}
 		).insert()
@@ -402,6 +405,27 @@ class TestSync(IntegrationTestCase):
 		self.assertIsNone(frappe.db.get_value("Flow Session", self.session.name, "title"))
 		self.assertEqual(log_error.call_args.kwargs["reference_name"], run.name)
 
+	def test_only_a_function_an_app_lists_is_called(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "flow_on_complete"):
+			self.session.chat("hi", on_complete="frappe.ping")
+		for agent in (self.agent, Agent(name="Pinger", instructions="x")):
+			with (
+				self.subTest(type(agent).__name__),
+				patch.object(sessions, "new_session") as new_session,
+				self.assertRaisesRegex(frappe.ValidationError, "flow_on_complete"),
+			):
+				agent.run("hi", on_complete="frappe.ping")
+			new_session.assert_not_called()
+
+		run = self.placeholder()
+		run.db_set("on_complete", "frappe.ping")
+		with patch("frappe.ping") as ping, patch("frappe.log_error") as log_error:
+			self.sync(FakeDaemon(turn(1, "r1")))
+			sessions.call_on_complete(self.session)
+		ping.assert_not_called()
+		self.assertEqual(log_error.call_args.kwargs["reference_name"], run.name)
+		self.assertIsNone(frappe.db.get_value("Flow Run", run.name, "on_complete"))
+
 	def test_a_paused_run_refuses_a_rewind_and_cancelling_it_calls_on_complete(self):
 		run = self.placeholder(message="delete it")
 		run.db_set("on_complete", ON_COMPLETE)
@@ -419,6 +443,6 @@ class TestSync(IntegrationTestCase):
 		daemon = FakeDaemon(turn(1, "r1")[:2], running=True)
 		with patch.object(DaemonClient, "for_site", return_value=daemon):
 			joined = self.session.chat("and this", on_complete=ON_COMPLETE)
-			self.session.chat("and that", on_complete="frappe.flow.tests.test_session_sync.other")
+			self.session.chat("and that", on_complete=OTHER_ON_COMPLETE)
 		self.assertEqual(joined.name, run.name)
 		self.assertEqual(frappe.db.get_value("Flow Run", run.name, "on_complete"), ON_COMPLETE)

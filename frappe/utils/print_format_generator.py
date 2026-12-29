@@ -95,18 +95,24 @@ def download_pdf(
 		from frappe.utils.print_format import download_pdf as download_jinja_pdf
 
 		return download_jinja_pdf(doctype, cstr(name), format=print_format.name, letterhead=letterhead)
-	_run_print_pdf_hooks(doctype, name, print_format.name)
-	generator = PrintFormatGenerator(
-		print_format, doc, letterhead, style=style, settings=frappe.parse_json(settings)
+	from frappe.printing.doctype.stored_print.stored_print import print_stored_pdf
+
+	pdf = print_stored_pdf(
+		doctype, name, print_format.name, letterhead=letterhead, style=style, settings=settings
 	)
-	pdf = generator.render_pdf()
-	make_access_log(
-		doctype=doc.doctype,
-		document=doc.name,
-		file_type="PDF",
-		method="Print",
-		page=f"Print Format: {print_format.name}",
-	)
+	if not pdf:
+		_run_print_pdf_hooks(doctype, name, print_format.name)
+		generator = PrintFormatGenerator(
+			print_format, doc, letterhead, style=style, settings=frappe.parse_json(settings)
+		)
+		pdf = generator.render_pdf()
+		make_access_log(
+			doctype=doc.doctype,
+			document=doc.name,
+			file_type="PDF",
+			method="Print",
+			page=f"Print Format: {print_format.name}",
+		)
 
 	frappe.local.response.filename = "{name}.pdf".format(name=cstr(name).replace(" ", "-").replace("/", "-"))
 	frappe.local.response.filecontent = pdf
@@ -437,6 +443,11 @@ def page_size_mm(print_settings) -> tuple[float, float]:
 	return tuple(known) if known else (210, 297)
 
 
+def landscape_size_mm(print_settings) -> tuple[float, float]:
+	width, height = page_size_mm(print_settings)
+	return max(width, height), min(width, height)
+
+
 BACKGROUND_IMAGE_URL = re.compile(r"(/|https?://)[^\r\n]+|data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+")
 
 
@@ -483,13 +494,39 @@ def layout_page_settings(layout: dict | list | None) -> dict:
 	return settings
 
 
+def _format_page_settings(print_format):
+	try:
+		layout = frappe.parse_json(print_format.format_data)
+	except ValueError:
+		return {}
+	if isinstance(layout, list):
+		from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
+		from frappe.utils.print_utils import parse_float_and_unit
+
+		if print_format.paper_size == "Custom" and print_format.paper_width and print_format.paper_height:
+			return {
+				"pdf_page_size": "Custom",
+				"pdf_page_width": print_format.paper_width,
+				"pdf_page_height": print_format.paper_height,
+			}
+		if receipt_width := RECEIPT_WIDTHS.get(print_format.paper_size):
+			return {
+				"pdf_page_size": "Custom",
+				"pdf_page_width": parse_float_and_unit(receipt_width)["value"],
+				"pdf_page_height": 297,
+			}
+		return layout_page_settings({"page": {"size": print_format.paper_size}})
+	return layout_page_settings(layout)
+
+
 @frappe.whitelist(methods=["GET", "POST"])
 def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
 	settings = frappe.get_cached_doc("Print Settings").as_dict()
 	settings.update(layout_page_settings({"page": frappe.parse_json(page) if page else None}))
-	width, height = page_size_mm(settings)
-	return (height, width) if settings.get("page_orientation") == "Landscape" else (width, height)
+	if settings.get("page_orientation") == "Landscape":
+		return landscape_size_mm(settings)
+	return page_size_mm(settings)
 
 
 STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
@@ -498,23 +535,44 @@ MAX_CONDITIONS = 200
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def check_conditions(doctype: str, name: str, conditions: list[str] | str):
+def check_conditions(
+	doctype: str, name: str, conditions: list[str] | str, row_conditions: list[list[str]] | str | None = None
+):
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
-	distinct expressions are evaluated per call."""
+	distinct expressions are evaluated per call. Each [table fieldname, expression] pair in
+	row_conditions adds "rows": {table: [names of the rows that print]} to its expression."""
+	from frappe.www.printview import run_before_print
+
 	frappe.has_permission("Print Format", "write", throw=True)
 	conditions = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
+	row_conditions = frappe.parse_json(row_conditions) or []
 	if not all(isinstance(v, str) for v in (doctype, name)) or not isinstance(conditions, list):
 		frappe.throw(_("Invalid arguments"), frappe.ValidationError)
 	conditions = list(dict.fromkeys(c for c in conditions if c.strip() and len(c) <= 2000))[:MAX_CONDITIONS]
-	doc = frappe.read_doc(doctype, name)
-	eval_locals = condition_locals(doc, frappe.get_cached_doc("Print Settings"))
-	out = {}
-	for condition in conditions:
+	print_settings = frappe.get_cached_doc("Print Settings")
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("read")
+	run_before_print(doc, print_settings.as_dict())
+	doc.apply_fieldlevel_read_permissions()
+	eval_locals = condition_locals(doc, print_settings)
+
+	def evaluate(condition, eval_locals):
 		try:
-			out[condition] = {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
+			return {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
 		except Exception:
-			out[condition] = {"error": _("This condition could not be evaluated")}
+			return {"error": _("This condition could not be evaluated")}
+
+	out = {condition: evaluate(condition, eval_locals) for condition in conditions}
+	tables = {df.fieldname for df in doc.meta.get_table_fields()}
+	for table, condition in row_conditions[:MAX_CONDITIONS]:
+		if table not in tables or len(condition) > 2000:
+			continue
+		out.setdefault(condition, {}).setdefault("rows", {})[table] = [
+			row.name
+			for row in doc.get(table) or []
+			if evaluate(condition, {**eval_locals, "row": row.as_dict()}).get("visible", True)
+		]
 	return out
 
 
@@ -608,36 +666,13 @@ class PrintFormatGenerator:
 		return frappe.get_cached_doc("Letter Head", name)
 
 	def format_page_settings(self) -> dict:
-		try:
-			layout = frappe.parse_json(self.print_format.format_data)
-		except ValueError:
-			return {}
-		if isinstance(layout, list):
-			from frappe.utils.pdf_generator.browser import RECEIPT_WIDTHS
-			from frappe.utils.print_utils import parse_float_and_unit
-
-			pf = self.print_format
-			if pf.paper_size == "Custom" and pf.paper_width and pf.paper_height:
-				return {
-					"pdf_page_size": "Custom",
-					"pdf_page_width": pf.paper_width,
-					"pdf_page_height": pf.paper_height,
-				}
-			if receipt_width := RECEIPT_WIDTHS.get(pf.paper_size):
-				return {
-					"pdf_page_size": "Custom",
-					"pdf_page_width": parse_float_and_unit(receipt_width)["value"],
-					"pdf_page_height": 297,
-				}
-			return layout_page_settings({"page": {"size": pf.paper_size}})
-		return layout_page_settings(layout)
+		return _format_page_settings(self.print_format)
 
 	def apply_page_overrides(self):
 		settings = self.print_settings
 		if settings.get("page_orientation") == "Landscape":
-			width, height = page_size_mm(settings)
+			settings.pdf_page_width, settings.pdf_page_height = landscape_size_mm(settings)
 			settings.pdf_page_size = "Custom"
-			settings.pdf_page_width, settings.pdf_page_height = height, width
 		if settings.get("print_font"):
 			self.print_format.font = settings.get("print_font")
 
@@ -844,11 +879,21 @@ class PrintFormatGenerator:
 			f'<div style="width:{width}mm;height:{height}mm;opacity:{background["opacity"] / 100};'
 			f"background:url('{background['url']}') center/100% 100% no-repeat\"></div></body></html>"
 		)
-		options = {"margin-top": "0mm", "margin-bottom": "0mm", "margin-left": "0mm", "margin-right": "0mm"}
+		options = {
+			"margin-top": "0mm",
+			"margin-bottom": "0mm",
+			"margin-left": "0mm",
+			"margin-right": "0mm",
+			"generate-tagged-pdf": False,
+		}
 		options.update(self.page_options())
 		background_pdf = render_html_pdf(self.print_format.name, html, options, pdf_generator)
 		background_page = PdfReader(BytesIO(background_pdf)).pages[0]
 		writer = PdfWriter(clone_from=BytesIO(pdf))
+
+		from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
+
+		PDFTransformer.mark_as_artifacts([background_page], "/Type /Background", writer)
 		for page in writer.pages:
 			page.merge_page(background_page, over=False)
 		out = BytesIO()

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import frappe
 from frappe import _
-from frappe.flow.lib.tool import Tool, ToolContext, build_schema
+from frappe.flow.lib.tool import Tool, ToolContext
 from frappe.flow.tools.builtins import tool_call_name
 from frappe.utils.safe_exec import safe_exec
 
@@ -52,22 +52,20 @@ def _resolve_module(doc: FlowTool) -> Tool:
 			title=_("Tool Import Failed"),
 		)
 
-	if isinstance(obj, Tool):
-		return _build_tool(
-			doc,
-			obj.parameters,
-			obj.func,
-			requires_confirmation=obj.requires_confirmation,
-			confirm_prompt=obj.confirm_prompt,
-			background=obj.background,
-			needs_user=obj.needs_user,
-			display_template=obj.display_template,
+	if not isinstance(obj, Tool):
+		frappe.throw(
+			_("Import path {0} is not a function marked with @tool.").format(doc.import_path),
+			title=_("Invalid Tool"),
 		)
-	if callable(obj):
-		return _build_tool(doc, build_schema(obj), obj)
-	frappe.throw(
-		_("Import path {0} is not a Tool or callable.").format(doc.import_path),
-		title=_("Invalid Tool"),
+	return _build_tool(
+		doc,
+		obj.parameters,
+		obj.func,
+		requires_confirmation=obj.requires_confirmation,
+		confirm_prompt=obj.confirm_prompt,
+		background=obj.background,
+		needs_user=obj.needs_user,
+		display_template=obj.display_template,
 	)
 
 

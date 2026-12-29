@@ -117,6 +117,21 @@ It needs, beyond the steps above:
 
 While the chat is on the page, the launcher's panel stays closed, and Cmd/Ctrl+I, `data-flow-toggle` and `window.flow.open({ session })` go to this chat.
 
+### Ask users to reload after an update — `watchForAppUpdate`
+
+A tab that stays open while the site is updated keeps running the old build. `watchForAppUpdate` shows a toast with a Reload button when that happens. Call it once, where the app connects its socket:
+
+```js
+import { watchForAppUpdate } from "@framework/ui";
+
+const stop = watchForAppUpdate(socket, {
+  title: __("CRM has been updated"),
+  bootVersion: window._version_number,
+});
+```
+
+The toast shows on Frappe's `version-update` event, on a socket reconnect when the server's build differs from `bootVersion`, and when Vite cannot load a chunk the update removed. Pages built on Frappe's `base.html` or `desk.html` already set `window._version_number`. Any other page passes `frappe.utils.get_build_version()` from its context. It does nothing on the Vite dev server. The app needs frappe-ui's `<ToastProvider />` or `<FrappeUIProvider>`.
+
 ## Desk islands
 
 An **island** is a Vue UI unit. An app builds it, and a host mounts it in a shadow root. The app owns the bundle. The island carries its own Vue, its own frappe-ui and everything else it imports, so the page needs nothing loaded before the island. Framework owns one **seam**, the contract between a host and the app: a name, a URL and a `mount(el, context)` export. See [the decisions](island/decisions/).
@@ -205,7 +220,7 @@ import Island from "@framework/ui/island/Island.vue";
 </template>
 ```
 
-`name` is the island's name. The component resolves it through `frappe.utils.island.get_island_assets`. Every attribute but `name` and `context` is the island's props object. A change to it updates the island in place. `class` and `style` stay on the host element. `context` is what `useHost()` returns inside the island. The mount contract adds `theme` to it. `@error` fires with the `Error` when a load fails, and the component then renders nothing.
+`name` is the island's name. The component resolves it through `frappe.utils.island.get_island_assets`, which also finds Studio apps published as islands under `frappe.studio.<app_name>`. See [decision 0019](island/decisions/0019-resolve-studio-islands-on-demand.md). Every attribute but `name` and `context` is the island's props object. A change to it updates the island in place. `class` and `style` stay on the host element. `context` is what `useHost()` returns inside the island. The mount contract adds `theme` to it. `@error` fires with the `Error` when a load fails, and the component then renders nothing.
 
 The component imports Vue and nothing else, so an app on an older frappe-ui can still host an island.
 

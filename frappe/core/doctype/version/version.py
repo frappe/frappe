@@ -261,7 +261,7 @@ def get_diff(old, new, for_child=False, compare_cancelled=False, include_ignored
 
 
 def on_doctype_update():
-	frappe.db.add_index("Version", ["ref_doctype", "docname"])
+	frappe.db.add_index("Version", ["ref_doctype", "docname", "creation"])
 
 
 def _generate_html_diff(old_str: str, new_str: str) -> str | None:

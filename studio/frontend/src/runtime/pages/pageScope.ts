@@ -8,7 +8,7 @@ import { studioVariables } from "@/runtime/data/studioVariables"
 import { hasBuiltPageScript, loadBuiltPageScript } from "@/runtime/data/studioPageScripts"
 import { compilePageScript } from "@/runtime/browserRuntime/appRuntime"
 import * as globalUtils from "@/runtime/utils/globalUtils"
-import { useSocket } from "@/runtime/socket"
+import type { Socket } from "socket.io-client"
 import { getInitialVariableValue, setValueInObject } from "@/runtime/utils/helpers"
 import { isDynamicValue, normalizeDynamicValue } from "@/runtime/utils/code"
 import { DYNAMIC_EXPRESSION_CONTENT_REGEX } from "@/runtime/utils/constants"
@@ -31,6 +31,9 @@ import type { Router, RouteLocationNormalized } from "vue-router"
 export function createPageScope(
 	routeObject: Ref<ComputedRef | RouteLocationNormalized | undefined>,
 	routerObject: Ref<Router | Readonly<Router> | undefined>,
+	registeredComponents: Record<string, any> = {},
+	socket: Socket | null = null,
+	boot?: Record<string, unknown>,
 ) {
 	const resources = ref<Record<string, Resource>>({})
 	const variables = ref<Record<string, any>>({})
@@ -471,10 +474,13 @@ export function createPageScope(
 	}
 
 	// SCRIPT CONTEXTS
-	const contextValues = {
-		get socket() {
-			return useSocket()
+	const appGlobals = {
+		get boot() {
+			return boot ?? window.boot
 		},
+	}
+	const contextValues = {
+		socket,
 		get route() {
 			return unref(routeObject.value)
 		},
@@ -486,7 +492,15 @@ export function createPageScope(
 	// Look up names on demand so each binding tracks only the values it reads.
 	// Spreading the sources would make every variable a dependency of every binding.
 	function getEvaluationContext(localContext: ExpressionEvaluationContext = {}) {
-		const sources = [localContext, contextValues, globalUtils, pageScriptBindings.value, resources.value, variables.value]
+		const sources = [
+			localContext,
+			contextValues,
+			globalUtils,
+			pageScriptBindings.value,
+			resources.value,
+			variables.value,
+			appGlobals,
+		]
 		return new Proxy(
 			{},
 			{
@@ -501,11 +515,12 @@ export function createPageScope(
 		const variablesRefs = toRefs(variables.value)
 		// Resources and currentRoute are proxies so scripts can destructure them once and still see the current values
 		return {
+			...appGlobals,
 			...variablesRefs,
 			...currentResourceProxies(),
 			...pageScriptBindings.value,
 			...globalUtils,
-			socket: useSocket(),
+			socket,
 			route: currentRoute,
 			router: routerObject.value,
 		}
@@ -649,7 +664,6 @@ export function createPageScope(
 		 * Convert a function string to an actual function
 		 * Used for component props that have function values
 		 */
-		const registeredComponents = window.__APP_COMPONENTS__ || {}
 
 		try {
 			const fn = new Function(

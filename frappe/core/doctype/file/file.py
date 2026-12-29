@@ -512,17 +512,21 @@ class File(Document):
 				return True
 
 	def validate_attachment_limit(self):
+		from frappe.printing.doctype.stored_print.stored_print import get_stored_files
+
 		attachment_limit = 0
-		if self.attached_to_doctype and self.attached_to_name:
+		if self.attached_to_doctype and self.attached_to_name and not self.flags.skip_attachment_limit:
 			attachment_limit = cint(frappe.get_meta(self.attached_to_doctype).max_attachments)
 
 		if attachment_limit:
+			stored_files = get_stored_files(self.attached_to_doctype, self.attached_to_name)
 			current_attachment_count = len(
 				frappe.get_all(
 					"File",
 					filters={
 						"attached_to_doctype": self.attached_to_doctype,
 						"attached_to_name": self.attached_to_name,
+						"name": ("not in", stored_files),
 					},
 					limit=attachment_limit + 1,
 				)

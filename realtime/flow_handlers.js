@@ -26,7 +26,7 @@ function flow_handlers(socket) {
 	socket.flow_sessions = new Set();
 
 	socket.on("flow:subscribe", (session, token, ack) => {
-		// only a guest chat is opened by a token
+		// only a chat of the guest API is opened by a token
 		if (typeof token === "function") [token, ack] = [null, token];
 		subscribe(socket, session, token)
 			.catch((err) => {
@@ -72,9 +72,9 @@ async function subscribe(socket, session, token) {
 	return true;
 }
 
-// Asked with the caller's own credentials on the site the socket authenticated against. Every
-// guest chat is Guest's, so the token its start gave opens it. The site is sent the token's
-// hash: the address of a GET may be logged.
+// Asked with the caller's own credentials on the site the socket authenticated against. A chat
+// of the guest API is opened by the token its start gave. The site is sent the token's hash:
+// the address of a GET may be logged.
 async function can_stream(socket, session, token) {
 	const response =
 		typeof token === "string" && token

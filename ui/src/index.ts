@@ -43,3 +43,5 @@ export * from "./components/SetupFlow";
 export * from "./telemetry";
 export { getSocketInstance, subscribeToDoc } from "./socket";
 export type { RealtimeSocket } from "./socket";
+export { watchForAppUpdate } from "./appUpdate";
+export type { AppUpdateOptions } from "./appUpdate";

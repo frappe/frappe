@@ -698,6 +698,11 @@ def is_whitelisted(method):
 	if app_name in get_disabled_apps():
 		throw(_("App {0} is disabled on this site").format(app_name), AppDisabledError)
 
+	if (method.__module__ or "").startswith("frappe.flow."):
+		from frappe.flow.lib.model import throw_if_turned_off
+
+		throw_if_turned_off()
+
 	is_guest = session["user"] == "Guest"
 	if method not in whitelisted or (is_guest and method not in guest_methods):
 		if method in whitelisted and is_guest and response.get("session_expired"):
