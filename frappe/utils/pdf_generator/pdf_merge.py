@@ -48,8 +48,9 @@ class PDFTransformer:
 				return output
 			return body
 
-		if not output:
-			body = PdfWriter(clone_from=body)
+		body = PdfWriter(clone_from=body)
+		header = header and PdfWriter(clone_from=header)
+		footer = footer and PdfWriter(clone_from=footer)
 
 		body_height = body.pages[0].mediabox.top
 		body_transform = header_height = footer_height = 0

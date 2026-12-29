@@ -845,7 +845,7 @@ class PrintFormatGenerator:
 		"""Draw the page background under every page of ``pdf``, edge to edge."""
 		from io import BytesIO
 
-		from pypdf import PdfReader, PdfWriter
+		from pypdf import PdfWriter
 
 		width, height = page_size_mm(self.print_settings)
 		html = (
@@ -862,7 +862,7 @@ class PrintFormatGenerator:
 		}
 		options.update(self.page_options())
 		background_pdf = render_html_pdf(self.print_format.name, html, options, pdf_generator)
-		background_page = PdfReader(BytesIO(background_pdf)).pages[0]
+		background_page = PdfWriter(clone_from=BytesIO(background_pdf)).pages[0]
 		writer = PdfWriter(clone_from=BytesIO(pdf))
 
 		from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
