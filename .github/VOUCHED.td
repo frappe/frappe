@@ -28,7 +28,6 @@ frappe-pr-bot
 frappe-release-bot[bot]
 gajjug004
 gavindsouza
-github-actions[bot]
 g-sowani
 harshp4114
 harshtandiya
