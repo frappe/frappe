@@ -195,7 +195,7 @@ onUnmounted(() => {
 
 .pfb-preview-actions {
 	display: flex;
-	gap: 8px;
+	gap: calc(var(--spacing) * 2);
 }
 
 .pfb-preview-iframe {
