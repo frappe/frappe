@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 from datetime import datetime
+from unittest.mock import patch
 
 import frappe
 import frappe.monitor
@@ -143,6 +144,8 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 	"""Each request log says how the request signed in, without the credentials."""
 
 	def setUp(self):
+		# a new session commits, which would keep the test's user, password and OAuth records
+		self.enterContext(patch.object(frappe.db, "commit"))
 		self.addCleanup(self._restore, frappe.conf.monitor, getattr(frappe.local, "login_manager", None))
 		frappe.conf.monitor = 1
 		frappe.cache.delete_value(MONITOR_REDIS_KEY)
@@ -194,6 +197,7 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 	def test_session(self):
 		log = self._log_request(session_user=self.user)
 		self.assertEqual((log.user, log.auth_method), (self.user, "session"))
+		self.assertNotIn("impersonated_by", log)
 
 	def test_password_login(self):
 		password = frappe.generate_hash()
@@ -205,6 +209,7 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 	def test_login_in_handler(self):
 		log = self._log_request(handler=lambda: frappe.local.login_manager.login_as(self.user))
 		self.assertEqual((log.user, log.auth_method), (self.user, "login"))
+		self.assertNotIn(frappe.session.sid, self.raw_log)
 
 	def test_guest_session_is_not_a_login(self):
 		log = self._log_request(handler=lambda: frappe.local.login_manager.login_as_guest())
@@ -217,6 +222,13 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 			session_user=self.user, handler=lambda: frappe.local.login_manager.login_as(other_user)
 		)
 		self.assertEqual((log.user, log.auth_method), (other_user, "session"))
+
+	def test_impersonation(self):
+		log = self._log_request(
+			session_user="Administrator",
+			handler=lambda: frappe.local.login_manager.impersonate(self.user),
+		)
+		self.assertEqual((log.user, log.impersonated_by), (self.user, "Administrator"))
 
 	def test_api_key(self):
 		log = self._log_request(authorization=self._api_key_header())
