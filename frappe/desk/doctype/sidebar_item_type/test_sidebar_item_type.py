@@ -383,6 +383,17 @@ class TestWhichTypesASidebarOffers(ItemTypeTestCase):
 
 
 class TestWhoSeesAnItem(ItemTypeTestCase):
+	def labels(self) -> list[str]:
+		return [item["label"] for item in resolve_sidebar(MODULE, frappe.session.user).items]
+
+	def derive_sections_from_children(self) -> None:
+		self.addCleanup(frappe.cache.delete_value, ITEM_TYPES_CACHE_KEY)
+		self.addCleanup(
+			frappe.db.set_value, "Sidebar Item Type", "Section", "permission_rule", "Always Visible"
+		)
+		frappe.db.set_value("Sidebar Item Type", "Section", "permission_rule", "Derived From Children")
+		frappe.cache.delete_value(ITEM_TYPES_CACHE_KEY)
+
 	def test_a_view_needs_its_doctype_readable(self):
 		self.ship_rows(
 			MODULE,
@@ -406,6 +417,33 @@ class TestWhoSeesAnItem(ItemTypeTestCase):
 		frappe.set_user(USER)
 		self.assertEqual(self.shown(), ["ToDo"])
 
+	def test_a_link_to_nothing_shows_to_nobody(self):
+		kinds = ("DocType", "Page", "Report", "Workspace", "Dashboard")
+		blank = [{"type": "Link", "link_type": kind, "label": f"Blank {kind}"} for kind in kinds]
+		url = {"type": "Link", "link_type": "URL", "url": "https://example.com", "label": "Site"}
+		self.ship_rows(MODULE, [*blank, row("ToDo"), url])
+
+		for user in ("Administrator", USER):
+			with self.subTest(user=user), self.set_user(user):
+				self.assertEqual(self.labels(), ["ToDo", "Site"])
+
+	def test_an_added_link_to_nothing_shows_to_nobody(self):
+		self.ship_rows(MODULE, [row("ToDo")])
+		added = [section("Mine", added=1), {**row("Note"), "link_to": None, "added": 1}]
+		save_site_sidebar(MODULE, [row("ToDo"), *added])
+
+		for user in ("Administrator", USER):
+			with self.subTest(user=user), self.set_user(user):
+				self.assertEqual(self.labels(), ["ToDo", "Mine"])
+
+	def test_an_added_section_derived_from_its_children_still_shows(self):
+		self.derive_sections_from_children()
+		self.ship_rows(MODULE, [row("ToDo")])
+		save_site_sidebar(MODULE, [row("ToDo"), section("Mine", added=1), row("Note", added=1, child=1)])
+
+		frappe.set_user(USER)
+		self.assertEqual(self.labels(), ["ToDo", "Mine", "Note"])
+
 	def test_a_custom_type_without_its_code_shows_nothing(self):
 		self.make_type("Test Codeless", "Desk", rule="Custom")
 		self.ship_rows(MODULE, [row("ToDo"), {"item_type": "Test Codeless", "label": "X"}])
@@ -413,12 +451,7 @@ class TestWhoSeesAnItem(ItemTypeTestCase):
 		self.assertEqual([i["label"] for i in resolve_sidebar(MODULE, USER).items], ["ToDo"])
 
 	def test_derived_from_children_drops_a_section_holding_nothing_it_may_see(self):
-		self.addCleanup(frappe.cache.delete_value, ITEM_TYPES_CACHE_KEY)
-		self.addCleanup(
-			frappe.db.set_value, "Sidebar Item Type", "Section", "permission_rule", "Always Visible"
-		)
-		frappe.db.set_value("Sidebar Item Type", "Section", "permission_rule", "Derived From Children")
-		frappe.cache.delete_value(ITEM_TYPES_CACHE_KEY)
+		self.derive_sections_from_children()
 		self.ship_rows(
 			MODULE,
 			[
