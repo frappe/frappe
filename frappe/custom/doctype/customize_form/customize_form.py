@@ -17,11 +17,13 @@ from frappe import _
 from frappe.core.doctype.doctype.doctype import (
 	check_email_append_to,
 	get_fields_not_allowed_in_list_view,
+	skip_setting_checks,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
 	validate_field_change,
 	validate_fields_for_doctype,
 	validate_series,
+	validate_title_field_type,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
@@ -244,7 +246,32 @@ class CustomizeForm(Document):
 		validate_series(self, self.autoname, self.doc_type)
 		validate_autoincrement_autoname(self)
 		fieldnames = [df.fieldname for df in self.fields]
-		meta_fieldnames = [df.fieldname for df in frappe.get_meta(self.doc_type).fields]
+		meta = frappe.get_meta(self.doc_type)
+		meta_fieldnames = [df.fieldname for df in meta.fields]
+		# before the first save below, so a refused field leaves nothing saved
+		fields = []
+		for df in self.fields:
+			meta_df = meta.get_field(df.fieldname)
+			if df.get("is_custom_field") and not meta_df:
+				df = self.get_new_custom_field(df)
+				df.set_fieldname()
+			elif meta_df and df.fieldtype == "Link" and is_standard_or_system_generated_field(df):
+				# a changed Options is ignored for these fields
+				df = frappe._dict(df.as_dict(), options=meta_df.options)
+			fields.append(df)
+		if not skip_setting_checks(self):
+			for df in fields:
+				validate_field_change(df, meta.get_field(df.fieldname), self.doc_type, fields)
+			if self.title_field != meta.title_field:
+				validate_title_field_type(fields, self.title_field)
+		check_email_append_to(
+			frappe._dict(
+				email_append_to=self.email_append_to,
+				subject_field=self.subject_field,
+				sender_field=self.sender_field,
+				fields=fields,
+			)
+		)
 		self.flags.field_order_unchanged = [f for f in fieldnames if f in meta_fieldnames] == [
 			f for f in meta_fieldnames if f in fieldnames
 		]
@@ -254,7 +281,6 @@ class CustomizeForm(Document):
 		self.set_property_setters()
 		self.set_name_translation()
 		validate_fields_for_doctype(self.doc_type)
-		check_email_append_to(self)
 
 		if self.flags.update_db:
 			try:
@@ -346,7 +372,6 @@ class CustomizeForm(Document):
 
 	def set_property_setters_for_docfield(self, meta, df, meta_df):
 		validate_decimal_length(df, meta_df[0])
-		validate_field_change(df, meta_df[0], self.doc_type, self.fields)
 		for prop, prop_type in docfield_properties.items():
 			if prop != "idx" and (df.get(prop) or "") != (meta_df[0].get(prop) or ""):
 				if not self.allow_property_change(prop, meta_df, df, meta):
@@ -504,7 +529,7 @@ class CustomizeForm(Document):
 
 		self.delete_custom_fields()
 
-	def add_custom_field(self, df, i):
+	def get_new_custom_field(self, df):
 		d = frappe.new_doc("Custom Field")
 
 		d.dt = self.doc_type
@@ -515,10 +540,14 @@ class CustomizeForm(Document):
 		if df.fieldname and df.fieldname.startswith("custom_"):
 			d.fieldname = "".join(c for c in df.fieldname if c.isalnum() or c == "_")
 
+		return d
+
+	def add_custom_field(self, df, i):
+		d = self.get_new_custom_field(df)
+
 		if i != 0:
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
-		validate_field_change(df, None, self.doc_type, self.fields)
 		d.flags.field_change_checked = True
 
 		d.insert()
@@ -536,7 +565,6 @@ class CustomizeForm(Document):
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
 		validate_decimal_length(df, custom_field)
-		validate_field_change(df, custom_field, self.doc_type, self.fields)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):

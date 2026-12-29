@@ -180,6 +180,7 @@ class CustomField(Document):
 		# these imports have been added to avoid cyclical import, should fix in future
 		from frappe.core.doctype.doctype.doctype import (
 			check_fieldname_conflicts,
+			skip_setting_checks,
 			validate_decimal_length,
 			validate_field_change,
 		)
@@ -231,7 +232,7 @@ class CustomField(Document):
 
 		check_fieldname_conflicts(self)
 		validate_decimal_length(self, self.get_doc_before_save())
-		if not self.flags.field_change_checked:
+		if not (self.flags.field_change_checked or skip_setting_checks(self)):
 			validate_field_change(self, self.get_doc_before_save(), self.dt)
 
 	def on_update(self):

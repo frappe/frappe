@@ -245,7 +245,6 @@ class DocType(Document):
 		self.validate_document_type()
 		validate_fields(self)
 		self.validate_decimal_lengths()
-		self.validate_field_changes()
 		self.check_indexing_for_dashboard_links()
 		self.set_aside_removed_permissions()
 		if not self.istable:
@@ -253,6 +252,7 @@ class DocType(Document):
 
 		self.make_amendable()
 		self.validate_nestedset()
+		self.validate_field_changes()
 		self.validate_child_table()
 		self.validate_website()
 		self.validate_virtual_doctype_methods()
@@ -273,7 +273,7 @@ class DocType(Document):
 			frappe.throw(_("Standard DocType cannot have default print format, use Customize Form"))
 
 	def validate_child_table_in_use(self):
-		if self.istable or not self.before_update.istable or frappe.flags.in_import:
+		if self.istable or not self.before_update.istable or skip_setting_checks(self):
 			return
 
 		from frappe.desk.form.linked_with import get_parent_doctypes
@@ -1026,11 +1026,17 @@ class DocType(Document):
 			validate_decimal_length(df, old_fields.get(df.fieldname))
 
 	def validate_field_changes(self):
+		if skip_setting_checks(self):
+			return
+
 		previous = self.get_doc_before_save()
 		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
 		fields = self.fields + (frappe.get_meta(self.name).get_custom_fields() if previous else [])
 		for df in self.fields:
 			validate_field_change(df, old_fields.get(df.fieldname), self.name, fields)
+
+		if not previous or get_title_field_type(previous) != get_title_field_type(self):
+			validate_title_field_type(self.fields, self.title_field)
 
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
@@ -1141,7 +1147,11 @@ class DocType(Document):
 	def validate_nestedset(self):
 		if not self.get("is_tree"):
 			return
-		if self.issingle:
+		if (
+			self.issingle
+			and not skip_setting_checks(self)
+			and (self.has_value_changed("issingle") or self.has_value_changed("is_tree"))
+		):
 			frappe.throw(
 				_("Single DocType {0} cannot be a Tree").format(frappe.bold(self.name)),
 				title=_("Not Allowed"),
@@ -1515,15 +1525,18 @@ def validate_decimal_length(df, old_df=None):
 		)
 
 
-def validate_field_change(df, old_df, doctype, fields=None):
-	if (
-		frappe.flags.in_install
+def skip_setting_checks(doc):
+	return (
+		doc.flags.from_restore
+		or frappe.flags.in_install
 		or frappe.flags.in_migrate
+		or frappe.flags.in_patch
 		or frappe.flags.in_import
 		or frappe.flags.in_create_custom_fields
-	):
-		return
+	)
 
+
+def validate_field_change(df, old_df, doctype, fields=None):
 	fields = [
 		f
 		for f in (frappe.get_meta(doctype).fields if fields is None else fields)
@@ -1567,6 +1580,20 @@ def validate_field_change(df, old_df, doctype, fields=None):
 		check_fetch_from(df, fields, doctype)
 
 
+def get_title_field_type(doc):
+	return doc.title_field, next((df.fieldtype for df in doc.fields if df.fieldname == doc.title_field), None)
+
+
+def validate_title_field_type(fields, title_field):
+	df = next((df for df in fields if df.fieldname == title_field), None)
+	if df and df.fieldtype in no_value_fields:
+		frappe.throw(
+			_("Title field cannot be of type {0}").format(df.fieldtype),
+			InvalidFieldNameError,
+			title=_("Not Allowed"),
+		)
+
+
 def check_fetch_from(df, fields, doctype):
 	fetch_from = (df.get("fetch_from") or "").strip()
 	if "." not in fetch_from or df.fieldtype in no_value_fields:
@@ -1584,18 +1611,20 @@ def check_fetch_from(df, fields, doctype):
 			if link_df.options == doctype
 			else frappe.get_meta(link_df.options).get_field(target_fieldname)
 		)
-		if target_fieldname in child_table_fields:
-			# a self link reads the DocType being saved, which may not be in the database yet
-			parent = df.parent_doc
-			istable = (
-				parent.istable
-				if parent and link_df.options == doctype
-				else frappe.db.get_value("DocType", link_df.options, "istable")
-			)
-			if not istable:
+		# a self link reads the DocType being saved, which may not be in the database yet
+		parent = df.parent_doc
+		linked = (
+			parent
+			if parent and parent.doctype == "DocType" and link_df.options == doctype
+			else frappe.get_meta(link_df.options)
+		)
+		if target_fieldname in child_table_fields and not linked.istable:
+			target_df = None
+		elif target_df and not linked.is_virtual:
+			if target_fieldname == "doctype" or target_df.get("is_virtual"):
 				target_df = None
 
-	if not target_df or target_df.fieldtype in no_value_fields or target_df.get("is_virtual"):
+	if not target_df or target_df.fieldtype in no_value_fields:
 		frappe.throw(
 			_('Please check the value of "Fetch From" set for field {0}').format(
 				frappe.bold(df.label or df.fieldname)
@@ -1872,12 +1901,6 @@ def validate_fields(meta: Meta):
 
 		df = meta.get("fields", filters={"fieldname": meta.title_field})[0]
 		if df:
-			if df.fieldtype in no_value_fields:
-				frappe.throw(
-					_("Title field cannot be of type {0}").format(df.fieldtype),
-					InvalidFieldNameError,
-					title=_("Not Allowed"),
-				)
 			_validate_title_field_pattern(df.options)
 			_validate_title_field_pattern(df.default)
 
