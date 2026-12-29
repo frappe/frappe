@@ -151,8 +151,8 @@ onUnmounted(() => context_menu?.destroy());
 }
 
 .field--preview.field--selected::after,
-.field--preview:hover::after,
-.field--preview.field--layer-hover::after,
+.print-format-main:not(.pfb-inserting) .field--preview:hover::after,
+.print-format-main:not(.pfb-inserting) .field--preview.field--layer-hover::after,
 .field--chip.field--selected::after,
 .field--chip:hover::after,
 .field--chip.field--layer-hover::after {

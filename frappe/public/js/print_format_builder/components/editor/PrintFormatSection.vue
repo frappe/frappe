@@ -390,8 +390,11 @@ function remove_column(index) {
    element: when a field inside is hovered, the field's ring shows, not this.
    Drawn on the section itself so it follows the section's radius. */
 .print-format-section-container.pfb-section-active > .print-format-section,
-.print-format-section-container.pfb-layer-hover > .print-format-section,
-.print-format-section-container:hover:not(:has(.field--preview:hover, .field--chip:hover))
+.print-format-main:not(.pfb-inserting)
+	.print-format-section-container.pfb-layer-hover
+	> .print-format-section,
+.print-format-main:not(.pfb-inserting)
+	.print-format-section-container:hover:not(:has(.field--preview:hover, .field--chip:hover))
 	> .print-format-section {
 	position: relative;
 	z-index: 1;
@@ -597,8 +600,7 @@ function remove_column(index) {
 }
 
 .column.col > .empty-drop-zone {
-	left: 15px;
-	right: 15px;
+	inset: calc(var(--spacing)) 15px;
 }
 
 .empty-drop-zone-hint {

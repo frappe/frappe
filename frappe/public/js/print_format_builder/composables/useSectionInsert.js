@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { is_blank_section } from "../layout";
+import { fields, is_blank_section } from "../layout";
 import { canvas_zoom } from "../utils";
 
 const REACH = 5;
@@ -10,6 +10,11 @@ const shown_around = (sections, index, is_shown) => [
 	sections.slice(0, index).filter(is_shown).at(-1),
 	sections.slice(index).find(is_shown),
 ];
+
+const is_beside_empty = (sections, index) =>
+	shown_around(sections, index, (s) => !is_blank_section(s)).some(
+		(section) => section && fields(section).next().done
+	);
 
 function margins_of({ margin, custom_style }) {
 	const { style } = document.createElement("div");
@@ -77,7 +82,9 @@ export function useSectionInsert({ layout, preview_doc }) {
 				return { index, row, y, distance, x: (clientX - box.left) / zoom };
 			})
 			.filter(
-				({ index, distance }) => distance < (index === open?.index ? OPEN_REACH : REACH)
+				({ index, distance }) =>
+					distance < (index === open?.index ? OPEN_REACH : REACH) &&
+					!is_beside_empty(layout.value.sections, index)
 			)
 			.sort((a, b) => a.distance - b.distance);
 		if (!nearest) return null;

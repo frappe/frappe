@@ -7,6 +7,7 @@
 			'print-format-doc': !!store.preview_doc.value,
 			'show-label-colon': !!print_format.show_label_colon,
 			'pfb-has-background': !!background,
+			'pfb-inserting': !!insert_at,
 		}"
 		@mousemove="on_mousemove"
 		@mouseleave="insert_at = null"
