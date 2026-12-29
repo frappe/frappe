@@ -278,7 +278,7 @@ async function add_files(added) {
 		try {
 			files.value.push(await chat.attach(file));
 		} catch (error) {
-			frappe.show_alert({ message: error.message, indicator: "red" });
+			if (error.message) frappe.show_alert({ message: error.message, indicator: "red" });
 		} finally {
 			uploading.value--;
 		}
