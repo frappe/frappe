@@ -812,6 +812,38 @@ export function date_format_opts(sample) {
 	];
 }
 
+let code_question = null;
+
+export const has_unanswered_code = () => !!code_question;
+export const after_code_question = () => Promise.resolve(code_question);
+
+function ask_to_save(dialog) {
+	code_question = new Promise((resolve) => {
+		const question = new frappe.ui.Dialog({
+			title: __("Save your changes?"),
+			static: true,
+			primary_action_label: __("Save"),
+			primary_action: () => {
+				dialog.get_primary_btn().trigger("click");
+				question.hide();
+			},
+			secondary_action_label: __("Discard"),
+			secondary_action: () => question.hide(),
+			on_hide: () => {
+				code_question = null;
+				resolve();
+			},
+		});
+		question.keep_open = true;
+		const hide = question.modal.hide.bind(question.modal);
+		question.modal.hide = (reason) => reason !== "route" && hide(reason);
+		question.$body.append(
+			`<p>${__("You left the page while the code you changed was not saved.")}</p>`
+		);
+		question.show();
+	});
+}
+
 export function ask_before_discard(dialog, get_control, saved_code) {
 	const same_line_endings = (code) => (code || "").replace(/\r\n?/g, "\n");
 	const has_changed = () => {
@@ -824,6 +856,10 @@ export function ask_before_discard(dialog, get_control, saved_code) {
 	const { modal } = dialog;
 	const hide = modal.hide.bind(modal);
 	modal.hide = (reason) => {
+		if (reason === "route" && has_changed()) {
+			hide(reason);
+			return ask_to_save(dialog);
+		}
 		const dismissed = ["escape", "outside", "close-button"].includes(reason);
 		if (!dismissed || !has_changed()) return hide(reason);
 		const question = frappe.warn(
