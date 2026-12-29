@@ -1,6 +1,14 @@
 <template>
 	<div class="pfb-insp-section">
-		<div class="pfb-insp-section-head" @click="open = !open">
+		<div
+			class="pfb-insp-section-head"
+			role="button"
+			tabindex="0"
+			:aria-expanded="open"
+			@click="open = !open"
+			@keydown.enter.self.prevent="open = !open"
+			@keydown.space.self.prevent="open = !open"
+		>
 			<span class="pfb-insp-section-label">{{ label }}</span>
 			<div class="flex items-center" style="gap: 8px">
 				<slot name="head" />

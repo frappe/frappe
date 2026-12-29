@@ -1,5 +1,6 @@
 <template>
 	<DropdownRow
+		stacked
 		:label="__('Show on')"
 		:model-value="layout[zone]?.show_on || ''"
 		:options="options"

@@ -23,7 +23,8 @@ defineEmits(["insert"]);
 	transition: opacity 0.15s ease;
 }
 
-.section-insert:hover {
+.section-insert:hover,
+.section-insert:has(:focus-visible) {
 	opacity: 1;
 }
 
