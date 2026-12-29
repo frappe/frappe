@@ -46,7 +46,7 @@ pf.insert()
 - `absolute_value = 1` prints negative amounts and quantities as positive, for credit notes and returns.
 - `pdf_standard` (`PDF/A-2b` or `PDF/A-3b`) makes an archive PDF. It needs the `Typst` renderer and does not work with `copies`.
 - `paper_size`, `paper_width` and `paper_height` are for custom Jinja formats. An editor format takes its paper from the layout's `page` key.
-- Write `format_data` only. `draft_data` holds unsaved editor edits and must stay empty.
+- Write `format_data` only. `draft_data` holds unsaved editor edits and must stay empty. When the format is open in the Print Format Editor, change it with `edit_draft` instead.
 - In an app, export the format as a standard format (`standard = "Yes"`, developer mode) so its JSON lands in `<app>/<module>/print_format/<name>/`.
 
 ## PDF renderer
