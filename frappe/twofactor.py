@@ -10,6 +10,7 @@ import pyotp
 import frappe
 import frappe.defaults
 from frappe import _
+from frappe.database.utils import read_committed
 from frappe.permissions import ALL_USER_ROLE
 from frappe.sessions import clear_sessions
 from frappe.utils import cint, get_user_display_id
@@ -21,7 +22,17 @@ LOGIN_LINK_2FA_COOKIE = "login_link_2fa"
 
 
 def get_default(key):
-	return frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	value = frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	if value is not None or not key.endswith("_otplogin"):
+		return value
+
+	# Another request may have cached the secret before setup finished.
+	value = frappe.db.get_value(
+		"DefaultValue", {"parent": PARENT_FOR_DEFAULTS, "defkey": key}, "defvalue", order_by="creation asc"
+	)
+	if value is not None:
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
+	return value
 
 
 def set_default(key, value):
@@ -223,14 +234,33 @@ def two_factor_is_enabled_for_(user):
 
 
 def get_otpsecret_for_(user):
-	"""Set OTP Secret for user even if not set."""
-	if otp_secret := get_default(user + "_otpsecret"):
+	"""Return the user's existing secret or create it once on first login."""
+	key = user + "_otpsecret"
+	if otp_secret := get_default(key):
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
-	otp_secret = b32encode(os.urandom(10)).decode("utf-8")
-	set_default(user + "_otpsecret", encrypt(otp_secret))
-	frappe.db.commit()
+	# A locking read can still see the snapshot from before a concurrent setup committed.
+	with read_committed():
+		frappe.db.commit()  # Start the lock at read committed.  # nosemgrep
+		# Lock the user first, since there may be no default to lock yet.
+		frappe.db.get_value("User", user, for_update=True)
+		stored = frappe.db.get_value(
+			"DefaultValue",
+			{"parent": PARENT_FOR_DEFAULTS, "defkey": key},
+			"defvalue",
+			order_by="creation asc",
+			for_update=True,
+		)
+		if stored:
+			otp_secret = decrypt(stored, key=f"{user}.otpsecret")
+		else:
+			otp_secret = b32encode(os.urandom(10)).decode("utf-8")
+			set_default(key, encrypt(otp_secret))
+		frappe.db.commit()  # Release the user lock before sending the code.  # nosemgrep
 
+	frappe.db.commit()  # Restore the original transaction isolation.  # nosemgrep
+	if stored:
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
 	return otp_secret
 
 
