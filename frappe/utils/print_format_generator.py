@@ -1500,7 +1500,9 @@ class PrintFormatGenerator:
 		df["_rows"] = kept
 
 	def prepare_html(self, df, section):
-		if df.get("renderer") not in ("HTML", "FieldTemplate") or df.get("_hidden"):
+		if df.get("renderer") not in ("HTML", "FieldTemplate"):
+			return
+		if df.get("_hidden") or section.get("_hidden"):
 			return
 		if df["renderer"] == "HTML":
 			rendered = self._render_block(df.get("html") or "", self.jinja_context, df, section)
