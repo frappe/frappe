@@ -14,6 +14,11 @@ export function* fields(zone) {
 	}
 }
 
+export function fields_outside(dfs, sections) {
+	const inside = new Set(sections.flatMap((section) => [...fields(section)]));
+	return dfs.filter((df) => !inside.has(df));
+}
+
 export function* layout_nodes(layout) {
 	for (const zone of zones(layout)) {
 		yield zone;

@@ -1,5 +1,5 @@
 import { clone_plain, freshen_field } from "../utils";
-import { column_of, fields } from "../layout";
+import { column_of, fields, fields_outside } from "../layout";
 
 export function useLayoutMutations(layout, selection) {
 	const { selected_field, selected_fields, selected_section, selected_sections, set_selection } =
@@ -32,7 +32,7 @@ export function useLayoutMutations(layout, selection) {
 	function duplicate_selection() {
 		const [fields, sections] = [selected_fields.value, selected_sections.value];
 		const clones = {
-			fields: fields.map(duplicate_field).filter(Boolean),
+			fields: fields_outside(fields, sections).map(duplicate_field).filter(Boolean),
 			sections: sections.map(duplicate_section).filter(Boolean),
 		};
 		if (clones.fields.length || clones.sections.length) set_selection(clones);
@@ -55,7 +55,7 @@ export function useLayoutMutations(layout, selection) {
 	}
 	function move_selection(dir) {
 		const groups = new Map();
-		selected_fields.value.forEach((df) => {
+		fields_outside(selected_fields.value, selected_sections.value).forEach((df) => {
 			const col = find_field_column(df);
 			if (!col) return;
 			if (!groups.has(col)) groups.set(col, []);
