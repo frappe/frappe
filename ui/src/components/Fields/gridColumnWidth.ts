@@ -26,6 +26,8 @@ const FIELDTYPE_PX: Record<string, number> = {
   Float: 100,
   Currency: 100,
   Percent: 100,
+  // Wider than v1's 140: the flag, the dial code and ten digits.
+  Phone: 180,
 };
 const DEFAULT_PX = 140;
 

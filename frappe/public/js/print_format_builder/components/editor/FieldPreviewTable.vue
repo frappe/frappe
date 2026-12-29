@@ -1,6 +1,6 @@
 <template>
 	<div v-if="df.label && df.show_label !== 'hide'" class="label">
-		{{ df.label }}
+		<span class="label-text">{{ df.label }}</span>
 	</div>
 	<table class="table" :style="frame_style(df)">
 		<thead v-if="df.table_header !== 'none'">
@@ -9,12 +9,16 @@
 					v-for="(col, ci) in df.table_columns"
 					:key="col.fieldname"
 					class="column-header"
-					:class="{ 'column-value--merged': has_merge(col) }"
+					:class="{
+						'column-value--merged': has_merge(col),
+						'column--hidden': !column_prints(col),
+					}"
+					:title="column_title(col)"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="column_width(col) + cell_style(df)"
 				>
-					{{ col.label || (col.fieldtype === "Blank" ? "" : col.fieldname) }}
+					{{ col.label ?? (col.fieldtype === "Blank" ? "" : col.fieldname) }}
 					<span
 						v-if="ci < df.table_columns.length - 1"
 						class="col-resize-handle"
@@ -27,18 +31,22 @@
 		</thead>
 		<tbody>
 			<tr
-				v-for="(row, i) in (preview_doc[df.fieldname] || []).slice(0, 4)"
+				v-for="({ row, i }, ri) in printed_rows.slice(0, 4)"
 				:key="i"
-				:class="i % 2 === 0 ? 'odd' : 'even'"
+				:class="ri % 2 === 0 ? 'odd' : 'even'"
 			>
 				<td
 					v-for="col in df.table_columns"
 					:key="col.fieldname"
 					class="column-value"
-					:class="{ 'column-value--merged': has_merge(col) }"
+					:class="{
+						'column-value--merged': has_merge(col),
+						'column--hidden': !column_prints(col),
+					}"
+					:title="column_title(col)"
 					:data-fieldtype="col.fieldtype"
 					:data-fieldname="col.fieldname"
-					:style="(col.width ? `width: ${col.width}%; ` : '') + cell_style(df)"
+					:style="[column_width(col) + cell_style(df), long_word_style(col, row)]"
 				>
 					<!-- Merged cell: image (if any) floats left, text lines stack -->
 					<div v-if="has_merge(col)" class="cell-merged">
@@ -79,7 +87,6 @@
 						/>
 						<div
 							v-else-if="cell_server_html(i, col)"
-							class="preview-table-html"
 							v-html="cell_server_html(i, col)"
 						></div>
 						<span v-else>{{ format_cell(row, col) }}</span>
@@ -100,19 +107,14 @@
 	<div v-if="!preview_doc[df.fieldname]?.length" class="text-muted pfb-table-note">
 		{{ __("No rows") }}
 	</div>
-	<div v-else-if="preview_doc[df.fieldname].length > 4" class="text-muted pfb-table-note">
-		{{
-			__("+ {0} more rows in this document — all print in the real output", [
-				preview_doc[df.fieldname].length - 4,
-			])
-		}}
-	</div>
+	<div v-else-if="rows_note(4)" class="text-muted pfb-table-note">{{ rows_note(4) }}</div>
 </template>
 
 <script setup>
 import { computed, inject } from "vue";
 import { useColumnResize } from "../../composables/useColumnResize";
 import { useFieldFormat } from "../../composables/useFieldFormat";
+import { total_column_width } from "../../utils";
 
 const props = defineProps(["df"]);
 const store = inject("$store");
@@ -120,6 +122,7 @@ const preview_doc = computed(() => store.preview_doc.value);
 
 const {
 	cell_style,
+	long_word_style,
 	frame_style,
 	is_image_field,
 	cell_server_html,
@@ -131,9 +134,22 @@ const {
 	cell_image,
 	thumb_box,
 	thumb,
+	printed_rows,
+	rows_note,
 } = useFieldFormat(props, store, preview_doc);
 
+const column_prints = (col) => store.column_prints(props.df, col);
+const column_title = (col) => {
+	if (!store.is_visible(col.column_condition)) return __("Hidden by its visibility condition");
+	return column_prints(col) ? null : __("Not printed when empty");
+};
+
 const { start: start_column_resize } = useColumnResize();
+const width_total = computed(() => total_column_width(props.df.table_columns) || 100);
+
+function column_width(col) {
+	return col.width ? `width: ${(col.width / width_total.value) * 100}%; ` : "";
+}
 
 function start_col_resize(e, ci) {
 	const cols = props.df.table_columns;
@@ -145,7 +161,7 @@ function start_col_resize(e, ci) {
 	const start_left = left.width || 10;
 	const start_right = right.width || 10;
 	const on_move = (ev) => {
-		let delta = Math.round(((ev.clientX - start_x) / table_width) * 100);
+		let delta = Math.round(((ev.clientX - start_x) / table_width) * width_total.value);
 		delta = Math.max(5 - start_left, Math.min(start_right - 5, delta));
 		left.width = start_left + delta;
 		right.width = start_right - delta;
@@ -161,6 +177,10 @@ function start_col_resize(e, ci) {
 
 .column-header {
 	position: relative;
+}
+
+.column--hidden {
+	opacity: 0.35;
 }
 
 .col-resize-handle {
@@ -198,10 +218,5 @@ thead:hover .col-resize-handle::after {
 .preview-table-img {
 	max-width: 100%;
 	max-height: 100px;
-}
-
-.preview-table-html {
-	word-break: break-word;
-	white-space: normal;
 }
 </style>

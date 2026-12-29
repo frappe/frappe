@@ -44,7 +44,9 @@ jobs:
       build: ${{ steps.check-build.outputs.build }}
     steps:
       - name: Clone
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check if unit tests should be run
         id: check-build
         run: |
@@ -63,7 +65,9 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       tests: ${{ steps.set-tests.outputs.tests }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: set-tests
         run: |
           tests=$(find frappe -type f -name 'test_*.py' -print0 | xargs -0 grep -l 'def test_' | awk '{
@@ -129,7 +133,7 @@ jobs:
         id: bench-cache
         name: Restore the Pilot bench
         background: true
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/pilot
           key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
@@ -154,7 +158,7 @@ jobs:
                 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
               git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
           - name: Set up Python
-            uses: actions/setup-python@v6
+            uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
             with:
               python-version: '3.14'
           # Node 24 from the tool cache, downloaded only if missing.
@@ -171,7 +175,7 @@ jobs:
               fi
               echo "$node_dir/bin" >> "$GITHUB_PATH"
           - name: Set up uv
-            uses: astral-sh/setup-uv@v6
+            uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
             with:
               enable-cache: false
 
@@ -183,7 +187,7 @@ jobs:
         id: system
         name: Install system packages
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
 
@@ -224,7 +228,7 @@ jobs:
       - &built-assets
         name: Restore built assets
         id: built-assets
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -251,7 +255,7 @@ jobs:
       # Before the tests, so that a failing test does not lose it.
       - name: Upload site snapshot
         if: ${{ github.event_name == 'schedule' && matrix.shard == 1 }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-snapshot
           path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz

@@ -175,19 +175,11 @@ function on_section_add(evt) {
 	const { newIndex } = evt;
 	const section = layout.value.sections[newIndex];
 	// If a page-break placeholder was dropped, convert it: remove the placeholder
-	// and toggle page_break on the section that now precedes it.
+	// and set page_break on the section that now precedes it.
 	if (section && !section.page_break) store.select_section(section);
 	if (section && section.page_break && section.columns.every((c) => !c.fields.length)) {
 		layout.value.sections.splice(newIndex, 1);
-		const prev = layout.value.sections[newIndex - 1];
-		if (prev) {
-			prev.page_break = !prev.page_break;
-		} else {
-			frappe.show_alert(
-				{ message: __("Page break must follow a section"), indicator: "orange" },
-				3
-			);
-		}
+		store.set_page_break(layout.value.sections[newIndex - 1]);
 	}
 }
 
@@ -337,6 +329,14 @@ let page_number_style = computed(() => {
 	margin-left: auto;
 	background-color: white;
 	box-shadow: var(--shadow-lg);
+}
+
+:where([dir="rtl"] .print-format-main)
+	:deep(:where(.label-text, .section-label, .column-header, .value, .column-value, .cell-line, .pfb-repeater-cell)),
+:where([dir="rtl"] .print-format-main)
+	:deep(:where(.value, .column-value, .cell-line) :where(p, div, li, h1, h2, h3, h4, h5, h6)) {
+	unicode-bidi: plaintext;
+	text-align: match-parent;
 }
 
 .sections-container {

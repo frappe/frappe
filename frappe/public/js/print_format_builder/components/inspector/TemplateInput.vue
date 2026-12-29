@@ -49,6 +49,7 @@
 
 <script setup>
 import { computed, ref, nextTick, watch } from "vue";
+import { rank_options } from "../../../vue-components/rank_options";
 
 const row = ref(null);
 const slash = ref(null);
@@ -90,13 +91,9 @@ function field_label(fieldname) {
 	return props.fields.find((f) => f.value === fieldname)?.label || fieldname;
 }
 
-let slash_matches = computed(() => {
-	if (!slash.value) return [];
-	const q = slash.value.query.toLowerCase();
-	return props.fields.filter(
-		(f) => !q || f.label.toLowerCase().includes(q) || f.value.toLowerCase().includes(q)
-	);
-});
+let slash_matches = computed(() =>
+	slash.value ? rank_options(props.fields, slash.value.query) : []
+);
 
 function on_input(e, i) {
 	const value = e.target.value;

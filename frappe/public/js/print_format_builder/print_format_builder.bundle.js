@@ -1,5 +1,6 @@
-import { createApp, watch } from "vue";
+import { createApp, nextTick, watch } from "vue";
 import PrintFormatBuilderComponent from "./PrintFormatBuilder.vue";
+import { after_code_question, has_unanswered_code } from "./utils";
 import "./inspector.css";
 import "../../../templates/print_format/print_format_doc.css";
 
@@ -86,14 +87,17 @@ class PrintFormatBuilder {
 		const draft = this.$component?.$store.draft;
 		return (
 			!!draft &&
-			(this.$component.$store.dirty.value ||
+			(has_unanswered_code() ||
+				this.$component.$store.dirty.value ||
 				draft.save_failed.value ||
 				draft.letterhead_unsaved.value)
 		);
 	}
 
 	flush() {
-		return this.$component.$store.draft.flush();
+		return after_code_question()
+			.then(() => nextTick())
+			.then(() => this.$component.$store.draft.flush());
 	}
 
 	leave(navigate) {
@@ -111,7 +115,7 @@ class PrintFormatBuilder {
 
 	on_hide() {
 		if (!this.has_unsaved_changes()) return;
-		this.$component.$store.draft.flush().catch((message) => {
+		this.flush().catch((message) => {
 			frappe.msgprint({
 				title: __("Unsaved changes"),
 				indicator: "red",

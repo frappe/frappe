@@ -89,6 +89,14 @@ def table_dimension() -> int | None:
 	return int(shape) if shape else None
 
 
+def has_source(source: str) -> bool:
+	"""Whether the source has any vectors."""
+	with _connect() as db:
+		if _shape(db, TABLE_NAME) is None:
+			return False
+		return bool(db.execute(f"select 1 from {TABLE_NAME} where source = ? limit 1", (source,)).fetchone())
+
+
 def indexed_sources() -> set[str]:
 	"""Sources with at least one row in the store."""
 	with _connect() as db:

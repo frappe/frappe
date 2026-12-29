@@ -1385,6 +1385,38 @@ class TestPrintFormatDraft(IntegrationTestCase):
 		apply_draft(self.pf.name, self.stamp(), {"css": ".print-format p { margin: 0; }"})
 		self.assertEqual(self.live("css").css, ".print-format p { margin: 0; }")
 
+	def test_a_template_that_cannot_compile_stays_in_the_draft(self):
+		from frappe.printing.doctype.print_format.print_format import apply_draft, save_draft
+
+		template = frappe.get_doc(
+			{
+				"doctype": "Print Format Field Template",
+				"name": f"_Test Template {frappe.generate_hash(length=6)}",
+				"template": "{{ doc.name | nofilter }}",
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "Print Format Field Template", template.name, force=True)
+
+		def layout(df, **kwargs):
+			zone = {"label": "Terms", "columns": [{"fields": [{"label": "Note", **df}]}]}
+			return frappe.as_json({"sections": [zone], "header": {}, "footer": {}, **kwargs})
+
+		html = {"fieldtype": "HTML", "html": "<p>\n{{ doc.name | nofilter }}</p>"}
+		for message, format_data in (
+			("Note in Terms.* line 2", layout(html)),
+			(
+				"Note in Terms.* line 1",
+				layout({"fieldtype": "Field Template", "field_template": template.name}),
+			),
+			("Global variables.* line 1", layout({}, global_variables="{% set total = 'open %}")),
+		):
+			with self.subTest(message=message):
+				save_draft(self.pf.name, {"format_data": format_data}, self.stamp())
+				with self.assertRaisesRegex(frappe.ValidationError, message):
+					apply_draft(self.pf.name, self.stamp())
+				self.assertIn("Terms", self.live("draft_data").draft_data)
+				self.assertNotIn("Terms", self.live("format_data").format_data)
+
 	def test_a_stale_write_cannot_clobber_a_newer_draft(self):
 		"""db_set skips the timestamp check save() runs, so the endpoints do it."""
 		from frappe.printing.doctype.print_format.print_format import (

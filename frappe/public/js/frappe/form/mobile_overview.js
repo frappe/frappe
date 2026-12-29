@@ -37,7 +37,7 @@ frappe.ui.form.MobileOverview = class MobileOverview {
 	}
 
 	static shows_title(frm) {
-		return frappe.is_mobile() && !frm.is_new() && !frm.meta.issingle;
+		return frappe.is_mobile() && !frm.doc.__islocal && !frm.meta.issingle;
 	}
 
 	static get_page_title(frm) {

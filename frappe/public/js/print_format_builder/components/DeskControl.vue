@@ -17,19 +17,25 @@ let control = null;
 onMounted(() => {
 	control = frappe.ui.form.make_control({
 		parent: host.value,
-		df: { ...props.df, change: () => emit("update:modelValue", control.get_value() || "") },
+		df: { ...props.df, change: on_change },
 		render_input: true,
 		only_input: true,
 		with_link_btn: !!props.df.with_link_btn,
 	});
-	control.set_value(props.modelValue || "");
+	control.set_input(props.modelValue || "");
 });
+
+function on_change() {
+	const refused = control.value == null;
+	if (refused) control.set_input(props.modelValue || "");
+	else emit("update:modelValue", control.get_value() || "");
+}
 
 watch(
 	() => props.modelValue,
 	(value) => {
 		if (control && (control.get_value() || "") !== (value || ""))
-			control.set_value(value || "");
+			control.set_input(value || "");
 	}
 );
 </script>

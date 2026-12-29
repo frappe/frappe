@@ -68,6 +68,9 @@ def _embed_batch(texts: list[str], config: dict[str, Any], *, timeout: int) -> l
 	from flow_harness.model import ProviderError
 	from flow_harness.model.embeddings import embed
 
+	from frappe.flow.lib.model import throw_if_turned_off
+
+	throw_if_turned_off()
 	try:
 		vectors = embed(texts=texts, timeout=timeout, **config)
 	except (ProviderError, ValueError) as e:

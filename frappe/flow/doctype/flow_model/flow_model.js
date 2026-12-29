@@ -41,7 +41,7 @@ function load_provider_models(frm) {
 	const field = frm.fields_dict.model_id;
 	// Suggestions are hints, never a restriction — allow any typed model_id.
 	field.df.ignore_validation = true;
-	if (!frm.doc.provider) {
+	if (!frm.doc.provider || frappe.boot.flow_turned_off) {
 		field.set_data([]);
 		return;
 	}

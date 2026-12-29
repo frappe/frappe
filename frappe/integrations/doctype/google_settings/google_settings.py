@@ -17,7 +17,7 @@ class GoogleSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		api_key: DF.Data | None
+		api_key: DF.Password | None
 		app_id: DF.Data | None
 		client_id: DF.Data | None
 		client_secret: DF.Password | None

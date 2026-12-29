@@ -291,7 +291,7 @@ class ApiCase(IntegrationTestCase):
 		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": "site-token"}))
 		self.enterContext(patch("frappe.flow.lib.model.resolve_provider_credentials", return_value={}))
 		self.daemon = FakeDaemon()
-		self.enterContext(patch.object(DaemonClient, "for_site", return_value=self.daemon))
+		self.enterContext(patch.object(DaemonClient, "_site_client", return_value=self.daemon))
 		# a failed send writes an Error Log, which a rollback keeps
 		self.enterContext(
 			patch("frappe.desk.doctype.notification_log.notification_log.send_notification_email")
@@ -1149,6 +1149,15 @@ class TestSessionEndpoints(ApiCase):
 		for bad in ({}, {"agent": " "}):
 			with self.assertRaisesRegex(frappe.ValidationError, "Session or agent"):
 				api.skills(**bad)
+
+	def test_an_owner_can_delete_a_chat_from_desk_while_flow_is_off(self):
+		frappe.set_user(_ensure_user(OTHER))
+		name = self.create()
+		with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+			frappe.delete_doc("Flow Session", name)
+
+		self.assertNotIn(name, self.daemon.configs)
+		self.assertFalse(frappe.db.exists("Flow Session", name))
 
 	def test_delete_session_needs_the_flow_servers_consent(self):
 		name, lost = self.create(), self.create()

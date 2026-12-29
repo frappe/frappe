@@ -7,6 +7,7 @@ frappe.ui.PrintPreviewBar = class PrintPreviewBar {
 				${this.icon_button("prev-page", "chevron-up", __("Previous page"))}
 				<span class="print-preview-bar-label page-label"></span>
 				${this.icon_button("next-page", "chevron-down", __("Next page"))}
+				<span class="print-preview-bar-label copies-label"></span>
 				<span class="print-preview-bar-divider"></span>
 				${this.icon_button("zoom-out", "minus", __("Zoom out"))}
 				<span class="print-preview-bar-label zoom-label"></span>
@@ -35,8 +36,12 @@ frappe.ui.PrintPreviewBar = class PrintPreviewBar {
 		)}</button>`;
 	}
 
-	async attach(frame, { fit = false } = {}) {
+	async attach(frame, { fit = false, copies = 1 } = {}) {
 		const doc = frame.contentDocument;
+		this.$wrapper
+			.find(".copies-label")
+			.toggle(copies > 1)
+			.text(__("Prints {0} copies", [copies]));
 		this.frame = frame;
 		this.pages = [];
 		this.zoom_style = doc.head.appendChild(doc.createElement("style"));

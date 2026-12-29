@@ -443,6 +443,11 @@ def page_size_mm(print_settings) -> tuple[float, float]:
 	return tuple(known) if known else (210, 297)
 
 
+def landscape_size_mm(print_settings) -> tuple[float, float]:
+	width, height = page_size_mm(print_settings)
+	return max(width, height), min(width, height)
+
+
 BACKGROUND_IMAGE_URL = re.compile(r"(/|https?://)[^\r\n]+|data:image/[\w.+-]+;base64,[A-Za-z0-9+/=]+")
 
 
@@ -519,8 +524,9 @@ def get_page_size_mm(page: dict | str | None = None) -> tuple[float, float]:
 	"""Paper size the builder canvas should draw, in mm."""
 	settings = frappe.get_cached_doc("Print Settings").as_dict()
 	settings.update(layout_page_settings({"page": frappe.parse_json(page) if page else None}))
-	width, height = page_size_mm(settings)
-	return (height, width) if settings.get("page_orientation") == "Landscape" else (width, height)
+	if settings.get("page_orientation") == "Landscape":
+		return landscape_size_mm(settings)
+	return page_size_mm(settings)
 
 
 STATIC_TEXT_FIELD = re.compile(r"\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\}")
@@ -529,23 +535,44 @@ MAX_CONDITIONS = 200
 
 
 @frappe.whitelist(methods=["GET", "POST"])
-def check_conditions(doctype: str, name: str, conditions: list[str] | str):
+def check_conditions(
+	doctype: str, name: str, conditions: list[str] | str, row_conditions: list[list[str]] | str | None = None
+):
 	"""Evaluate visibility conditions against a document the way the print does.
 	Returns {condition: {"visible": bool} | {"error": str}}; at most MAX_CONDITIONS
-	distinct expressions are evaluated per call."""
+	distinct expressions are evaluated per call. Each [table fieldname, expression] pair in
+	row_conditions adds "rows": {table: [names of the rows that print]} to its expression."""
+	from frappe.www.printview import run_before_print
+
 	frappe.has_permission("Print Format", "write", throw=True)
 	conditions = frappe.parse_json(conditions) if isinstance(conditions, str) else conditions
+	row_conditions = frappe.parse_json(row_conditions) or []
 	if not all(isinstance(v, str) for v in (doctype, name)) or not isinstance(conditions, list):
 		frappe.throw(_("Invalid arguments"), frappe.ValidationError)
 	conditions = list(dict.fromkeys(c for c in conditions if c.strip() and len(c) <= 2000))[:MAX_CONDITIONS]
-	doc = frappe.read_doc(doctype, name)
-	eval_locals = condition_locals(doc, frappe.get_cached_doc("Print Settings"))
-	out = {}
-	for condition in conditions:
+	print_settings = frappe.get_cached_doc("Print Settings")
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("read")
+	run_before_print(doc, print_settings.as_dict())
+	doc.apply_fieldlevel_read_permissions()
+	eval_locals = condition_locals(doc, print_settings)
+
+	def evaluate(condition, eval_locals):
 		try:
-			out[condition] = {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
+			return {"visible": bool(frappe.safe_eval(condition, None, eval_locals))}
 		except Exception:
-			out[condition] = {"error": _("This condition could not be evaluated")}
+			return {"error": _("This condition could not be evaluated")}
+
+	out = {condition: evaluate(condition, eval_locals) for condition in conditions}
+	tables = {df.fieldname for df in doc.meta.get_table_fields()}
+	for table, condition in row_conditions[:MAX_CONDITIONS]:
+		if table not in tables or len(condition) > 2000:
+			continue
+		out.setdefault(condition, {}).setdefault("rows", {})[table] = [
+			row.name
+			for row in doc.get(table) or []
+			if evaluate(condition, {**eval_locals, "row": row.as_dict()}).get("visible", True)
+		]
 	return out
 
 
@@ -644,9 +671,8 @@ class PrintFormatGenerator:
 	def apply_page_overrides(self):
 		settings = self.print_settings
 		if settings.get("page_orientation") == "Landscape":
-			width, height = page_size_mm(settings)
+			settings.pdf_page_width, settings.pdf_page_height = landscape_size_mm(settings)
 			settings.pdf_page_size = "Custom"
-			settings.pdf_page_width, settings.pdf_page_height = height, width
 		if settings.get("print_font"):
 			self.print_format.font = settings.get("print_font")
 
