@@ -701,16 +701,9 @@ def validate_oauth(authorization_header):
 			uri, http_method, body, headers, required_scopes
 		)
 		if valid:
-<<<<<<< HEAD
 			frappe.set_user(frappe.db.get_value("OAuth Bearer Token", token, "user"))
-=======
-			user = token_details.user
-			if not frappe.get_cached_value("User", user, "enabled"):
-				frappe.throw(_("User is disabled"), frappe.AuthenticationError)
-			frappe.set_user(user)
-			frappe.session.data.oauth_client = token_details.client
-			add_data_to_monitor(auth_method="oauth", oauth_client=token_details.client)
->>>>>>> abbc062 (feat(monitor): log how each request signed in)
+			client = frappe.db.get_value("OAuth Bearer Token", token, "client")
+			add_data_to_monitor(auth_method="oauth", oauth_client=client)
 			frappe.local.form_dict = form_dict
 	except AttributeError:
 		pass

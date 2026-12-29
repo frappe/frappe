@@ -166,6 +166,7 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 		set_request(method="GET", path=path, headers=headers)
 		frappe.set_user("Guest")
 		frappe.form_dict.update(credentials or {})
+		frappe.local.request_ip = "127.0.0.1"
 		frappe.local.cookie_manager = CookieManager()
 		frappe.local.login_manager = LoginManager()
 		if session_user != "Guest":
