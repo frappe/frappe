@@ -504,8 +504,9 @@ class User(Document):
 		from frappe.email.email_body import get_brand_name
 		from frappe.utils import get_url
 
-		changed_by_user = frappe.session.data.get("impersonated_by") or frappe.session.user
-		impersonated = changed_by_user != frappe.session.user
+		impersonator = frappe.session.data.get("impersonated_by")
+		changed_by_user = impersonator or frappe.session.user
+		impersonated = bool(impersonator) and frappe.session.user == self.name
 
 		changed_by = None
 		if changed_by_user != self.name:

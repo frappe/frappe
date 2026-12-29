@@ -1686,19 +1686,28 @@ class TestUserEmailHelpers(IntegrationTestCase):
 				self.assertTrue(change_email(user, "_test_changed_while_disabled@example.com"))
 
 	def test_email_change_notice_names_the_impersonator(self):
-		with (
-			test_user(roles=["System Manager"], generated_id=True) as user,
-			test_user(roles=["System Manager"], generated_id=True) as impersonator,
-		):
-			with self.set_user(user.name), patch("frappe.sendmail") as sendmail:
+		def change_email_while_impersonating(user):
+			"""Change `user`'s email while `impersonator` impersonates `manager`; returns the mail's args."""
+			with self.set_user(manager.name), patch("frappe.sendmail") as sendmail:
 				frappe.session.data.impersonated_by = impersonator.name
 
 				user.reload()
-				user.email = "_test_changed_while_impersonated@example.com"
+				user.email = f"_test_impersonated_{frappe.generate_hash(length=6)}@example.com"
 				user.save()
 
-			args = sendmail.call_args.kwargs["args"]
+			return sendmail.call_args.kwargs["args"]
+
+		with (
+			test_user(roles=["System Manager"], generated_id=True) as manager,
+			test_user(roles=["System Manager"], generated_id=True) as impersonator,
+			test_user(roles=[], generated_id=True) as other,
+		):
+			args = change_email_while_impersonating(manager)
 			self.assertTrue(args["impersonated"])
+			self.assertIn(impersonator.email, args["changed_by"])
+
+			args = change_email_while_impersonating(other)
+			self.assertFalse(args["impersonated"])
 			self.assertIn(impersonator.email, args["changed_by"])
 
 	def test_email_change_notice_reaches_an_old_email_that_is_the_user_id(self):
