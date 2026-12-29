@@ -221,6 +221,14 @@ w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 		with self.set_user("test2@example.com"):
 			self.assertEqual(replace_filename_with_cid(message), ("<img >", []))
 
+	def test_embedded_private_file_keeps_its_bytes(self):
+		content = '<?xml version="1.0" encoding="ISO-8859-1"?><svg><text>café</text></svg>'.encode("latin-1")
+		file = self.create_private_image("test1@example.com", "embed.svg", content)
+
+		with self.set_user("test1@example.com"):
+			_message, inline_images = replace_filename_with_cid(f'<img embed="{file.file_url}">')
+		self.assertEqual([image["filecontent"] for image in inline_images], [content])
+
 	def test_private_file_is_not_embedded_from_escaped_text(self):
 		file = self.create_private_image("test1@example.com")
 		embed = f' embed="{file.file_url}"'
@@ -235,11 +243,9 @@ w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 				self.assertIn(embed, message)
 				self.assertEqual(replace_filename_with_cid(message)[1], [])
 
-	def create_private_image(self, owner):
+	def create_private_image(self, owner, file_name="embed.png", content=PNG_CONTENT):
 		with self.set_user(owner):
-			file = frappe.get_doc(
-				doctype="File", file_name="embed.png", content=PNG_CONTENT, is_private=1
-			).insert()
+			file = frappe.get_doc(doctype="File", file_name=file_name, content=content, is_private=1).insert()
 		self.addCleanup(file.delete)
 		return file
 

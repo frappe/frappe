@@ -673,7 +673,7 @@ def get_filecontent_from_path(path):
 	elif path.startswith("private/files/"):
 		# private file
 		file = find_file_by_url(f"/{path}")
-		return file.get_content() if file and file.exists_on_disk() else None
+		return file.get_content(encodings=[]) if file and file.exists_on_disk() else None
 	else:
 		return None
 
