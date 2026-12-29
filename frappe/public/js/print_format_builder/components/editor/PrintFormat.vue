@@ -183,10 +183,12 @@ function add_section_at(index) {
 function on_section_add(evt) {
 	const { newIndex } = evt;
 	const section = layout.value.sections[newIndex];
+	const is_empty = section?.columns.every((c) => !c.fields.length);
+	if (is_empty && !newIndex) delete section.margin;
 	// If a page-break placeholder was dropped, convert it: remove the placeholder
 	// and toggle page_break on the section that now precedes it.
 	if (section && !section.page_break) store.select_section(section);
-	if (section && section.page_break && section.columns.every((c) => !c.fields.length)) {
+	if (is_empty && section.page_break) {
 		layout.value.sections.splice(newIndex, 1);
 		const prev = layout.value.sections[newIndex - 1];
 		if (prev) {
