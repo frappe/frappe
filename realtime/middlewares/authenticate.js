@@ -33,14 +33,20 @@ function authenticate_with_frappe(socket, next) {
 		return;
 	}
 
-	let cookies = cookie.parse(socket.request.headers.cookie || "");
+	// A decoded value can hold a `;`, which would add a cookie of the sender's choice.
+	let cookies = cookie.parse(socket.request.headers.cookie || "", { decode: (value) => value });
 	let authorization_header = socket.request.headers.authorization;
 
-	if (!cookies.sid && !authorization_header) {
+	// The web process uses the name its site is set to.
+	const session_cookies = ["sid", "__Host-sid"]
+		.filter((name) => cookies[name])
+		.map((name) => `${name}=${cookies[name]}`)
+		.join("; ");
+
+	if (!session_cookies && !authorization_header) {
 		next(new Error("No authentication method used. Use cookie or authorization header."));
 		return;
 	}
-	socket.sid = cookies.sid;
 	socket.authorization_header = authorization_header;
 
 	socket.frappe_request = async (path, args = {}, opts = {}) => {
@@ -52,8 +58,8 @@ function authenticate_with_frappe(socket, next) {
 		let headers = {};
 		if (socket.authorization_header) {
 			headers["Authorization"] = socket.authorization_header;
-		} else if (socket.sid) {
-			headers["Cookie"] = `sid=${socket.sid}`;
+		} else if (session_cookies) {
+			headers["Cookie"] = session_cookies;
 		}
 		const secret = await getSecretFromRedis();
 		if (secret) {

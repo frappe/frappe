@@ -361,7 +361,7 @@ class TestSharedHttpClient(unittest.IsolatedAsyncioTestCase):
 		self._client(handle)
 		return auth_mod._make_request(
 			make_environ(site_header="s1"),
-			auth_mod.Credentials(sid="abc"),
+			auth_mod.Credentials(session_cookies="sid=abc"),
 			make_config(),
 			"s1",
 			"shared-secret",
@@ -387,7 +387,12 @@ class TestSharedHttpClient(unittest.IsolatedAsyncioTestCase):
 			(make_config(webserver_host="https://web.example.com:443"), "https://web.example.com"),
 		]
 		for config, destination in configs:
-			for credential in ({"cookie": "sid=test-session"}, {"authorization": "token test:secret"}):
+			for credential in (
+				{"cookie": "sid=test-session"},
+				{"cookie": "__Host-sid=test-session"},
+				{"cookie": r'sid="planted\073 __Host-sid=planted"; __Host-sid=test-session'},
+				{"authorization": "token test:secret"},
+			):
 				with self.subTest(config=config, credential=next(iter(credential))):
 					sent = []
 
@@ -490,7 +495,7 @@ class TestLocalRequest(unittest.IsolatedAsyncioTestCase):
 	def _request(self):
 		return auth_mod._make_request(
 			make_environ(site_header="s1"),
-			auth_mod.Credentials(sid="abc"),
+			auth_mod.Credentials(session_cookies="sid=abc"),
 			make_config(embedded=True),
 			"s1",
 			"shared-secret",

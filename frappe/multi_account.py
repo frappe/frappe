@@ -3,7 +3,8 @@
 """Several accounts signed in to one browser, one of them active.
 
 The active account keeps Frappe's own `sid` cookie. Every other signed-in account is parked in an
-HttpOnly cookie `parked_sid_<n>` that holds its raw sid and is sent only to `/api/`. Switching swaps
+HttpOnly cookie `parked_sid_<n>` that holds its raw sid and is sent only to `/api/`, or to every path
+when `secure_session_cookie` is on, because a `__Host-` cookie cannot have a path. Switching swaps
 two cookies; the `Sessions` table stays the only record of who is signed in, so a parked account
 lives exactly as long as its session.
 """
@@ -18,14 +19,19 @@ from frappe.auth import clear_cookies, is_ip_allowed
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 from frappe.rate_limiter import rate_limit
 from frappe.realtime.util import get_hostname
-from frappe.sessions import delete_session, get_expired_threshold, get_expiry_in_seconds, hash_sid
+from frappe.sessions import (
+	delete_session,
+	get_expired_threshold,
+	get_expiry_in_seconds,
+	get_session_cookie_name,
+	hash_sid,
+)
 from frappe.utils import cint, get_datetime, get_fullname, now_datetime
 
 PARKED_COOKIE_PREFIX = "parked_sid_"
 # Browsers match cookie paths on "/" boundaries and method names are dotted, so `/api/` is the
 # narrowest path that still reaches these methods.
 PARKED_COOKIE_PATH = "/api/"
-DISPLAY_COOKIES = ("sid", "user_id", "full_name", "user_image", "user_lang", "system_user")
 
 
 def is_enabled() -> bool:
@@ -63,10 +69,10 @@ def begin_add_account() -> str:
 	)
 	set_parked_cookie(get_free_slot(), frappe.session.sid)
 
-	cookie_manager = frappe.local.cookie_manager
-	for key in DISPLAY_COOKIES:
-		cookie_manager.cookies.pop(key, None)
 	clear_cookies()
+	cookie_manager = frappe.local.cookie_manager
+	for key in cookie_manager.to_delete:
+		cookie_manager.cookies.pop(key, None)
 	return "/login"
 
 
@@ -92,9 +98,10 @@ def switch_account(n: int) -> str:
 	else:
 		set_parked_cookie(n, frappe.session.sid)
 	cookie_manager = frappe.local.cookie_manager
-	# A stale `sid` makes the session lookup queue its deletion, and deletions are written last.
-	cookie_manager.to_delete = [key for key in cookie_manager.to_delete if key != "sid"]
-	cookie_manager.set_cookie("sid", target_sid, max_age=get_expiry_in_seconds(), httponly=True)
+	session_cookie = get_session_cookie_name()
+	# A stale session cookie makes the session lookup queue its deletion, and deletions are written last.
+	cookie_manager.to_delete = [key for key in cookie_manager.to_delete if key != session_cookie]
+	cookie_manager.set_cookie(session_cookie, target_sid, max_age=get_expiry_in_seconds(), httponly=True)
 	# `/login` sends a signed-in user to their own home page, worked out in their own session.
 	return "/login"
 
@@ -189,8 +196,9 @@ def get_account_info(user: str, n: int | None) -> frappe._dict:
 
 def get_parked_sids() -> dict[int, str]:
 	parked = {}
+	prefix = get_session_cookie_name(PARKED_COOKIE_PREFIX)
 	for name, value in frappe.request.cookies.items():
-		slot = name.removeprefix(PARKED_COOKIE_PREFIX)
+		slot = name.removeprefix(prefix)
 		if slot != name and slot.isdigit() and value:
 			parked[int(slot)] = unquote(value)
 	return parked
@@ -251,23 +259,18 @@ def end_parked_session(n: int, sid: str):
 	delete_parked_cookie(n)
 
 
-def set_parked_cookie(n: int, sid: str):
+def set_parked_cookie(n: int, sid: str, max_age: int | None = None):
+	name = f"{PARKED_COOKIE_PREFIX}{n}"
+	cookie_name = get_session_cookie_name(name)
 	frappe.local.cookie_manager.set_cookie(
-		f"{PARKED_COOKIE_PREFIX}{n}",
+		cookie_name,
 		sid,
 		httponly=True,
 		samesite="Strict",
-		max_age=get_expiry_in_seconds(),
-		path=PARKED_COOKIE_PATH,
+		max_age=get_expiry_in_seconds() if max_age is None else max_age,
+		path=PARKED_COOKIE_PATH if cookie_name == name else "/",
 	)
 
 
 def delete_parked_cookie(n: int):
-	frappe.local.cookie_manager.set_cookie(
-		f"{PARKED_COOKIE_PREFIX}{n}",
-		"",
-		max_age=0,
-		httponly=True,
-		samesite="Strict",
-		path=PARKED_COOKIE_PATH,
-	)
+	set_parked_cookie(n, "", max_age=0)

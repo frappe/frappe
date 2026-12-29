@@ -9,6 +9,7 @@ import urllib
 
 import frappe
 from frappe.core.doctype.file.utils import find_file_by_url
+from frappe.sessions import HOST_COOKIE_PREFIX, get_session_cookie_name
 from frappe.storage.blob import served_type
 from frappe.storage.driver import get_driver
 from frappe.storage.serve import find_readable_blob
@@ -411,13 +412,18 @@ class Page:
 	def set_cookies(self):
 		if frappe.session and frappe.session.sid and hasattr(frappe.local, "request"):
 			domain = frappe.utils.get_host_name().split(":", 1)[0]
+			name = get_session_cookie_name()
 			cookie = {
-				"name": "sid",
+				"name": name,
 				"value": frappe.session.sid,
-				"domain": domain,
 				"sameSite": "Strict",
 				"httpOnly": True,
 			}
+			if name.startswith(HOST_COOKIE_PREFIX):
+				# such a cookie must be secure and cannot name a domain
+				cookie |= {"url": f"https://{domain}/", "path": "/", "secure": True}
+			else:
+				cookie["domain"] = domain
 			_result, error = self.send("Network.enable")
 			if error:
 				raise RuntimeError(f"Error enabling network: {error}")
