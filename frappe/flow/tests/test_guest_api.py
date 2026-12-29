@@ -28,7 +28,7 @@ class TestGuestApi(ApiCase):
 				"type": "Imported",
 				"import_path": "frappe.flow.tests.test_daemon_callback.whoami",
 			}
-		).insert()
+		).insert(ignore_permissions=True)
 		self.agent.update({"chat_access": "Guests", "tools": [{"tool": GUEST_TOOL}]})
 		self.agent.save()
 		self.manager, self.other = _ensure_manager(), _ensure_user(OTHER)

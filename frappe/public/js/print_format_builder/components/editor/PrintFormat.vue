@@ -350,6 +350,14 @@ let page_number_style = computed(() => {
 	box-shadow: var(--shadow-lg);
 }
 
+:where([dir="rtl"] .print-format-main)
+	:deep(:where(.label-text, .section-label, .column-header, .value, .column-value, .cell-line, .pfb-repeater-cell)),
+:where([dir="rtl"] .print-format-main)
+	:deep(:where(.value, .column-value, .cell-line) :where(p, div, li, h1, h2, h3, h4, h5, h6)) {
+	unicode-bidi: plaintext;
+	text-align: match-parent;
+}
+
 .sections-container {
 	margin-bottom: 1rem;
 }

@@ -29,7 +29,9 @@ jobs:
       shard_total: ${{ steps.check-build.outputs.shard_total }}
     steps:
       - name: Clone
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download test impact map
         run: |
           for run_id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow server-tests.yml --event schedule --branch "${BRANCH#refs/heads/}" --limit 3 --json databaseId --jq '.[].databaseId'); do
@@ -40,14 +42,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
       - name: Restore test timings
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
           restore-keys: test-timings-
 
       - name: Publish test timings for run
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-timings
           path: ${{ runner.temp }}/test-timings.json
@@ -145,7 +147,7 @@ jobs:
       - id: bench-cache
         name: Restore the Pilot bench
         background: true
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/pilot
           key: pilot-bench-v4-${{ runner.os }}-${{ env.PILOT_SHA }}-${{ github.run_id }}
@@ -168,7 +170,7 @@ jobs:
                 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
               git -C "$GITHUB_WORKSPACE" checkout --quiet FETCH_HEAD
           - name: Set up Python
-            uses: actions/setup-python@v7
+            uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
             with:
               python-version: '3.14'
           # Node 24 from the tool cache, downloaded only if missing.
@@ -185,7 +187,7 @@ jobs:
               fi
               echo "$node_dir/bin" >> "$GITHUB_PATH"
           - name: Set up uv
-            uses: astral-sh/setup-uv@v7
+            uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
             with:
               enable-cache: false
 
@@ -196,7 +198,7 @@ jobs:
       - id: system
         name: Install system packages
         background: true
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
         with:
           packages: libcups2-dev redis-server mariadb-client libmariadb-dev
 
@@ -213,7 +215,7 @@ jobs:
       # Saved before the site exists. A manual run saves too.
       - name: Save the Pilot bench
         if: ${{ steps.bench.outputs.state != 'current' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/pilot
           key: ${{ steps.bench.outputs.key }}
@@ -239,7 +241,7 @@ jobs:
       # Same paths as the Save Built Assets workflow, so its cache restores here.
       - name: Restore built assets
         id: built-assets
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ github.workspace }}/apps/frappe/frappe/public/dist
@@ -262,7 +264,7 @@ jobs:
         wait: [site, chrome]
 
       - name: Download test timings
-        uses: actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: test-timings
@@ -280,7 +282,7 @@ jobs:
           STOP_AFTER_FAILURE: ${{ github.event_name != 'schedule' }}
 
       - name: Upload site snapshot
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-snapshot
           path: ${{ runner.temp }}/new-site-snapshot/test_frappe.sql.gz
@@ -288,7 +290,7 @@ jobs:
           retention-days: 3
 
       - name: Upload coverage data
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-mariadb-${{ matrix.index }}
           path: |
@@ -297,13 +299,13 @@ jobs:
 
       - name: Upload test impact map
         if: ${{ github.event_name == 'schedule' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: impact-map-mariadb-${{ matrix.index }}
           path: ${{ env.BENCH }}/sites/impact-map-*.json
 
       - name: Setup tmate session
-        uses: mxschmitt/action-tmate@v3
+        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3
         if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
 
       - name: Show bench output
@@ -335,7 +337,9 @@ jobs:
         env:
           MARIADB_ROOT_PASSWORD: ${{ env.DB_ROOT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         name: Environment Setup
         with:
@@ -347,7 +351,7 @@ jobs:
           db-root-password: ${{ env.DB_ROOT_PASSWORD }}
 
       - name: Setup Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: |
             3.13
@@ -409,7 +413,7 @@ jobs:
           bench --site test_site execute frappe.tests.utils.check_orpahned_doctypes
 
       - name: Setup tmate session
-        uses: mxschmitt/action-tmate@v3
+        uses: mxschmitt/action-tmate@35b54afac29c97fb54faba5b513f8fbd1882f113 # v3
         if: ${{ failure() && contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
 
       - name: Show bench output
@@ -429,11 +433,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download artifacts
-        uses: actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - name: Upload coverage data
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           name: Server
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -456,7 +462,7 @@ jobs:
 
       - name: Save test timings cache
         if: ${{ github.event_name == 'schedule' && needs.checkrun.outputs.tests == '' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-timings.json
           key: test-timings-${{ github.run_id }}
@@ -467,7 +473,7 @@ jobs:
 
       - name: Publish test impact map
         if: ${{ github.event_name == 'schedule' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: impact-map
           path: impact-map.json
@@ -511,8 +517,9 @@ jobs:
       statuses: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/helper
       - run: python .github/helper/develop_status.py refresh

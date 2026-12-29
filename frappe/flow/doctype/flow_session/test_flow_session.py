@@ -18,8 +18,6 @@ from frappe.flow.tests.test_fake_daemon import TITLE, FakeDaemon, pause
 from frappe.flow.tools.builtins import sync_builtin_tools
 from frappe.tests import IntegrationTestCase
 
-DELETE = "frappe.flow.doctype.flow_session.flow_session._delete_server_session"
-
 
 def _insert_agent() -> str:
 	model = frappe.get_doc(
@@ -85,7 +83,8 @@ class TestFlowSession(IntegrationTestCase):
 
 class TestClearOldLogs(IntegrationTestCase):
 	def setUp(self):
-		self.server_delete = self.enterContext(patch(DELETE))
+		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": "site-token"}))
+		self.server_delete = self.enterContext(patch.object(DaemonClient, "delete_session"))
 		self.agent = _insert_agent()
 
 	def tearDown(self):
@@ -114,6 +113,16 @@ class TestClearOldLogs(IntegrationTestCase):
 		old = frappe.utils.add_days(frappe.utils.now(), -age_days)
 		frappe.db.set_value("Flow Session", session.name, "modified", old, update_modified=False)
 		return session.name, run.name, f.name
+
+	def test_expired_chats_are_purged_while_flow_is_off(self):
+		chat, run, file = self._session_with_run(age_days=100)
+		with self.set_user("test@example.com"), patch.dict(frappe.local.conf, {"disable_flow": 1}):
+			FlowSession.clear_old_logs(days=30)
+
+		self.server_delete.assert_called_once_with(chat)
+		self.assertFalse(frappe.db.exists("Flow Session", chat))
+		self.assertFalse(frappe.db.exists("Flow Run", run))
+		self.assertFalse(frappe.db.exists("File", file))
 
 	def test_a_persons_chats_are_kept(self):
 		chat, run, file = self._session_with_run(age_days=1000, source="Manual")
@@ -319,7 +328,8 @@ class TestClearOldLogs(IntegrationTestCase):
 
 class TestAttachmentCleanup(IntegrationTestCase):
 	def setUp(self):
-		self.server_delete = self.enterContext(patch(DELETE))
+		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": "site-token"}))
+		self.enterContext(patch.object(DaemonClient, "delete_session"))
 		self.agent = _insert_agent()
 
 	def tearDown(self):

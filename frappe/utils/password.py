@@ -1,6 +1,8 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import hashlib
+import hmac
 import unicodedata
 from functools import lru_cache
 
@@ -115,6 +117,37 @@ def set_encrypted_password(doctype, name, pwd, fieldname="password"):
 
 def remove_encrypted_password(doctype, name, fieldname="password"):
 	frappe.db.delete("__Auth", {"doctype": doctype, "name": name, "fieldname": fieldname})
+
+
+def hash_api_secret(api_secret: str) -> str:
+	"""Return the hash that is stored for the API secret of a user. The encryption key of the site
+	is the key of the hash, so the stored hashes cannot be searched for a secret without it."""
+	return hmac.new(get_encryption_key().encode(), api_secret.encode(), hashlib.sha256).hexdigest()
+
+
+def set_api_secret(user: str, api_secret: str) -> None:
+	remove_encrypted_password("User", user, "api_secret")
+	frappe.qb.into(Auth).columns(
+		Auth.doctype, Auth.name, Auth.fieldname, Auth.password, Auth.encrypted
+	).insert("User", user, "api_secret", hash_api_secret(api_secret), 0).run()
+
+
+def check_api_secret(user: str, api_secret: str) -> bool:
+	result = (
+		frappe.qb.from_(Auth)
+		.select(Auth.password)
+		.where(
+			(Auth.doctype == "User")
+			& (Auth.name == user)
+			& (Auth.fieldname == "api_secret")
+			& (Auth.encrypted == 0)
+		)
+		.limit(1)
+		.run()
+	)
+	stored_hash = result[0][0] if result else ""
+
+	return hmac.compare_digest(stored_hash, hash_api_secret(api_secret))
 
 
 def is_password_reused(user, pwd, doctype="User", fieldname="password"):

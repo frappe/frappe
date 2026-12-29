@@ -9,6 +9,14 @@
 		:error="error"
 		@open="record.open"
 	/>
+	<UntypedLink
+		v-else-if="missingType"
+		:field="field"
+		:value="value"
+		:reason="missingType"
+		:error="error"
+		:panel="panel"
+	/>
 	<Link
 		v-else
 		ref="link"
@@ -23,7 +31,6 @@
 		:required="field.reqd"
 		:error="error"
 		:panel="panel"
-		:disabled="!doctype"
 		:href="record.href.value"
 		:creatable="linkCreate.creatable.value"
 		@create="linkCreate.create"
@@ -40,39 +47,32 @@
 
 <script setup lang="ts">
 // Dynamic Link: the target doctype is named by a sibling field (`field.options`),
-// resolved via `pickSiblingValue` (row → doc → parent). Disabled until it has a value.
+// resolved via `pickSiblingValue` (row → doc → parent). Until it has a value, `UntypedLink` stands in.
 import { computed, inject, ref } from "vue";
 import { Link } from "../Link";
 import type { LinkExposed } from "../Link";
-import { DocKey, LinkTitlesKey, ParentDocKey } from "./types";
-import { pickSiblingValue } from "../FormLayout/pickSiblingValue";
+import { LinkTitlesKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
+import { useDynamicLinkType } from "./useDynamicLinkType";
 import { useLinkCreate } from "./useLinkCreate";
 import { useRecordLink } from "./useRecordLink";
 import { useLinkTitle } from "../Link/useLinkTitle";
 import LinkValue from "./LinkValue.vue";
+import UntypedLink from "./UntypedLink.vue";
 import FieldDescription from "./FieldDescription.vue";
 
 const props = defineProps<FieldComponentProps>();
 const emit = defineEmits<FieldComponentEmits>();
 
-const doc = inject(DocKey, null);
-const parentDoc = inject(ParentDocKey, null);
 const titles = inject(LinkTitlesKey, null);
 const link = ref<LinkExposed | null>(null);
 
-const doctype = computed<string>(() => {
-	const sibling = props.field.options;
-	const dt = sibling
-		? pickSiblingValue(
-				{ row: props.row, doc: doc?.value, parentDoc: parentDoc?.value },
-				sibling
-		  )
-		: null;
-	return typeof dt === "string" ? dt : "";
-});
+const { doctype, missingType } = useDynamicLinkType(
+	() => props.field,
+	() => props.row
+);
 
-// A Dynamic Link with no doctype is disabled, so a pointer open leaves it shut.
+// With no doctype there is nothing to pick from, so a pointer open leaves it shut.
 const open = ref(!!props.openPicker && !!doctype.value);
 
 const value = computed<string | null>({

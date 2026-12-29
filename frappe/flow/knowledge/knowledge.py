@@ -65,7 +65,9 @@ class Knowledge:
 
 	def _ingest(self, **fields: object) -> str:
 		from frappe.flow.knowledge.ingest import ingest_source
+		from frappe.flow.lib.model import throw_if_turned_off
 
+		throw_if_turned_off()
 		source = frappe.get_doc({"doctype": SOURCE_DOCTYPE, "knowledge_base": self.name, **fields})
 		source.flags.skip_auto_ingest = True
 		source.insert()

@@ -6,7 +6,7 @@ The reader must find three things in five seconds: who sent it, what it is, and 
 
 1. Read two real records. Note the longest name, the number of rows and the fields that are always empty.
 2. Look at the site's other formats and the default Letter Head. Match their font and colours. Do not repeat what the Letter Head already prints.
-3. If the user gave a sample, copy its order and wording. Take the values from fields.
+3. If the user gave a sample, copy it: the same boxes in the same places, the same order, labels, columns, blank space and line colour. The sample wins over the looks and rules below. Take the values from fields. Go through the sample label by label and leave none out: where the DocType has no field for one, print the label as Static Text with an empty space, and tell the user which ones. When its boxes touch, use "Boxes that touch" in [LAYOUT.md](LAYOUT.md).
 4. Pick one look from the table below. Do not ask the user about colours or fonts.
 5. Copy the full example in [LAYOUT.md](LAYOUT.md), change the fields, and remove what the DocType does not have.
 6. Render, look at the page, and go through the checklist.
