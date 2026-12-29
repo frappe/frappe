@@ -1,6 +1,6 @@
 <template>
 	<div v-if="df.label && df.show_label !== 'hide'" class="label">
-		{{ df.label }}
+		<span class="label-text">{{ df.label }}</span>
 	</div>
 	<table class="pfb-repeater-table">
 		<colgroup>
@@ -11,7 +11,7 @@
 			/>
 		</colgroup>
 		<tbody>
-			<tr v-for="(row, i) in (preview_doc[df.source] || []).slice(0, 6)" :key="i">
+			<tr v-for="{ row, i } in printed_rows.slice(0, 6)" :key="i">
 				<td
 					v-for="(col, ci) in df.repeater_columns || []"
 					:key="ci"
@@ -34,13 +34,7 @@
 	<div v-if="!(preview_doc[df.source] || []).length" class="text-muted pfb-table-note">
 		{{ df.source ? __("No rows") : __("Pick a source table") }}
 	</div>
-	<div v-else-if="preview_doc[df.source].length > 6" class="text-muted pfb-table-note">
-		{{
-			__("+ {0} more rows in this document — all print in the real output", [
-				preview_doc[df.source].length - 6,
-			])
-		}}
-	</div>
+	<div v-else-if="rows_note(6)" class="text-muted pfb-table-note">{{ rows_note(6) }}</div>
 </template>
 
 <script setup>
@@ -55,5 +49,5 @@ const needs_fields = computed(
 		!(props.df.repeater_columns || []).some((col) => col.template?.some((tok) => tok.v))
 );
 const preview_doc = computed(() => store.preview_doc.value);
-const { repeater_cell } = useFieldFormat(props, store, preview_doc);
+const { repeater_cell, printed_rows, rows_note } = useFieldFormat(props, store, preview_doc);
 </script>
