@@ -424,11 +424,7 @@ class TestUser(IntegrationTestCase):
 			self.assertFalse(
 				frappe.qb.from_(Auth)
 				.select(Auth.name)
-				.where(
-					(Auth.doctype == "User")
-					& (Auth.name == user.name)
-					& (Auth.fieldname == "api_secret")
-				)
+				.where((Auth.doctype == "User") & (Auth.name == user.name) & (Auth.fieldname == "api_secret"))
 				.run()
 			)
 
