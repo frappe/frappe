@@ -1,4 +1,5 @@
 import datetime
+from http.cookies import SimpleCookie
 from unittest.mock import patch
 
 import pyotp
@@ -6,6 +7,7 @@ import pyotp
 import frappe
 from frappe.auth import get_login_attempt_tracker
 from frappe.core.doctype.user.test_user import test_user
+from frappe.sessions import hash_sid
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
 from frappe.tests.utils import delete_committed_docs
@@ -159,7 +161,7 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			tracker = get_login_attempt_tracker(self.user)
 			self.assertEqual(tracker.login_failed_count, 1)
 			response = self.post_login({"usr": self.email, "pwd": self.password})
-			self.assert_logged_in(response)
+			self.assert_logged_in(response, amr=["pwd"])
 			self.assertFalse(tracker.login_failed_count)
 
 	def start_login(self, method="Email"):
@@ -186,10 +188,12 @@ class TestTwoFactorLogin(IntegrationTestCase):
 		token = frappe.cache.get_value(tmp_id + "_token", use_local_cache=False)
 		return pyotp.HOTP(self.secret).at(token)
 
-	def assert_logged_in(self, response):
+	def assert_logged_in(self, response, amr=("pwd", "otp")):
 		self.assertEqual(response.status_code, 200)
 		self.assertIn(response.json.get("message"), ("Logged In", "No App"))
-		self.assertTrue(any(cookie.startswith("sid=") for cookie in response.headers.getlist("Set-Cookie")))
+		cookies = SimpleCookie(";".join(response.headers.getlist("Set-Cookie")))
+		self.assertTrue(cookies["sid"].value)
+		self.assertEqual(frappe.cache.hget("session", hash_sid(cookies["sid"].value)).amr, list(amr))
 
 	def cleanup_login(self):
 		frappe.db.rollback()

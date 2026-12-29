@@ -269,6 +269,7 @@ class TestTwoFactor(IntegrationTestCase):
 			self.submit_code(tmp_id, otp="000000")
 		with self.freeze_time(datetime.datetime.now()):
 			self.assertEqual(self.submit_code(tmp_id, otp=get_otp(self.user)), self.user)
+			self.assertEqual(frappe.session.data.amr, ["otp"])
 			self.assertIn(LOGIN_LINK_2FA_COOKIE, frappe.local.cookie_manager.to_delete)
 			frappe.set_user("Guest")
 			with self.assertRaises(frappe.AuthenticationError):
