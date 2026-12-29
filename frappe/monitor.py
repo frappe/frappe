@@ -104,6 +104,9 @@ class Monitor:
 
 	def dump(self, response=None):
 		try:
+			self.data.user = frappe.session.user
+			if impersonated_by := (frappe.session.data or {}).get("impersonated_by"):
+				self.data.impersonated_by = impersonated_by
 			timediff = datetime.datetime.now(pytz.UTC) - self.data.timestamp
 			# Obtain duration in microseconds
 			self.data.duration = int(timediff.total_seconds() * 1000000)
