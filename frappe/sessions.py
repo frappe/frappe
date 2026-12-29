@@ -8,7 +8,7 @@ permission, homepage, default variables, system defaults etc
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import unquote
 
 import redis
@@ -73,11 +73,9 @@ def get_sessions_to_clear(user=None, keep_current=False, force=False):
 			offset = max(0, offset - 1)
 		session_id = session_id.where(session.sid != frappe.session.sid)
 
-	query = (
-		session_id.select(session.sid).offset(offset).limit(100).orderby(session.lastupdate, order=Order.desc)
-	)
+	query = session_id.select(session.sid).orderby(session.lastupdate, order=Order.desc)
 
-	return query.run(pluck=True)
+	return query.run(pluck=True)[offset:]
 
 
 def delete_session(sid=None, user=None, reason="Session Expired"):
@@ -233,6 +231,8 @@ class Session:
 
 		if resume:
 			self.resume()
+			if self.user != "Guest":
+				self.validate_user()
 
 		else:
 			if self.user:
@@ -363,7 +363,7 @@ class Session:
 
 			if self.time_diff > expiry or (
 				(session_end := session_data.get("session_end"))
-				and datetime.now(tz=timezone.utc) > datetime.fromisoformat(session_end)
+				and datetime.now(tz=UTC) > datetime.fromisoformat(session_end)
 			):
 				self._delete_session()
 				data = None

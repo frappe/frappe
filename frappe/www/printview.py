@@ -298,7 +298,7 @@ def convert_markdown(doc: "Document"):
 		if field.fieldtype == "Text Editor":
 			value = doc.get(field.fieldname)
 			if value and "<!-- markdown -->" in value:
-				doc.set(field.fieldname, frappe.utils.md_to_html(value))
+				doc.set(field.fieldname, frappe.utils.sanitize_html(frappe.utils.md_to_html(value)))
 
 
 @frappe.whitelist()
@@ -389,10 +389,6 @@ def validate_key(key, doc):
 			raise frappe.exceptions.LinkExpired
 		else:
 			return
-
-	# TODO: Deprecate this! kept it for backward compatibility
-	if frappe.get_system_settings("allow_older_web_view_links") and key == doc.get_signature():
-		return
 
 	return False
 

@@ -82,7 +82,6 @@ def authorize(**kwargs):
 		)
 
 	success_url = "/api/method/frappe.integrations.oauth2.approve?" + encode_params(sanitize_kwargs(kwargs))
-	failure_url = frappe.form_dict["redirect_uri"] + "?error=access_denied"
 
 	if frappe.session.user == "Guest":
 		# Force login, redirect to preauth again.
@@ -127,6 +126,8 @@ def authorize(**kwargs):
 				if "openid" in scopes:
 					scopes.remove("openid")
 					scopes.extend(["Full Name", "Email", "User Image", "Roles"])
+
+				failure_url = frappe.flags.oauth_credentials["redirect_uri"] + "?error=access_denied"
 
 				# Show Allow/Deny screen.
 				response_html_params = frappe._dict(

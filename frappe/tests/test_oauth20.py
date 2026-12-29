@@ -187,6 +187,29 @@ class TestOAuth20(FrappeRequestTestCase):
 
 				self.assertEqual(response.status_code, 415)
 
+	def test_authorize_without_parameters(self):
+		endpoint = "/api/method/frappe.integrations.oauth2.authorize"
+
+		guest_response = self.get(endpoint)
+		self.assertEqual(guest_response.status_code, 302)
+		self.assertTrue(guest_response.location.startswith("/login?"))
+
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		self.assertEqual(self.get(endpoint).status_code, 400)
+
+	def test_authorize_deny_link_uses_default_redirect_uri(self):
+		self.oauth_client.db_set("skip_authorization", 0)
+		update_client_for_auth_code_grant(self.client_id)
+
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		response = self.get(
+			"/api/method/frappe.integrations.oauth2.authorize",
+			{"client_id": self.client_id, "response_type": "code"},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertIn('href="http://localhost?error=access_denied"', response.text)
+
 	def test_login_using_authorization_code(self):
 		update_client_for_auth_code_grant(self.client_id)
 
@@ -278,6 +301,41 @@ class TestOAuth20(FrappeRequestTestCase):
 
 		decoded_token = self.decode_id_token(bearer_token.get("id_token"))
 		self.assertEqual(decoded_token["email"], "test@example.com")
+
+	def test_confidential_client_rejects_unsolicited_pkce_verifier(self):
+		update_client_for_auth_code_grant(self.client_id)
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+
+		for verifier in ("420", ""):
+			with self.subTest(code_verifier=verifier):
+				resp = self.get(
+					"/api/method/frappe.integrations.oauth2.authorize",
+					{
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"response_type": "code",
+						"redirect_uri": self.redirect_uri,
+					},
+					follow_redirects=True,
+				)
+				query = parse_qs(resp.request.environ["QUERY_STRING"])
+
+				token_response = self.post(
+					"/api/method/frappe.integrations.oauth2.get_token",
+					headers=self.form_header,
+					data={
+						"grant_type": "authorization_code",
+						"code": query["code"][0],
+						"redirect_uri": self.redirect_uri,
+						"client_id": self.client_id,
+						"scope": self.scope,
+						"code_verifier": verifier,
+					},
+				)
+
+				self.assertEqual(token_response.status_code, 400)
+				self.assertEqual(token_response.json["error"], "invalid_grant")
+				self.assertIsNone(token_response.json.get("access_token"))
 
 	def test_revoke_token(self):
 		client = frappe.get_doc("OAuth Client", self.client_id)

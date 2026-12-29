@@ -251,6 +251,8 @@ function debouncedCommitFor(field: FilterField): (value: FilterValue) => void {
 }
 
 function setValue(field: FilterField, value: FilterValue) {
+	// a text input emits its value again on blur; writing that would undo a clear
+	if (value === displayValue(field)) return;
 	if (isTypedField(field)) {
 		draft[field.fieldname] = value; // echo immediately
 		debouncedCommitFor(field)(value); // commit after the typing settles

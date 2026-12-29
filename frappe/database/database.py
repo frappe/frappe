@@ -27,6 +27,7 @@ from frappe.database.utils import (
 	Query,
 	QueryValues,
 	is_query_type,
+	redact_credentials,
 )
 from frappe.exceptions import DoesNotExistError, ImplicitCommitError
 from frappe.monitor import TRACE_ID_PATTERN, get_trace_id
@@ -118,10 +119,24 @@ class Database:
 		except Exception as e:
 			self.logger.warning(f"Couldn't set execution timeout {e}")
 
-	def set_execution_timeout(self, seconds: int):
+	def set_execution_timeout(self, seconds: float):
 		"""Set session speicifc timeout on exeuction of statements.
 		If any statement takes more time it will be killed along with entire transaction."""
 		raise NotImplementedError
+
+	def get_execution_timeout(self) -> float:
+		"""Return the session timeout on execution of statements, in seconds."""
+		raise NotImplementedError
+
+	@contextmanager
+	def execution_timeout(self, seconds: float):
+		"""Apply an execution timeout inside the block, then restore the previous one."""
+		previous_timeout = self.get_execution_timeout()
+		self.set_execution_timeout(seconds)
+		try:
+			yield
+		finally:
+			self.set_execution_timeout(previous_timeout)
 
 	def use(self, db_name):
 		"""`USE` db_name."""
@@ -331,27 +346,27 @@ class Database:
 		_query = None
 
 		if frappe.conf.allow_tests and frappe.cache.get_value("flag_print_sql"):
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			print(_query)
 
 		if debug:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			if explain and is_query_type(_query, "select"):
 				self.explain_query(_query)
 			frappe.log(_query)
 
 		if frappe.conf.logging == 2:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			frappe.log(f"#### query\n{_query}\n####")
 
 		if unmogrified_query and is_query_type(
 			unmogrified_query, ("alter", "drop", "create", "truncate", "rename")
 		):
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.logger.warning("DDL Query made to DB:\n" + _query)
 
 		if frappe.flags.in_migrate:
-			_query = _query or str(mogrified_query)
+			_query = _query or redact_credentials(str(mogrified_query))
 			self.log_touched_tables(_query)
 
 	def log_query(

@@ -6,7 +6,8 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
-from functools import lru_cache
+from copy import deepcopy
+from functools import cache, lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -24,6 +25,7 @@ from frappe import _
 from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
+from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.rename_doc import rename_doc
@@ -147,6 +149,10 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 		eval_globals,
 		eval_locals,
 	)
+
+
+def expression_safe_globals():
+	return NamespaceDict(frappe=NamespaceDict(utils=NamespaceDict(SAFE_DATA_UTILS)))
 
 
 def _validate_safe_eval_syntax(code):
@@ -363,37 +369,192 @@ def safe_render_template(*args, **kwargs):
 
 
 ALLOWED_SCHEMES = frozenset({"http", "https"})
+# (connect, read) — read is the gap between bytes, not the total duration, so a slow
+# but steady download is not cut off.
+SAFE_REQUEST_TIMEOUT = (10, 300)
 
 
-def make_safe_get_request(url: str, **kwargs):
+class BlockedRequest(frappe.ValidationError):
+	pass
+
+
+def validate_request_address(ip: str):
 	import ipaddress
+
+	try:
+		addr = ipaddress.ip_address(ip)
+	except ValueError:
+		raise BlockedRequest(f"Could not parse address: {ip}")
+
+	if not addr.is_global:
+		raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+
+def validate_request_url(url: str):
+	"""Reject anything that isn't a plain http(s) request to a globally routable host."""
 	import socket
 	from urllib.parse import urlparse
 
 	parsed = urlparse(url)
 
 	if parsed.scheme not in ALLOWED_SCHEMES:
-		frappe.throw(f"URL scheme '{parsed.scheme}' is not permitted")
+		raise BlockedRequest(f"URL scheme '{parsed.scheme}' is not permitted")
 
 	hostname = parsed.hostname
 	if not hostname:
-		frappe.throw("Invalid URL: no hostname")
+		raise BlockedRequest("Invalid URL: no hostname")
 
 	try:
-		addr_info = socket.getaddrinfo(hostname, None)
+		port = parsed.port or (443 if parsed.scheme == "https" else 80)
+	except ValueError:
+		raise BlockedRequest("Invalid URL: bad port")
+
+	try:
+		addr_info = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
 	except socket.gaierror:
-		frappe.throw(f"Could not resolve host: {hostname}")
+		raise BlockedRequest(f"Could not resolve host: {hostname}")
+
+	if not addr_info:
+		raise BlockedRequest(f"Could not resolve host: {hostname}")
 
 	for record in addr_info:
-		try:
-			addr = ipaddress.ip_address(record[4][0])
-		except (ValueError, IndexError):
-			continue
+		validate_request_address(record[4][0])
 
-		if not addr.is_global:
-			frappe.throw("Requests to internal network addresses are not permitted")
 
-	return frappe.integrations.utils.make_get_request(url, **kwargs)
+@cache
+def _get_ssrf_guarded_adapter_class():
+	"""Validate at two layers, because checking the URL string once covers neither
+	redirects (the guard never sees hop 1..n) nor DNS rebinding (the name is resolved
+	again, independently, when the socket is opened)."""
+	from requests.adapters import HTTPAdapter
+	from urllib3.connection import HTTPConnection, HTTPSConnection
+	from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+
+	def guarded_connection(base):
+		class GuardedConnection(base):
+			# TODO: pin the already-resolved IP here, keeping server_hostname for TLS.
+			def _new_conn(self):
+				sock = super()._new_conn()
+				try:
+					validate_request_address(sock.getpeername()[0])
+				except Exception:
+					sock.close()
+					raise
+				return sock
+
+		return GuardedConnection
+
+	class GuardedHTTPConnectionPool(HTTPConnectionPool):
+		ConnectionCls = guarded_connection(HTTPConnection)
+
+	class GuardedHTTPSConnectionPool(HTTPSConnectionPool):
+		ConnectionCls = guarded_connection(HTTPSConnection)
+
+	class SSRFGuardedAdapter(HTTPAdapter):
+		def init_poolmanager(self, *args, **kwargs):
+			super().init_poolmanager(*args, **kwargs)
+			self.poolmanager.pool_classes_by_scheme = {
+				"http": GuardedHTTPConnectionPool,
+				"https": GuardedHTTPSConnectionPool,
+			}
+
+		def send(self, request, **kwargs):
+			# Called once per hop, so redirect targets are validated too.
+			if kwargs.get("proxies"):
+				raise BlockedRequest("Proxied requests are not permitted")
+			validate_request_url(request.url)
+			return super().send(request, **kwargs)
+
+	return SSRFGuardedAdapter
+
+
+def get_safe_request_session():
+	from requests.adapters import Retry
+
+	adapter = _get_ssrf_guarded_adapter_class()(max_retries=Retry(total=5, status_forcelist=[500]))
+	session = frappe.utils.get_request_session(adapter=adapter)
+	# Env-configured proxies would send the request somewhere the guard can't see.
+	session.trust_env = False
+	return session
+
+
+def make_safe_request(method: str, url: str, **kwargs):
+	validate_request_url(url)
+	if kwargs.get("timeout") is None:
+		kwargs["timeout"] = SAFE_REQUEST_TIMEOUT
+	return frappe.integrations.utils.make_request(method, url, session=get_safe_request_session(), **kwargs)
+
+
+class SafeFrappeClient:
+	"""FrappeClient for scripts: requests use the guarded session, which is not reachable from the script."""
+
+	_allowed_methods = frozenset(
+		{
+			"get_list",
+			"get_doc",
+			"get_value",
+			"insert",
+			"insert_many",
+			"update",
+			"bulk_update",
+			"delete",
+			"submit",
+			"cancel",
+			"set_value",
+			"rename_doc",
+			"get_api",
+			"post_api",
+			"get_request",
+			"post_request",
+			"logout",
+		}
+	)
+
+	def __init__(
+		self,
+		url,
+		username=None,
+		password=None,
+		verify=True,
+		api_key=None,
+		api_secret=None,
+		frappe_authorization_source=None,
+	):
+		self._client = FrappeClient(
+			url,
+			verify=verify,
+			api_key=api_key,
+			api_secret=api_secret,
+			frappe_authorization_source=frappe_authorization_source,
+		)
+		self._client.session = get_safe_request_session()
+		if username and password:
+			self._client._login(username, password)
+
+	def __getattr__(self, name):
+		if name not in SafeFrappeClient._allowed_methods:
+			raise AttributeError(name)
+		return getattr(self._client, name)
+
+
+def make_safe_get_request(url: str, **kwargs):
+	return make_safe_request("GET", url, **kwargs)
+
+
+def make_safe_post_request(url: str, **kwargs):
+	return make_safe_request("POST", url, **kwargs)
+
+
+def make_safe_put_request(url: str, **kwargs):
+	return make_safe_request("PUT", url, **kwargs)
+
+
+def make_safe_patch_request(url: str, **kwargs):
+	return make_safe_request("PATCH", url, **kwargs)
+
+
+def make_safe_delete_request(url: str, **kwargs):
+	return make_safe_request("DELETE", url, **kwargs)
 
 
 def render_safe_globals():
@@ -408,6 +569,7 @@ def render_safe_globals():
 		time_format = "HH:mm:ss"
 
 	add_data_utils(datautils)
+	datautils.update(SAFE_USER_UTILS)
 
 	form_dict = getattr(frappe.local, "form_dict", frappe._dict())
 
@@ -545,11 +707,10 @@ def exec_safe_globals():
 			sendmail=frappe.sendmail,
 			get_print=frappe.get_print,
 			attach_print=frappe.attach_print,
-			make_get_request=frappe.integrations.utils.make_get_request,
-			make_post_request=frappe.integrations.utils.make_post_request,
-			make_put_request=frappe.integrations.utils.make_put_request,
-			make_patch_request=frappe.integrations.utils.make_patch_request,
-			make_delete_request=frappe.integrations.utils.make_delete_request,
+			make_post_request=make_safe_post_request,
+			make_put_request=make_safe_put_request,
+			make_patch_request=make_safe_patch_request,
+			make_delete_request=make_safe_delete_request,
 			log_error=frappe.log_error,
 			get_list=frappe.get_list,
 			get_all=frappe.get_all,
@@ -579,7 +740,7 @@ def exec_safe_globals():
 	out.update(
 		NamespaceDict(
 			run_script=run_script,
-			FrappeClient=FrappeClient,
+			FrappeClient=SafeFrappeClient,
 			get_visible_columns=get_visible_columns,
 		)
 	)
@@ -735,32 +896,27 @@ def check_safe_sql_query(query: str, throw: bool = True) -> bool:
 	Safe queries:
 	        1. Read only 'select' or 'explain' queries
 			2. CTE on mariadb where writes are not allowed.
+	        3. That do not read __Auth (password hashes and encrypted secrets)
 	"""
 
 	query = query.strip().lower()
 	whitelisted_statements = ("select", "explain")
 
-	if re.search(r"\binto\s+(outfile|dumpfile)\b", query):
-		if throw:
-			frappe.throw(
-				_("Read-Only queries are allowed"),
-				title=_("Unsafe SQL query"),
-				exc=frappe.PermissionError,
-			)
-		return False
-
-	if query.startswith(whitelisted_statements) or (
-		query.startswith("with") and frappe.db.db_type == "mariadb"
+	if re.search(r"\binto\s+(outfile|dumpfile)\b", query) or not (
+		query.startswith(whitelisted_statements)
+		or (query.startswith("with") and frappe.db.db_type == "mariadb")
 	):
-		return True
+		return _reject_sql_query(_("Read-Only queries are allowed"), throw)
 
+	if "__auth" in query:
+		return _reject_sql_query(_("Reading passwords is not allowed"), throw)
+
+	return True
+
+
+def _reject_sql_query(message: str, throw: bool) -> bool:
 	if throw:
-		frappe.throw(
-			_("Read-Only queries are allowed"),
-			title=_("Unsafe SQL query"),
-			exc=frappe.PermissionError,
-		)
-
+		frappe.throw(message, title=_("Unsafe SQL query"), exc=frappe.PermissionError)
 	return False
 
 
@@ -771,6 +927,10 @@ def _getitem(obj, key):
 		raise SyntaxError("Key starts with _")
 	return obj[key]
 
+
+EXPRESSION_DOCUMENT_METHODS = frozenset(
+	{"get", "get_doc_before_save", "get_formatted", "has_value_changed", "is_new"}
+)
 
 UNSAFE_ATTRIBUTES = {
 	# Generator Attributes
@@ -820,7 +980,36 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 	# Use vanilla getattr to raise correct attribute error. Safe exec has been supressing attribute
 	# error which is bad for DX/UX in general.
-	return getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	value = getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	if isinstance(object, BaseDocument):
+		_validate_document_attribute(name, value)
+		if name == "get":
+			return partial(_get_document_field, object)
+		return _copy_if_container(value)
+	return value
+
+
+def _get_document_field(doc, fieldname, *args, **kwargs):
+	value = doc.get(fieldname, *args, **kwargs)
+	if isinstance(fieldname, str):
+		_validate_attribute_read(doc, fieldname)
+		_validate_document_attribute(fieldname, value)
+	return _copy_if_container(value)
+
+
+def _copy_if_container(value):
+	if isinstance(value, list):
+		return [item if isinstance(item, BaseDocument) else deepcopy(item) for item in value]
+	if isinstance(value, dict):
+		return deepcopy(value)
+	return value
+
+
+def _validate_document_attribute(name, value):
+	if name == "flags" or (callable(value) and name not in EXPRESSION_DOCUMENT_METHODS):
+		raise frappe.DocumentAccessNotAllowedError(
+			_("Expressions cannot use {0} of a document").format(frappe.bold(name))
+		)
 
 
 def _validate_attribute_read(object, name):
@@ -983,6 +1172,19 @@ VALID_UTILS = (
 
 
 SAFE_DATA_UTILS = {key: frappe.utils.data.__dict__[key] for key in VALID_UTILS}
+
+SAFE_USER_UTILS = {
+	key: getattr(frappe.utils, key)
+	for key in (
+		"get_fullname",
+		"get_email_address",
+		"get_email_addresses",
+		"get_formatted_email",
+		"get_user_display_id",
+		"get_user_by_email",
+		"get_mail_sender",
+	)
+}
 
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {

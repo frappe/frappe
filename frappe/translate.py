@@ -156,7 +156,7 @@ def get_all_translations(lang: str) -> dict[str, str]:
 			all_translations.update(get_user_translations(parent_lang) if parent_lang else {})
 			# Update with child language translations (overriding parent translations)
 			all_translations.update(get_user_translations(lang))
-			all_translations.update(get_translated_countries())
+			all_translations.update(get_translated_countries(lang))
 
 		return all_translations
 
@@ -989,12 +989,13 @@ def print_language(language: str):
 	frappe.local.jenv_restricted = None
 	frappe.local.jenv_unrestricted = None
 
-	yield
-
-	# restore original values
-	frappe.local.lang = _lang
-	frappe.local.jenv_restricted = _jenv_restricted
-	frappe.local.jenv_unrestricted = _jenv_unrestricted
+	try:
+		yield
+	finally:
+		# restore original values
+		frappe.local.lang = _lang
+		frappe.local.jenv_restricted = _jenv_restricted
+		frappe.local.jenv_unrestricted = _jenv_unrestricted
 
 
 # Backward compatibility

@@ -15,8 +15,6 @@ from frappe.tests.utils import FrappeTestCase, timeout
 from frappe.utils import cint, get_datetime, now_datetime, set_request
 from frappe.website.serve import get_response
 
-from . import update_system_settings
-
 
 class CustomTestNote(Note):
 	@property
@@ -312,6 +310,33 @@ class TestDocument(FrappeTestCase):
 		self.assertTrue(xss not in d.subject)
 		self.assertTrue(escaped_xss in d.subject)
 
+		# inserted as submitted
+		xss = '<img src="x" onerror="alert(1)">'
+		submittable = new_doctype(is_submittable=1).insert().name
+		submitted = frappe.new_doc(submittable)
+		submitted.some_fieldname = xss
+		submitted.docstatus = 1
+		submitted.insert()
+		self.assertEqual(submitted.some_fieldname, '<img src="x">')
+
+		# edited and submitted in one save
+		draft = frappe.new_doc(submittable).insert()
+		draft.some_fieldname = xss
+		draft.submit()
+		self.assertEqual(draft.some_fieldname, '<img src="x">')
+
+		# row added after submit to an allow on submit table
+		child = new_doctype(istable=1).insert().name
+		parent = new_doctype(
+			is_submittable=1,
+			fields=[{"fieldtype": "Table", "options": child, "fieldname": "items", "allow_on_submit": 1}],
+		).insert()
+		doc = frappe.new_doc(parent.name).insert()
+		doc.submit()
+		doc.append("items", {"some_fieldname": xss})
+		doc.save()
+		self.assertEqual(doc.items[0].some_fieldname, '<img src="x">')
+
 	def test_naming_series(self):
 		data = ["TEST-", "TEST/17-18/.test_data./.####", "TEST.YYYY.MM.####"]
 
@@ -601,12 +626,8 @@ class TestDocumentWebView(FrappeTestCase):
 		document_key = todo.get_document_share_key()
 
 		# with old-style signature key
-		update_system_settings({"allow_older_web_view_links": True}, True)
 		old_document_key = todo.get_signature()
 		url = f"/ToDo/{todo.name}?key={old_document_key}"
-		self.assertEqual(self.get(url).status, "200 OK")
-
-		update_system_settings({"allow_older_web_view_links": False}, True)
 		self.assertEqual(self.get(url).status, "403 FORBIDDEN")
 
 		# with valid key
@@ -666,3 +687,21 @@ class TestDocumentWebView(FrappeTestCase):
 		)
 		self.assertEqual(sent_docs - all_docs, set(), "All docs should be inserted")
 		self.assertEqual(sent_child_docs - all_child_docs, set(), "All child docs should be inserted")
+
+	def test_sanitize_content_skips_json_fieldtype(self):
+		"""JSON field values must survive _sanitize_content untouched, even with
+		HTML-like substrings, while ordinary text fields are still sanitized."""
+		doctype = new_doctype(
+			fields=[
+				{"label": "Config", "fieldname": "config", "fieldtype": "JSON"},
+				{"label": "Description", "fieldname": "description", "fieldtype": "Text"},
+			]
+		).insert()
+
+		payload = '{"label": "<b onclick=\\"alert(1)\\">hi</b>"}'
+		doc = frappe.get_doc(
+			doctype=doctype.name, config=payload, description='<b onclick="alert(1)">hi</b>'
+		).insert()
+
+		self.assertEqual(doc.config, payload)
+		self.assertNotIn("onclick", doc.description)

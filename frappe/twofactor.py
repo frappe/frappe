@@ -10,6 +10,7 @@ import frappe
 import frappe.defaults
 from frappe import _
 from frappe.permissions import ALL_USER_ROLE
+from frappe.sessions import clear_sessions
 from frappe.utils import cint, get_datetime, get_url, time_diff_in_seconds
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
@@ -50,14 +51,10 @@ def two_factor_is_enabled(user=None):
 		)
 		if bypass_two_factor_auth and user:
 			user_doc = frappe.get_doc("User", user)
-			restrict_ip_list = (
-				user_doc.get_restricted_ip_list()
-			)  # can be None or one or more than one ip address
-			if restrict_ip_list and frappe.local.request_ip:
-				for ip in restrict_ip_list:
-					if frappe.local.request_ip.startswith(ip):
-						enabled = False
-						break
+			if user_doc.get_restricted_ip_list() and user_doc.is_ip_in_restricted_networks(
+				frappe.local.request_ip
+			):
+				enabled = False
 
 	if not user or not enabled:
 		return enabled
@@ -443,6 +440,9 @@ def reset_otp_secret(user: str):
 
 	clear_default(user + "_otplogin")
 	clear_default(user + "_otpsecret")
+
+	if settings.logout_on_password_reset:
+		clear_sessions(user=user, keep_current=(frappe.session.user == user), force=True)
 
 	email_args = {
 		"recipients": user_email,

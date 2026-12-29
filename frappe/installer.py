@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections import OrderedDict
@@ -374,13 +375,23 @@ def remove_app(app_name, dry_run=False, yes=False, no_backup=False, force=False)
 	"""Remove app and all linked to the app's module with the app from a site."""
 
 	site = frappe.local.site
-	app_hooks = frappe.get_hooks(app_name=app_name)
+	app_on_bench = app_name in frappe.get_all_apps()
 
 	# dont allow uninstall app if not installed unless forced
 	if not force:
 		if app_name not in frappe.get_installed_apps():
 			click.secho(f"App {app_name} not installed on Site {site}", fg="yellow")
 			return
+
+		if not app_on_bench:
+			click.secho(
+				f"App {app_name} is not on this bench, so its uninstall hooks can't run."
+				" Use --force to uninstall it anyway.",
+				fg="yellow",
+			)
+			return
+
+	app_hooks = frappe.get_hooks(app_name=app_name) if app_on_bench else frappe._dict()
 
 	# Don't allow uninstalling if we have dependent apps installed
 	for app in frappe.get_installed_apps(_ensure_on_bench=True):
@@ -416,7 +427,7 @@ def remove_app(app_name, dry_run=False, yes=False, no_backup=False, force=False)
 
 	modules = frappe.get_all("Module Def", filters={"app_name": app_name}, pluck="name")
 
-	drop_doctypes = _delete_modules(modules, dry_run=dry_run)
+	drop_doctypes = _delete_modules(modules, dry_run=dry_run, app_on_bench=app_on_bench)
 	_delete_doctypes(drop_doctypes, dry_run=dry_run)
 	# Last, because a re-run after a failure finds the app's remaining doctypes through these rows
 	_delete_module_defs(modules, dry_run=dry_run)
@@ -440,10 +451,15 @@ def remove_app(app_name, dry_run=False, yes=False, no_backup=False, force=False)
 		frappe.clear_cache()
 
 
-def _delete_modules(modules: list[str], dry_run: bool) -> list[str]:
+def _delete_modules(modules: list[str], dry_run: bool, app_on_bench: bool = True) -> list[str]:
 	"""Delete the single doctypes in the app's modules and all records linked to the modules.
 
+	Without `app_on_bench`, a single's controller can't be loaded, so its values and passwords are
+	deleted directly.
+
 	Return: list of doctypes whose tables still have to be dropped."""
+	from frappe.utils.password import delete_all_passwords_for
+
 	drop_doctypes = []
 
 	doctype_link_field_map = _get_module_linked_doctype_field_map()
@@ -457,7 +473,11 @@ def _delete_modules(modules: list[str], dry_run: bool) -> list[str]:
 
 			if not dry_run:
 				if doctype.issingle:
-					frappe.delete_doc(doctype.name, doctype.name, ignore_on_trash=True, force=True)
+					if app_on_bench:
+						frappe.delete_doc(doctype.name, doctype.name, ignore_on_trash=True, force=True)
+					else:
+						frappe.db.delete("Singles", {"doctype": doctype.name})
+						delete_all_passwords_for(doctype.name, doctype.name)
 					frappe.delete_doc("DocType", doctype.name, ignore_on_trash=True, force=True)
 				else:
 					drop_doctypes.append(doctype.name)
@@ -653,8 +673,11 @@ def _update_config_file(key: str, value, config_file: str):
 	else:
 		site_config[key] = value
 
-	with open(config_file, "w") as f:
+	temp_file = f"{config_file}.{os.getpid()}.tmp"
+	with open(temp_file, "w") as f:  # nosemgrep
 		f.write(json.dumps(site_config, indent=1, sort_keys=True))
+	shutil.copymode(config_file, temp_file)
+	os.replace(temp_file, config_file)
 
 	if hasattr(frappe.local, "conf"):
 		frappe.local.conf[key] = value
@@ -762,7 +785,7 @@ def _guess_mariadb_version() -> tuple[int] | None:
 
 
 def extract_files(site_name, file_path):
-	import shutil
+	"""Extract a public/private files archive directly into the site directory."""
 	import subprocess
 
 	from frappe.utils import get_bench_relative_path
@@ -773,24 +796,22 @@ def extract_files(site_name, file_path):
 	frappe.init(site=site_name)
 	abs_site_path = os.path.abspath(frappe.get_site_path())
 
-	# Copy the files to the parent directory and extract
-	shutil.copy2(os.path.abspath(file_path), abs_site_path)
-
-	# Get the file name splitting the file path on
-	tar_name = os.path.split(file_path)[1]
-	tar_path = os.path.join(abs_site_path, tar_name)
+	if not file_path.endswith((".tar", ".tgz")):
+		# Fail loudly on unrecognized extensions. Previous behavior silently
+		# no-op'd — restore reported success with missing files.
+		frappe.destroy()
+		raise ValueError(
+			f"Unsupported archive format for {os.path.basename(file_path)}: expected .tar or .tgz"
+		)
 
 	try:
-		if file_path.endswith(".tar"):
-			subprocess.check_output(["tar", "xvf", tar_path, "--strip", "2"], cwd=abs_site_path)
-		elif file_path.endswith(".tgz"):
-			subprocess.check_output(["tar", "zxvf", tar_path, "--strip", "2"], cwd=abs_site_path)
-	except Exception:
-		raise
+		subprocess.run(
+			["tar", "xf", os.path.abspath(file_path), "--strip", "2"],
+			cwd=abs_site_path,
+			check=True,
+		)
 	finally:
 		frappe.destroy()
-
-	return tar_path
 
 
 def is_downgrade(sql_file_path, verbose=False):

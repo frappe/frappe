@@ -513,7 +513,7 @@
    "permlevel": 1
   },
   {
-   "description": "Restrict user from this IP address only. Multiple IP addresses can be added by separating with commas. Also accepts partial IP addresses like (111.111.111)",
+   "description": "Allow this user to log in only from these networks, in CIDR notation. Separate multiple networks with commas, e.g. 10.0.0.0/24, 203.0.113.7/32, 2001:db8::/32. A single address is saved as /32 (IPv4) or /128 (IPv6).",
    "fieldname": "restrict_ip",
    "fieldtype": "Small Text",
    "label": "Restrict IP",
@@ -882,7 +882,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-01-02 16:00:51.406511",
+ "modified": "2026-12-15 03:35:48.316362",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",

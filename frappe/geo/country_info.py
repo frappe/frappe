@@ -44,11 +44,11 @@ def get_translated_dict():
 	return get_translated_countries()
 
 
-def get_translated_countries():
+def get_translated_countries(lang: str | None = None) -> dict[str, str]:
 	from babel.dates import Locale
 
 	translated_dict = {}
-	locale = Locale.parse(frappe.local.lang, sep="-")
+	locale = Locale.parse(lang or frappe.local.lang, sep="-")
 
 	# country names && currencies
 	for country, info in get_all().items():

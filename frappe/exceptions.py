@@ -265,6 +265,10 @@ class PrintFormatError(ValidationError):
 	pass
 
 
+class DocumentAccessNotAllowedError(ValidationError):
+	pass
+
+
 class TooManyWritesError(Exception):
 	pass
 

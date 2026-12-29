@@ -95,7 +95,7 @@ def create_doc(doctype: str):
 	if (name := data.get("name")) and isinstance(name, str | int):
 		doc.flags.name_set = True
 
-	return doc.insert().as_dict()
+	return doc.insert().copy_with_fieldlevel_read_permissions().as_dict()
 
 
 def copy_doc(doctype: str, name: str, ignore_no_copy: bool = True):
@@ -171,6 +171,8 @@ def run_doc_method(method: str, document: dict[str, Any] | str, kwargs=None):
 		kwargs = {}
 
 	doc = frappe.get_doc(document)
+	if not doc.is_new() or doc.meta.issingle or frappe.db.exists(doc.doctype, doc.name):
+		frappe.has_permission(doc.doctype, PERMISSION_MAP[frappe.request.method], doc.name, throw=True)
 	doc._original_modified = doc.modified
 	doc.check_if_latest()
 

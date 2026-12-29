@@ -4,6 +4,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.handler import is_valid_http_method
 from frappe.model import child_table_fields, default_fields, table_fields
 from frappe.model.document import Document
 from frappe.utils import cstr
@@ -22,6 +23,7 @@ def make_mapped_doc(
 
 	if method not in frappe.whitelisted:
 		raise frappe.PermissionError
+	is_valid_http_method(method)
 
 	if selected_children:
 		selected_children = json.loads(selected_children)
@@ -45,6 +47,7 @@ def map_docs(method: str, source_names: str, target_doc: Document | dict | str, 
 	method = frappe.get_attr(resolved_method_path)
 	if method not in frappe.whitelisted:
 		raise frappe.PermissionError
+	is_valid_http_method(method)
 
 	for src in json.loads(source_names):
 		_args = (src, target_doc, json.loads(args)) if args else (src, target_doc)

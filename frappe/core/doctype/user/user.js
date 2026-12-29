@@ -461,7 +461,7 @@ function show_api_key_dialog(api_key, api_secret) {
 				default: api_secret,
 			},
 		],
-		size: "small",
+		size: "large",
 		primary_action_label: __("Download"),
 		primary_action: () => {
 			frappe.tools.downloadify(
