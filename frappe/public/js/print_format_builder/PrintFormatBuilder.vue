@@ -59,7 +59,10 @@
 						:title="__('Zoom')"
 					>
 						<span class="es-button__label">{{ canvas_zoom }}%</span>
-						<span v-html="frappe.utils.icon('chevron-down', 'xs')"></span>
+						<span
+							class="canvas-zoom-icon"
+							v-html="frappe.utils.icon('chevron-down', 'xs')"
+						></span>
 					</button>
 				</div>
 			</div>
@@ -716,7 +719,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-toolbar-right {
 	flex-shrink: 0;
-	margin-left: auto;
+	margin-inline-start: auto;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -724,6 +727,10 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-zoom-trigger {
 	font-variant-numeric: tabular-nums;
+}
+
+.canvas-zoom-icon {
+	display: flex;
 }
 
 /* ── Canvas scroll area ──────────────────────────────────── */
@@ -738,7 +745,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 }
 
 .pfb-viewing-restore {
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .builder-root :deep(.pfb-sidebar[inert]) {
