@@ -1526,6 +1526,10 @@ class PrintFormatGenerator:
 			df["renderer"] = "AttachImage"
 			df["_value"] = value
 			return
+		if target_df.fieldtype == "Signature":
+			df["renderer"] = "Signature"
+			df["_value"] = value
+			return
 		if target_df.fieldtype in ("Code", "JSON"):
 			df["renderer"] = "Code"
 			df["_value"] = value

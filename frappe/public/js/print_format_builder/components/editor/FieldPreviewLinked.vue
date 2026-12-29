@@ -10,6 +10,9 @@
 	<div v-if="target_type === 'Attach Image' && value" class="value">
 		<img :style="{ maxWidth: '100%', width: df.width || '100%' }" :src="value" />
 	</div>
+	<div v-else-if="target_type === 'Signature' && value" class="value">
+		<img :src="value" />
+	</div>
 	<div
 		v-else
 		class="value"
