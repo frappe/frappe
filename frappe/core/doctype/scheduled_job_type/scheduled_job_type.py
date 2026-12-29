@@ -134,10 +134,13 @@ class ScheduledJobType(Document):
 		# A dynamic fallback like current time might miss the scheduler interval and job will never start.
 		last_execution = get_datetime(self.last_execution or self.creation)
 
+		# an hourly run that starts after the hour would otherwise skip the next slot
+		if self.frequency == "Hourly Maintenance":
+			last_execution -= timedelta(minutes=maintenance_offset)
 		next_execution = croniter(self.cron_format, last_execution).get_next(datetime)
 		if self.frequency in ("Hourly Maintenance", "Daily Maintenance"):
 			next_execution += timedelta(minutes=maintenance_offset)
-		return croniter(self.cron_format, last_execution).get_next(datetime)
+		return next_execution
 
 	def execute(self):
 		self.scheduler_log = None
