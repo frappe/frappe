@@ -15,7 +15,7 @@ permissions:
 jobs:
   test:
     name: Patch
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     services:
