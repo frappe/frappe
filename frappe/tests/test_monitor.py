@@ -5,11 +5,12 @@ from datetime import datetime
 
 import frappe
 import frappe.monitor
-from frappe.auth import validate_auth
+from frappe.auth import CookieManager, LoginManager, validate_auth
 from frappe.core.doctype.user.user import generate_keys
 from frappe.monitor import MONITOR_REDIS_KEY, MONITOR_TIMESTAMP_FORMAT, get_trace_id
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_user_by_email, now_datetime, set_request
+from frappe.utils.password import update_password
 from frappe.utils.response import build_response
 
 
@@ -146,9 +147,9 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 		frappe.conf.monitor = 1
 		frappe.cache.delete_value(MONITOR_REDIS_KEY)
 
-		email = "monitor.auth@example.com"
-		self.user = get_user_by_email(email) or (
-			frappe.get_doc(doctype="User", email=email, first_name="Monitor Auth", send_welcome_email=0)
+		self.email = "monitor.auth@example.com"
+		self.user = get_user_by_email(self.email) or (
+			frappe.get_doc(doctype="User", email=self.email, first_name="Monitor Auth", send_welcome_email=0)
 			.insert()
 			.name
 		)
@@ -159,14 +160,22 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 		frappe.local.login_manager = login_manager
 		frappe.cache.delete_value(MONITOR_REDIS_KEY)
 
-	def _log_request(self, session_user="Guest", authorization=None):
+	def _log_request(self, session_user="Guest", authorization=None, credentials=None, handler=None):
 		headers = {"Authorization": authorization} if authorization else {}
-		set_request(method="GET", path="/api/method/frappe.ping", headers=headers)
-		frappe.set_user(session_user)
-		frappe.local.login_manager = frappe._dict(user=session_user)
+		path = "/api/method/login" if credentials else "/api/method/frappe.ping"
+		set_request(method="GET", path=path, headers=headers)
+		frappe.set_user("Guest")
+		frappe.form_dict.update(credentials or {})
+		frappe.local.cookie_manager = CookieManager()
+		frappe.local.login_manager = LoginManager()
+		if session_user != "Guest":
+			frappe.set_user(session_user)
+			frappe.local.login_manager.user = session_user
 
 		frappe.monitor.start()
 		validate_auth()
+		if handler:
+			handler()
 		frappe.monitor.stop(build_response("json"))
 
 		self.raw_log = frappe.cache.lrange(MONITOR_REDIS_KEY, 0, -1)[-1].decode()
@@ -185,6 +194,29 @@ class TestMonitorAuthMethod(IntegrationTestCase):
 	def test_session(self):
 		log = self._log_request(session_user=self.user)
 		self.assertEqual((log.user, log.auth_method), (self.user, "session"))
+
+	def test_password_login(self):
+		password = frappe.generate_hash()
+		update_password(self.user, password)
+		log = self._log_request(credentials={"usr": self.email, "pwd": password})
+		self.assertEqual((log.user, log.auth_method), (self.user, "login"))
+		self.assertNotIn(password, self.raw_log)
+
+	def test_login_in_handler(self):
+		log = self._log_request(handler=lambda: frappe.local.login_manager.login_as(self.user))
+		self.assertEqual((log.user, log.auth_method), (self.user, "login"))
+
+	def test_guest_session_is_not_a_login(self):
+		log = self._log_request(handler=lambda: frappe.local.login_manager.login_as_guest())
+		self.assertEqual(log.user, "Guest")
+		self.assertNotIn("auth_method", log)
+
+	def test_switch_of_user_is_not_a_login(self):
+		other_user = get_user_by_email("test@example.com")
+		log = self._log_request(
+			session_user=self.user, handler=lambda: frappe.local.login_manager.login_as(other_user)
+		)
+		self.assertEqual((log.user, log.auth_method), (other_user, "session"))
 
 	def test_api_key(self):
 		log = self._log_request(authorization=self._api_key_header())
