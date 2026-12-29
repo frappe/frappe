@@ -6,16 +6,12 @@ pull_request_rules:
               - author!=surajshetty3416
               - author!=deepeshgarg007
               - author!=ankush
-              - author!=frappe-pr-bot
-              - author!=frappe-release-bot[bot]
               - author!=github-actions[bot]
               - author!=mergify[bot]
           - or:
               - base=version-16
               - base=version-15
               - base=version-14
-              - base=version-13
-              - base=version-12
     actions:
       close:
       comment:
