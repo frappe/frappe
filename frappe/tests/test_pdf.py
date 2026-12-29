@@ -3,6 +3,7 @@
 import io
 
 from pypdf import PdfReader
+from pypdf.actions import JavaScript
 
 import frappe
 import frappe.utils.pdf as pdfgen
@@ -29,7 +30,7 @@ def pdf_with_document_level_js() -> bytes:
 
 	writer = PdfWriter()
 	writer.add_blank_page(width=72, height=72)
-	writer.add_js("app.alert('hello from pdf');")
+	writer.add_open_action(JavaScript("app.alert('hello from pdf');"))
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
@@ -58,7 +59,7 @@ def encrypted_pdf_with_js() -> bytes:
 
 	writer = PdfWriter()
 	writer.add_blank_page(width=72, height=72)
-	writer.add_js("app.alert('hello from encrypted');")
+	writer.add_open_action(JavaScript("app.alert('hello from encrypted');"))
 	writer.encrypt("frappe")
 	stream = io.BytesIO()
 	writer.write(stream)
