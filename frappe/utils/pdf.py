@@ -370,7 +370,7 @@ def optimize_pdf(content: bytes, quality: int = 85, max_dim: int = 1600, notify:
 	from io import BytesIO
 
 	from PIL import Image, UnidentifiedImageError
-	from pypdf import PdfReader, PdfWriter
+	from pypdf import PdfReader, PdfWriter, apply_configuration
 	from pypdf.errors import PyPdfError
 
 	try:
@@ -389,37 +389,38 @@ def optimize_pdf(content: bytes, quality: int = 85, max_dim: int = 1600, notify:
 
 		seen_images = set()
 		unexpected_image_error_logged = False
-		for page in writer.pages:
-			for image_id, xobj in _image_xobjects(page):
-				if xobj.indirect_reference in seen_images:
-					continue
-				seen_images.add(xobj.indirect_reference)
-				try:
-					img_file = page.images[image_id]
-					image = img_file.image
-					if image.width > max_dim or image.height > max_dim:
-						image.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-					img_file.replace(image, quality=quality, optimize=True)
-				except (
-					PyPdfError,
-					UnidentifiedImageError,
-					Image.DecompressionBombError,
-					OSError,
-					ValueError,
-					EOFError,
-					zlib.error,
-				):
-					# skip this image rather than abandoning the whole document
-					continue
-				except Exception:
-					if not unexpected_image_error_logged:
-						frappe.log_error(
-							title=_("Unexpected error while optimizing one image in PDF"),
-							defer_insert=True,
-						)
-						unexpected_image_error_logged = True
-					continue
-			page.compress_content_streams()  # This is CPU intensive!
+		with apply_configuration(image_maximum_buffer_size=4 * Image.MAX_IMAGE_PIXELS):
+			for page in writer.pages:
+				for image_id, xobj in _image_xobjects(page):
+					if xobj.indirect_reference in seen_images:
+						continue
+					seen_images.add(xobj.indirect_reference)
+					try:
+						img_file = page.images[image_id]
+						image = img_file.image
+						if image.width > max_dim or image.height > max_dim:
+							image.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+						img_file.replace(image, quality=quality, optimize=True)
+					except (
+						PyPdfError,
+						UnidentifiedImageError,
+						Image.DecompressionBombError,
+						OSError,
+						ValueError,
+						EOFError,
+						zlib.error,
+					):
+						# skip this image rather than abandoning the whole document
+						continue
+					except Exception:
+						if not unexpected_image_error_logged:
+							frappe.log_error(
+								title=_("Unexpected error while optimizing one image in PDF"),
+								defer_insert=True,
+							)
+							unexpected_image_error_logged = True
+						continue
+				page.compress_content_streams()  # This is CPU intensive!
 
 		writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
 
