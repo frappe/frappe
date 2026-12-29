@@ -481,7 +481,8 @@ class TestAgent(IntegrationTestCase):
 		self.assertEqual((config["confirm_tools"], config["approval_mode"]), (["close_todo"], "auto_approve"))
 
 		# the callback runs a code tool as the session's owner
-		reply = tool_callback(session_id=session.name, tool="count_todos", args={"status": "Open"})
+		with patch.object(frappe.db, "commit"):
+			reply = tool_callback(session_id=session.name, tool="count_todos", args={"status": "Open"})
 
 		self.assertEqual((reply["is_error"], reply["content"].isdigit()), (False, True))
 		self.assertEqual(frappe.session.user, "Administrator")

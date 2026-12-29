@@ -73,6 +73,7 @@ class TestToolCallback(IntegrationTestCase):
 		super().setUpClass()
 
 	def setUp(self):
+		self.enterContext(patch.object(frappe.db, "commit"))  # a tool call commits
 		sync_builtin_tools()
 		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": SECRET}))
 		if not frappe.db.exists("User", OWNER):
@@ -340,7 +341,6 @@ class TestToolCallback(IntegrationTestCase):
 
 		with (
 			patch("frappe.flow.daemon.callback._dispatch", side_effect=dispatch),
-			patch.dict(frappe.flags, {"in_test": False}),
 			patch.object(frappe.db, "commit", side_effect=frappe.db.after_commit.run),
 		):
 			self.call("whoami")
