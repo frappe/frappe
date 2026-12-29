@@ -63,7 +63,12 @@ def tool_callback(
 	frappe.set_user(session.owner)  # tools run with the owner's permissions; nosemgrep: frappe-setuser
 	frappe.set_user_lang(session.owner)
 	try:
-		return _dispatch(session_id, agent, tool, args or {}, mode, result_token)
+		result = _dispatch(session_id, agent, tool, args or {}, mode, result_token)
+		# "send now" emails go out as the owner
+		if not frappe.flags.in_test:
+			frappe.local.flags.request_handled = True  # keeps SQLite unlocked
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit
+		return result
 	except Exception as exc:
 		# the whole transaction, so webhooks and jobs its writes queued for after commit go too
 		frappe.db.rollback()

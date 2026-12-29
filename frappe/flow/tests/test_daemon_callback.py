@@ -330,6 +330,23 @@ class TestToolCallback(IntegrationTestCase):
 		frappe.db.after_commit.run()
 		self.assertFalse(frappe.flags.after_commit_ran)
 
+	def test_a_tools_after_commit_work_runs_as_the_sessions_owner(self):
+		frappe.db.after_commit.reset()
+		users = []
+
+		def dispatch(*args):
+			frappe.db.after_commit.add(lambda: users.append(frappe.session.user))
+			return {"content": "queued", "is_error": False}
+
+		with (
+			patch("frappe.flow.daemon.callback._dispatch", side_effect=dispatch),
+			patch.dict(frappe.flags, {"in_test": False}),
+			patch.object(frappe.db, "commit", side_effect=frappe.db.after_commit.run),
+		):
+			self.call("whoami")
+		self.assertEqual(users, [self.owner])
+		self.assertEqual(frappe.session.user, "Administrator")
+
 	def test_a_background_tool_is_queued_and_its_job_posts_the_result(self):
 		for configured, timeout in ((None, JOB_TIMEOUT), (3600, 3600)):
 			with self.subTest(flow_background_tool_timeout=configured):
