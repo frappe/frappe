@@ -137,6 +137,8 @@ async function click_section_insert(insert) {
 	await insert.locator(".section-insert-btn").click();
 }
 
+const margin_top = (page) => page.locator(".pfb-settings .pfb-spacing-side input[title='Top']");
+
 async function set_input(input, value) {
 	await input.fill(value);
 	await input.dispatchEvent("change");
@@ -812,6 +814,7 @@ test.describe("Print Format Builder — image and barcode blocks", () => {
 
 		await expect(page.locator('.field img[src*="frappe-framework-logo"]')).toBeAttached();
 
+		await set_input(margin_top(page), "18");
 		const saved = await save_and_apply(page);
 		const fields = JSON.parse(saved.format_data)
 			.sections.flatMap((s) => s.columns)
@@ -952,9 +955,6 @@ async function open_history(page) {
 
 test.describe("Print Format Builder — draft and Save & Apply", () => {
 	const page_status = (page) => page.locator('[data-testid="page-status"]:visible');
-	const margin_top = (page) =>
-		page.locator(".pfb-settings .pfb-spacing-side input[title='Top']");
-
 	test.beforeEach(async ({ page, api }) => {
 		PF_NAME = track(`_Test PFB Draft ${Math.floor(Math.random() * 1e6)}`);
 		await insert_builder_format(api, PF_NAME, []);

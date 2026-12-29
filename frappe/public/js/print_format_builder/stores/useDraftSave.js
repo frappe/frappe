@@ -217,6 +217,12 @@ export function useDraftSave({
 			});
 			return Promise.resolve();
 		}
+		const has_changes =
+			dirty.value || has_draft.value || letterhead_unsaved.value || saving_count.value;
+		if (!has_changes) {
+			frappe.show_alert({ message: __("No changes in document"), indicator: "orange" });
+			return Promise.resolve();
+		}
 		saving_count.value++;
 		return replace_from_server(
 			__("Applying…"),
