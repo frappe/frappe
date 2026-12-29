@@ -501,7 +501,9 @@ frappe.ui.form.on("User", {
 	},
 	revoke_api_keys(frm) {
 		frappe.confirm(
-			__("Revoke the API key and secret for this user? Integrations using these credentials will stop working."),
+			__(
+				"Revoke the API key and secret for this user? Integrations using these credentials will stop working."
+			),
 			() =>
 				frappe
 					.xcall("frappe.core.doctype.user.user.revoke_api_keys", { user: frm.doc.name })
