@@ -1490,6 +1490,8 @@ class PrintFormatGenerator:
 			with safe_render_flags():
 				rendered = compiled.render(self.jinja_context)
 		except Exception as e:
+			if hasattr(e, "http_status_code"):
+				raise
 			del frappe.local.message_log[messages:]
 			frappe.log_error(title=f"HTML block failed: {self.print_format.name}", defer_insert=True)
 			block = df.get("label") or df.get("fieldname") or _("HTML")
