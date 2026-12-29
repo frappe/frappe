@@ -145,6 +145,7 @@ const { preview_value, preview_value_html, rating_stars, multiselect_display } =
 
 const image_src = computed(() => props.df.image_url || preview_doc.value?.[props.df.fieldname]);
 const failed_src = ref(null);
+watch(image_src, () => (failed_src.value = null));
 
 const label_text_style = (df) => (df.label_color ? { color: df.label_color } : {});
 const value_text_style = (df) => (df.value_color ? { color: df.value_color } : {});
