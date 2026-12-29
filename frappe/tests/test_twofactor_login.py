@@ -2,6 +2,7 @@ import datetime
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pyotp
 
@@ -143,6 +144,27 @@ class TestTwoFactorLogin(FrappeTestCase):
 			self.assertEqual(response.json["message"], "Password Reset")
 			self.assertIn("sid=Guest;", response.headers.get("Set-Cookie", ""))
 
+	def test_login_link_with_sms_when_password_login_is_disabled(self):
+		from frappe.www.login import _generate_temporary_login_link
+
+		settings = {"two_factor_method": "SMS", "disable_user_pass_login": 1, "login_with_email_link": 1}
+		with (
+			change_settings("System Settings", settings, commit=True),
+			patch("frappe.twofactor.send_token_via_sms", return_value=True) as send_sms,
+		):
+			self.client = get_test_client()
+			link = urlsplit(_generate_temporary_login_link(self.user, 10))
+			response = make_request(
+				target=self.client.get,
+				args=(f"{link.path}?{link.query}",),
+				kwargs={"environ_overrides": {"REMOTE_ADDR": "192.0.2.42"}},
+				site=frappe.local.site,
+			)
+			self.assertEqual(response.location, "/login")
+			send_sms.assert_called_once()
+			code = pyotp.HOTP(self.secret).at(send_sms.call_args.kwargs["token"])
+			self.assert_logged_in(self.post_login({"otp": code}))
+
 	def test_email_login(self):
 		with change_settings("System Settings", {"two_factor_method": "Email"}, commit=True):
 			tmp_id = self.start_login()
@@ -216,10 +238,10 @@ class TestTwoFactorLogin(FrappeTestCase):
 			response = self.post_login({"tmp_id": tmp_id, "otp": "wrong-code"})
 			self.assertEqual(response.status_code, 401)
 
-		response = self.post_login({"tmp_id": tmp_id, "otp": code})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
-		response = self.post_login({"usr": self.user, "pwd": self.password})
-		self.assertEqual(response.json.get("exc_type"), "SecurityException")
+		for credentials in ({"tmp_id": tmp_id, "otp": code}, {"usr": self.user, "pwd": self.password}):
+			response = self.post_login(credentials)
+			self.assertEqual(response.status_code, 429)
+			self.assertEqual(response.json.get("exc_type"), "SecurityException")
 
 	def test_otp_success_resets_attempt_limit(self):
 		tmp_id = self.start_login()
@@ -275,6 +297,7 @@ class TestTwoFactorLogin(FrappeTestCase):
 		for suffix in ("_otpsecret", "_otplogin"):
 			clear_default(self.user + suffix)
 		get_login_attempt_tracker(self.user, raise_locked_exception=False).add_success_attempt()
+		frappe.cache.delete_keys(f"2fa_used_totp:{self.user}:")
 		for tmp_id in self.tmp_ids:
 			frappe.cache.delete_value(
 				[tmp_id + suffix for suffix in ("_usr", "_pwd", "_otp_secret", "_token")]

@@ -210,7 +210,7 @@ class CircularLinkingError(ValidationError):
 
 
 class SecurityException(Exception):
-	pass
+	http_status_code = 429
 
 
 class InvalidColumnName(ValidationError):

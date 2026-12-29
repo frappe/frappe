@@ -605,6 +605,7 @@ persistent_cache_keys = [
 	"monitor-transactions",
 	"rate-limit-counter-*",
 	"rl:*",
+	"2fa_used_totp:*",
 ]
 
 user_invitation = {
