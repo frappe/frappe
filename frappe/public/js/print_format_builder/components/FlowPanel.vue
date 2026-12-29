@@ -111,7 +111,7 @@
 					<button
 						class="pfb-flow-chip-remove"
 						:title="__('Remove')"
-						@click="files.splice(i, 1)"
+						@click="chat.discard_file(files.splice(i, 1)[0].id)"
 						v-html="frappe.utils.icon('x', 'xs')"
 					></button>
 				</span>

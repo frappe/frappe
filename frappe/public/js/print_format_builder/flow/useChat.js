@@ -338,8 +338,17 @@ export function useChat({ page, stored_session, on_session }) {
 	}
 
 	async function attach_uploaded(name) {
-		const staged = await api("attach_file", { file: name, model: model.value });
-		return { id: staged.file, name: staged.file_name };
+		try {
+			const staged = await api("attach_file", { file: name, model: model.value });
+			return { id: staged.file, name: staged.file_name };
+		} catch (error) {
+			discard_file(name);
+			throw error;
+		}
+	}
+
+	function discard_file(id) {
+		api("cleanup_attachments", { attachments: [id] }, { silent: true }).catch(() => {});
 	}
 
 	async function set_model(name) {
@@ -393,6 +402,7 @@ export function useChat({ page, stored_session, on_session }) {
 		send,
 		attach,
 		attach_uploaded,
+		discard_file,
 		set_model,
 		stop,
 		decide,
