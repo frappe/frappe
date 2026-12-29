@@ -182,7 +182,7 @@ let inspector_subtitle = computed(() => {
 	flex-shrink: 0;
 	height: 100%;
 	overflow-y: auto;
-	border-left: 1px solid var(--border-color);
+	border-inline-start: 1px solid var(--border-color);
 	background: var(--fg-color);
 	display: flex;
 	flex-direction: column;
@@ -233,7 +233,7 @@ let inspector_subtitle = computed(() => {
 
 .pfb-inspector-name::before {
 	content: "·";
-	margin-right: 6px;
+	margin-inline-end: 6px;
 	opacity: 0.4;
 }
 

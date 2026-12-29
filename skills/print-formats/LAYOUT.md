@@ -46,7 +46,7 @@ The Print Format's `copies` table, outside `format_data`, prints one copy per ro
 | `margin`, `padding` | `{"top": 0, "right": 0, "bottom": 0, "left": 0}` in px. |
 | `background`, `radius` | A CSS colour, and a corner radius in px. |
 | `field_borders` | `1` prints the section as a grid of bordered cells. With it: `cell_padding` (px, default 8), `border_color`, and `grid_borders`: `all` (default), `rows` (no lines between columns) or `columns` (no lines between rows). This is for fields, not tables; a table has its own borders. |
-| `page_break` | `true` starts a new page before the section. |
+| `page_break` | `true` starts a new page after the section. |
 | `keep_together` | `true` keeps the section on one page. |
 | `visible_if` | Python expression on `doc`, for example `doc.discount_amount > 0`. `doc` is a plain dict here, so read a child table with `doc.get("items")`, not `doc.items`. |
 | `custom_style` | Extra CSS declarations for the section. |

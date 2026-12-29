@@ -21,8 +21,8 @@
 		@click.stop="select_field($event)"
 		@mouseenter="store.hovered_field.value = df"
 		@mouseleave="store.hovered_field.value = null"
-		@keydown.enter.prevent="kbd_select($event)"
-		@keydown.space.prevent="kbd_select($event)"
+		@keydown.enter.self.prevent="kbd_select($event)"
+		@keydown.space.self.prevent="kbd_select($event)"
 	>
 		<!-- ── Preview mode: show actual doc values ─────────── -->
 		<template v-if="preview_doc">
@@ -102,7 +102,7 @@ onMounted(() => {
 		options: () => field_menu_options(store, props.df),
 		on_open: (e) => {
 			e.stopPropagation();
-			store.select_field(props.df);
+			if (!is_selected.value) store.select_field(props.df);
 		},
 	});
 });

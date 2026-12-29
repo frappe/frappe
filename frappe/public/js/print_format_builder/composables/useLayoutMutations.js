@@ -2,7 +2,8 @@ import { clone_plain, freshen_field } from "../utils";
 import { column_of, fields } from "../layout";
 
 export function useLayoutMutations(layout, selection) {
-	const { selected_field, selected_fields, selected_section } = selection;
+	const { selected_field, selected_fields, selected_section, selected_sections, set_selection } =
+		selection;
 
 	const find_field_column = (df) => column_of(layout.value, df);
 	function duplicate_field(df) {
@@ -13,6 +14,7 @@ export function useLayoutMutations(layout, selection) {
 		col.fields.splice(col.fields.indexOf(df) + 1, 0, clone);
 		selected_section.value = null;
 		selected_field.value = clone;
+		return clone;
 	}
 	function duplicate_section(section) {
 		if (!section || !layout.value) return;
@@ -25,22 +27,15 @@ export function useLayoutMutations(layout, selection) {
 		sections.splice(idx + 1, 0, clone);
 		selected_field.value = null;
 		selected_section.value = clone;
+		return clone;
 	}
 	function duplicate_selection() {
-		if (selected_fields.value.length > 1) {
-			const clones = [];
-			selected_fields.value.slice().forEach((df) => {
-				selected_field.value = null;
-				duplicate_field(df);
-				if (selected_field.value) clones.push(selected_field.value);
-			});
-			selected_fields.value = clones;
-			selected_field.value = clones[clones.length - 1] || null;
-		} else if (selected_field.value) {
-			duplicate_field(selected_field.value);
-		} else if (selected_section.value) {
-			duplicate_section(selected_section.value);
-		}
+		const [fields, sections] = [selected_fields.value, selected_sections.value];
+		const clones = {
+			fields: fields.map(duplicate_field).filter(Boolean),
+			sections: sections.map(duplicate_section).filter(Boolean),
+		};
+		if (clones.fields.length || clones.sections.length) set_selection(clones);
 	}
 	function move_in_array(arr, item, dir) {
 		const i = arr.indexOf(item);
@@ -49,36 +44,25 @@ export function useLayoutMutations(layout, selection) {
 		arr.splice(i, 1);
 		arr.splice(j, 0, item);
 	}
-	function move_fields_in_column(col, fields, dir) {
-		const selected = new Set(fields);
-		const ordered = fields
-			.slice()
-			.sort((a, b) => col.fields.indexOf(a) - col.fields.indexOf(b));
+	function move_all_in_array(arr, items, dir) {
+		const selected = new Set(items);
+		const ordered = items.slice().sort((a, b) => arr.indexOf(a) - arr.indexOf(b));
 		const seq = dir > 0 ? ordered.reverse() : ordered;
-		for (const df of seq) {
-			const i = col.fields.indexOf(df);
-			const j = i + dir;
-			if (j < 0 || j >= col.fields.length) continue;
-			if (selected.has(col.fields[j])) continue;
-			move_in_array(col.fields, df, dir);
+		for (const item of seq) {
+			if (selected.has(arr[arr.indexOf(item) + dir])) continue;
+			move_in_array(arr, item, dir);
 		}
 	}
 	function move_selection(dir) {
-		if (selected_fields.value.length > 1) {
-			const groups = new Map();
-			selected_fields.value.forEach((df) => {
-				const col = find_field_column(df);
-				if (!col) return;
-				if (!groups.has(col)) groups.set(col, []);
-				groups.get(col).push(df);
-			});
-			groups.forEach((fields, col) => move_fields_in_column(col, fields, dir));
-		} else if (selected_field.value) {
-			const col = find_field_column(selected_field.value);
-			if (col) move_in_array(col.fields, selected_field.value, dir);
-		} else if (selected_section.value) {
-			move_in_array(layout.value?.sections || [], selected_section.value, dir);
-		}
+		const groups = new Map();
+		selected_fields.value.forEach((df) => {
+			const col = find_field_column(df);
+			if (!col) return;
+			if (!groups.has(col)) groups.set(col, []);
+			groups.get(col).push(df);
+		});
+		groups.forEach((fields, col) => move_all_in_array(col.fields, fields, dir));
+		move_all_in_array(layout.value?.sections || [], selected_sections.value, dir);
 	}
 	// After a bulk drag drops `dragged` (Sortable moved only that one field),
 	// pull the rest of the selected group over so they sit contiguously around
@@ -113,6 +97,7 @@ export function useLayoutMutations(layout, selection) {
 		else sections.push(clone);
 		selected_field.value = null;
 		selected_section.value = clone;
+		return clone;
 	}
 	function insert_field(data) {
 		if (!data || !layout.value) return;
@@ -129,6 +114,18 @@ export function useLayoutMutations(layout, selection) {
 		}
 		selected_section.value = null;
 		selected_field.value = clone;
+		return clone;
+	}
+	function set_page_break(section) {
+		if (!section) {
+			frappe.show_alert(
+				{ message: __("Page break must follow a section"), indicator: "orange" },
+				3
+			);
+			return;
+		}
+		section.page_break = true;
+		set_selection({ sections: [section] });
 	}
 	function remove_section(section) {
 		const idx = layout.value.sections.indexOf(section);
@@ -150,6 +147,7 @@ export function useLayoutMutations(layout, selection) {
 		reflow_dragged_group,
 		insert_section,
 		insert_field,
+		set_page_break,
 		remove_section,
 	};
 }

@@ -59,7 +59,10 @@
 						:title="__('Zoom')"
 					>
 						<span class="es-button__label">{{ canvas_zoom }}%</span>
-						<span v-html="frappe.utils.icon('chevron-down', 'xs')"></span>
+						<span
+							class="canvas-zoom-icon"
+							v-html="frappe.utils.icon('chevron-down', 'xs')"
+						></span>
 					</button>
 				</div>
 			</div>
@@ -187,8 +190,13 @@ function toggle_history() {
 }
 
 watch(
-	[() => $store.selected_field.value, () => $store.selected_section.value],
-	([field, section]) => {
+	[
+		() => $store.selected_field.value,
+		() => $store.selected_section.value,
+		() => $store.layout.value,
+	],
+	([field, section, layout], [, , old_layout]) => {
+		if (layout !== old_layout) return;
 		if ((field || section) && $store.versions.open.value) $store.versions.close();
 	}
 );
@@ -481,7 +489,11 @@ function handle_keydown(e) {
 	const dialog_open = Array.from(document.querySelectorAll(".frappe-dialog")).some(
 		(el) => el.offsetParent !== null
 	);
-	if (dialog_open) return;
+	if (dialog_open || e.defaultPrevented) return;
+	if (is_typing_context() && !document.activeElement.matches("[type=checkbox], [type=range]")) {
+		document.activeElement.blur();
+		return;
+	}
 
 	const sf = $store.selected_field.value;
 	const ss = $store.selected_section.value;
@@ -710,7 +722,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-toolbar-right {
 	flex-shrink: 0;
-	margin-left: auto;
+	margin-inline-start: auto;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -718,6 +730,10 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 
 .canvas-zoom-trigger {
 	font-variant-numeric: tabular-nums;
+}
+
+.canvas-zoom-icon {
+	display: flex;
 }
 
 /* ── Canvas scroll area ──────────────────────────────────── */
@@ -732,7 +748,7 @@ defineExpose({ toggle_preview, toggle_history, open_print_settings, show_preview
 }
 
 .pfb-viewing-restore {
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .builder-root :deep(.pfb-sidebar[inert]) {

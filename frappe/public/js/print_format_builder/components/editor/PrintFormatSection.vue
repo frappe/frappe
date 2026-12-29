@@ -28,8 +28,8 @@
 			tabindex="0"
 			:aria-label="section.label || __('Untitled section')"
 			@click.stop="select_section"
-			@keydown.enter.prevent="select_section"
-			@keydown.space.prevent="select_section"
+			@keydown.enter.self.prevent="select_section"
+			@keydown.space.self.prevent="select_section"
 		>
 			<div class="section-toolbar">
 				<div class="section-toolbar-left">
@@ -268,7 +268,7 @@ function field_has_content(f) {
 		const value = store.linked_values.value[linked_target(f, store.meta.value, doc)?.key];
 		return value != null && value !== "";
 	}
-	if (f.fieldtype === "Repeater") return !!(f.source && doc[f.source]?.length);
+	if (f.fieldtype === "Repeater") return store.printed_rows(f).length > 0;
 	if (f.fieldtype === "Table")
 		return !!(
 			store.printed_rows(f).length &&
@@ -313,8 +313,8 @@ let section_inline_style = computed(() => {
 	return { ...style, ...parse_inline_style(props.section.custom_style) };
 });
 
-function select_section() {
-	store.select_section(props.section);
+function select_section(e) {
+	store.select_section(props.section, !props.is_header && (e.metaKey || e.ctrlKey));
 }
 
 function select_dropped_field(column, e) {
@@ -358,7 +358,9 @@ onMounted(() => {
 		options: () =>
 			section_menu_options(store, props.section, { condition: () => !props.is_header }),
 		empty_text: __("Nothing to paste"),
-		on_open: () => select_section(),
+		on_open: () => {
+			if (!is_selected.value) store.select_section(props.section);
+		},
 	});
 });
 onUnmounted(() => context_menu?.destroy());
@@ -449,14 +451,14 @@ function remove_column(index) {
 
 .section-drag-handle {
 	cursor: grab;
-	color: var(--gray-400);
+	color: var(--gray-600);
 	display: flex;
 	align-items: center;
 	padding: 2px;
 }
 
 .section-drag-handle:hover {
-	color: var(--gray-600);
+	color: var(--gray-800);
 }
 
 .input-section-label {
@@ -464,6 +466,7 @@ function remove_column(index) {
 	border-radius: var(--radius);
 	font-size: var(--text-sm);
 	font-weight: var(--weight-semibold);
+	color: inherit;
 	background: transparent;
 	padding: 2px 4px;
 	flex: 1;
@@ -483,7 +486,7 @@ function remove_column(index) {
 .input-section-label::placeholder {
 	font-style: italic;
 	font-weight: normal;
-	color: var(--gray-400);
+	color: var(--gray-700);
 }
 
 /* Section title — hidden in editor (toolbar shows it), revealed via parent :deep() */
@@ -599,7 +602,7 @@ function remove_column(index) {
 }
 
 .empty-drop-zone-hint {
-	color: var(--gray-500);
+	color: var(--gray-700);
 }
 
 .empty-col-remove {
@@ -611,7 +614,8 @@ function remove_column(index) {
 	pointer-events: auto;
 }
 
-.empty-drop-zone:hover .empty-col-remove {
+.empty-drop-zone:hover .empty-col-remove,
+.empty-col-remove:focus-visible {
 	opacity: 1;
 }
 
@@ -710,6 +714,10 @@ function remove_column(index) {
 
 .section--preview .section-columns {
 	padding: 0;
+}
+
+.section--preview .column {
+	min-width: auto;
 }
 
 .section--preview .drag-container {

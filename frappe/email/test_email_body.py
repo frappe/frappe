@@ -20,6 +20,9 @@ from frappe.email.email_body import (
 )
 from frappe.email.receive import Email, InboundMail
 from frappe.tests import IntegrationTestCase
+from frappe.utils import escape_html
+
+PNG_CONTENT = b"\x89PNG\r\n\x1a\n"
 
 
 class TestEmailBody(IntegrationTestCase):
@@ -163,6 +166,45 @@ w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 			</div>
 		""".format(inline_images[0].get("content_id"))
 		self.assertEqual(message, processed_message)
+
+	def test_private_file_is_embedded_only_for_users_who_can_read_it(self):
+		file = self.create_private_image("test1@example.com")
+		message = f'<img embed="{file.file_url}">'
+
+		with self.set_user("test1@example.com"):
+			_message, inline_images = replace_filename_with_cid(message)
+		self.assertEqual([image["filecontent"] for image in inline_images], [PNG_CONTENT])
+
+		with self.set_user("test2@example.com"):
+			self.assertEqual(replace_filename_with_cid(message), ("<img >", []))
+
+	def test_embedded_private_file_keeps_its_bytes(self):
+		content = '<?xml version="1.0" encoding="ISO-8859-1"?><svg><text>café</text></svg>'.encode("latin-1")
+		file = self.create_private_image("test1@example.com", "embed.svg", content)
+
+		with self.set_user("test1@example.com"):
+			_message, inline_images = replace_filename_with_cid(f'<img embed="{file.file_url}">')
+		self.assertEqual([image["filecontent"] for image in inline_images], [content])
+
+	def test_private_file_is_not_embedded_from_escaped_text(self):
+		file = self.create_private_image("test1@example.com")
+		embed = f' embed="{file.file_url}"'
+
+		for html in (
+			f"<p>{escape_html(embed)}</p>",
+			f"<p>{escape_html(f'<img{embed}>')}</p>",
+			f'<img src="/logo.png" alt="{escape_html(embed)}">',
+		):
+			with self.subTest(html=html), self.set_user("test1@example.com"):
+				message = inline_style_in_html(html, add_css=False)
+				self.assertIn(embed, message)
+				self.assertEqual(replace_filename_with_cid(message)[1], [])
+
+	def create_private_image(self, owner, file_name="embed.png", content=PNG_CONTENT):
+		with self.set_user(owner):
+			file = frappe.get_doc(doctype="File", file_name=file_name, content=content, is_private=1).insert()
+		self.addCleanup(file.delete)
+		return file
 
 	def test_sendmail_inline_images_parameter_respected(self):
 		"""
