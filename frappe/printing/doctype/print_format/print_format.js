@@ -60,7 +60,7 @@ frappe.ui.form.on("Print Format", {
 					frappe.set_route("print-format-builder", frm.doc.name);
 				});
 			}
-			if (frappe.model.can_write("Customize Form")) {
+			if (!frm.doc.disabled && frappe.model.can_write("Customize Form")) {
 				frappe.model.with_doctype(frm.doc.doc_type, function () {
 					let current_format = frappe.get_meta(frm.doc.doc_type).default_print_format;
 					if (current_format == frm.doc.name) {
