@@ -17,7 +17,7 @@
 					data-variant="ghost"
 					data-icon-button="true"
 					:title="__('New chat')"
-					:disabled="Boolean(editing_off)"
+					:disabled="Boolean(editing_off) && chat_state !== 'approval'"
 					@click="flow_ref.new_chat()"
 					v-html="frappe.utils.icon('plus', 'sm')"
 				></button>
@@ -130,7 +130,7 @@ import PrintSettingsPanel from "../PrintSettingsPanel.vue";
 
 let store = inject("$store");
 let { open: show_history } = store.versions;
-let { open: show_flow, ready: flow_ready, editing_off } = store.flow;
+let { open: show_flow, ready: flow_ready, editing_off, chat_state } = store.flow;
 
 const flow_opened = ref(store.flow.has_chat());
 const flow_ref = ref(null);

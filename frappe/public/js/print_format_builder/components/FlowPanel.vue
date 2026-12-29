@@ -286,7 +286,7 @@ async function add_files(added) {
 }
 
 function new_chat() {
-	chat.open(null);
+	chat.start_new();
 	input_ref.value?.focus();
 }
 

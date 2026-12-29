@@ -280,6 +280,12 @@ export function useChat({ page, stored_session, on_session }) {
 		}
 	}
 
+	function start_new() {
+		if (approval.value)
+			api("cancel_pending", { session: session.value }, { silent: true }).catch(() => {});
+		return open(null);
+	}
+
 	function leave() {
 		if (session.value) socket.emit("flow:unsubscribe", session.value);
 	}
@@ -383,7 +389,7 @@ export function useChat({ page, stored_session, on_session }) {
 		models,
 		model,
 		load,
-		open,
+		start_new,
 		send,
 		attach,
 		attach_uploaded,
