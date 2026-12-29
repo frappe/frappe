@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import frappe
 from frappe import _
+from frappe.core.utils import html_to_plain_text
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.utils import (
 	EMAIL_STRING_PATTERN,
@@ -26,7 +27,6 @@ from frappe.utils import (
 	scrub_urls,
 	split_emails,
 	strip,
-	to_markdown,
 	validate_email_address,
 )
 from frappe.utils.pdf import get_pdf
@@ -241,7 +241,7 @@ class EMail:
 
 	def set_html_as_text(self, html):
 		"""Set plain text from HTML"""
-		self.set_text(to_markdown(html))
+		self.set_text(html_to_plain_text(html))
 
 	def set_message(self, message, mime_type="text/html", as_attachment=0, filename="attachment.html"):
 		"""Append the message with MIME content to the root node (as attachment)"""
