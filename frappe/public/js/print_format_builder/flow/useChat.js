@@ -294,7 +294,13 @@ export function useChat({ page, stored_session, on_session }) {
 		const boot = await api("boot");
 		models.value = boot.models;
 		model.value = chosen_model || boot.default_model;
-		if (stored_session) await open(stored_session);
+		if (!stored_session) return;
+		api("session", { session: stored_session }, { silent: true })
+			.then((opened) => {
+				if (session.value === stored_session) model.value = opened.model || model.value;
+			})
+			.catch(() => {});
+		await open(stored_session);
 	}
 
 	async function send(text, blocks = [], files = []) {
