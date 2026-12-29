@@ -87,6 +87,7 @@ function set_side(side, v) {
 }
 
 .pfb-spacing-side input:focus {
+	box-shadow: var(--focus-default);
 	background: var(--surface-base);
 }
 
