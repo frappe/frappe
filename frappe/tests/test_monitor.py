@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 from datetime import datetime
+from unittest.mock import patch
 
 import frappe
 import frappe.monitor
@@ -125,6 +126,8 @@ class TestMonitorAuthMethod(FrappeTestCase):
 	"""Each request log says how the request signed in, without the credentials."""
 
 	def setUp(self):
+		# a new session commits, which would keep the test's user, password and OAuth records
+		self.enterContext(patch.object(frappe.db, "commit"))
 		self.addCleanup(self._restore, frappe.conf.monitor, getattr(frappe.local, "login_manager", None))
 		frappe.conf.monitor = 1
 		frappe.cache.delete_value(MONITOR_REDIS_KEY)

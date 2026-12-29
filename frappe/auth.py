@@ -688,8 +688,8 @@ def validate_oauth(authorization_header):
 			uri, http_method, body, headers, required_scopes
 		)
 		if valid:
-			user, client = frappe.db.get_value("OAuth Bearer Token", token, ["user", "client"])
-			frappe.set_user(user)
+			frappe.set_user(frappe.db.get_value("OAuth Bearer Token", token, "user"))
+			client = frappe.db.get_value("OAuth Bearer Token", token, "client")
 			add_data_to_monitor(auth_method="oauth", oauth_client=client)
 			frappe.local.form_dict = form_dict
 	except AttributeError:
