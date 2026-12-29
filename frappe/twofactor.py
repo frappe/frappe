@@ -10,6 +10,7 @@ import pyotp
 import frappe
 import frappe.defaults
 from frappe import _
+from frappe.database.utils import read_committed
 from frappe.permissions import ALL_USER_ROLE
 from frappe.sessions import clear_sessions
 from frappe.utils import cint, get_user_display_id
@@ -223,14 +224,34 @@ def two_factor_is_enabled_for_(user):
 
 
 def get_otpsecret_for_(user):
-	"""Set OTP Secret for user even if not set."""
-	if otp_secret := get_default(user + "_otpsecret"):
+	"""Return the user's existing secret or create it once on first login."""
+	key = user + "_otpsecret"
+	if otp_secret := get_default(key):
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
-	otp_secret = b32encode(os.urandom(10)).decode("utf-8")
-	set_default(user + "_otpsecret", encrypt(otp_secret))
-	frappe.db.commit()
+	# A locking read can still see the snapshot from before a concurrent setup committed.
+	with read_committed():
+		frappe.db.commit()
+		# Lock the user first, since there may be no default to lock yet.
+		frappe.db.get_value("User", user, for_update=True)
+		stored = frappe.db.get_value(
+			"DefaultValue",
+			{"parent": PARENT_FOR_DEFAULTS, "defkey": key},
+			"defvalue",
+			order_by="creation asc",
+			for_update=True,
+		)
+		if stored:
+			otp_secret = decrypt(stored, key=f"{user}.otpsecret")
+		else:
+			otp_secret = b32encode(os.urandom(10)).decode("utf-8")
+			set_default(key, encrypt(otp_secret))
+		frappe.db.commit()
 
+	# Start the next transaction at the original isolation level.
+	frappe.db.commit()
+	if stored:
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
 	return otp_secret
 
 
