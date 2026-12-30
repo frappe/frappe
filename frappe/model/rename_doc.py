@@ -70,8 +70,12 @@ def update_document_title(
 		if action_enqueued:
 			current_name = doc.name
 
-			# before_name hook may have DocType specific validations or transformations
+			# before_rename may validate or transform the name; its writes are undone because
+			# the queued rename runs it again in the same transaction as the rename
+			name_check_savepoint = f"rename_name_check_{frappe.generate_hash(length=8)}"
+			frappe.db.savepoint(name_check_savepoint)
 			transformed_name = doc.run_method("before_rename", current_name, updated_name, merge)
+			frappe.db.rollback(save_point=name_check_savepoint)
 			if isinstance(transformed_name, dict):
 				transformed_name = transformed_name.get("new")
 			transformed_name = transformed_name or updated_name

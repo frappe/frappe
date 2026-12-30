@@ -300,6 +300,27 @@ class TestRenameDoc(IntegrationTestCase):
 
 		test_doc.delete()
 
+	def test_queued_rename_keeps_no_writes_from_checking_the_name(self):
+		todo, other_todo = sample(self.available_documents, 2)
+
+		def before_rename(doc, old, new, merge=False):
+			frappe.db.set_value(self.test_doctype, other_todo, "description", "changed by before_rename")
+			return f"{new}-checked"
+
+		with (
+			patch("frappe.model.rename_doc.is_scheduler_inactive", return_value=False),
+			patch.object(get_controller(self.test_doctype), "before_rename", before_rename, create=True),
+			patch("frappe.model.document.Document.queue_action") as queue_action,
+		):
+			update_document_title(doctype=self.test_doctype, docname=todo, name=f"{todo}-new", enqueue=True)
+
+		queue_action.assert_called_once_with(
+			"rename", name=f"{todo}-new-checked", merge=False, queue="long", timeout=36000
+		)
+		self.assertNotEqual(
+			frappe.db.get_value(self.test_doctype, other_todo, "description"), "changed by before_rename"
+		)
+
 	def test_bulk_rename(self):
 		input_data = [[x, f"{x}-new"] for x in self.available_documents]
 
