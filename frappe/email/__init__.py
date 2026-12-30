@@ -29,14 +29,33 @@ def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list 
 		filters.extend(extra_filters)
 
 	fields = ["first_name", "middle_name", "last_name", "company_name"]
-	contacts = frappe.get_list(
-		"Contact",
-		fields=["full_name", "`tabContact Email`.email_id"],
-		filters=filters,
-		or_filters=[[field, "like", f"%{txt}%"] for field in fields]
-		+ [["Contact Email", "email_id", "like", f"%{txt}%"]],
-		limit_page_length=page_length,
-	)
+	or_filters = [[field, "like", f"%{txt}%"] for field in fields] + [
+		["Contact Email", "email_id", "like", f"%{txt}%"]
+	]
+	contacts = []
+	start = 0
+	while True:
+		batch = frappe.get_list(
+			"Contact",
+			fields=["full_name", "`tabContact Email`.email_id"],
+			filters=filters,
+			or_filters=or_filters,
+			limit_start=start,
+			limit_page_length=page_length,
+		)
+		if not batch:
+			break
+
+		disabled_emails = {
+			email.lower()
+			for email in frappe.get_all(
+				"User", filters={"enabled": 0, "email": ("in", [d.email_id for d in batch])}, pluck="email"
+			)
+		}
+		contacts.extend(d for d in batch if d.email_id.lower() not in disabled_emails)
+		if not page_length or len(batch) < page_length or len(contacts) >= page_length:
+			break
+		start += page_length
 
 	# The multiselect field will store the `label` as the selected value.
 	# The `value` is just used as a unique key to distinguish between the options.
@@ -47,7 +66,7 @@ def get_contact_list(txt: str, page_length: int = 20, extra_filters: str | list 
 			label=d.email_id,
 			description=d.full_name,
 		)
-		for d in contacts
+		for d in contacts[: page_length or None]
 	]
 
 
