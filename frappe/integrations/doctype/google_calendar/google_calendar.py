@@ -237,13 +237,13 @@ def sync(g_calendar: str | None = None):
 	for g in frappe.get_list("Google Calendar", filters=filters, pluck="name"):
 		try:
 			user_messages.append(sync_events_from_google_calendar(g))
+			# keep this calendar's events when a later one rolls back
+			frappe.db.commit()
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(
 				"Google Calendar sync failed", reference_doctype="Google Calendar", reference_name=g
 			)
-		# keep this calendar's events or error log when a later one rolls back
-		frappe.db.commit()  # nosemgrep
 
 	return user_messages
 
