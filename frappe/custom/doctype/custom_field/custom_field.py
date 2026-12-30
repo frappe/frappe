@@ -247,7 +247,7 @@ class CustomField(Document):
 				frappe.db.updatedb(self.dt)
 			except Exception:
 				previous = self.get_doc_before_save() or self.flags.replaced_doc
-				put_back_custom_fields([self.dt], {self.name: previous and previous.get_valid_dict()})
+				put_back_custom_fields([self.dt], [(self, previous and previous.get_valid_dict())])
 				raise
 
 	def on_trash(self):
@@ -361,7 +361,8 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 		updated = True
 
 		key = (field.dt, field.fieldname)
-		saved_fields.setdefault(field.name, (field.dt, existing_custom_fields.get(key)))
+		first_save = saved_fields.get(field.name)
+		saved_fields[field.name] = (field, first_save[1] if first_save else existing_custom_fields.get(key))
 		# handles edge case of same field being updated multiple times
 		existing_custom_fields[key] = field.__dict__
 
@@ -419,7 +420,7 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 				# the DocTypes that are already updated keep their fields
 				put_back_custom_fields(
 					doctypes_to_update,
-					{name: row for name, (dt, row) in saved_fields.items() if dt in doctypes_to_update},
+					[(field, row) for field, row in saved_fields.values() if field.dt in doctypes_to_update],
 				)
 				raise
 			doctypes_to_update.remove(doctype)
@@ -497,11 +498,13 @@ def put_back_custom_fields(doctypes, fields):
 
 	# the schema update commits the saved fields before it fails
 	frappe.db.rollback()
-	for name, previous in fields.items():
+	for field, previous in fields:
+		# a version saved by someone else in the meantime stays
+		saved = {"name": field.name, "modified": field.modified}
 		if previous:
-			frappe.db.set_value("Custom Field", name, previous, update_modified=False)
+			frappe.db.set_value("Custom Field", saved, previous, update_modified=False)
 		else:
-			frappe.db.delete("Custom Field", name)
+			frappe.db.delete("Custom Field", saved)
 	for doctype in doctypes:
 		frappe.clear_cache(doctype=doctype)
 	frappe.db.commit()  # nosemgrep

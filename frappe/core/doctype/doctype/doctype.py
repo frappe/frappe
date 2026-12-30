@@ -597,9 +597,14 @@ class DocType(Document):
 				raise
 			# updatedb commits the new rows before it alters the table, so put the previous version back
 			frappe.db.rollback()
+			modified = frappe.db.get_value(self.doctype, self.name, "modified", for_update=True)
+			if modified != get_datetime(self.modified):
+				# saved or deleted by someone else in the meantime
+				raise
 			previous = self.get_doc_before_save() or self.flags.replaced_doc
 			for df in self.meta.get_table_fields():
-				frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
+				rows = self.get(df.fieldname) + (previous.get(df.fieldname) if previous else [])
+				frappe.db.delete(df.options, {"name": ("in", [row.name for row in rows])})
 			if previous:
 				# db_update skips empty values for a DocType
 				frappe.db.set_value(

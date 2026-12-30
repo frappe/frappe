@@ -1,9 +1,10 @@
 import click
+from pypika.terms import Tuple
 
 import frappe
 from frappe import _
 from frappe.database.schema import DbColumn, DBTable
-from frappe.query_builder.functions import Count, Trim
+from frappe.query_builder.functions import Coalesce, Count, Trim
 from frappe.utils import cstr
 from frappe.utils.defaults import get_not_null_defaults
 
@@ -195,13 +196,13 @@ class MariaDBTable(DBTable):
 				table = frappe.qb.DocType(self.doctype)
 				value = col.default or get_not_null_defaults(col.fieldtype)
 				if not frappe.flags.in_migrate:
-					names = (
+					rows = (
 						frappe.qb.from_(table)
-						.select(table.name)
+						.select(table.name, Coalesce(table.modified, ""))
 						.where(table[col.fieldname].isnull())
-						.run(pluck=True)
+						.run()
 					)
-					filled[col.fieldname] = (cstr(value), names)
+					filled[col.fieldname] = (cstr(value), rows)
 				frappe.qb.update(table).set(col.fieldname, value).where(table[col.fieldname].isnull()).run()
 			except Exception:
 				print(f"Failed to update data in {self.table_name} for {col.fieldname}")
@@ -213,13 +214,13 @@ class MariaDBTable(DBTable):
 			self.put_back_nulls(filled)
 			raise
 
-	def put_back_nulls(self, filled: dict[str, tuple[str, list[str]]]):
+	def put_back_nulls(self, filled: dict[str, tuple[str, tuple]]):
 		table = frappe.qb.DocType(self.doctype)
-		for fieldname, (value, names) in filled.items():
-			for start in range(0, len(names), 1000):
+		for fieldname, (value, rows) in filled.items():
+			for start in range(0, len(rows), 1000):
 				try:
 					frappe.qb.update(table).set(fieldname, None).where(
-						table.name.isin(names[start : start + 1000])
+						Tuple(table.name, Coalesce(table.modified, "")).isin(rows[start : start + 1000])
 						# a value saved by someone else in the meantime stays
 						& (table[fieldname] == value)
 					).run()

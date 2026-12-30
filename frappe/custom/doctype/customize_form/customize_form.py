@@ -268,12 +268,16 @@ class CustomizeForm(Document):
 					# refused before the table was altered, so nothing is committed yet
 					raise
 				frappe.db.rollback()
+				# lock the rows first, so that a save in progress is seen below
+				for doctype, rows in current.items():
+					frappe.db.get_values(doctype, {"name": ("in", list(rows))}, "name", for_update=True)
+				latest = self.get_customizations()
 				# only the rows this update changed, others may have saved theirs in the meantime
 				for doctype, rows in previous.items():
 					changed = [
 						name
 						for name in rows.keys() | current[doctype].keys()
-						if rows.get(name) != current[doctype].get(name)
+						if rows.get(name) != current[doctype].get(name) == latest[doctype].get(name)
 					]
 					frappe.db.delete(doctype, {"name": ("in", changed)})
 					if put_back := [rows[name] for name in changed if name in rows]:
