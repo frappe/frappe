@@ -110,7 +110,7 @@ def cache_2fa_data(user, token, otp_secret, tmp_id):
 		frappe.cache.set_value(tmp_id + "_token", token, expires_in_sec=expiry_time)
 	else:
 		expiry_time = frappe.flags.otp_expiry or 180
-	for k, v in {"_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}.items():
+	for k, v in {"_user": user, "_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}.items():
 		frappe.cache.set_value(f"{tmp_id}{k}", v, expires_in_sec=expiry_time)
 
 
@@ -178,10 +178,14 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 		tmp_id = frappe.form_dict.get("tmp_id")
 	hotp_token = frappe.cache.get_value(tmp_id + "_token", use_local_cache=False)
 	otp_secret = frappe.cache.get_value(tmp_id + "_otp_secret", use_local_cache=False)
-	if not otp_secret:
-		raise ExpiredLoginException(_("Login session expired, refresh page to retry"))
+	pending_user = frappe.cache.get_value(tmp_id + "_user", use_local_cache=False)
+	if not otp_secret or not pending_user:
+		frappe.throw(_("Login session expired, refresh page to retry"), ExpiredLoginException)
 
 	tracker = get_login_attempt_tracker(login_manager.user)
+	if pending_user != login_manager.user:
+		tracker.add_failure_attempt()
+		login_manager.fail(_("Incorrect Verification code"), login_manager.user)
 
 	hotp = pyotp.HOTP(otp_secret)
 	if hotp_token is not None:
