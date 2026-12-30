@@ -1241,14 +1241,19 @@ Object.assign(frappe.utils, {
 		if (!condition.startsWith("eval:")) return true;
 		let run;
 		try {
-			run = new Function("doc", "parent", `let out = ${condition.slice(5)}; return out`);
+			run = new Function(
+				"doc",
+				"parent",
+				"cur_frm",
+				`let out = ${condition.slice(5)}; return out`
+			);
 		} catch (e) {
 			return !(e instanceof SyntaxError);
 		}
 		let filled = new Proxy({}, { get: () => 1 });
 		for (let value of [{}, filled]) {
 			try {
-				run(value, value);
+				run(value, value, value);
 			} catch (e) {
 				if (e instanceof ReferenceError) return false;
 			}
