@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 import frappe
 import frappe.permissions
 from frappe import _, bold, scrub
-from frappe.desk.form.linked_with import capture_pending_side_effects, discard_side_effects_since
 from frappe.model.document import Document
 from frappe.model.dynamic_links import get_dynamic_link_map
 from frappe.model.naming import is_autoincremented, validate_name
@@ -71,8 +70,9 @@ def update_document_title(
 		if action_enqueued:
 			current_name = doc.name
 
-			# before_rename may validate or transform the name; all but its messages is undone
-			# because the queued rename runs it again in the same transaction as the rename
+			from frappe.desk.form.linked_with import capture_pending_side_effects, discard_side_effects_since
+
+			# only checks the name here; the queued rename runs before_rename again, so undo all but its messages
 			pending_side_effects = capture_pending_side_effects()
 			name_check_savepoint = f"rename_name_check_{frappe.generate_hash(length=8)}"
 			frappe.db.savepoint(name_check_savepoint)
