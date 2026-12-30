@@ -43,7 +43,7 @@ function confirmDelete(flow, sid, title) {
 		size: "lg",
 		message: __("“{0}” and its full history will be permanently removed.", [title]),
 		actions: [
-			{ label: __("Cancel"), variant: "outline" },
+			{ label: __("Cancel", [], "Secondary button in warning dialog"), variant: "outline" },
 			{
 				label: __("Delete"),
 				variant: "solid",

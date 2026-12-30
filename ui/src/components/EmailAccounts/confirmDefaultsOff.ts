@@ -37,7 +37,7 @@ export function confirmDefaultsOff(
               [name],
             ),
     confirmLabel: __("Turn off"),
-    cancelLabel: __("Cancel"),
+    cancelLabel: __("Cancel", [], "Secondary button in warning dialog"),
     onConfirm({ close }) {
       close();
       save();

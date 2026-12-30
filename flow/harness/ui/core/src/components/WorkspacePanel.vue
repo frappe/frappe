@@ -211,7 +211,7 @@ function requestClose(tab) {
 		size: "lg",
 		message: __("“{0}” has unsaved changes.", [tab.name]),
 		actions: [
-			{ label: __("Cancel"), variant: "outline" },
+			{ label: __("Cancel", [], "Secondary button in warning dialog"), variant: "outline" },
 			{ label: __("Discard"), variant: "solid", theme: "red", onClick: () => flow.closeFile(tab.path) },
 		],
 	})

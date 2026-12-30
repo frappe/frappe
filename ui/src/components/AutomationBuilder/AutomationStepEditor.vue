@@ -231,7 +231,7 @@ function changeStepType(value) {
 		title: __("Remove branch steps?"),
 		message: __("Changing this step type will delete all steps in both branches."),
 		confirmLabel: __("Change type and delete branches"),
-		cancelLabel: __("Cancel"),
+		cancelLabel: __("Cancel", [], "Secondary button in warning dialog"),
 		onConfirm: ({ close }) => {
 			setStepType(node, value);
 			close();

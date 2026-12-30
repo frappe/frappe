@@ -698,7 +698,10 @@ frappe.views.GanttSidePanel = class GanttSidePanel {
 	footer() {
 		const footer = this.make("div", "gantt-panel-footer");
 		this.unsaved_el = this.make("span", "me-auto text-sm text-ink-gray-5", __("Not saved"));
-		this.cancel_button = this.button({ label: __("Cancel"), onclick: () => this.cancel() });
+		this.cancel_button = this.button({
+			label: __("Cancel", null, "Secondary button in warning dialog"),
+			onclick: () => this.cancel(),
+		});
 		this.save_button = this.button({
 			label: __("Save"),
 			variant: "solid",

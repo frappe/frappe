@@ -627,7 +627,7 @@ Object.assign(frappe.views.Workspace.prototype, {
 				() => resolve(true),
 				() => resolve(false),
 				__("Save Layout"),
-				__("Cancel")
+				__("Cancel", null, "Secondary button in warning dialog")
 			);
 		});
 	},
