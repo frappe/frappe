@@ -26,8 +26,9 @@ PILOT_PASSTHROUGH_ROUTES = {
 		r"actions/refresh-storage",
 		r"actions/clear-cache",
 		r"actions/migrate",
+		r"ai-key",
 	),
-	"PATCH": (r"configuration",),
+	"PATCH": (r"configuration", r"ai-key"),
 	"DELETE": (r"backups/\d{8}_\d{6}",),
 }
 
