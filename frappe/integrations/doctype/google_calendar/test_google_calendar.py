@@ -68,20 +68,26 @@ class TestGoogleCalendar(IntegrationTestCase):
 		self.assertEqual(service.events().insert.call_args.kwargs["calendarId"], "new-calendar")
 		self.assertEqual(frappe.db.get_value("Event", event.name, "google_calendar_id"), "new-calendar")
 
-	def test_scheduled_sync_queues_only_connected_calendars(self):
+	def test_scheduled_sync_continues_after_a_calendar_fails(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
-		for calendar_name, refresh_token in (("_Test Connected", "token"), ("_Test Not Connected", None)):
+		for calendar_name in ("_Test Working", "_Test Failing"):
 			frappe.new_doc(
 				"Google Calendar",
 				calendar_name=calendar_name,
 				user=frappe.session.user,
-				refresh_token=refresh_token,
+				refresh_token="token",
 			).db_insert()
 
-		with self.change_settings("Google Settings", enable=1), patch("frappe.enqueue") as enqueue:
-			sync()
+		def sync_events(g_calendar):
+			if g_calendar == "_Test Failing":
+				raise frappe.ValidationError
+			return f"{g_calendar} synced"
 
-		queued = [call.kwargs["g_calendar"] for call in enqueue.call_args_list]
-		self.assertIn("_Test Connected", queued)
-		self.assertNotIn("_Test Not Connected", queued)
+		with (
+			self.change_settings("Google Settings", enable=1),
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+			patch(f"{sync.__module__}.sync_events_from_google_calendar", sync_events),
+		):
+			self.assertIn("_Test Working synced", sync())
