@@ -273,7 +273,7 @@ class DocType(Document):
 			frappe.throw(_("Standard DocType cannot have default print format, use Customize Form"))
 
 	def validate_child_table_in_use(self):
-		if self.istable or not self.before_update.istable or skip_setting_checks(self):
+		if cint(self.istable) or not self.before_update.istable or skip_setting_checks(self):
 			return
 
 		from frappe.desk.form.linked_with import get_parent_doctypes
@@ -1145,10 +1145,10 @@ class DocType(Document):
 				create_custom_field(self.name, df, ignore_validate=True)
 
 	def validate_nestedset(self):
-		if not self.get("is_tree"):
+		if not cint(self.get("is_tree")):
 			return
 		if (
-			self.issingle
+			cint(self.issingle)
 			and not skip_setting_checks(self)
 			and (self.has_value_changed("issingle") or self.has_value_changed("is_tree"))
 		):
@@ -1618,10 +1618,10 @@ def check_fetch_from(df, fields, doctype):
 			if parent and parent.doctype == "DocType" and link_df.options == doctype
 			else frappe.get_meta(link_df.options)
 		)
-		if target_fieldname in child_table_fields and not linked.istable:
+		if target_fieldname in child_table_fields and not cint(linked.istable):
 			target_df = None
-		elif target_df and not linked.is_virtual:
-			if target_fieldname == "doctype" or target_df.get("is_virtual"):
+		elif target_df and not cint(linked.is_virtual):
+			if target_fieldname == "doctype" or cint(target_df.get("is_virtual")):
 				target_df = None
 
 	if not target_df or target_df.fieldtype in no_value_fields:
