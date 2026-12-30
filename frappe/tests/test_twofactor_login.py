@@ -9,7 +9,7 @@ import frappe
 from frappe.auth import get_login_attempt_tracker
 from frappe.tests.test_api import make_request
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.twofactor import clear_default, get_default, get_otpsecret_for_, set_default
+from frappe.twofactor import clear_default, get_default, get_otpsecret_for_, reset_otp_secret, set_default
 from frappe.utils import add_days, get_test_client, today
 
 
@@ -111,7 +111,19 @@ class TestTwoFactorLogin(FrappeTestCase):
 		tmp_id = self.start_login(method="OTP App")
 		response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.TOTP(self.secret).now()})
 		self.assert_logged_in(response)
-		self.assertTrue(frappe.db.get_default(self.user + "_otplogin", parent="__2fa"))
+		self.assertTrue(get_default(self.user + "_otplogin"))
+
+	def test_reset_otp_app_with_stale_defaults(self):
+		set_default(self.user + "_otplogin", 1)
+		defaults = frappe.defaults.get_defaults_for("__2fa")
+		with self.set_user(self.user), patch("frappe.twofactor.enqueue"):
+			reset_otp_secret(self.user)
+		frappe.db.commit()  # Make the reset visible to the login request.  # nosemgrep
+		# Another request cached the defaults from a snapshot taken before the reset.
+		frappe.cache.hset("defaults", "__2fa", defaults)
+
+		self.start_login(method="Email")
+		self.assertNotEqual(get_otpsecret_for_(self.user), self.secret)
 
 	def test_enrolled_otp_app_login(self):
 		set_default(self.user + "_otplogin", 1)
