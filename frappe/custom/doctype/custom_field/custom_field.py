@@ -185,7 +185,7 @@ class CustomField(Document):
 
 		# don't always get meta to improve performance
 		# setting idx is just an improvement, not a requirement
-		if self.is_new() or self.insert_after == "append":
+		if self.is_new() or self.insert_after in ("append", self.fieldname):
 			meta = frappe.get_meta(self.dt, cached=False)
 			fieldnames = [df.fieldname for df in meta.get("fields")]
 
@@ -196,8 +196,9 @@ class CustomField(Document):
 					)
 				)
 
-			if self.insert_after == "append":
-				self.insert_after = fieldnames[-1] if fieldnames else None
+			if self.insert_after in ("append", self.fieldname):
+				others = [f for f in fieldnames if f != self.fieldname]
+				self.insert_after = others[-1] if others else None
 
 			if self.insert_after and self.insert_after in fieldnames:
 				self.idx = fieldnames.index(self.insert_after) + 1
@@ -216,12 +217,6 @@ class CustomField(Document):
 
 		if not self.fieldname:
 			frappe.throw(_("Fieldname not set for Custom Field"))
-
-		if self.insert_after == self.fieldname:
-			frappe.throw(
-				_("Insert After cannot be set as {0}").format(frappe.bold(self.label or self.fieldname)),
-				title=_("Invalid Insert After"),
-			)
 
 		if self.get("translatable", 0) and not supports_translation(self.fieldtype):
 			self.translatable = 0

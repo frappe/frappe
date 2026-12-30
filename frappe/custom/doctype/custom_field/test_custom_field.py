@@ -297,7 +297,8 @@ class TestCustomField(IntegrationTestCase):
 
 		placed.reload()
 		placed.insert_after = placed.fieldname
-		self.assertRaisesRegex(frappe.ValidationError, "Insert After cannot be set as", placed.save)
+		placed.save()
+		self.assertEqual(placed.insert_after, "status")
 
 	def test_deleting_a_field_follows_the_saved_field_order(self):
 		self.enterContext(self.set_user("test@example.com"))
