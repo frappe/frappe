@@ -23,6 +23,14 @@ const CHANGES_NAMES = 2500;
 const LOCK_CHECKS = 10;
 // the status of the document in `gantt_statuses.stopped_with`, in each row
 const LINK_STATUS = "gantt_link_status";
+// the footer items each user can hide, in footer order; zoom, Today and Go to always show
+const FOOTER_ITEMS = [
+	{ key: "links", label: __("Dependencies switch") },
+	{ key: "earlier", label: __("Late rows before these dates") },
+	{ key: "without_dates", label: __("Rows without dates") },
+	{ key: "color_key", label: __("Color key") },
+];
+const FOOTER_KEYS = new Set(FOOTER_ITEMS.map(({ key }) => key));
 // by "DocType::name"; null for one without a title the user can read
 const reference_titles = new Map();
 
@@ -274,9 +282,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** The fields changed here that the form can lock. */
 	get fields_with_rule() {
-		return [...this.date_fields, this.progress_field].filter(
-			(fieldname) => fieldname && this.lock_rule(fieldname)
-		);
+		return this.date_fields.filter((fieldname) => this.lock_rule(fieldname));
 	}
 
 	/** A rule can need the child rows, which the list doesn't have, so this loads the document. */
@@ -1234,7 +1240,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** In the side panel; a phone only selects the row. */
 	open_row(task, on_show) {
-		if (!frappe.is_mobile()) return this.side_panel.show(task, { keyboard: true, on_show });
+		if (!frappe.is_mobile()) return this.show_task(task, { keyboard: true, on_show });
 		this.side_panel.close();
 		this.timeline.set_selected(task.id);
 		return on_show?.();
@@ -1699,12 +1705,97 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		this.update_group_button();
 		this.save_view_user_settings({ grouping });
 		this.last_args = null;
-		return this.refresh();
+		return this.refresh_now();
 	}
 
 	setup_sort_selector() {
 		super.setup_sort_selector();
 		this.setup_group_button();
+		this.setup_settings_button();
+	}
+
+	setup_settings_button() {
+		if (!this.sort_selector) return;
+		const $button = frappe.ui.button({
+			icon: "settings",
+			label: __("Settings"),
+			css_class: "gantt-settings-button",
+		});
+		$button.find(".es-button__label").addClass("max-sm:hidden");
+		$button.insertAfter(this.sort_selector.wrapper);
+		new frappe.ui.Popover({
+			trigger: $button,
+			content: () => this.footer_settings(),
+			align: "end",
+		});
+	}
+
+	/** The footer items this Gantt can show, for its settings. */
+	get footer_choices() {
+		return FOOTER_ITEMS.filter(({ key }) => key !== "links" || this.has_links);
+	}
+
+	get default_footer_items() {
+		return this.footer_choices.map(({ key }) => key);
+	}
+
+	/** The footer items the user keeps; all of them until they hide one. */
+	get footer_items() {
+		this.footer_choice ??= this.view_user_settings.gantt_footer ?? this.default_footer_items;
+		return this.footer_choice;
+	}
+
+	shows_in_footer(key) {
+		return this.footer_items.includes(key);
+	}
+
+	show_in_footer(key, show) {
+		if (show === this.shows_in_footer(key)) return;
+		const items = this.footer_choices
+			.map((choice) => choice.key)
+			.filter((item) => (item === key ? show : this.shows_in_footer(item)));
+		this.footer_choice = items;
+		this.save_view_user_settings({ gantt_footer: items });
+		if (key === "links") this.update_links_switch();
+		this.row_buttons_shown = null;
+		this.update_row_buttons();
+		this.update_color_key();
+	}
+
+	/** Its lines keep their state when the switch is hidden. */
+	update_links_switch() {
+		this.$paging_area.find(".gantt-links-switch").remove();
+		const $switch = this.links_switch();
+		const $row_buttons = this.$paging_area.find(".level-left > .gantt-row-buttons");
+		if ($switch && $row_buttons.length) $switch.insertBefore($row_buttons);
+		else if ($switch) this.$paging_area.find(".level-left").append($switch);
+		this.fit_footer();
+	}
+
+	/** A switch for each footer item; a host page can show it in its own settings. */
+	footer_settings() {
+		const $switches = $('<div class="gantt-footer-settings">');
+		this.footer_choices.forEach(({ key, label }) => {
+			const control = frappe.ui.form.make_control({
+				parent: $switches,
+				df: {
+					fieldtype: "Switch",
+					fieldname: key,
+					label,
+					change: () => this.show_in_footer(key, !!control.get_value()),
+				},
+				render_input: true,
+			});
+			control.set_value(this.shows_in_footer(key) ? 1 : 0);
+		});
+		return $("<div>")
+			.append(
+				$('<div class="es-popover__header">').append(
+					$('<div class="es-popover__title">').text(__("Show in footer"))
+				),
+				$switches
+			)
+			.get(0);
 	}
 
 	setup_group_button() {
@@ -2352,7 +2443,12 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 	select_task({ id }) {
 		const task = this.tasks.find((task) => task.id === id);
 		if (!task) return;
-		this.side_panel.show(task, { on_show: () => this.go_to_row(task) });
+		this.show_task(task, { on_show: () => this.go_to_row(task) });
+	}
+
+	/** A document picked on the chart, in the side panel. */
+	show_task(task, opts) {
+		return this.side_panel.show(task, opts);
 	}
 
 	/** Scrolls to a row at a date it would move to. */
@@ -3202,7 +3298,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 				datetime: this.datetime,
 				column_label: __(this.doctype),
 				on_open: (task) => this.open_form(task),
-				on_select: (task, opts) => this.side_panel.show(task, opts),
+				on_select: (task, opts) => this.show_task(task, opts),
 				on_locked_drag: (task) =>
 					frappe.show_alert({
 						message: this.side_panel.lock_text(task.values),
@@ -3379,7 +3475,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			if (in_menu) choices.unshift(choice);
 			else choices.push(choice);
 		}
-		return choices;
+		return choices.filter(({ key }) => !FOOTER_KEYS.has(key) || this.shows_in_footer(key));
 	}
 
 	moved_title() {
@@ -3439,6 +3535,11 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** What the colours on screen mean; a colour picked in the document's colour field has none. */
 	update_color_key() {
+		if (!this.shows_in_footer("color_key")) {
+			this.color_key_shown = null;
+			this.$paging_area?.find(".gantt-color-key, .gantt-color-key-btn").remove();
+			return this.fit_footer();
+		}
 		const STATES = this.states;
 		const tasks = this.tasks.filter((task) => this.is_shown(task));
 		const shown = new Set(
@@ -3661,7 +3762,10 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** Shows every dependency on the timeline, not only the selected row's. */
 	links_switch() {
-		if (!this.has_links) return "";
+		if (!this.has_links || !this.shows_in_footer("links")) {
+			this.links_control = null;
+			return "";
+		}
 		const $wrapper = $('<div class="gantt-links-switch"></div>');
 		const control = (this.links_control = frappe.ui.form.make_control({
 			parent: $wrapper,
@@ -3679,7 +3783,9 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 			},
 			render_input: true,
 		}));
-		control.set_value(this.view_user_settings.gantt_show_links ? 1 : 0);
+		// the settings are as they were when the view opened; the timeline has the current state
+		const show_links = this.timeline?.show_links ?? this.view_user_settings.gantt_show_links;
+		control.set_value(show_links ? 1 : 0);
 		$wrapper
 			.find(".switch-control")
 			.attr("title", __("Show a line for each row that waits for another"));
