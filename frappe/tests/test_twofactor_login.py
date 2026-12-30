@@ -1,4 +1,6 @@
 import datetime
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 
 import pyotp
@@ -55,12 +57,75 @@ class TestTwoFactorLogin(FrappeTestCase):
 		self.assert_logged_in(response)
 		self.assertTrue(get_default(self.user + "_otplogin"))
 
+	def test_concurrent_otp_app_setup(self):
+		key = self.user + "_otpsecret"
+		clear_default(key)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		site = frappe.local.site
+		both_ready = Barrier(2, timeout=15)
+
+		def read_default(name):
+			value = get_default(name)
+			if name == key:
+				both_ready.wait()
+			return value
+
+		def login():
+			with get_test_client(use_cookies=False).post(
+				"/api/method/login",
+				headers={"X-Frappe-Site-Name": site},
+				data={"usr": self.user, "pwd": self.password},
+			) as response:
+				self.assertEqual(response.status_code, 200)
+				return response.json["tmp_id"]
+
+		with patch("frappe.twofactor.get_default", read_default), ThreadPoolExecutor(2) as pool:
+			requests = [pool.submit(login) for _ in range(2)]
+			self.tmp_ids.extend(request.result() for request in requests)
+
+		self.assertEqual(frappe.db.count("DefaultValue", {"parent": "__2fa", "defkey": key}), 1)
+		secret = get_otpsecret_for_(self.user)
+		for tmp_id in self.tmp_ids:
+			self.assertEqual(frappe.cache.get_value(tmp_id + "_otp_secret", expires=True), secret)
+
+	def test_enrolled_otp_app_with_stale_defaults(self):
+		set_default(self.user + "_otplogin", 1)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		# Another request cached the defaults from a snapshot taken before enrollment.
+		frappe.cache.hset("defaults", "__2fa", frappe._dict())
+
+		tmp_id = self.start_login(method="OTP App")
+		response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.TOTP(self.secret).now()})
+		self.assert_logged_in(response)
+		self.assertEqual(get_otpsecret_for_(self.user), self.secret)
+
+	def test_enrolled_otp_app_with_only_secret_cached(self):
+		defaults = frappe.defaults.get_defaults_for("__2fa")
+		set_default(self.user + "_otplogin", 1)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		# Another request cached the secret before the setup flag was committed.
+		frappe.cache.hset("defaults", "__2fa", defaults)
+
+		tmp_id = self.start_login(method="OTP App")
+		response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.TOTP(self.secret).now()})
+		self.assert_logged_in(response)
+		self.assertTrue(frappe.db.get_default(self.user + "_otplogin", parent="__2fa"))
+
 	def test_enrolled_otp_app_login(self):
 		set_default(self.user + "_otplogin", 1)
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		tmp_id = self.start_login(method="OTP App")
 		response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.TOTP(self.secret).now()})
 		self.assert_logged_in(response)
+
+	def test_pending_login_runs_no_cmd(self):
+		frappe.cache.delete_value("installed_app_modules")
+		response = self.post_login(
+			{"usr": self.user, "pwd": self.password, "cmd": "frappe.auth.get_logged_user"}
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertIn("verification", response.json)
+		self.assertNotIn("message", response.json)
 
 	def test_email_login(self):
 		with change_settings("System Settings", {"two_factor_method": "Email"}, commit=True):

@@ -23,6 +23,7 @@ from frappe.model.document import Document
 from frappe.query_builder import DocType, Table
 from frappe.rate_limiter import rate_limit
 from frappe.sessions import clear_sessions
+from frappe.twofactor import should_run_2fa
 from frappe.utils import (
 	cint,
 	escape_html,
@@ -37,7 +38,7 @@ from frappe.utils.background_jobs import get_queue, get_queue_args, get_running_
 from frappe.utils.data import sha256_hash
 from frappe.utils.deprecations import deprecated
 from frappe.utils.html_utils import sanitize_html
-from frappe.utils.password import check_password, get_password_reset_limit
+from frappe.utils.password import check_password, get_password_reset_limit, set_api_secret
 from frappe.utils.password import update_password as _update_password
 from frappe.utils.user import get_system_managers
 from frappe.website.utils import get_home_page, is_signup_disabled
@@ -147,6 +148,13 @@ class User(Document):
 	def __setup__(self):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
+
+	def _save_passwords(self):
+		if self.api_secret and not self.is_dummy_password(self.api_secret):
+			set_api_secret(self.name, self.api_secret)
+			self.api_secret = "*" * len(self.api_secret)
+
+		super()._save_passwords()
 
 	def autoname(self):
 		"""set name as Email Address"""
@@ -965,6 +973,12 @@ def update_password(
 
 	user_doc.validate_reset_password()
 
+	frappe.db.set_value("User", user, "last_password_reset_date", today())
+	frappe.db.set_value("User", user, "reset_password_key", "")
+
+	if key and should_run_2fa(user):
+		return "/login"
+
 	# get redirect url from cache
 	redirect_to = frappe.cache.hget("redirect_after_login", user)
 	if redirect_to:
@@ -972,9 +986,6 @@ def update_password(
 		frappe.cache.hdel("redirect_after_login", user)
 
 	frappe.local.login_manager.login_as(user)
-
-	frappe.db.set_value("User", user, "last_password_reset_date", today())
-	frappe.db.set_value("User", user, "reset_password_key", "")
 
 	if user_doc.user_type == "System User":
 		return get_default_path() or "/app"
@@ -1459,7 +1470,7 @@ def generate_keys(user: str):
 	"""
 	frappe.only_for("System Manager")
 	user_details: User = frappe.get_doc("User", user)
-	api_secret = frappe.generate_hash(length=15)
+	api_secret = frappe.generate_hash(length=64)
 	# if api key is not set generate api key
 	if not user_details.api_key:
 		api_key = frappe.generate_hash(length=15)

@@ -401,7 +401,9 @@ def get_password(doctype: str, name: str | int, fieldname: str):
 	:param fieldname: `fieldname` of the password property
 	"""
 	frappe.only_for("System Manager")
-	return frappe.get_doc(doctype, name).get_password(fieldname)
+	doc = frappe.get_doc(doctype, name)
+	doc.check_permission("read")
+	return doc.get_password(fieldname)
 
 
 @frappe.whitelist()

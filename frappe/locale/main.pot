@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Frappe Framework VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-12-20 09:32+0000\n"
-"PO-Revision-Date: 2026-12-20 09:32+0000\n"
+"POT-Creation-Date: 2026-12-24 04:54+0000\n"
+"PO-Revision-Date: 2026-12-24 04:54+0000\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: developers@frappe.io\n"
 "MIME-Version: 1.0\n"
@@ -162,7 +162,7 @@ msgstr ""
 msgid "1 comment"
 msgstr ""
 
-#: frappe/tests/test_utils.py:898
+#: frappe/tests/test_utils.py:903
 msgid "1 day ago"
 msgstr ""
 
@@ -171,17 +171,17 @@ msgid "1 hour"
 msgstr ""
 
 #: frappe/public/js/frappe/utils/pretty_date.js:54
-#: frappe/tests/test_utils.py:896
+#: frappe/tests/test_utils.py:901
 msgid "1 hour ago"
 msgstr ""
 
 #: frappe/public/js/frappe/utils/pretty_date.js:50
-#: frappe/tests/test_utils.py:894
+#: frappe/tests/test_utils.py:899
 msgid "1 minute ago"
 msgstr ""
 
 #: frappe/public/js/frappe/utils/pretty_date.js:68
-#: frappe/tests/test_utils.py:902
+#: frappe/tests/test_utils.py:907
 msgid "1 month ago"
 msgstr ""
 
@@ -205,37 +205,37 @@ msgctxt "User added row to child table"
 msgid "1 row to {0}"
 msgstr ""
 
-#: frappe/tests/test_utils.py:893
+#: frappe/tests/test_utils.py:898
 msgid "1 second ago"
 msgstr ""
 
 #: frappe/public/js/frappe/utils/pretty_date.js:64
-#: frappe/tests/test_utils.py:900
+#: frappe/tests/test_utils.py:905
 msgid "1 week ago"
 msgstr ""
 
 #: frappe/public/js/frappe/utils/pretty_date.js:72
-#: frappe/tests/test_utils.py:904
+#: frappe/tests/test_utils.py:909
 msgid "1 year ago"
 msgstr ""
 
-#: frappe/tests/test_utils.py:897
+#: frappe/tests/test_utils.py:902
 msgid "2 hours ago"
 msgstr ""
 
-#: frappe/tests/test_utils.py:903
+#: frappe/tests/test_utils.py:908
 msgid "2 months ago"
 msgstr ""
 
-#: frappe/tests/test_utils.py:901
+#: frappe/tests/test_utils.py:906
 msgid "2 weeks ago"
 msgstr ""
 
-#: frappe/tests/test_utils.py:905
+#: frappe/tests/test_utils.py:910
 msgid "2 years ago"
 msgstr ""
 
-#: frappe/tests/test_utils.py:895
+#: frappe/tests/test_utils.py:900
 msgid "3 minutes ago"
 msgstr ""
 
@@ -251,7 +251,7 @@ msgstr ""
 msgid "5 Records"
 msgstr ""
 
-#: frappe/tests/test_utils.py:899
+#: frappe/tests/test_utils.py:904
 msgid "5 days ago"
 msgstr ""
 
@@ -940,7 +940,7 @@ msgstr ""
 msgid "Access Token URL"
 msgstr ""
 
-#: frappe/auth.py:500
+#: frappe/auth.py:494
 msgid "Access not allowed from this IP Address"
 msgstr ""
 
@@ -1652,7 +1652,7 @@ msgstr ""
 msgid "Aggregate"
 msgstr ""
 
-#: frappe/desk/doctype/number_card/number_card.py:66
+#: frappe/desk/doctype/number_card/number_card.py:68
 msgid "Aggregate Field is required to create a number card"
 msgstr ""
 
@@ -4984,7 +4984,7 @@ msgctxt "Button in list view actions menu"
 msgid "Clear Assignment"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:278
+#: frappe/public/js/frappe/ui/keyboard.js:286
 msgid "Clear Cache and Reload"
 msgstr ""
 
@@ -6958,7 +6958,7 @@ msgstr ""
 msgid "Data Import Template"
 msgstr ""
 
-#: frappe/core/doctype/data_import/data_import.py:67
+#: frappe/core/doctype/data_import/data_import.py:68
 #, python-brace-format
 msgid "Data Import is not allowed for {0}. Enable 'Allow Import' in DocType settings."
 msgstr ""
@@ -8430,7 +8430,7 @@ msgstr ""
 msgid "Document Type"
 msgstr ""
 
-#: frappe/desk/doctype/number_card/number_card.py:63
+#: frappe/desk/doctype/number_card/number_card.py:65
 msgid "Document Type and Function are required to create a number card"
 msgstr ""
 
@@ -9075,8 +9075,8 @@ msgstr ""
 msgid "Eg. smsgateway.com/api/send_sms.cgi"
 msgstr ""
 
-#: frappe/rate_limiter.py:153
-msgid "Either key or IP flag is required."
+#: frappe/rate_limiter.py:165
+msgid "Either key, IP flag, or User flag is required."
 msgstr ""
 
 #. Label of a Data field in DocType 'Form Tour Step'
@@ -9697,15 +9697,6 @@ msgstr ""
 #. Notification Settings'
 #: frappe/integrations/doctype/push_notification_settings/push_notification_settings.json:40
 msgid "Enabling this will register your site on a central relay server to send push notifications for all installed apps through Firebase Cloud Messaging. This server only stores user tokens and error logs, and no messages are saved. "
-msgstr ""
-
-#. Description of the 'Queue in Background (BETA)' (Check) field in DocType
-#. 'DocType'
-#. Description of the 'Queue in Background (BETA)' (Check) field in DocType
-#. 'Customize Form'
-#: frappe/core/doctype/doctype/doctype.json:619
-#: frappe/custom/doctype/customize_form/customize_form.json:357
-msgid "Enabling this will submit documents in background"
 msgstr ""
 
 #. Label of a Check field in DocType 'System Settings'
@@ -10384,7 +10375,7 @@ msgstr ""
 msgid "Expression, Optional"
 msgstr ""
 
-#: frappe/utils/safe_exec.py:857
+#: frappe/utils/safe_exec.py:1011
 #, python-brace-format
 msgid "Expressions cannot use {0} of a document"
 msgstr ""
@@ -10465,7 +10456,7 @@ msgstr ""
 msgid "Failed to connect to server"
 msgstr ""
 
-#: frappe/auth.py:713
+#: frappe/auth.py:707
 msgid "Failed to decode token, please provide a valid base64-encoded token."
 msgstr ""
 
@@ -10501,7 +10492,7 @@ msgstr ""
 msgid "Failed to generate preview of series"
 msgstr ""
 
-#: frappe/desk/treeview.py:20 frappe/handler.py:80
+#: frappe/desk/treeview.py:20 frappe/handler.py:81
 #, python-brace-format
 msgid "Failed to get method for command {0} with {1}"
 msgstr ""
@@ -11909,6 +11900,16 @@ msgstr ""
 msgid "Geolocation"
 msgstr ""
 
+#: frappe/tests/test_translate.py:392
+msgctxt "de"
+msgid "Germany"
+msgstr ""
+
+#: frappe/tests/test_translate.py:389
+msgctxt "en"
+msgid "Germany"
+msgstr ""
+
 #: frappe/email/doctype/notification/notification.js:185
 msgid "Get Alerts for Today"
 msgstr ""
@@ -12376,7 +12377,7 @@ msgstr ""
 msgid "Grouped by {0}"
 msgstr ""
 
-#: frappe/handler.py:193
+#: frappe/handler.py:195
 #, python-brace-format
 msgid "Guests are not allowed to upload files for {0} Doctype"
 msgstr ""
@@ -13002,7 +13003,7 @@ msgstr ""
 msgid "IP Address"
 msgstr ""
 
-#: frappe/utils/ip_network.py:23
+#: frappe/utils/ip_network.py:59
 #, python-brace-format
 msgid "IP range {0} overlaps with {1}"
 msgstr ""
@@ -13542,7 +13543,7 @@ msgstr ""
 msgid "Import timed out, please re-try."
 msgstr ""
 
-#: frappe/core/doctype/data_import/data_import.py:62
+#: frappe/core/doctype/data_import/data_import.py:63
 #, python-brace-format
 msgid "Importing {0} is not allowed."
 msgstr ""
@@ -13759,7 +13760,7 @@ msgstr ""
 msgid "Incomplete Virtual Doctype Implementation"
 msgstr ""
 
-#: frappe/auth.py:258
+#: frappe/auth.py:252
 msgid "Incomplete login details"
 msgstr ""
 
@@ -13938,7 +13939,7 @@ msgstr ""
 msgid "Instructions Emailed"
 msgstr ""
 
-#: frappe/permissions.py:846
+#: frappe/permissions.py:858
 #, python-brace-format
 msgid "Insufficient Permission Level for {0}"
 msgstr ""
@@ -14163,7 +14164,7 @@ msgstr ""
 msgid "Invalid Home Page"
 msgstr ""
 
-#: frappe/utils/ip_network.py:41
+#: frappe/utils/ip_network.py:77
 msgid "Invalid IP Range"
 msgstr ""
 
@@ -14228,7 +14229,7 @@ msgstr ""
 msgid "Invalid Phone Number"
 msgstr ""
 
-#: frappe/auth.py:106
+#: frappe/auth.py:100
 #: frappe/integrations/doctype/google_calendar/google_calendar.py:210
 #: frappe/integrations/google_oauth.py:201 frappe/utils/oauth.py:233
 #: frappe/utils/oauth.py:245 frappe/www/login.py:128
@@ -14730,6 +14731,11 @@ msgstr ""
 #: frappe/custom/doctype/custom_field/custom_field.json:257
 #: frappe/custom/doctype/customize_form_field/customize_form_field.json:132
 msgid "Is Virtual"
+msgstr ""
+
+#: frappe/permissions.py:433
+#, python-brace-format
+msgid "It is fetched from field {0}. Check that {0} is set and has a {1} that you are allowed to access."
 msgstr ""
 
 #: frappe/core/doctype/file/utils.py:158 frappe/utils/file_manager.py:319
@@ -16064,7 +16070,7 @@ msgstr ""
 msgid "Log out"
 msgstr ""
 
-#: frappe/handler.py:133
+#: frappe/handler.py:134
 msgid "Logged Out"
 msgstr ""
 
@@ -16132,7 +16138,7 @@ msgstr ""
 msgid "Login link sent to your email"
 msgstr ""
 
-#: frappe/auth.py:344 frappe/auth.py:347
+#: frappe/auth.py:338 frappe/auth.py:341
 msgid "Login not allowed at this time"
 msgstr ""
 
@@ -16189,7 +16195,7 @@ msgstr ""
 msgid "Login with email link expiry (in minutes)"
 msgstr ""
 
-#: frappe/auth.py:139
+#: frappe/auth.py:133
 msgid "Login with username and password is not allowed."
 msgstr ""
 
@@ -16881,7 +16887,7 @@ msgstr ""
 msgid "Method Not Allowed"
 msgstr ""
 
-#: frappe/desk/doctype/number_card/number_card.py:77
+#: frappe/desk/doctype/number_card/number_card.py:79
 msgid "Method is required to create a number card"
 msgstr ""
 
@@ -17521,7 +17527,7 @@ msgstr ""
 msgid "Navbar Template Values"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:214
+#: frappe/public/js/frappe/ui/keyboard.js:222
 msgid "Navigate Home"
 msgstr ""
 
@@ -18512,7 +18518,7 @@ msgstr ""
 msgid "Not active"
 msgstr ""
 
-#: frappe/permissions.py:381
+#: frappe/permissions.py:382
 #, python-brace-format
 msgid "Not allowed for {0}: {1}"
 msgstr ""
@@ -18553,7 +18559,7 @@ msgstr ""
 #: frappe/api/v1.py:122 frappe/api/v1.py:127
 #: frappe/core/doctype/communication/email.py:85
 #: frappe/core/doctype/system_settings/system_settings.py:248
-#: frappe/desk/form/load.py:561 frappe/handler.py:119
+#: frappe/desk/form/load.py:561 frappe/handler.py:120
 #: frappe/public/js/frappe/file_uploader/FileUploader.vue:622
 #: frappe/public/js/frappe/request.js:155
 #: frappe/public/js/frappe/request.js:165
@@ -19290,7 +19296,7 @@ msgctxt "Access"
 msgid "Open"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:205
+#: frappe/public/js/frappe/ui/keyboard.js:213
 msgid "Open Awesomebar"
 msgstr ""
 
@@ -19308,7 +19314,7 @@ msgstr ""
 msgid "Open Documents"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:240
+#: frappe/public/js/frappe/ui/keyboard.js:248
 msgid "Open Help"
 msgstr ""
 
@@ -19322,7 +19328,7 @@ msgstr ""
 msgid "Open Reference Document"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:223
+#: frappe/public/js/frappe/ui/keyboard.js:231
 msgid "Open Settings"
 msgstr ""
 
@@ -19587,7 +19593,7 @@ msgstr ""
 msgid "Output"
 msgstr ""
 
-#: frappe/utils/ip_network.py:24
+#: frappe/utils/ip_network.py:60
 msgid "Overlapping IP Ranges"
 msgstr ""
 
@@ -19612,7 +19618,7 @@ msgstr ""
 msgid "PDF"
 msgstr ""
 
-#: frappe/utils/print_format.py:154 frappe/utils/print_format.py:198
+#: frappe/utils/print_format.py:166 frappe/utils/print_format.py:211
 msgid "PDF Generation in Progress"
 msgstr ""
 
@@ -19641,7 +19647,7 @@ msgstr ""
 msgid "PDF Settings"
 msgstr ""
 
-#: frappe/utils/print_format.py:364
+#: frappe/utils/print_format.py:377
 msgid "PDF generation failed"
 msgstr ""
 
@@ -19870,7 +19876,7 @@ msgstr ""
 msgid "Parent Document Type"
 msgstr ""
 
-#: frappe/desk/doctype/number_card/number_card.py:69
+#: frappe/desk/doctype/number_card/number_card.py:71
 msgid "Parent Document Type is required to create a number card"
 msgstr ""
 
@@ -19924,7 +19930,7 @@ msgstr ""
 msgid "Parent-to-child or child-to-different-child grouping is not allowed."
 msgstr ""
 
-#: frappe/permissions.py:826
+#: frappe/permissions.py:838
 #, python-brace-format
 msgid "Parentfield not specified in {0}: {1}"
 msgstr ""
@@ -20028,7 +20034,7 @@ msgstr ""
 msgid "Password set"
 msgstr ""
 
-#: frappe/auth.py:264
+#: frappe/auth.py:258
 msgid "Password size exceeded the maximum allowed size"
 msgstr ""
 
@@ -20777,7 +20783,7 @@ msgstr ""
 msgid "Please specify"
 msgstr ""
 
-#: frappe/permissions.py:802
+#: frappe/permissions.py:814
 #, python-brace-format
 msgid "Please specify a valid parent DocType for {0}"
 msgstr ""
@@ -21372,7 +21378,7 @@ msgstr ""
 msgid "Printing"
 msgstr ""
 
-#: frappe/utils/print_format.py:366
+#: frappe/utils/print_format.py:379
 msgid "Printing failed"
 msgstr ""
 
@@ -22045,11 +22051,11 @@ msgstr ""
 msgid "Read the documentation to know more"
 msgstr ""
 
-#: frappe/utils/safe_exec.py:755
+#: frappe/utils/safe_exec.py:909
 msgid "Read-Only queries are allowed"
 msgstr ""
 
-#: frappe/utils/safe_exec.py:758
+#: frappe/utils/safe_exec.py:912
 msgid "Reading passwords is not allowed"
 msgstr ""
 
@@ -22921,7 +22927,7 @@ msgstr ""
 msgid "Report Name"
 msgstr ""
 
-#: frappe/desk/doctype/number_card/number_card.py:73
+#: frappe/desk/doctype/number_card/number_card.py:75
 msgid "Report Name, Report Field and Fucntion are required to create a number card"
 msgstr ""
 
@@ -23740,7 +23746,7 @@ msgstr ""
 msgid "Rule Name"
 msgstr ""
 
-#: frappe/permissions.py:678
+#: frappe/permissions.py:690
 msgid "Rule for this doctype, role, permlevel and if-owner combination already exists."
 msgstr ""
 
@@ -24148,7 +24154,7 @@ msgstr ""
 msgid "Scheduler Event"
 msgstr ""
 
-#: frappe/core/doctype/data_import/data_import.py:113
+#: frappe/core/doctype/data_import/data_import.py:114
 msgid "Scheduler Inactive"
 msgstr ""
 
@@ -24161,7 +24167,7 @@ msgstr ""
 msgid "Scheduler can not be re-enabled when maintenance mode is active."
 msgstr ""
 
-#: frappe/core/doctype/data_import/data_import.py:113
+#: frappe/core/doctype/data_import/data_import.py:114
 msgid "Scheduler is inactive. Cannot import data."
 msgstr ""
 
@@ -25365,6 +25371,11 @@ msgstr ""
 msgid "Set dynamic filter values in JavaScript for the required fields here."
 msgstr ""
 
+#: frappe/permissions.py:436
+#, python-brace-format
+msgid "Set it to a {0} that you are allowed to access."
+msgstr ""
+
 #. Description of the 'Precision' (Select) field in DocType 'Custom Field'
 #. Description of the 'Precision' (Select) field in DocType 'Customize Form
 #. Field'
@@ -25701,7 +25712,7 @@ msgstr ""
 msgid "Show Full Number"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:231
+#: frappe/public/js/frappe/ui/keyboard.js:239
 msgid "Show Keyboard Shortcuts"
 msgstr ""
 
@@ -26899,6 +26910,15 @@ msgstr ""
 #, python-brace-format
 msgctxt "Title of confirmation dialog"
 msgid "Submit {0} documents?"
+msgstr ""
+
+#. Description of the 'Queue in Background (BETA)' (Check) field in DocType
+#. 'DocType'
+#. Description of the 'Queue in Background (BETA)' (Check) field in DocType
+#. 'Customize Form'
+#: frappe/core/doctype/doctype/doctype.json:619
+#: frappe/custom/doctype/customize_form/customize_form.json:357
+msgid "Submits and cancels documents in a background job, and notifies the user when the job is done"
 msgstr ""
 
 #. Option for the 'Comment Type' (Select) field in DocType 'Comment'
@@ -29324,7 +29344,7 @@ msgstr ""
 msgid "Trigger Method"
 msgstr ""
 
-#: frappe/public/js/frappe/ui/keyboard.js:194
+#: frappe/public/js/frappe/ui/keyboard.js:202
 msgid "Trigger Primary Action"
 msgstr ""
 
@@ -29642,7 +29662,7 @@ msgstr ""
 msgid "Unknown Rounding Method: {}"
 msgstr ""
 
-#: frappe/auth.py:321 frappe/auth.py:760
+#: frappe/auth.py:315 frappe/auth.py:754
 msgid "Unknown User"
 msgstr ""
 
@@ -29670,7 +29690,7 @@ msgstr ""
 msgid "Unread Notification Sent"
 msgstr ""
 
-#: frappe/utils/safe_exec.py:765
+#: frappe/utils/safe_exec.py:919
 msgid "Unsafe SQL query"
 msgstr ""
 
@@ -31821,12 +31841,12 @@ msgstr ""
 msgid "You are not allowed to access this resource"
 msgstr ""
 
-#: frappe/permissions.py:431
+#: frappe/permissions.py:448
 #, python-brace-format
 msgid "You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
 msgstr ""
 
-#: frappe/permissions.py:420
+#: frappe/permissions.py:443
 #, python-brace-format
 msgid "You are not allowed to access this {0} record because it is linked to {1} '{2}' in row {3}, field {4}"
 msgstr ""
@@ -31850,7 +31870,7 @@ msgstr ""
 #: frappe/core/doctype/data_import/exporter.py:121
 #: frappe/core/doctype/data_import/exporter.py:125
 #: frappe/desk/reportview.py:478 frappe/desk/reportview.py:481
-#: frappe/permissions.py:630
+#: frappe/permissions.py:642
 #, python-brace-format
 msgid "You are not allowed to export {} doctype"
 msgstr ""
@@ -31873,6 +31893,10 @@ msgstr ""
 
 #: frappe/public/js/frappe/request.js:35
 msgid "You are not connected to Internet. Retry after sometime."
+msgstr ""
+
+#: frappe/core/doctype/data_import/data_import.py:143
+msgid "You are not permitted to access this file."
 msgstr ""
 
 #: frappe/public/js/frappe/web_form/webform_script.js:25
@@ -31981,7 +32005,7 @@ msgstr ""
 msgid "You can only unfollow documents for yourself."
 msgstr ""
 
-#: frappe/handler.py:250
+#: frappe/handler.py:252
 msgid "You can only upload JPG, PNG, GIF, PDF, TXT, CSV or Microsoft documents."
 msgstr ""
 
@@ -32113,7 +32137,7 @@ msgstr ""
 msgid "You do not have enough review points"
 msgstr ""
 
-#: frappe/core/doctype/data_import/data_import.py:74
+#: frappe/core/doctype/data_import/data_import.py:75
 #, python-brace-format
 msgid "You do not have import permission for {0}"
 msgstr ""
@@ -32202,7 +32226,7 @@ msgstr ""
 msgid "You have a new message from: "
 msgstr ""
 
-#: frappe/handler.py:133
+#: frappe/handler.py:134
 msgid "You have been successfully logged out"
 msgstr ""
 
@@ -32245,7 +32269,7 @@ msgstr ""
 msgid "You haven't created a {0} yet"
 msgstr ""
 
-#: frappe/rate_limiter.py:161
+#: frappe/rate_limiter.py:173
 msgid "You hit the rate limit because of too many requests. Please try after sometime."
 msgstr ""
 
@@ -32318,7 +32342,7 @@ msgstr ""
 msgid "You need to have \"Share\" permission"
 msgstr ""
 
-#: frappe/utils/print_format.py:342
+#: frappe/utils/print_format.py:355
 msgid "You need to install pycups to use this feature!"
 msgstr ""
 
@@ -32439,12 +32463,22 @@ msgstr ""
 msgid "Your Shortcuts"
 msgstr ""
 
+#: frappe/permissions.py:422
+#, python-brace-format
+msgid "Your User Permissions require field {0} in row {1} of this {2} record."
+msgstr ""
+
+#: frappe/permissions.py:425
+#, python-brace-format
+msgid "Your User Permissions require field {0} in this {1} record."
+msgstr ""
+
 #: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:142
 #: frappe/website/doctype/personal_data_deletion_request/personal_data_deletion_request.py:148
 msgid "Your account has been deleted"
 msgstr ""
 
-#: frappe/auth.py:523
+#: frappe/auth.py:517
 #, python-brace-format
 msgid "Your account has been locked and will resume after {0} seconds"
 msgstr ""
@@ -32966,7 +33000,6 @@ msgstr ""
 msgid "email inbox"
 msgstr ""
 
-#: frappe/permissions.py:424 frappe/permissions.py:435
 #: frappe/public/js/frappe/form/controls/link.js:568
 msgid "empty"
 msgstr ""
@@ -34610,7 +34643,7 @@ msgstr ""
 msgid "{0} is not a valid Email Address"
 msgstr ""
 
-#: frappe/utils/ip_network.py:38
+#: frappe/utils/ip_network.py:74
 #, python-brace-format
 msgid "{0} is not a valid IP address or network in CIDR notation, such as {1} or {2}"
 msgstr ""
@@ -34630,12 +34663,12 @@ msgstr ""
 msgid "{0} is not a valid Workflow State. Please update your Workflow and try again."
 msgstr ""
 
-#: frappe/permissions.py:815
+#: frappe/permissions.py:827
 #, python-brace-format
 msgid "{0} is not a valid parent DocType for {1}"
 msgstr ""
 
-#: frappe/permissions.py:835
+#: frappe/permissions.py:847
 #, python-brace-format
 msgid "{0} is not a valid parentfield for {1}"
 msgstr ""
@@ -35095,7 +35128,7 @@ msgstr ""
 msgid "{0} {1} is linked with the following submitted documents: {2}"
 msgstr ""
 
-#: frappe/model/document.py:302 frappe/permissions.py:580
+#: frappe/model/document.py:302 frappe/permissions.py:592
 #, python-brace-format
 msgid "{0} {1} not found"
 msgstr ""
@@ -35110,7 +35143,7 @@ msgstr ""
 msgid "{0}, Row {1}"
 msgstr ""
 
-#: frappe/utils/print_format.py:155 frappe/utils/print_format.py:200
+#: frappe/utils/print_format.py:167 frappe/utils/print_format.py:213
 #, python-brace-format
 msgid "{0}/{1} complete | Please leave this tab open until completion."
 msgstr ""

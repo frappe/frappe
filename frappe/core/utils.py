@@ -1,7 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from markdownify import markdownify as md
 
@@ -115,11 +115,21 @@ def html_to_plain_text(html: str, exclude: str | None = None) -> str:
 		for element in soup.select(exclude):
 			element.decompose()
 
-	for image in soup.find_all("img", src=_is_web_url):
-		image.replace_with(_join_label_and_url(image.get("alt", ""), image["src"]))
+	for image in soup.find_all("img"):
+		src, alt = image.get("src"), image.get("alt", "")
+		if _is_web_url(src):
+			image.replace_with(_join_label_and_url(alt, src))
+		elif alt:
+			image.replace_with(alt)
+		else:
+			image.decompose()
 
-	for link in soup.find_all("a", href=_is_web_url):
-		link.replace_with(_join_label_and_url(link.get_text(" ", strip=True), link["href"]))
+	for link in soup.find_all("a", href=True):
+		href, label = link["href"], link.get_text(" ", strip=True)
+		if _is_web_url(href):
+			link.replace_with(_join_label_and_url(label, href))
+		elif (url := urlparse(href)).scheme in ("mailto", "tel") and url.path:
+			link.replace_with(_join_label_and_url(label, unquote(url.path)))
 
 	soup.smooth()
 

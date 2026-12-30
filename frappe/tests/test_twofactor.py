@@ -49,6 +49,20 @@ class TestTwoFactor(FrappeTestCase):
 		toggle_2fa_all_role(state=False)
 		self.assertFalse(should_run_2fa(self.user))
 
+	def test_setup_link_uses_site_address(self):
+		from unittest.mock import patch
+
+		from frappe.twofactor import get_link_for_qrcode
+		from frappe.utils import get_url
+
+		self.addCleanup(setattr, frappe.local, "request", frappe.local.request)
+		set_request(base_url="https://other.example")
+		for host in (None, "https://site.example.com:8443"):
+			with patch.dict(frappe.local.conf, host_name=host, hostname=None):
+				site = host or get_url(allow_header_override=False)
+				link = get_link_for_qrcode(self.user, "otpauth://totp/test@example.com")
+				self.assertTrue(link.startswith(f"{site}/qrcode?k="), link)
+
 	def test_get_cached_user_pass(self):
 		"""Cached data should not contain user and pass before 2fa."""
 		user, pwd = get_cached_user_pass()
@@ -216,10 +230,13 @@ def create_http_request():
 	"""Get http request object."""
 	set_request(method="POST", path="login")
 	enable_2fa()
-	frappe.form_dict["usr"] = "test@example.com"
-	frappe.form_dict["pwd"] = "Eastern_43A1W"
-	frappe.local.form_dict["cmd"] = "login"
-	return HTTPRequest()
+	user = frappe.session.user
+	credentials = {"usr": "test@example.com", "pwd": "Eastern_43A1W", "cmd": "login"}
+	frappe.form_dict.update(credentials)
+	http_request = HTTPRequest()
+	frappe.set_user(user)
+	frappe.form_dict.update(credentials)
+	return http_request
 
 
 def enable_2fa(bypass_two_factor_auth=0, bypass_restrict_ip_check=0):

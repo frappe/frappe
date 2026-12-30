@@ -171,9 +171,7 @@ class TestFrappeClient(FrappeTestCase):
 		# generate API key and API secret for administrator
 		keys = generate_keys("Administrator")
 		frappe.db.commit()
-		generated_secret = frappe.utils.password.get_decrypted_password(
-			"User", "Administrator", fieldname="api_secret"
-		)
+		generated_secret = keys["api_secret"]
 
 		api_key = frappe.db.get_value("User", "Administrator", "api_key")
 		header = {"Authorization": f"token {api_key}:{generated_secret}"}

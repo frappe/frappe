@@ -15,6 +15,7 @@ from frappe import _
 from frappe.apps import get_default_path
 from frappe.core.doctype.activity_log.activity_log import add_authentication_log
 from frappe.desk.utils import slug
+from frappe.monitor import add_data_to_monitor
 from frappe.sessions import Session, clear_sessions, delete_session, get_expiry_in_seconds
 from frappe.translate import get_language
 from frappe.twofactor import (
@@ -26,7 +27,7 @@ from frappe.twofactor import (
 from frappe.utils import cint, date_diff, datetime, get_datetime, today
 from frappe.utils.deprecations import deprecation_warning
 from frappe.utils.ip_network import get_client_ip
-from frappe.utils.password import check_password, get_decrypted_password
+from frappe.utils.password import check_api_secret, check_password, get_decrypted_password
 from frappe.website.utils import get_home_page
 
 SAFE_HTTP_METHODS = frozenset(("GET", "HEAD", "OPTIONS"))
@@ -114,6 +115,7 @@ class LoginManager:
 
 		if frappe.local.form_dict.get("cmd") == "login" or frappe.local.request.path == "/api/method/login":
 			if self.login() is False:
+				frappe.set_user("Guest")  # nosemgrep: frappe-setuser
 				return
 			self.resume = False
 		else:
@@ -135,18 +137,18 @@ class LoginManager:
 		user, pwd = get_cached_user_pass()
 		self.authenticate(user=user, pwd=pwd)
 		frappe.clear_cache(user=self.user)
-		if self.force_user_to_reset_password():
-			doc = frappe.get_doc("User", self.user)
-			frappe.local.response["redirect_to"] = doc._reset_password(
-				send_email=False, password_expired=True
-			)
-			frappe.local.response["message"] = "Password Reset"
-			return False
 
 		if should_run_2fa(self.user):
 			authenticate_for_2factor(self.user)
 			if not confirm_otp_token(self):
 				return False
+
+		if self.force_user_to_reset_password():
+			doc = frappe.get_doc("User", self.user)
+			doc._reset_password(send_email=True, password_expired=True)
+			frappe.local.response["message"] = "Password Reset"
+			return False
+
 		frappe.form_dict.pop("pwd", None)
 		self.post_login()
 
@@ -213,6 +215,8 @@ class LoginManager:
 	def make_session(
 		self, resume: bool = False, session_end: str | None = None, audit_user: str | None = None
 	):
+		user_before_login = frappe.session.user
+
 		# start session
 		frappe.local.session_obj = Session(
 			user=self.user,
@@ -226,6 +230,8 @@ class LoginManager:
 		# reset user if changed to Guest
 		self.user = frappe.local.session_obj.user
 		frappe.local.session = frappe.local.session_obj.data
+		if user_before_login in ("", "Guest") and self.user != "Guest":
+			add_data_to_monitor(auth_method="login")
 		self.clear_active_sessions()
 		if not resume:
 			self.run_trigger("on_session_creation")
@@ -626,6 +632,10 @@ def validate_auth():
 	authorization_header = frappe.get_request_header("Authorization", "").split(" ")
 	user_before_auth = frappe.session.user
 
+	if user_before_auth not in ("", "Guest"):
+		resumed = frappe.local.login_manager.resume
+		add_data_to_monitor(auth_method="session" if resumed else "login")
+
 	if len(authorization_header) == 2:
 		validate_oauth(authorization_header)
 		validate_auth_via_api_keys(authorization_header)
@@ -680,6 +690,8 @@ def validate_oauth(authorization_header):
 		)
 		if valid:
 			frappe.set_user(frappe.db.get_value("OAuth Bearer Token", token, "user"))
+			client = frappe.db.get_value("OAuth Bearer Token", token, "client")
+			add_data_to_monitor(auth_method="oauth", oauth_client=client)
 			frappe.local.form_dict = form_dict
 	except AttributeError:
 		pass
@@ -727,14 +739,19 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 	if not docname:
 		reject_api_key_auth("invalid API key")
 	form_dict = frappe.local.form_dict
-	doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
-	if doc_secret and api_secret == doc_secret:
+	if doctype == "User":
+		is_valid_secret = check_api_secret(docname, api_secret)
+	else:
+		doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
+		is_valid_secret = doc_secret and api_secret == doc_secret
+	if is_valid_secret:
 		if doctype == "User":
 			user = frappe.db.get_value(doctype="User", filters={"api_key": api_key}, fieldname=["name"])
 		else:
 			user = frappe.db.get_value(doctype, docname, "user")
 		if frappe.local.login_manager.user in ("", "Guest"):
 			frappe.set_user(user)
+			add_data_to_monitor(auth_method="api_key", api_key_suffix=api_key[-4:])
 		frappe.local.form_dict = form_dict
 	else:
 		reject_api_key_auth("invalid API secret", user=docname if doctype == "User" else None)
@@ -759,4 +776,7 @@ def reject_api_key_auth(reason: str, user: str | None = None) -> NoReturn:
 
 def validate_auth_via_hooks():
 	for auth_hook in frappe.get_hooks("auth_hooks", []):
+		user_before_hook = frappe.session.user
 		frappe.get_attr(auth_hook)()
+		if frappe.session.user != user_before_hook:
+			add_data_to_monitor(auth_method="hook", auth_hook=auth_hook)

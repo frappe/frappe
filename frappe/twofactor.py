@@ -19,7 +19,17 @@ PARENT_FOR_DEFAULTS = "__2fa"
 
 
 def get_default(key):
-	return frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	value = frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	if value is not None or not key.endswith("_otplogin"):
+		return value
+
+	# Another request may have cached the secret before setup finished.
+	value = frappe.db.get_value(
+		"DefaultValue", {"parent": PARENT_FOR_DEFAULTS, "defkey": key}, "defvalue", order_by="creation asc"
+	)
+	if value is not None:
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
+	return value
 
 
 def set_default(key, value):
@@ -124,13 +134,29 @@ def two_factor_is_enabled_for_(user):
 
 
 def get_otpsecret_for_(user):
-	"""Set OTP Secret for user even if not set."""
-	if otp_secret := get_default(user + "_otpsecret"):
+	"""Return the user's existing secret or create it once on first login."""
+	key = user + "_otpsecret"
+	if otp_secret := get_default(key):
+		return decrypt(otp_secret, key=f"{user}.otpsecret")
+
+	frappe.db.commit()  # Discard the snapshot from before a concurrent setup.  # nosemgrep
+	# Lock the user first, since there may be no default to lock yet.
+	frappe.db.get_value("User", user, for_update=True)
+	otp_secret = frappe.db.get_value(
+		"DefaultValue",
+		{"parent": PARENT_FOR_DEFAULTS, "defkey": key},
+		"defvalue",
+		order_by="creation asc",
+		for_update=True,
+	)
+	if otp_secret:
+		frappe.db.commit()  # Release the user lock before sending the code.  # nosemgrep
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
 	otp_secret = b32encode(os.urandom(10)).decode("utf-8")
-	set_default(user + "_otpsecret", encrypt(otp_secret))
-	frappe.db.commit()
+	set_default(key, encrypt(otp_secret))
+	frappe.db.commit()  # Save the secret and release the lock before sending the code.  # nosemgrep
 
 	return otp_secret
 
@@ -290,7 +316,7 @@ def get_link_for_qrcode(user, totp_uri):
 	lifespan = int(frappe.db.get_single_value("System Settings", "lifespan_qrcode_image")) or 240
 	frappe.cache.set_value(key_uri, totp_uri, expires_in_sec=lifespan)
 	frappe.cache.set_value(key_user, user, expires_in_sec=lifespan)
-	return get_url(f"/qrcode?k={key}")
+	return get_url(f"/qrcode?k={key}", allow_header_override=False)
 
 
 def send_token_via_sms(otpsecret, token=None, phone_no=None):
