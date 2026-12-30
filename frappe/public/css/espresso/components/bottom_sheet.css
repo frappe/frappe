@@ -159,10 +159,6 @@ html.es-bottom-sheet-open.es-bottom-sheet-gutter {
     white-space: nowrap;
 }
 
-[dir="rtl"] .es-bottom-sheet__back svg {
-    transform: scaleX(-1);
-}
-
 /* a long title (say, a record's description) stops at two lines */
 .es-bottom-sheet__title {
     display: -webkit-box;

@@ -7,10 +7,13 @@ import shutil
 from argparse import Namespace
 from contextlib import asynccontextmanager
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from flow_harness.agent.client_tools import call_client
 from flow_harness.cli.daemon import DaemonError
+from flow_harness.events import ToolCall
 from flow_harness.model.credentials import CredentialStore
 from flow_harness.server import create_app
 from flow_harness.server.policy import DEPLOYED
@@ -382,6 +385,41 @@ def test_a_renamed_site_keeps_its_sessions(tmp_path):
 	config = moved.json()["config"]
 	assert config["cwd"] == str(tmp_path / "sites" / "new.localhost" / "files")
 	assert config["callback_headers"] == {"X-Other": "kept", "X-Frappe-Site-Name": "new.localhost"}
+
+
+async def test_old_sessions_send_the_sites_current_token_after_it_changes(tmp_path, monkeypatch):
+	sent, partitions = [], []
+	for_site, client = SessionStore.for_site, httpx.AsyncClient
+
+	def answer(request):
+		sent.append(request.headers["X-Harness-Token"])
+		return httpx.Response(200, json={})
+
+	def keep_partition(*args, **kwargs):
+		partitions.append(for_site(*args, **kwargs))
+		return partitions[-1]
+
+	monkeypatch.setattr(SessionStore, "for_site", keep_partition)
+	monkeypatch.setattr(
+		httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(answer), **kw)
+	)
+
+	folder = _site(tmp_path, "site1.localhost", "token-one")
+	body = {"cwd": folder, "callback_url": "http://127.0.0.1:8000/cb", "callback_token": "token-one"}
+	daemon = TestClient(create_app(_store(tmp_path), tenants=_tenants(tmp_path)))
+	sid = daemon.post("/sessions", json=body, headers=ONE).json()["session_id"]
+	in_memory = partitions[-1].get(sid).config
+
+	_site(tmp_path, "site1.localhost", "token-new")
+	restarted = TestClient(create_app(_store(tmp_path), tenants=_tenants(tmp_path)))
+	headers = _auth("site1.localhost", "token-new")
+	assert restarted.get(f"/sessions/{sid}", headers=headers).status_code == 200
+	reloaded = partitions[-1].get(sid).config
+	assert reloaded is not in_memory
+	subagent = in_memory.model_copy(update={"max_turns": 1})
+	for config in (in_memory, subagent, reloaded):
+		await call_client(config, sid, ToolCall(id="c1", name="ping", arguments={}), mode="execute")
+	assert sent == ["token-new"] * 3
 
 
 def _serve_args(tmp_path) -> Namespace:

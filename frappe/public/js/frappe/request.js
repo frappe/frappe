@@ -655,11 +655,11 @@ frappe.request.report_error = function (xhr, request_opts) {
 
 		let parts = strip(exc).split("\n");
 
-		let dialog_html = parts[parts.length - 1];
+		let dialog_html = frappe.utils.escape_html(parts[parts.length - 1]);
 
 		if (data._exc_source) {
 			dialog_html += "<br>";
-			dialog_html += `Possible source of error: ${data._exc_source.bold()} `;
+			dialog_html += `Possible source of error: ${frappe.utils.bold(data._exc_source)} `;
 		}
 
 		frappe.error_dialog.$body.html(dialog_html);

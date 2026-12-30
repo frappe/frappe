@@ -76,6 +76,21 @@
 			/>
 		</div>
 
+		<div class="flex items-center justify-between gap-5">
+			<div class="flex flex-col gap-1.5">
+				<span class="text-md-semibold text-ink-gray-9">Publish as Island</span>
+				<span class="text-p-sm text-ink-gray-6">
+					Let other Frappe apps show this app inside their own pages. Publish a page to apply the change
+				</span>
+			</div>
+			<Switch
+				size="sm"
+				aria-label="Publish as Island"
+				:modelValue="Boolean(app.publish_as_island)"
+				@update:modelValue="(value: boolean) => update('publish_as_island', value ? 1 : 0)"
+			/>
+		</div>
+
 		<template v-if="isDeveloperMode">
 			<hr class="w-full border-outline-gray-2" />
 			<div class="flex items-center justify-between gap-5">
@@ -122,6 +137,7 @@ const FIELD_LABELS = {
 	app_home: "App Home",
 	favicon: "Favicon",
 	show_on_desktop: "Show on Desktop",
+	publish_as_island: "Publish as Island",
 }
 
 function update(field: keyof typeof FIELD_LABELS, value: string | number) {

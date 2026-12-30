@@ -57,6 +57,7 @@ class FlowAgent(Document):
 
 		additional_instructions: DF.LongText | None
 		app: DF.Data | None
+		chat_access: DF.Literal["Flow Users", "Website Users", "Guests"]
 		description: DF.SmallText | None
 		enabled: DF.Check
 		instructions: DF.LongText
@@ -64,7 +65,6 @@ class FlowAgent(Document):
 		knowledge_bases: DF.TableMultiSelect[FlowAgentKnowledgeBase]
 		max_iterations: DF.Int
 		model: DF.Link
-		public: DF.Check
 		roles: DF.TableMultiSelect[HasRole]
 		session_retention_days: DF.Int
 		skills: DF.TableMultiSelect[FlowAgentSkill]
@@ -123,7 +123,7 @@ class FlowAgent(Document):
 				"description",
 				"instructions",
 				"max_iterations",
-				"public",
+				"chat_access",
 				"session_retention_days",
 				"tools",
 				# the site may add skills and knowledge to the assistant
@@ -233,7 +233,7 @@ class FlowAgent(Document):
 		scripts_off = not is_safe_exec_enabled()
 		resolved: list[Tool] = []
 		for tool_doc in self._enabled_tool_docs():
-			if tool_doc.name in daemon_builtins or tool_doc.type == "Server":
+			if tool_doc.name in daemon_builtins:
 				continue
 			if scripts_off and (tool_doc.type == "Script" or tool_doc.name == builtin_name(EXECUTE_SLUG)):
 				continue
@@ -314,7 +314,7 @@ class FlowAgent(Document):
 			+ self.skill_index()
 			+ lifecycle.app_source_prompt([name for name in server_tools if name in SOURCE_TOOL_SLUGS]),
 			"tools": server_tools,
-			"extension_tools": self.extension_tools(),
+			"extension_tools": [],
 			**client_config,
 		}
 
@@ -339,10 +339,6 @@ class FlowAgent(Document):
 		are the site's plain words, kept out of the template the code's instructions use."""
 		text = (self.additional_instructions or "").strip()
 		return f"\n\n{text}" if text else ""
-
-	def extension_tools(self) -> list[str]:
-		"""Enabled flow server extension tools selected for this agent."""
-		return [tool.name for tool in self._enabled_tool_docs() if tool.type == "Server"]
 
 	def has_tool(self, name: str) -> bool:
 		"""Whether the Flow Tool `name` is among this agent's enabled tools."""
@@ -433,10 +429,13 @@ class FlowAgent(Document):
 		personal_trigger: bool = False,
 	) -> FlowRun:
 		"""Start `input` and return its Running Flow Run, in a new or existing session.
-		Once the run ends, Flow calls the function at the dotted path `on_complete` with it.
+		Once the run ends, Flow calls the function at the dotted path `on_complete` with it;
+		its app lists it under the `flow_on_complete` hook.
 		`personal_trigger` keeps a new Trigger session from System Managers."""
-		from frappe.flow.lib.session import load_session, new_session
+		from frappe.flow.lib.session import load_session, new_session, validate_on_complete
 
+		if on_complete:
+			validate_on_complete(on_complete)
 		if session:
 			convo = load_session(session, agent=self.name)
 		else:

@@ -1081,12 +1081,16 @@ def get_file_size(path, format=False):
 
 
 def get_build_version():
+	# assets.json can be missing. This is not a major problem, so send a fallback.
+	return get_assets_build_version() or frappe.utils.random_string(8)
+
+
+def get_assets_build_version() -> str | None:
+	"""Version of the assets built on this bench, or None when nothing is built."""
 	try:
 		return str(os.path.getmtime(os.path.join(frappe.local.sites_path, "assets/assets.json")))
 	except OSError:
-		# .build can sometimes not exist
-		# this is not a major problem so send fallback
-		return frappe.utils.random_string(8)
+		return None
 
 
 def get_assets_json():

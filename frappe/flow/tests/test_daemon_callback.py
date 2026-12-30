@@ -73,6 +73,7 @@ class TestToolCallback(IntegrationTestCase):
 		super().setUpClass()
 
 	def setUp(self):
+		self.enterContext(patch.object(frappe.db, "commit"))  # a tool call commits
 		sync_builtin_tools()
 		self.enterContext(patch.dict(frappe.local.conf, {"flow_server_secret": SECRET}))
 		if not frappe.db.exists("User", OWNER):
@@ -134,7 +135,7 @@ class TestToolCallback(IntegrationTestCase):
 			"enabled": 1,
 			**fields,
 		}
-		frappe.get_doc(doc).insert()
+		frappe.get_doc(doc).insert(ignore_permissions=True)
 
 	def call(
 		self,
@@ -237,6 +238,7 @@ class TestToolCallback(IntegrationTestCase):
 		calls = []
 		daemon = FakeDaemon(rows=turn(1, "daemon-run", "hello"))
 		with (
+			self.patch_hooks({"flow_on_complete": [f"{MODULE}.ended"]}),
 			patch.object(DaemonClient, "for_site", return_value=daemon),
 			patch(f"{MODULE}.ended", side_effect=lambda run: calls.append((run.name, frappe.session.user))),
 		):
@@ -328,6 +330,22 @@ class TestToolCallback(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("ToDo", {"description": "callback-rollback"}))
 		frappe.db.after_commit.run()
 		self.assertFalse(frappe.flags.after_commit_ran)
+
+	def test_a_tools_after_commit_work_runs_as_the_sessions_owner(self):
+		frappe.db.after_commit.reset()
+		users = []
+
+		def dispatch(*args):
+			frappe.db.after_commit.add(lambda: users.append(frappe.session.user))
+			return {"content": "queued", "is_error": False}
+
+		with (
+			patch("frappe.flow.daemon.callback._dispatch", side_effect=dispatch),
+			patch.object(frappe.db, "commit", side_effect=frappe.db.after_commit.run),
+		):
+			self.call("whoami")
+		self.assertEqual(users, [OWNER])
+		self.assertEqual(frappe.session.user, "Administrator")
 
 	def test_a_background_tool_is_queued_and_its_job_posts_the_result(self):
 		for configured, timeout in ((None, JOB_TIMEOUT), (3600, 3600)):

@@ -6,6 +6,20 @@ test.describe("Msgprint", () => {
 		await desk.ready();
 	});
 
+	test("preserves special characters in server errors", async ({ page }) => {
+		await page.evaluate(() => {
+			const responseText = JSON.stringify({
+				exc: JSON.stringify(["Traceback\nValueError: Expected <name> & address"]),
+				_exc_source: "Contacts <classic>",
+			});
+			frappe.request.report_error({ responseText }, {});
+		});
+
+		const dialog = page.locator(".msgprint-dialog:visible");
+		await expect(dialog).toContainText("ValueError: Expected <name> & address");
+		await expect(dialog).toContainText("Possible source of error: Contacts <classic>");
+	});
+
 	test("keeps an open message when the response carries only toasts", async ({ page }) => {
 		await page.evaluate(() => {
 			frappe.msgprint({ message: "client message", title: "client title" });

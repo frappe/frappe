@@ -182,7 +182,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		return false;
 	}
 	new_doc() {
-		this.$input._created_new_doc = true; // This is used to disable HTTP cache on this link field
+		this.$input._created_new_doc = true; // the combobox skips its in-memory caches once after this
 		var doctype = this.get_options();
 		var me = this;
 
@@ -477,7 +477,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		}
 
 		const filters = args.filters;
-		let use_get = !term && !this.$input._created_new_doc;
+		let use_get = !term;
 		if (use_get) {
 			const [are_filters_large, filters_str] = this.are_filters_large(filters);
 			use_get = !are_filters_large;

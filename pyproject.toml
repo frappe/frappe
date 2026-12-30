@@ -24,7 +24,7 @@ dependencies = [
     # We depend on internal attributes,
     # do NOT add loose requirements on PyMySQL versions.
     "PyMySQL==1.1.2",
-    "pypdf==6.21.4",
+    "pypdf==7.4.2",
     "PyPika @ git+https://github.com/frappe/pypika@7ef6e40215d46cd531e8c4e58650b84c11abbd04",
     "mysqlclient==2.2.7",
     "PyQRCode~=1.2.1",
@@ -93,9 +93,9 @@ dependencies = [
     "zxcvbn~=4.5.0",
     "markdownify~=1.2.2",
     # flow
-    "frappe-flow==0.1.31",
+    "frappe-flow==0.1.32",
     "onnxruntime~=1.27",
-    "pdfplumber~=0.11",
+    "pdfplumber~=0.11.9",
     "python-docx~=1.1",
     "rapidocr~=3.0",
     "sqlite-vec~=0.1.9",
@@ -151,7 +151,6 @@ dev = [
     "types-six",
     "types-vobject",
     "types-zxcvbn",
-    "pypika-stubs",  # contributed
 ]
 test = [
     "unittest-xml-reporting~=3.2.0",
@@ -252,7 +251,7 @@ nixpkgs-deps = [
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = { pypdf = false, filelock = false } # drop pypdf after 2026-11-04, filelock after 2026-12-11
+exclude-newer-package = { filelock = false } # drop after 2026-12-11
 
 [tool.uv.sources]
 # Installs through uv (bench, Pilot) take the harness from this checkout, so it ships with frappe. pip installs and frappe's wheel still take the PyPI pin above.

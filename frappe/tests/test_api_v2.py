@@ -357,9 +357,8 @@ class TestMethodAPIV2(FrappeAPITestCase):
 	def test_auth_cycle_v2(self):
 		global authorization_token
 
-		generate_admin_keys()
-		user = frappe.get_doc("User", "Administrator")
-		api_key, api_secret = user.api_key, user.get_password("api_secret")
+		keys = generate_admin_keys()
+		api_key, api_secret = keys["api_key"], keys["api_secret"]
 		authorization_token = f"{api_key}:{api_secret}"
 		response = self.get(self.method("frappe.auth.get_logged_user"))
 
@@ -833,8 +832,10 @@ class TestReadOnlyMode(FrappeAPITestCase):
 def generate_admin_keys():
 	from frappe.core.doctype.user.user import generate_keys
 
-	generate_keys("Administrator")
+	keys = generate_keys("Administrator")
 	frappe.db.commit()  # nosemgrep
+
+	return keys
 
 
 @whitelist_for_tests()

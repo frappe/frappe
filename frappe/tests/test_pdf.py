@@ -3,6 +3,7 @@
 import io
 
 from pypdf import PdfReader
+from pypdf.actions import JavaScript
 
 import frappe
 import frappe.utils.pdf as pdfgen
@@ -29,7 +30,7 @@ def pdf_with_document_level_js() -> bytes:
 
 	writer = PdfWriter()
 	writer.add_blank_page(width=72, height=72)
-	writer.add_js("app.alert('hello from pdf');")
+	writer.add_open_action(JavaScript("app.alert('hello from pdf');"))
 	stream = io.BytesIO()
 	writer.write(stream)
 	return stream.getvalue()
@@ -58,7 +59,7 @@ def encrypted_pdf_with_js() -> bytes:
 
 	writer = PdfWriter()
 	writer.add_blank_page(width=72, height=72)
-	writer.add_js("app.alert('hello from encrypted');")
+	writer.add_open_action(JavaScript("app.alert('hello from encrypted');"))
 	writer.encrypt("frappe")
 	stream = io.BytesIO()
 	writer.write(stream)
@@ -282,6 +283,27 @@ class TestPdf(IntegrationTestCase):
 
 		pdf = pdfgen.get_chrome_pdf(None, "<p>body text</p>", {}, None, pdf_generator="chrome")
 		self.assertIn("body text", PdfReader(io.BytesIO(pdf)).pages[0].extract_text())
+
+	def test_pdf_browser_has_no_network_of_its_own(self):
+		import socket
+		from unittest.mock import patch
+
+		server = socket.create_server(("127.0.0.1", 0))
+		server.settimeout(1)
+		self.addCleanup(server.close)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+
+		with patch("frappe.utils.pdf_generator.page.allows_internal_print_urls", return_value=False):
+			pdfgen.get_chrome_pdf(
+				None,
+				f'<script>new WebSocket("ws://127.0.0.1:{server.getsockname()[1]}")</script><p>row</p>',
+				{},
+				None,
+				pdf_generator="chrome",
+			)
+		with self.assertRaises(TimeoutError):
+			server.accept()
 
 	def test_pages_merged_with_header_and_footer_are_compressed(self):
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -533,6 +555,50 @@ class TestPdf(IntegrationTestCase):
 			f'<style>@import url("http://127.0.0.1:{server.server_port}/print.css");</style><p>row</p>'
 		)
 		self.assertEqual(requested, [])
+
+	def test_pdf_loads_external_images_only_from_allowed_hosts(self):
+		import threading
+		from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+		from unittest.mock import patch
+
+		requested = []
+
+		class ImageHandler(BaseHTTPRequestHandler):
+			def do_GET(self):
+				requested.append(self.path)
+				self.send_response(404)
+				self.end_headers()
+
+			def log_message(self, *args):
+				pass
+
+		server = ThreadingHTTPServer(("127.0.0.1", 0), ImageHandler)
+		threading.Thread(target=server.serve_forever, daemon=True).start()
+		self.addCleanup(server.server_close)
+		self.addCleanup(server.shutdown)
+		image = f"http://127.0.0.1:{server.server_port}"
+		html = f'<img src="{image}/qr.png">'
+
+		with (
+			self.set_user("test@example.com"),
+			patch.dict(frappe.conf, {"host_name": "http://site.example.com", "domains": []}),
+		):
+			with patch.dict(frappe.conf, {"pdf_allowed_hosts": ["other.example.com"]}):
+				self.assertTrue(pdfgen.get_pdf(html))
+			self.assertEqual(requested, [])
+
+			with patch.dict(frappe.conf, {"pdf_allowed_hosts": [image]}):
+				self.assertTrue(pdfgen.get_pdf(html))
+			self.assertIn("/qr.png", requested)
+
+	def test_pdf_allowed_hosts_must_be_a_list_of_strings(self):
+		from unittest.mock import patch
+
+		for value in ("qr.example.com", ["qr.example.com", None]):
+			with self.subTest(value=value), patch.dict(frappe.conf, {"pdf_allowed_hosts": value}):
+				self.assertRaisesRegex(
+					frappe.ValidationError, "pdf_allowed_hosts", pdfgen.get_pdf, "<p>Invoice</p>"
+				)
 
 	def test_pdf_generation_as_a_user(self):
 		frappe.set_user("Administrator")

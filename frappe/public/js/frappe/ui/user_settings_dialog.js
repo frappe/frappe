@@ -920,24 +920,20 @@ function _connect_ai_tab() {
 			panel.body.append(_mcp_instructions());
 
 			panel.body.append(_section_heading(__("frappectl")));
-			panel.body.append(
+			const $frappectl = $(
 				`<div class="text-base text-ink-gray-8">${help.frappectl_html()}</div>`
-			);
+			).appendTo(panel.body);
+			help.setup_copy_buttons($frappectl);
 		},
 	};
 }
 
 function _mcp_instructions() {
-	const $section = $(`<div class="flex flex-col gap-2 text-base text-ink-gray-8"></div>`);
-	const endpoint = frappe.ui.ai_agent_help.mcp_endpoint();
+	const $section = $(`<div class="text-base text-ink-gray-8"></div>`);
+	const help = frappe.ui.ai_agent_help;
 	$section.append(`<p>${__("Add this URL as a remote MCP server in your AI client:")}</p>`);
-	const $row = $(`
-		<div class="flex items-center gap-2">
-			<code class="flex-1 min-w-0 truncate">${frappe.utils.escape_html(endpoint)}</code>
-			${frappe.ui.button.html({ label: __("Copy"), icon: "copy" })}
-		</div>
-	`).appendTo($section);
-	$row.find("button").on("click", () => frappe.utils.copy_to_clipboard(endpoint));
+	$section.append(help.copy_row_html(help.mcp_endpoint()));
+	help.setup_copy_buttons($section);
 
 	$section.append(
 		`<p>${__(

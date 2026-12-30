@@ -109,6 +109,16 @@ class TestFlowAgentMemory(MemoryCase):
 			with self.subTest(label), self.assertRaises(frappe.ValidationError):
 				frappe.get_doc(_memory(self.agent.name, **overrides)).insert()
 
+	def test_a_memory_can_be_archived_while_flow_is_off(self):
+		doc = frappe.get_doc(_memory(self.agent.name)).insert()
+		frappe.get_doc(_memory(self.agent.name, content=ACME)).insert()
+		_settings(embedding_model=self.model.name, embedding_dimension=DIM)  # the index is now out of date
+		doc.status = "Archived"
+		with patch.dict(frappe.local.conf, {"disable_flow": 1}):
+			doc.save()
+		with patch("frappe.flow.knowledge.embedder.embed_texts", side_effect=_embed):
+			self.assertNotIn(doc.name, store.search(WIDGET, agent=self.agent.name, user=self.user))
+
 	def test_a_renamed_agent_still_finds_its_memories(self):
 		doc = frappe.get_doc(_memory(self.agent.name)).insert()
 		frappe.rename_doc("Flow Agent", self.agent.name, "Memory Test Agent Renamed", rebuild_search=False)

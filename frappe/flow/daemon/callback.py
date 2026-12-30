@@ -63,7 +63,11 @@ def tool_callback(
 	frappe.set_user(session.owner)  # tools run with the owner's permissions; nosemgrep: frappe-setuser
 	frappe.set_user_lang(session.owner)
 	try:
-		return _dispatch(session_id, agent, tool, args or {}, mode, result_token)
+		result = _dispatch(session_id, agent, tool, args or {}, mode, result_token)
+		# "send now" emails go out as the owner
+		frappe.local.flags.request_handled = True  # keeps SQLite unlocked
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
+		return result
 	except Exception as exc:
 		# the whole transaction, so webhooks and jobs its writes queued for after commit go too
 		frappe.db.rollback()
@@ -151,7 +155,7 @@ def _enqueue(session_id: str, agent: str, tool: str, args: dict, result_token: s
 def run_background_tool(
 	session_id: str, tool: str, args: dict, user_context: dict, result_token: str, start_by: float
 ) -> None:
-	"""Run a queued tool call, commit, then post its result to the flow server."""
+	"""Run a queued tool call, then post its result to the flow server."""
 	with DaemonClient.for_site() as daemon:
 		if time.time() > start_by:
 			result = _error(_("The tool did not run: it waited too long for a background worker."))
@@ -159,7 +163,6 @@ def run_background_tool(
 			return  # the run was stopped or gave up
 		else:
 			result = tool_callback(session_id, tool, args, user_context=user_context)
-			frappe.db.commit()  # save the tool's writes before the model sees its result; nosemgrep: frappe-manual-commit
 		_deliver(daemon, session_id, result_token, result)
 
 

@@ -35,6 +35,7 @@ from flow_harness.session.skills import (
 	SkillCatalog,
 	discover_skills,
 	global_skills_root,
+	is_skill_allowed,
 	parse_skill_invocation,
 	sorted_skills,
 )
@@ -106,6 +107,7 @@ class SessionStore:
 		tool_allowlist: Collection[str] | None = None,
 		callback_hosts: Collection[str] | None = None,
 		callback_headers: Mapping[str, str] | None = None,
+		read_site_token: Callable[[], str | None] | None = None,
 		relocate: Callable[[str], str] | None = None,
 		session_cache: SessionCache | None = None,
 	):
@@ -128,6 +130,7 @@ class SessionStore:
 		self.callback_hosts = frozenset(callback_hosts) if callback_hosts is not None else None
 		# (Tenant.callback_headers), over each session's own
 		self.callback_headers = dict(callback_headers or {})
+		self._read_site_token = read_site_token
 		self._relocate = relocate
 		self.credential_store = credential_store or CredentialStore(server_config.CREDENTIALS_PATH)
 		self._extension_paths = tuple(extension_paths or ())
@@ -179,6 +182,7 @@ class SessionStore:
 		data_dir: str | None = None,
 		extensions: Collection[str] = (),
 		callback_headers: Mapping[str, str] | None = None,
+		read_site_token: Callable[[], str | None] | None = None,
 		relocate: Callable[[str], str] | None = None,
 	) -> SessionStore:
 		"""One site's partition: its own sessions, credentials, fences and extensions
@@ -206,6 +210,7 @@ class SessionStore:
 			tool_allowlist=self.tool_allowlist,
 			callback_hosts=callback_hosts if callback_hosts is not None else self.callback_hosts,
 			callback_headers=callback_headers,
+			read_site_token=read_site_token,
 			relocate=relocate,
 			session_cache=self._session_cache,
 		)
@@ -290,6 +295,7 @@ class SessionStore:
 			enabled=config.skills_enabled,
 			extra_paths=config.skill_paths,
 			allowed_roots=self.allowed_roots,
+			ignore_hidden_files=self.ignore_hidden_files,
 		)
 
 	def _compose_tools(self, config: SessionConfig) -> dict[str, Tool]:
@@ -370,7 +376,7 @@ class SessionStore:
 			sid,
 			config,
 			paths,
-			skill_catalog=self._read_skill_catalog(paths),
+			skill_catalog=self._read_skill_catalog(paths, config.cwd),
 			server_tools=self._compose_tools(config),
 		)
 		self._cache.put(session)
@@ -524,6 +530,7 @@ class SessionStore:
 		skill_catalog: SkillCatalog,
 		server_tools: dict[str, Tool],
 	) -> Session:
+		config._read_site_token = self._read_site_token
 		return Session(
 			sid,
 			config,
@@ -570,24 +577,27 @@ class SessionStore:
 			if os.path.exists(tmp):
 				os.unlink(tmp)
 
-	def _read_skill_catalog(self, paths: _SessionPaths) -> SkillCatalog:
+	def _read_skill_catalog(self, paths: _SessionPaths, cwd: str) -> SkillCatalog:
 		try:
 			with open(paths.skills, encoding="utf-8") as file:
 				skill_catalog = SkillCatalog.model_validate(json.load(file))
 		except FileNotFoundError:
 			return SkillCatalog()  # sessions created before skills support
-		self._validate_skill_catalog(skill_catalog)
+		self._validate_skill_catalog(skill_catalog, cwd)
 		return skill_catalog
 
-	def _validate_skill_catalog(self, skill_catalog: SkillCatalog) -> None:
+	def _validate_skill_catalog(self, skill_catalog: SkillCatalog, cwd: str) -> None:
 		"""Do not let a persisted skill catalog outlive a tightened filesystem fence."""
 		if not self.allowed_roots:
 			return
 		global_root = canonical_path(os.path.join(os.path.expanduser("~"), ".agents", "skills"))
-		roots = (global_root, *self.allowed_roots)
+		project_skills_root = os.path.join(canonical_path(cwd), ".agents", "skills")
+		roots = (global_root, project_skills_root, *self.allowed_roots)
 		for skill in skill_catalog.skills:
-			if not is_path_allowed(skill.canonical_path, roots):
-				raise ValueError(f"stored skill {skill.name!r} is outside allowed roots")
+			if not is_skill_allowed(
+				skill.canonical_path, roots, ignore_hidden_files=self.ignore_hidden_files
+			):
+				raise PolicyError(f"stored skill {skill.name!r} is outside allowed roots")
 
 	def _project_paths(self, sid: str, cwd: str) -> _SessionPaths:
 		directory = os.path.join(self.sessions_dir, _project_directory_name(cwd))

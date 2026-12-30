@@ -17,7 +17,7 @@ const outsideFiles = {
 	"secret.txt": CANARY,
 }
 
-async function buildApp(files, databaseApp = true) {
+async function buildApp(files, { databaseApp = true, publishAsIsland = false } = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "studio-db-imports-"))
 	const appFolder = path.join(tmp, "studio", "shop")
 	try {
@@ -31,18 +31,27 @@ async function buildApp(files, databaseApp = true) {
 				fs.writeFileSync(target, source)
 			}
 		}
+		let entry = path.join(appFolder, "entry.js")
+		if (publishAsIsland) {
+			entry = path.join(tmp, "island.js")
+			fs.writeFileSync(
+				entry,
+				'import "./studio/shop/entry.js"; export { mountAppStyles } from "@/runtime/data/builtAppStyles"',
+			)
+		}
 		const result = await build({
 			configFile: false,
 			root: appFolder,
 			logLevel: "silent",
+			resolve: { alias: { "@": path.join(frontend, "src") } },
 			plugins: [
-				databaseApp && databaseAppImports(appFolder),
+				databaseApp && databaseAppImports(appFolder, publishAsIsland),
 				studioRootAlias(),
 				sharedDependencyResolver(frontend),
 			],
 			build: {
 				write: false,
-				lib: { entry: path.join(appFolder, "entry.js"), formats: ["es"], fileName: "bundle" },
+				lib: { entry, formats: ["es"], fileName: "bundle" },
 			},
 		})
 		return [result]
@@ -76,6 +85,50 @@ test("database CSS keeps @import and url() in the browser", async () => {
 	assert.ok(!bundle.includes(Buffer.from(CANARY).toString("base64")))
 })
 
+test("a database island imports CSS without touching the document and replays it on remount", async (t) => {
+	globalThis.CSSStyleSheet = class {
+		replaceSync(css) {
+			this.css = css
+		}
+	}
+	t.after(() => delete globalThis.CSSStyleSheet)
+	const css = '@import "../../secret.css"; :root { --icon: url("../../secret.txt") }'
+	const bundle = await buildApp(
+		{ "entry.js": 'import "./theme.css"; import "@app/theme.css"', "theme.css": css },
+		{ publishAsIsland: true },
+	)
+	assert.ok(!bundle.includes(CANARY))
+	const { mountAppStyles } = await import(
+		`data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`
+	)
+	const ownerDocument = { createElement: () => ({ dataset: {} }) }
+	for (let i = 0; i < 2; i++) {
+		const styles = []
+		const adoptedStyleSheets = []
+		const stop = mountAppStyles({
+			ownerDocument,
+			adoptedStyleSheets,
+			append: (style) => styles.push(style.textContent),
+		})
+		const hostCss = css.replace(":root", ":host")
+		assert.deepEqual(styles, [hostCss])
+		assert.deepEqual(
+			adoptedStyleSheets.map((sheet) => sheet.css),
+			[hostCss],
+		)
+		stop()
+	}
+})
+
+test("a database island bundles CSS once when the shadow root needs no other copy", async () => {
+	const css = ".price { color: red }"
+	const bundle = await buildApp(
+		{ "entry.js": 'import "./theme.css"', "theme.css": css },
+		{ publishAsIsland: true },
+	)
+	assert.equal(bundle.split(css).length - 1, 1)
+})
+
 test("database builds reject import.meta asset reads", async () => {
 	await assert.rejects(
 		buildApp({
@@ -101,7 +154,7 @@ test("repository builds keep TypeScript and Vite asset processing", async () => 
 			"value.ts": "export const value: number = 42",
 			"theme.css": '@import "../../secret.css";',
 		},
-		false,
+		{ databaseApp: false },
 	)
 	assert.ok(bundle.includes(CANARY))
 })

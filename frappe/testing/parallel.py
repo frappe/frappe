@@ -557,10 +557,6 @@ def _clone_postgres_worker_sites(
 	worker_sites: list[WorkerSite],
 	root_creds: dict[str, str | None],
 ) -> None:
-	from psycopg import sql
-
-	from frappe.database.postgres.setup_db import _get_server_version, _set_database_owner
-
 	source_config, merged_conf = _load_source_configs(live_sites_path, source_site)
 	source_db = merged_conf.get("db_name")
 	source_user = merged_conf.get("db_user") or source_db
@@ -568,7 +564,9 @@ def _clone_postgres_worker_sites(
 		raise click.UsageError(f"Missing db_name in site config for '{source_site}'.")
 
 	with _root_connection(live_sites_path, source_site, "postgres", root_creds) as root_conn:
-		pg_version = _get_server_version(root_conn)
+		# CREATE DATABASE cannot run in a transaction
+		root_conn.commit()
+		root_conn.sql("end")
 		for index in range(2, count + 2):
 			target_db = f"_{secrets.token_hex(8)}"
 			target_site, _ = _create_worker_site_skeleton(
@@ -584,10 +582,8 @@ def _clone_postgres_worker_sites(
 				)
 			)
 			try:
-				root_conn.execute_query(
-					sql.SQL("CREATE DATABASE {} WITH TEMPLATE {}").format(
-						sql.Identifier(target_db), sql.Identifier(source_db)
-					)
+				root_conn.sql(
+					f'CREATE DATABASE "{target_db}" WITH TEMPLATE "{source_db}" OWNER "{source_user}"'
 				)
 			except Exception as error:
 				if "is being accessed by other users" in str(error):
@@ -596,8 +592,6 @@ def _clone_postgres_worker_sites(
 						f"(stop bench start / workers on '{source_site}' and retry)."
 					) from error
 				raise
-			if source_user:
-				_set_database_owner(root_conn, target_db, source_user, pg_version)
 
 
 def _preseed_test_database(site: str, sites_path: Path, apps: list[str]) -> None:
@@ -708,12 +702,11 @@ def cleanup_worker_sites(
 						leftovers.append(ws.db_name or ws.name)
 				dbman.flush_privileges()
 			else:
-				from frappe.database.postgres.setup_db import _drop_database, _get_server_version
-
-				version = _get_server_version(root_conn)
+				root_conn.commit()
+				root_conn.sql("end")
 				for ws in sites:
 					try:
-						_drop_database(root_conn, ws.db_name, version)
+						root_conn.sql(f'DROP DATABASE IF EXISTS "{ws.db_name}" WITH (FORCE)')
 					except Exception:
 						leftovers.append(ws.db_name or ws.name)
 

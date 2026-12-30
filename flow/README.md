@@ -87,6 +87,10 @@ flow_agents = ["myapp.ai.agents"]
 ```python
 # Flow calls myapp.ai.save_draft(run) when the run ends.
 agent.run("Draft a reply to ticket 42", on_complete="myapp.ai.save_draft")
+
+
+# hooks.py
+flow_on_complete = ["myapp.ai.save_draft"]
 ```
 
 ### Share a tool with agents made in the desk
@@ -129,7 +133,20 @@ Flow ships with Frappe. Add a `Flow Provider` with your API key and a `Flow Mode
 
 Conversations run on the flow agent harness, a daemon from the [`frappe-flow`](https://pypi.org/project/frappe-flow/) package that is shared by every site on the bench. Creating a site starts it; `bench flow-server setup|start|stop|restart|status` manage it by hand, and nothing restarts it after a crash or a reboot. Its log is at `<bench>/logs/flow-server.log`.
 
-To run it under Supervisor, set `"flow_server_manager": "supervisor"` in `common_site_config.json` and add `bench flow-server serve` as a Supervisor program with `autorestart=true` that logs to `logs/flow-server.log`. Flow leaves starting and stopping to Supervisor: restart that program after updating Frappe or adding extensions.
+To run it under Supervisor, set `"flow_server_manager": "supervisor"` in `common_site_config.json` and add `bench flow-server serve` as a Supervisor program with `autorestart=true` that logs to `logs/flow-server.log`. Flow leaves starting and stopping to Supervisor: restart that program after updating Frappe.
+
+### Turn Flow off
+
+`disable_flow` refuses every Flow API and stops triggers, tool calls and knowledge syncing. It takes up to a minute, with no restart:
+
+```bash
+bench set-config -g disable_flow 1            # every site on the bench
+bench --site <site> set-config disable_flow 1 # one site
+```
+
+The flow server keeps running, but sites can only use it to delete chats, from Desk or by the scheduled cleanup. A reply already being written ends on its own; restart the server to end it at once. A background tool that has already started finishes; a normal restart of the workers waits for it. A running knowledge sync also finishes if you turned off one site. If you turned off the whole bench, it stops partway and shows as Failed; resync it once Flow is back on. Flow's records stay open in Desk, so an admin can still remove a key.
+
+Set it to `0` to turn Flow back on.
 
 ## Code layout
 

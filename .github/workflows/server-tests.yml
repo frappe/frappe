@@ -20,6 +20,8 @@ concurrency:
 permissions:
   # Do not change this as GITHUB_TOKEN is being used by roulette
   contents: read
+  # To download the bench, the site and the assets that other runs saved
+  actions: read
 
 jobs:
   typecheck:
@@ -50,8 +52,6 @@ jobs:
     name: Tests
     uses: ./.github/workflows/_base-server-tests.yml
     with:
-      enable-postgres: ${{ contains(github.event.pull_request.labels.*.name, 'postgres') }} # This enables PostgreSQL to run tests
-      enable-sqlite: false  # This will test against both MariaDB and SQLite if enabled
       parallel-runs: 2
       enable-coverage: ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) }}
       fake-success: ${{ needs.checkrun.outputs.build != 'strawberry' }}
@@ -78,6 +78,8 @@ jobs:
         uses: actions/checkout@v6
       - name: Download artifacts
         uses: actions/download-artifact@v7.0.0
+        with:
+          pattern: coverage-*
       - name: Upload coverage data
         uses: codecov/codecov-action@v5
         with:
@@ -108,12 +110,14 @@ jobs:
               out = os.path.join(os.environ["RUNNER_TEMP"], "test-timings.json")
               json.dump(dict(sorted(merged.items())), open(out, "w"), indent=2)
           '
-      - name: Save MariaDB test timings cache
-        continue-on-error: true
-        uses: actions/cache/save@v4
+      - name: Save test timings
+        if: ${{ github.ref == 'refs/heads/version-16-hotfix' }}
+        uses: actions/upload-artifact@v7
         with:
+          name: test-timings-v16
           path: ${{ runner.temp }}/test-timings.json
-          key: v16-test-timings-mariadb-${{ github.run_id }}
+          if-no-files-found: ignore
+          retention-days: 30
 
   dispatch:
     name: Downstream

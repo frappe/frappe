@@ -3,10 +3,10 @@ importing the session lifecycle (which imports the loop)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from flow_harness.events import ReasoningEffort
 
@@ -47,7 +47,8 @@ class SessionConfig(BaseModel):
 		extension_tools: Extension tools available to the agent; None means every loaded one.
 		client_tools: Schemas registered by a client.
 		callback_url: Where client tools and opted-in run terminals are dispatched.
-		callback_token: Shared secret sent as X-Harness-Token on callbacks.
+		callback_token: Shared secret sent as X-Harness-Token on callbacks; a site's
+			session sends the site's current token instead.
 		callback_headers: Extra headers sent on every callback, for a host that routes by one.
 		callback_timeout: Seconds to wait for a callback to answer.
 		notify_run_ended: Report durable run terminals through callback_url.
@@ -123,6 +124,7 @@ class SessionConfig(BaseModel):
 	max_turns: int = 500
 	token_budget: int | None = Field(default=None, gt=0)
 	stream: bool = True
+	_read_site_token: Callable[[], str | None] | None = PrivateAttr(default=None)  # set by the store
 
 	@model_validator(mode="after")
 	def _check_agents(self) -> SessionConfig:

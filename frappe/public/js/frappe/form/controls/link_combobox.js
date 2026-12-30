@@ -442,7 +442,6 @@ frappe.ui.form.ControlLinkCombobox = class ControlLinkCombobox extends frappe.ui
 
 		// skip caches once after creating a record so it shows up
 		const created_new = !!this.$input._created_new_doc;
-		use_get = use_get && !created_new;
 		if (use_get) {
 			const [too_large, filters_str] = this.are_filters_large(args.filters);
 			use_get = !too_large;

@@ -29,7 +29,7 @@
   "knowledge_bases",
   "section_break_access",
   "roles",
-  "public"
+  "chat_access"
  ],
  "fields": [
   {
@@ -196,16 +196,17 @@
    "options": "Has Role"
   },
   {
-   "default": "0",
-   "description": "Let people who are not signed in chat with this agent through Flow's guest API. Its tools run as Guest and without asking for approval, as in a trigger's chat, so give it only tools that are safe for anyone to use. Global skills and memory are left out.",
-   "fieldname": "public",
-   "fieldtype": "Check",
-   "label": "Public"
+   "default": "Flow Users",
+   "description": "Who can chat with this agent. Website Users means anyone signed in, or only those with one of the Roles if set; Guests means anyone, and tools run as Guest. Both use the guest API, where tools run without asking for approval.",
+   "fieldname": "chat_access",
+   "fieldtype": "Select",
+   "label": "Chat Access",
+   "options": "Flow Users\nWebsite Users\nGuests"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-23 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Flow",
  "name": "Flow Agent",
