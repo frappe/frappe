@@ -3160,6 +3160,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 									doctype: this.doctype,
 									action: action,
 								})
+								.then(() => {
+									me.clear_checked_items();
+									me.last_args = null;
+									me.refresh();
+								})
 								.finally(() => {
 									me.disable_list_update = false;
 								});
@@ -3170,7 +3175,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 								(workflow.transitions || []).some((t) => t.action === action)
 						);
 						if (ask) {
-							frappe.confirm(__("Are you sure you want to {0}?", [action]), apply);
+							const d = frappe.confirm(
+								__("Are you sure you want to {0}?", [action]),
+								() => {
+									d.disable_primary_action();
+									apply();
+								}
+							);
 						} else {
 							apply();
 						}
