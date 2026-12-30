@@ -169,6 +169,19 @@ class TestTwoFactor(IntegrationTestCase):
 			frappe.qb.from_(sessions).select(sessions.sid).where(sessions.sid == "otp-reset-sid").run()
 		)
 
+	def test_code_step_finishes_only_for_its_user(self):
+		set_default(self.user + "_otplogin", 1)
+		authenticate_for_2factor(self.user)
+		tmp_id = frappe.local.response["tmp_id"]
+		frappe.cache.set_value(tmp_id + "_user", "other@example.com", expires_in_sec=60)
+		tracker = get_login_attempt_tracker(self.user)
+		self.addCleanup(tracker.add_success_attempt)
+		with patch("pyotp.TOTP.verify", return_value=False) as verify:
+			with self.assertRaises(frappe.AuthenticationError):
+				confirm_otp_token(self.login_manager, otp="wrong-code", tmp_id=tmp_id)
+			verify.assert_not_called()
+		self.assertEqual(tracker.login_failed_count, 1)
+
 	def test_confirm_otp_token(self):
 		"""Ensure otp is confirmed"""
 		set_default(self.user + "_otplogin", 1)
@@ -274,6 +287,25 @@ class TestTwoFactor(IntegrationTestCase):
 			with self.assertRaises(frappe.AuthenticationError):
 				self.submit_code(tmp_id, otp=get_otp(self.user))
 		self.assertIsNone(get_login_link_verification(tmp_id))
+
+	def test_login_link_without_its_user_is_expired(self):
+		self.enable_2fa()
+		tmp_id = self.open_login_link()
+		frappe.cache.delete_value(tmp_id + "_user")
+		with self.assertRaises(ExpiredLoginException):
+			self.submit_code(tmp_id, otp="wrong-code")
+		self.assertIsNone(get_login_link_verification(tmp_id))
+
+	def test_login_link_step_finishes_only_for_its_user(self):
+		self.enable_2fa()
+		tmp_id = self.open_login_link()
+		self.addCleanup(clear_2fa_data, tmp_id)
+		frappe.cache.set_value(tmp_id + "_user", "other@example.com", expires_in_sec=60)
+		self.addCleanup(get_login_attempt_tracker(self.user).add_success_attempt)
+		with patch("pyotp.TOTP.verify", return_value=False) as verify:
+			with self.assertRaises(frappe.AuthenticationError):
+				self.submit_code(tmp_id, otp="wrong-code")
+			verify.assert_not_called()
 
 	def test_login_link_sets_up_otp_app_without_exposing_tmp_id(self):
 		self.enable_2fa(otp_app_ready=False)
