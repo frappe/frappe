@@ -220,14 +220,6 @@ class ScheduledJobType(Document):
 
 
 @frappe.whitelist(methods=["POST"])
-def execute_event(doc: str | dict):
-	frappe.only_for("System Manager")
-	doc = frappe.parse_json(doc)
-	frappe.get_doc("Scheduled Job Type", doc.get("name")).enqueue(force=True)
-	return doc
-
-
-@frappe.whitelist(methods=["POST"])
 def skip_next_execution(doc: str | dict):
 	frappe.only_for("System Manager")
 	doc = frappe.parse_json(doc)
