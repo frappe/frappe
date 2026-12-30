@@ -1,7 +1,8 @@
 <script setup>
-import { ref, nextTick } from "vue";
+import { ref, nextTick, inject } from "vue";
 import { useStore } from "../store";
 let store = useStore();
+const arm_label_edit = inject("arm_label_edit", null);
 
 const props = defineProps({
 	text: {
@@ -29,7 +30,11 @@ defineExpose({ focus_on_label });
 </script>
 
 <template>
-	<div @dblclick="focus_on_label" :title="__('Double click to edit label')">
+	<div
+		@click="arm_label_edit?.(focus_on_label)"
+		@dblclick="focus_on_label"
+		:title="__('Double click to edit label')"
+	>
 		<input
 			v-if="editing"
 			class="input-text bg-transparent"

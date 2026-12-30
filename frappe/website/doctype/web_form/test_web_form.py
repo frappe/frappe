@@ -5,6 +5,7 @@ import os
 import shutil
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qsl
 
 import frappe
 from frappe.core.doctype.doctype.doctype import clear_permissions_cache
@@ -22,6 +23,7 @@ from frappe.tests.test_query_builder import db_type_is, run_only_if
 from frappe.utils import add_to_date, cint, get_table_name, get_user_by_email, set_request
 from frappe.website.doctype.web_form.web_form import (
 	accept,
+	check_preview,
 	delete,
 	delete_multiple,
 	get_form_data,
@@ -463,6 +465,192 @@ class TestWebForm(IntegrationTestCase):
 		self.assertIn('data-doctype="Web Form"', content)
 		self.assertIn('data-path="manage-events/new"', content)
 		self.assertIn('source-type="Generator"', content)
+
+	def test_unpublished_web_form_renders_only_as_preview_for_editors(self):
+		from frappe.website.doctype.web_form.web_form import get_published_web_forms
+
+		frappe.db.set_value("Web Form", "manage-events", "published", 0)
+		get_published_web_forms.clear_cache()
+		self.addCleanup(get_published_web_forms.clear_cache)
+		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
+		page_marker = 'data-doctype="Web Form"'
+
+		def render(query_string=""):
+			frappe.local.form_dict = frappe._dict(parse_qsl(query_string))
+			set_request(method="GET", path="manage-events/new", query_string=query_string)
+			return get_response_content("manage-events/new")
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			self.assertIn(page_marker, render("preview=1"))
+			self.assertNotIn(page_marker, render())
+			# the page must not load where in_preview() is off and Submit would save
+			self.assertNotIn(page_marker, render("preview=0"))
+			self.assertNotIn(page_marker, render("preview=true"))
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			self.assertNotIn(page_marker, render("preview=1"))
+
+		with self.set_user("Guest"):
+			self.assertNotIn(page_marker, render("preview=1"))
+
+	def test_unpublished_web_form_saves_nothing_and_reads_only_for_editors(self):
+		frappe.db.set_value("Web Form", "manage-events", "published", 0)
+		self.addCleanup(frappe.db.set_value, "Web Form", "manage-events", "published", 1)
+		frappe.clear_document_cache("Web Form", "manage-events")
+		doc = {"doctype": "Event", "subject": "_Test Unpublished Submit", "starts_on": "2014-09-09"}
+		event = frappe.get_doc({"doctype": "Event", "subject": "_Test Unpublished Delete"}).insert()
+
+		def read_form():
+			return get_form_data(doctype="Event", web_form_name="manage-events")
+
+		with test_user(roles=["Blogger"]) as user, self.set_user(user.name):
+			self.assertRaises(frappe.PermissionError, read_form)
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+
+		with test_user(roles=["Website Manager"]) as user, self.set_user(user.name):
+			self.assertTrue(read_form())
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+			with self.assertRaises(frappe.PermissionError):
+				delete("manage-events", event.name)
+			with self.assertRaises(frappe.PermissionError):
+				delete_multiple("manage-events", json.dumps([event.name]))
+
+		self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
+		self.assertTrue(frappe.db.exists("Event", event.name))
+
+	def test_preview_submit_runs_checks_but_saves_nothing(self):
+		web_form = self.make_temp_web_form(
+			web_form_fields=[
+				{"fieldname": "subject", "fieldtype": "Data", "label": "Title", "reqd": 1},
+				{"fieldname": "starts_on", "fieldtype": "Datetime", "label": "Starts On"},
+				{"fieldname": "ends_on", "fieldtype": "Datetime", "label": "Ends On"},
+			]
+		)
+		doc = {"doctype": "Event", "subject": "_Test Preview Submit", "starts_on": "2014-09-09 10:00:00"}
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			self.assertEqual(check_preview(web_form=web_form.name, data=json.dumps(doc)), {})
+			self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
+
+			# Event.validate rejects an end before the start
+			with self.assertRaises(frappe.ValidationError):
+				check_preview(
+					web_form=web_form.name, data=json.dumps({**doc, "ends_on": "2014-09-08 10:00:00"})
+				)
+
+	def test_preview_checks_table_rows_and_edits(self):
+		web_form = self.make_temp_web_form(
+			allow_edit=1,
+			web_form_fields=[
+				{"fieldname": "subject", "fieldtype": "Data", "label": "Title", "reqd": 1},
+				{
+					"fieldname": "event_participants",
+					"fieldtype": "Table",
+					"label": "Participants",
+					"options": "Event Participants",
+				},
+			],
+		)
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			row = {"reference_doctype": "User", "reference_docname": editor.name}
+			doc = {"doctype": "Event", "subject": "_Test Preview Rows", "event_participants": [row]}
+			check_preview(web_form=web_form.name, data=json.dumps(doc))
+			self.assertFalse(frappe.db.exists("Event", {"subject": doc["subject"]}))
+
+			with self.assertRaises(frappe.ValidationError):
+				bad_row = {**row, "attending": "Not An Option"}
+				check_preview(
+					web_form=web_form.name, data=json.dumps({**doc, "event_participants": [bad_row]})
+				)
+
+			event = frappe.get_doc({"doctype": "Event", "subject": "_Test Preview Edit"}).insert()
+			edit = {"doctype": "Event", "name": event.name, "subject": "_Test Preview Edited"}
+			check_preview(web_form=web_form.name, data=json.dumps(edit))
+			self.assertEqual(frappe.db.get_value("Event", event.name, "subject"), "_Test Preview Edit")
+
+	def test_preview_accepts_a_picked_file_sent_without_its_contents(self):
+		web_form = self.make_temp_web_form(
+			doc_type="Contact",
+			web_form_fields=[
+				{"fieldname": "first_name", "fieldtype": "Data", "label": "First Name", "reqd": 1},
+				{"fieldname": "image", "fieldtype": "Attach Image", "label": "Image", "reqd": 1},
+			],
+		)
+		# the preview page sends only this marker for a picked file
+		doc = {
+			"doctype": "Contact",
+			"first_name": "_Test Preview File",
+			"image": "a.png,data:image/png;base64,",
+		}
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			files = frappe.db.count("File")
+			self.assertEqual(check_preview(web_form=web_form.name, data=json.dumps(doc)), {})
+			self.assertFalse(frappe.db.exists("Contact", {"first_name": doc["first_name"]}))
+			self.assertEqual(frappe.db.count("File"), files)
+
+	def test_preview_check_needs_write_access_to_the_web_form(self):
+		web_form = self.make_temp_web_form()
+		doc = {"doctype": "Event", "subject": "_Test Preview Not Allowed"}
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			with self.assertRaises(frappe.PermissionError):
+				check_preview(web_form=web_form.name, data=json.dumps(doc))
+
+	def test_preview_keeps_the_preview_flag_in_redirects_and_links(self):
+		def render():
+			set_request(method="GET", path="manage-events/new", query_string="preview=1")
+			frappe.local.form_dict = frappe._dict(preview=1)
+			return get_response_content("manage-events/new")
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			frappe.local.form_dict = frappe._dict(preview=1)
+			frappe.local.path = "manage-events"
+			with self.assertRaises(frappe.Redirect):
+				frappe.get_doc("Web Form", "manage-events").get_context(frappe._dict())
+			self.assertIn("preview=1", frappe.flags.redirect_location)
+
+			content = render()
+			self.assertIn('"in_preview": true', content)
+			self.assertIn('"request_query": "?preview=1"', content)
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			self.assertIn('"in_preview": false', render())
+
+	def test_preview_of_a_key_required_form_needs_no_key(self):
+		self.set_web_form_settings(key_required=1, login_required=0)
+		doc = {"doctype": "Event", "subject": "_Test Preview No Key", "starts_on": "2026-05-10"}
+		page_marker = 'data-doctype="Web Form"'
+
+		def render(query_string):
+			frappe.local.form_dict = frappe._dict(parse_qsl(query_string))
+			set_request(method="GET", path="manage-events/new", query_string=query_string)
+			return get_response_content("manage-events/new")
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			frappe.local.form_dict = frappe._dict(preview=1)
+			with self.assertRaises(frappe.PermissionError):
+				accept(web_form="manage-events", data=json.dumps(doc))
+			self.assertEqual(check_preview(web_form="manage-events", data=json.dumps(doc)), {})
+			self.assertIn(page_marker, render("preview=1"))
+			self.assertNotIn(page_marker, render(""))
+
+		with test_user(roles=["Blogger"]) as visitor, self.set_user(visitor.name):
+			self.assertNotIn(page_marker, render("preview=1"))
+
+	def test_preview_of_a_key_required_form_opens_a_new_response(self):
+		self.set_web_form_settings(key_required=1, login_required=1, allow_multiple=0)
+
+		with test_user(roles=["Website Manager"]) as editor, self.set_user(editor.name):
+			frappe.get_doc(
+				{"doctype": "Event", "subject": "_Test Own Response", "starts_on": "2026-05-10"}
+			).insert()
+			frappe.local.form_dict = frappe._dict(preview=1, is_new=1)
+			frappe.local.path = "manage-events/new"
+			frappe.get_doc("Web Form", "manage-events").get_context(frappe._dict())
 
 	def test_webform_html_meta_is_added(self):
 		set_request(method="GET", path="manage-events/new")

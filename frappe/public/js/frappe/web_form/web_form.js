@@ -17,6 +17,22 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		Object.assign(this, web_form_doc);
 		this.fields = this.with_first_page_heading(web_form_doc.web_form_fields);
 		this.doc = doc;
+		if (this.in_preview) this.keep_files_in_browser(this.fields);
+	}
+
+	// a preview saves nothing, so an uploaded file would be left behind
+	keep_files_in_browser(fields) {
+		for (const df of fields) {
+			if (["Attach", "Attach Image"].includes(df.fieldtype)) {
+				df.options = {
+					as_dataurl: true,
+					allow_web_link: false,
+					disable_file_browser: true,
+					allow_google_drive: false,
+				};
+			}
+			if (df.fields) this.keep_files_in_browser(df.fields);
+		}
 	}
 
 	make() {
@@ -31,6 +47,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		}
 
 		this.setup_delete_action();
+		this.show_preview_notice();
 
 		this.setup_previous_next_button();
 		this.toggle_section();
@@ -40,6 +57,18 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		this.setup_listeners();
 		frappe.web_form.events.trigger("after_load");
 		this.after_load && this.after_load();
+	}
+
+	show_preview_notice() {
+		if (!this.in_preview) return;
+		frappe.ui
+			.alert({
+				title: __("This is a preview. Submitted responses are checked but not saved."),
+				theme: "blue",
+				dismissible: true,
+				css_class: "web-form-preview-alert mb-4",
+			})
+			.insertBefore(".web-form-header");
 	}
 
 	on(fieldname, handler) {
@@ -412,9 +441,11 @@ export default class WebForm extends frappe.ui.FieldGroup {
 
 		frappe.call({
 			type: "POST",
-			method: "frappe.website.doctype.web_form.web_form.accept",
+			method: this.in_preview
+				? "frappe.website.doctype.web_form.web_form.check_preview"
+				: "frappe.website.doctype.web_form.web_form.accept",
 			args: {
-				data: this.doc,
+				data: this.in_preview ? without_file_contents(this.doc) : this.doc,
 				web_form: this.name,
 				web_form_request_key: this.web_form_request_key,
 				for_payment,
@@ -438,6 +469,13 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	handle_success(data) {
+		if (this.in_preview) {
+			$(".success-message").text(__("This was a preview, so the response was not saved."));
+			$(".web-form-container").hide();
+			$(".success-page").removeClass("hide");
+			return;
+		}
+
 		// TODO: remove this (used for payments app)
 		if (this.accept_payment && !this.doc.paid) {
 			window.location.href = data;
@@ -486,9 +524,7 @@ export default class WebForm extends frappe.ui.FieldGroup {
 	}
 
 	get_request_query() {
-		return this.web_form_request_key
-			? `?web_form_request_key=${encodeURIComponent(this.web_form_request_key)}`
-			: "";
+		return this.request_query || "";
 	}
 
 	get_discard_url() {
@@ -515,4 +551,19 @@ export default class WebForm extends frappe.ui.FieldGroup {
 		}
 		return path.substring(0, path.lastIndexOf("/")) + this.get_request_query();
 	}
+}
+
+// check_preview only needs to know a file was picked, and the contents could pass the request size limit
+function without_file_contents(doc) {
+	const strip = (value) => {
+		if (Array.isArray(value)) return value.map(strip);
+		if (value && typeof value === "object") {
+			return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, strip(v)]));
+		}
+		if (typeof value === "string" && /,data:[^,]*;base64,/.test(value)) {
+			return value.slice(0, value.indexOf(";base64,") + ";base64,".length);
+		}
+		return value;
+	};
+	return strip(doc);
 }

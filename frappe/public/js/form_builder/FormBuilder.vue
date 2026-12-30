@@ -1,14 +1,22 @@
 <script setup>
 import Sidebar from "./components/Sidebar.vue";
 import Tabs from "./components/Tabs.vue";
+import WebFormPage from "./components/WebFormPage.vue";
 import { computed, onMounted, watch, ref, provide } from "vue";
 import { useStore } from "./store";
-import { onClickOutside } from "@vueuse/core";
+import { onClickOutside, onKeyStroke } from "@vueuse/core";
 
 let store = useStore();
 
 let should_render = computed(() => {
 	return Object.keys(store.form.layout).length !== 0;
+});
+
+// a web form's canvas is the page, so properties open only for a selected field
+let show_sidebar = computed(() => !store.is_web_form || Boolean(store.form.selected_field));
+
+onKeyStroke("Escape", () => {
+	if (store.is_web_form && store.not_using_input) store.form.selected_field = null;
 });
 
 let container = ref(null);
@@ -17,6 +25,20 @@ let container = ref(null);
 // repeat the id and querySelector would teleport into the hidden one
 let autocomplete_area = ref(null);
 provide("autocomplete_area", autocomplete_area);
+
+// a label's first click opens the sidebar and moves the canvas, so the second click
+// of a double-click lands off the label; it is sent to that label instead
+let pending_label = null;
+provide("arm_label_edit", (open) => (pending_label = { open, at: Date.now() }));
+
+function open_pending_label(event) {
+	if (event.detail !== 2 || !pending_label) return;
+	const { open, at } = pending_label;
+	pending_label = null;
+	if (Date.now() - at > 500) return;
+	event.stopPropagation();
+	open();
+}
 
 onClickOutside(container, () => (store.form.selected_field = null), {
 	ignore: [".combo-box-options"],
@@ -36,14 +58,21 @@ onMounted(() => store.fetch());
 		v-if="should_render"
 		ref="container"
 		class="form-builder-container"
+		@click.capture="open_pending_label"
 		@click="store.form.selected_field = null"
 	>
-		<div class="form-container">
-			<div class="form-main" :class="[store.preview ? 'preview' : '']">
-				<Tabs />
+		<div class="form-container" :class="{ 'web-form-canvas': store.is_web_form }">
+			<div
+				class="form-main"
+				:class="{ preview: store.preview, 'web-form-canvas': store.is_web_form }"
+			>
+				<WebFormPage v-if="store.is_web_form">
+					<Tabs />
+				</WebFormPage>
+				<Tabs v-else />
 			</div>
 		</div>
-		<div class="form-controls" @click.stop>
+		<div v-if="show_sidebar" class="form-controls" @click.stop>
 			<div class="form-sidebar">
 				<Sidebar />
 			</div>
@@ -72,6 +101,10 @@ onMounted(() => store.fetch());
 		background-color: var(--disabled-control-bg);
 	}
 
+	.form-container.web-form-canvas {
+		background-color: transparent;
+	}
+
 	.form-sidebar {
 		border-left: 1px solid var(--border-color);
 		border-bottom-right-radius: var(--radius);
@@ -82,6 +115,31 @@ onMounted(() => store.fetch());
 		border: 1px solid var(--border-color);
 		background-color: var(--card-bg);
 		margin: 5px;
+	}
+
+	// the page draws its own cards, and the portal gives inputs the full column
+	.form-main.web-form-canvas {
+		border: none;
+		background-color: transparent;
+		margin: 0;
+		min-height: calc(100vh - 140px);
+		padding: 0 var(--padding-md);
+
+		:deep(.tab-content-container) {
+			padding: 0 var(--padding-xs) var(--padding-xs);
+		}
+
+		:deep(.tab-contents) {
+			max-height: none;
+		}
+
+		:deep(.section-columns.has-one-column .field) {
+			input.form-control,
+			.signature-field,
+			.select-input {
+				width: 100%;
+			}
+		}
 	}
 
 	.form-sidebar,
@@ -278,7 +336,7 @@ onMounted(() => store.fetch());
 		}
 	}
 
-	.form-main > :deep(div:first-child:not(.tab-header)) {
+	.form-main:not(.web-form-canvas) > :deep(div:first-child:not(.tab-header)) {
 		max-height: calc(100vh - 175px);
 	}
 }
