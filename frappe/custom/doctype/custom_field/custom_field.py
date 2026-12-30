@@ -243,7 +243,12 @@ class CustomField(Document):
 		# clear cache and update the schema
 		if not frappe.flags.in_create_custom_fields:
 			frappe.clear_cache(doctype=self.dt)
-			frappe.db.updatedb(self.dt)
+			try:
+				frappe.db.updatedb(self.dt)
+			except Exception:
+				previous = self.get_doc_before_save()
+				put_back_custom_fields(self.dt, {self.name: previous and previous.get_valid_dict()})
+				raise
 
 	def on_trash(self):
 		# check if Admin owned field
@@ -355,12 +360,15 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 
 		updated = True
 
+		key = (field.dt, field.fieldname)
+		saved_fields.setdefault(field.name, (field.dt, existing_custom_fields.get(key)))
 		# handles edge case of same field being updated multiple times
-		existing_custom_fields[(field.dt, field.fieldname)] = field.__dict__
+		existing_custom_fields[key] = field.__dict__
 
 	try:
 		frappe.flags.in_create_custom_fields = True
 		doctypes_to_update = set()
+		saved_fields = {}
 
 		if frappe.flags.in_setup_wizard:
 			ignore_validate = True
@@ -403,9 +411,18 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 				if updated:
 					doctypes_to_update.add(doctype)
 
-		for doctype in doctypes_to_update:
+		for doctype in list(doctypes_to_update):
 			frappe.clear_cache(doctype=doctype)
-			frappe.db.updatedb(doctype)
+			try:
+				frappe.db.updatedb(doctype)
+			except Exception:
+				# the DocTypes that are already updated keep their fields
+				put_back_custom_fields(
+					doctype,
+					{name: row for name, (dt, row) in saved_fields.items() if dt in doctypes_to_update},
+				)
+				raise
+			doctypes_to_update.remove(doctype)
 
 	finally:
 		frappe.flags.in_create_custom_fields = False
@@ -471,6 +488,22 @@ def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fie
 		"insert_after",
 		new_fieldname,
 	)
+
+
+def put_back_custom_fields(doctype, fields):
+	if frappe.db.transaction_writes:
+		# refused before the table was altered, so nothing is committed yet
+		return
+
+	# the schema update commits the saved fields before it fails
+	frappe.db.rollback()
+	for name, previous in fields.items():
+		if previous:
+			frappe.db.set_value("Custom Field", name, previous, update_modified=False)
+		else:
+			frappe.db.delete("Custom Field", name)
+	frappe.clear_cache(doctype=doctype)
+	frappe.db.commit()  # nosemgrep
 
 
 def delete_custom_fields(custom_fields: dict, bypass_hooks: bool = False):
