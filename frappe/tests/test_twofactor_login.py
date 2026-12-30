@@ -11,7 +11,7 @@ from frappe.core.doctype.user.test_user import test_user
 from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
 from frappe.twofactor import clear_default, get_default, get_otpsecret_for_, set_default
-from frappe.utils import get_test_client
+from frappe.utils import add_days, get_test_client, today
 from frappe.utils.password import update_password
 
 
@@ -46,6 +46,8 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			doctype="User",
 			email=self.user,
 			first_name="Two Factor Login",
+			username="twofactorlogin",
+			mobile_no="+12025550143",
 			new_password=self.password,
 			send_welcome_email=0,
 			roles=[{"role": self.role}],
@@ -133,6 +135,18 @@ class TestTwoFactorLogin(IntegrationTestCase):
 		self.assertIn("verification", response.json)
 		self.assertNotIn("message", response.json)
 
+	def test_login_with_cmd_in_the_body(self):
+		set_default(self.user + "_otplogin", 1)
+		frappe.db.set_value("User", self.user, "last_password_reset_date", add_days(today(), -2))
+		with self.change_settings("System Settings", {"force_user_to_reset_password": 1}, commit=True):
+			response = self.post_login({"cmd": "login", "usr": self.user, "pwd": self.password}, "/")
+			self.assertEqual(response.json["verification"]["method"], "OTP App")
+
+			otp = pyotp.TOTP(self.secret).now()
+			response = self.post_login({"cmd": "login", "tmp_id": response.json["tmp_id"], "otp": otp}, "/")
+			self.assertEqual(response.json["message"], "Password Reset")
+			self.assertIn("sid=Guest;", response.headers.get("Set-Cookie", ""))
+
 	def test_email_login(self):
 		with self.change_settings("System Settings", {"two_factor_method": "Email"}, commit=True):
 			tmp_id = self.start_login()
@@ -153,6 +167,43 @@ class TestTwoFactorLogin(IntegrationTestCase):
 			tmp_id = response.json["tmp_id"]
 			token = frappe.cache.get_value(tmp_id + "_token", use_local_cache=False)
 			response = self.post_login({"tmp_id": tmp_id, "otp": pyotp.HOTP(secret).at(token)})
+			self.assert_logged_in(response)
+
+	def test_code_step_without_its_user_is_expired(self):
+		with self.change_settings("System Settings", {"two_factor_method": "Email"}, commit=True):
+			tmp_id = self.start_login()
+			frappe.cache.delete_value(tmp_id + "_user")
+			response = self.post_login({"tmp_id": tmp_id, "otp": self.email_code(tmp_id)})
+			self.assertEqual(response.json.get("exc_type"), "ExpiredLoginException")
+			self.assertIn("Login session expired", response.json["_server_messages"])
+			self.assertNotIn("sid", response.headers.get("Set-Cookie", ""))
+
+	def test_code_step_after_login_by_user_name_and_mobile(self):
+		settings = {
+			"two_factor_method": "Email",
+			"allow_login_using_user_name": 1,
+			"allow_login_using_mobile_number": 1,
+		}
+		with self.change_settings("System Settings", settings, commit=True):
+			for usr in ("twofactorlogin", "+12025550143"):
+				with self.subTest(usr=usr):
+					response = self.post_login({"usr": usr, "pwd": self.password})
+					tmp_id = response.json["tmp_id"]
+					self.assert_logged_in(self.post_login({"tmp_id": tmp_id, "otp": self.email_code(tmp_id)}))
+
+	def test_ldap_code_step(self):
+		from frappe.integrations.doctype.ldap_settings.ldap_settings import LDAPSettings
+
+		path = "/api/method/frappe.integrations.doctype.ldap_settings.ldap_settings.login"
+		credentials = {"usr": "directory-user", "pwd": self.password}
+		with (
+			self.change_settings("System Settings", {"two_factor_method": "Email"}, commit=True),
+			patch.object(LDAPSettings, "authenticate", return_value=frappe.get_doc("User", self.user)),
+		):
+			tmp_id = self.post_login(credentials, path).json["tmp_id"]
+			response = self.post_login(
+				{**credentials, "tmp_id": tmp_id, "otp": self.email_code(tmp_id)}, path
+			)
 			self.assert_logged_in(response)
 
 	def test_email_login_with_zero_token(self):
@@ -216,10 +267,10 @@ class TestTwoFactorLogin(IntegrationTestCase):
 		self.assertNotIn("otp_secret", response.json["verification"])
 		return response.json["tmp_id"]
 
-	def post_login(self, data):
+	def post_login(self, data, path="/api/method/login"):
 		response = make_request(
 			target=self.client.post,
-			args=("/api/method/login",),
+			args=(path,),
 			kwargs={"data": data},
 			site=frappe.local.site,
 		)
@@ -245,7 +296,7 @@ class TestTwoFactorLogin(IntegrationTestCase):
 		get_login_attempt_tracker(self.user, raise_locked_exception=False).add_success_attempt()
 		for tmp_id in self.tmp_ids:
 			frappe.cache.delete_value(
-				[tmp_id + suffix for suffix in ("_usr", "_pwd", "_otp_secret", "_token")]
+				[tmp_id + suffix for suffix in ("_user", "_usr", "_pwd", "_otp_secret", "_token")]
 			)
 		for doctype, name in (("User", self.user), ("Role", self.role)):
 			if frappe.db.exists(doctype, name):
