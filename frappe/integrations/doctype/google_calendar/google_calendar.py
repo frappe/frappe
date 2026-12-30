@@ -232,16 +232,20 @@ def sync(g_calendar: str | None = None):
 	if not frappe.get_cached_doc("Google Settings").enable:
 		return []
 
+	user_messages = []
 	filters["refresh_token"] = ("is", "set")
 	for g in frappe.get_list("Google Calendar", filters=filters, pluck="name"):
-		frappe.enqueue(
-			sync_events_from_google_calendar,
-			job_id=f"google_calendar_sync::{g}",
-			deduplicate=True,
-			g_calendar=g,
-		)
+		try:
+			user_messages.append(sync_events_from_google_calendar(g))
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				"Google Calendar sync failed", reference_doctype="Google Calendar", reference_name=g
+			)
+		# keep this calendar's events or error log when a later one rolls back
+		frappe.db.commit()  # nosemgrep
 
-	return []
+	return user_messages
 
 
 def get_google_calendar_object(g_calendar):
