@@ -586,6 +586,8 @@ class DocType(Document):
 		if self.get("can_change_name_type"):
 			self.setup_autoincrement_and_sequence()
 
+		# a Link to this DocType takes its column type from the cached naming rule
+		frappe.clear_cache(doctype=self.name)
 		try:
 			frappe.db.updatedb(self.name, Meta(self))
 		except Exception as e:
