@@ -19,17 +19,10 @@ PARENT_FOR_DEFAULTS = "__2fa"
 
 
 def get_default(key):
-	value = frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
-	if value is not None or not key.endswith("_otplogin"):
-		return value
-
-	# Another request may have cached the secret before setup finished.
-	value = frappe.db.get_value(
+	# A request with an older snapshot can repopulate the cache even after a reset commits.
+	return frappe.db.get_value(
 		"DefaultValue", {"parent": PARENT_FOR_DEFAULTS, "defkey": key}, "defvalue", order_by="creation asc"
 	)
-	if value is not None:
-		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
-	return value
 
 
 def set_default(key, value):
