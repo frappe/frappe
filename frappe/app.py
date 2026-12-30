@@ -417,7 +417,14 @@ def handle_exception(e):
 		).render()
 
 	elif http_status_code == 429:
-		response = frappe.rate_limiter.respond()
+		response = (
+			frappe.rate_limiter.respond()
+			or ErrorPage(
+				http_status_code=http_status_code,
+				title=_("Too Many Requests"),
+				message=_("Please try again later."),
+			).render()
+		)
 
 	else:
 		response = ErrorPage(
