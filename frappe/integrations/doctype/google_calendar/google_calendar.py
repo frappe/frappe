@@ -515,16 +515,13 @@ def insert_event_in_google_calendar(doc, method=None):
 			.execute()
 		)
 
-		frappe.db.set_value(
-			"Event",
-			doc.name,
-			{
-				"google_calendar_id": account.google_calendar_id,
-				"google_calendar_event_id": event.get("id"),
-				"google_meet_link": event.get("hangoutLink"),
-			},
-			update_modified=False,
-		)
+		values = {
+			"google_calendar_id": account.google_calendar_id,
+			"google_calendar_event_id": event.get("id"),
+			"google_meet_link": event.get("hangoutLink"),
+		}
+		doc.update(values)
+		frappe.db.set_value("Event", doc.name, values, update_modified=False)
 
 		frappe.msgprint(_("Event Synced with Google Calendar."))
 	except HttpError as err:
@@ -584,7 +581,7 @@ def update_event_in_google_calendar(doc, method=None):
 		if doc.add_video_conferencing:
 			event.update({"conferenceData": get_conference_data(doc)})
 			conference_data_version = 1
-		elif doc.get_doc_before_save().add_video_conferencing or event.get("hangoutLink"):
+		elif doc.has_value_changed("add_video_conferencing") or event.get("hangoutLink"):
 			# remove google meet from google calendar event, if turning off add_video_conferencing
 			event.update({"conferenceData": None})
 			conference_data_version = 1
@@ -604,10 +601,11 @@ def update_event_in_google_calendar(doc, method=None):
 		)
 
 		# if add_video_conferencing enabled or disabled during update, overwrite
+		doc.google_meet_link = event.get("hangoutLink")
 		frappe.db.set_value(
 			"Event",
 			doc.name,
-			{"google_meet_link": event.get("hangoutLink")},
+			{"google_meet_link": doc.google_meet_link},
 			update_modified=False,
 		)
 		doc.notify_update()
