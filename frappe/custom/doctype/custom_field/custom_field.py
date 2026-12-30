@@ -247,7 +247,13 @@ class CustomField(Document):
 				frappe.db.updatedb(self.dt)
 			except Exception:
 				previous = self.get_doc_before_save()
-				put_back_custom_fields([self.dt], {self.name: previous and previous.get_valid_dict()})
+				# an import deletes the previous row first, so only a field without a column is new
+				if (
+					previous
+					or not frappe.flags.in_import
+					or not frappe.db.has_column(self.dt, self.fieldname)
+				):
+					put_back_custom_fields([self.dt], {self.name: previous and previous.get_valid_dict()})
 				raise
 
 	def on_trash(self):
