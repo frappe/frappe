@@ -1532,7 +1532,7 @@ def validate_decimal_length(df, old_df=None):
 
 
 def validate_date_default(df, old_df, doc):
-	if df.fieldtype not in ("Date", "Datetime", "Time") or df.get("is_virtual"):
+	if df.fieldtype not in ("Date", "Datetime", "Time") or cint(df.get("is_virtual")):
 		return
 
 	if (
@@ -1572,8 +1572,8 @@ def validate_date_default(df, old_df, doc):
 	if (
 		frappe.db.db_type == "mariadb"  # the others are never left half saved
 		and doc.doctype == "DocType"
-		and not (doc.issingle or doc.is_virtual)
-		and df.not_nullable
+		and not (cint(doc.issingle) or cint(doc.is_virtual))
+		and cint(df.not_nullable)
 		and not fixed_default
 		and column_changed
 	):

@@ -208,10 +208,15 @@ class MariaDBTable(DBTable):
 				print(f"Failed to update data in {self.table_name} for {col.fieldname}")
 				raise
 
+		new_columns = []
 		try:
-			self.run_alter(add_column_query + drop_index_query + modify_column_query + add_index_query)
+			# a new column alone is instant, together with an index it rebuilds the table
+			self.run_alter(add_column_query)
+			new_columns = [f"DROP COLUMN `{col.fieldname}`" for col in self.add_column]
+			self.run_alter(drop_index_query + modify_column_query + add_index_query)
 		except Exception:
 			self.put_back_nulls(filled)
+			self.run_alter(new_columns)
 			raise
 
 	def put_back_nulls(self, filled: dict[str, tuple[str, tuple]]):

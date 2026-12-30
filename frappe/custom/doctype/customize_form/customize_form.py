@@ -573,11 +573,8 @@ class CustomizeForm(Document):
 		d.idx = i
 
 		# save_customization updates the schema after every check, as this DDL would commit the field
-		frappe.flags.in_create_custom_fields = True
-		try:
-			d.insert()
-		finally:
-			frappe.flags.in_create_custom_fields = False
+		d.flags.ignore_schema_update = True
+		d.insert()
 		df.fieldname = d.fieldname
 
 		if df.get("in_global_search"):

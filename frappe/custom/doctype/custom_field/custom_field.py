@@ -241,7 +241,7 @@ class CustomField(Document):
 			validate_fields_for_doctype(self.dt)
 
 		# clear cache and update the schema
-		if not frappe.flags.in_create_custom_fields:
+		if not (frappe.flags.in_create_custom_fields or self.flags.ignore_schema_update):
 			frappe.clear_cache(doctype=self.dt)
 			try:
 				frappe.db.updatedb(self.dt)
