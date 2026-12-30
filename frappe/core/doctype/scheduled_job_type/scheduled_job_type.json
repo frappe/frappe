@@ -116,7 +116,6 @@
   }
  ],
  "in_create": 1,
- "link_display_mode": "Search",
  "links": [
   {
    "link_doctype": "Scheduled Job Log",
