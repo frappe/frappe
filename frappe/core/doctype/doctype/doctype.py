@@ -597,26 +597,24 @@ class DocType(Document):
 				raise
 			# updatedb commits the new rows before it alters the table, so put the previous version back
 			frappe.db.rollback()
-			previous = self.get_doc_before_save()
-			# an import deletes the previous rows first, so only a DocType without a table is new
-			if previous or not frappe.flags.in_import or not frappe.db.table_exists(self.name, cached=False):
-				for df in self.meta.get_table_fields():
-					frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
-				if previous:
-					# db_update skips empty values for a DocType
-					frappe.db.set_value(
-						self.doctype,
-						self.name,
-						previous.get_valid_dict(ignore_virtual=True),
-						update_modified=False,
-					)
-					db_insert_children(previous)
-					if self.get("can_change_name_type"):
-						previous.setup_autoincrement_and_sequence()
-				else:
-					frappe.db.delete(self.doctype, self.name)
-				frappe.clear_cache(doctype=self.name)
-				frappe.db.commit()
+			previous = self.get_doc_before_save() or self.flags.replaced_doc
+			for df in self.meta.get_table_fields():
+				frappe.db.delete(df.options, {"parent": self.name, "parenttype": self.doctype})
+			if previous:
+				# db_update skips empty values for a DocType
+				frappe.db.set_value(
+					self.doctype,
+					self.name,
+					previous.get_valid_dict(ignore_virtual=True),
+					update_modified=False,
+				)
+				db_insert_children(previous)
+				if self.get("can_change_name_type"):
+					previous.setup_autoincrement_and_sequence()
+			else:
+				frappe.db.delete(self.doctype, self.name)
+			frappe.clear_cache(doctype=self.name)
+			frappe.db.commit()
 			raise e
 
 		if not self.flags.ignore_validate:

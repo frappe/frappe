@@ -288,6 +288,9 @@ def delete_old_doc(doc, reset_permissions):
 			doc.set(df.fieldname, [])
 			ignore.append(df.options)
 
+	# a refused schema change puts this version back
+	doc.flags.replaced_doc = old_doc
+
 	# delete old
 	frappe.delete_doc(doc.doctype, doc.name, force=1, ignore_doctypes=ignore, for_reload=True)
 
