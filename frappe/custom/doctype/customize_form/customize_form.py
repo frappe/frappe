@@ -18,6 +18,7 @@ from frappe.core.doctype.doctype.doctype import (
 	check_email_append_to,
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
+	validate_date_default,
 	validate_decimal_length,
 	validate_fields_for_doctype,
 	validate_series,
@@ -532,6 +533,7 @@ class CustomizeForm(Document):
 
 		custom_field = frappe.get_doc("Custom Field", meta_df[0].name)
 		validate_decimal_length(df, custom_field)
+		validate_date_default(df, custom_field, self)
 		changed = False
 		for prop in docfield_properties:
 			if df.get(prop) != custom_field.get(prop):

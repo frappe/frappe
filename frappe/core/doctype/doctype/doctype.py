@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import copy
+import datetime
 import functools
 import json
 import os
@@ -48,6 +49,7 @@ from frappe.permissions import (
 	sync_custom_perms_with_standard,
 )
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils.data import DATE_FORMAT, DATETIME_FORMAT, TIME_FORMAT
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -1033,6 +1035,7 @@ class DocType(Document):
 		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
+			validate_date_default(df, old_fields.get(df.fieldname), self)
 
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
@@ -1509,6 +1512,59 @@ def validate_decimal_length(df, old_df=None):
 				frappe.bold(df.label or df.fieldname), DEFAULT_DECIMAL_LENGTH, MAX_DECIMAL_LENGTH
 			),
 			title=_("Invalid Length"),
+		)
+
+
+def validate_date_default(df, old_df, doc):
+	if df.fieldtype not in ("Date", "Datetime", "Time") or df.get("is_virtual"):
+		return
+
+	if (
+		doc.flags.from_restore
+		or frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or frappe.flags.in_patch
+		or frappe.flags.in_import
+	):
+		return
+
+	default = cstr(df.default)
+	fixed_default = default and default not in frappe.db.DEFAULT_SHORTCUTS and not default.startswith(":")
+	type_changed = not old_df or old_df.fieldtype != df.fieldtype
+	default_changed = type_changed or cstr(old_df.default) != default
+	formats = {
+		"Date": [DATE_FORMAT],
+		"Datetime": [DATE_FORMAT, f"{DATE_FORMAT} %H:%M", f"{DATE_FORMAT} %H:%M:%S", DATETIME_FORMAT],
+		"Time": ["%H:%M", "%H:%M:%S", TIME_FORMAT],
+	}[df.fieldtype]
+	if fixed_default and default_changed:
+		for value_format in formats:
+			try:
+				datetime.datetime.strptime(default, value_format)
+				break
+			except ValueError:
+				pass
+		else:
+			frappe.throw(
+				_("Default value for {0} must be a valid {1}.").format(
+					frappe.bold(df.fieldname), _(df.fieldtype)
+				)
+			)
+
+	# a column that is already NOT NULL takes Today or Now, as the database never sees them
+	column_changed = type_changed or not old_df.get("not_nullable") or (default_changed and not default)
+	if (
+		frappe.db.db_type == "mariadb"  # the others are never left half saved
+		and doc.doctype == "DocType"
+		and not (doc.issingle or doc.is_virtual)
+		and df.not_nullable
+		and not fixed_default
+		and column_changed
+	):
+		frappe.throw(
+			_("Not Nullable field {0} must have a fixed default value.").format(
+				frappe.bold(df.label or df.fieldname)
+			)
 		)
 
 
