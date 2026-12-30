@@ -13,12 +13,14 @@ export const useStore = defineStore("workflow-builder-store", () => {
 	let transitionfields = ref([]);
 	let ref_history = ref(null);
 	let is_submittable = ref(true);
+	let saved_states = [];
 
 	async function fetch() {
 		await frappe.model.clear_doc("Workflow", workflow_name.value);
 		await frappe.model.with_doc("Workflow", workflow_name.value);
 
 		workflow_doc.value = frappe.get_doc("Workflow", workflow_name.value);
+		saved_states = workflow_doc.value.states.map((state) => state.state);
 		await frappe.model.with_doctype(workflow_doc.value.document_type);
 
 		if (!workflowfields.value.length) {
@@ -88,13 +90,16 @@ export const useStore = defineStore("workflow-builder-store", () => {
 			const workflow_data = clean_workflow_data();
 			doc.workflow_data = JSON.stringify(workflow_data);
 			if (!ignore_warning) {
-				const orphaned = await frappe.xcall(
+				const state_count = await frappe.xcall(
 					"frappe.workflow.doctype.workflow.workflow.get_workflow_state_count",
 					{
 						doctype: doc.document_type,
 						workflow_state_field: doc.workflow_state_field,
 						states: doc.states.map((state) => state.state),
 					}
+				);
+				const orphaned = state_count?.filter((row) =>
+					saved_states.includes(row[doc.workflow_state_field])
 				);
 				if (orphaned?.length) {
 					warn_orphaned_states(doc.workflow_state_field, orphaned);
