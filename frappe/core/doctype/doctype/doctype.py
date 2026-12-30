@@ -276,19 +276,18 @@ class DocType(Document):
 
 	def check_submitted_records(self):
 		before = self.get_doc_before_save()
-		if self.is_submittable or not before or not before.is_submittable or before.istable:
+		if cint(self.is_submittable) or not before or not before.is_submittable or before.istable:
 			return
 
-		if frappe.db.table_exists(self.name) and frappe.db.exists(self.name, {"docstatus": ("!=", 0)}):
+		if frappe.db.table_exists(self.name) and frappe.db.exists(self.name, {"docstatus": 1}):
 			frappe.throw(
-				_("{0} has submitted or cancelled records, so it must stay submittable").format(
-					frappe.bold(self.name)
-				),
+				_("{0} has submitted records, so it must stay submittable").format(frappe.bold(self.name)),
 				title=_("Not Allowed"),
 			)
 
 	def give_submit_rights(self):
-		if self.is_new() or not self.is_submittable or not self.has_value_changed("is_submittable"):
+		before = self.get_doc_before_save()
+		if not before or before.is_submittable or not cint(self.is_submittable):
 			return
 
 		for d in self.permissions:
