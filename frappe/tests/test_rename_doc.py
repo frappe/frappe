@@ -316,14 +316,14 @@ class TestRenameDoc(IntegrationTestCase):
 		def before_rename(doc, old, new, merge=False):
 			frappe.db.set_value(self.test_doctype, other_todo, "description", "changed by before_rename")
 			frappe.db.after_commit.add(callback_from_before_rename)
-			frappe.publish_realtime("event_from_before_rename", after_commit=True)
-			frappe.msgprint("message from before_rename")
+			frappe.publish_realtime("event_from_before_rename", user=frappe.session.user, after_commit=True)
+			frappe.msgprint(frappe._("message from before_rename"))
 			if new == "refused":
-				frappe.throw("refused by before_rename")
+				frappe.throw(frappe._("refused by before_rename"))
 			return f"{new.removesuffix('-checked')}-checked"
 
 		frappe.db.after_commit.add(callback_from_request)
-		frappe.publish_realtime("event_from_request", after_commit=True)
+		frappe.publish_realtime("event_from_request", user=frappe.session.user, after_commit=True)
 
 		with patch.object(get_controller(self.test_doctype), "before_rename", before_rename, create=True):
 			with (
