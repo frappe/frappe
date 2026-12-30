@@ -157,6 +157,29 @@ class NtfyParameters(NotificationWebhookParametersBase):
 			raise WebhookDeliveryError(f"{response.status_code}: {response.text}")
 
 
+class WeComParameters(NotificationWebhookParametersBase):
+	"""Format notifications for WeCom's 4,096-byte Markdown limit."""
+
+	def build_data(self) -> dict:
+		byte_limit = 4096
+		content = self.message
+		# Keep the link outside any Markdown block left open by truncation.
+		link = f"[{_('Document link')}]({self.doc_url})\n\n" if self.params.show_document_link else ""
+		message_bytes = content.encode()
+		link_size = len(link.encode())
+
+		ellipsis = "…"
+		ellipsis_size = len(ellipsis.encode())
+		message_budget = byte_limit - link_size
+		if message_budget < ellipsis_size:
+			link = ""
+			message_budget = byte_limit
+		if len(message_bytes) > message_budget:
+			content = message_bytes[: message_budget - ellipsis_size].decode(errors="ignore") + ellipsis
+
+		return {"msgtype": "markdown_v2", "markdown_v2": {"content": link + content}}
+
+
 SERVICE_CLASSES: dict[str, type[NotificationWebhookParametersBase]] = {
 	"Google Chat": GoogleChatParameters,
 	"Matrix (Hookshot)": MatrixHookshotParameters,
@@ -167,6 +190,7 @@ SERVICE_CLASSES: dict[str, type[NotificationWebhookParametersBase]] = {
 	"Discord": DiscordParameters,
 	"Ntfy": NtfyParameters,
 	"Raven": DiscordParameters,
+	"WeCom": WeComParameters,
 }
 
 
@@ -193,6 +217,7 @@ class NotificationWebhookURL(Document):
 			"Discord",
 			"Ntfy",
 			"Raven",
+			"WeCom",
 		]
 		show_document_link: DF.Check
 		webhook_name: DF.Data

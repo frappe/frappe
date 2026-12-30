@@ -60,6 +60,10 @@ EXPECTED_PAYLOADS = {
 		"avatar_url": f"{TEST_SITE}{APP_LOGO}",
 		"embeds": [{"title": "Document link", "url": DOCUMENT_URL}],
 	},
+	"WeCom": {
+		"msgtype": "markdown_v2",
+		"markdown_v2": {"content": f"[Document link]({DOCUMENT_URL})\n\nTest"},
+	},
 }
 
 
@@ -131,11 +135,12 @@ class TestNotificationWebhookURL(IntegrationTestCase):
 			with self.subTest(service=service), patch("requests.post", return_value=Mock(ok=True)) as post:
 				params = self._make_webhook(service, show_document_link=0)
 				params.send("Test", "User", REFERENCE_NAME)
-				expected = (
-					{"content": "Test", "username": "Test App", "avatar_url": f"{TEST_SITE}{APP_LOGO}"}
-					if service in ("Discord", "Raven")
-					else {"text": "Test"}
-				)
+				if service == "WeCom":
+					expected = {"msgtype": "markdown_v2", "markdown_v2": {"content": "Test"}}
+				elif service in ("Discord", "Raven"):
+					expected = {"content": "Test", "username": "Test App", "avatar_url": f"{TEST_SITE}{APP_LOGO}"}
+				else:
+					expected = {"text": "Test"}
 				post.assert_called_once_with(params.webhook_url, json=expected, timeout=10)
 
 	def test_teams_adaptive_card(self):
