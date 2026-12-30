@@ -10,7 +10,7 @@ from frappe.auth import get_login_attempt_tracker
 from frappe.tests.test_api import make_request
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.twofactor import clear_default, get_default, get_otpsecret_for_, set_default
-from frappe.utils import get_test_client
+from frappe.utils import add_days, get_test_client, today
 
 
 class TestTwoFactorLogin(FrappeTestCase):
@@ -128,6 +128,20 @@ class TestTwoFactorLogin(FrappeTestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertIn("verification", response.json)
 		self.assertNotIn("message", response.json)
+
+	def test_login_with_cmd_in_the_body(self):
+		set_default(self.user + "_otplogin", 1)
+		frappe.db.set_value("User", self.user, "last_password_reset_date", add_days(today(), -2))
+		with change_settings("System Settings", {"force_user_to_reset_password": 1}, commit=True):
+			response = self.post_login({"cmd": "login", "usr": self.user, "pwd": self.password}, "/login")
+			self.assertEqual(response.json["verification"]["method"], "OTP App")
+
+			otp = pyotp.TOTP(self.secret).now()
+			response = self.post_login(
+				{"cmd": "login", "tmp_id": response.json["tmp_id"], "otp": otp}, "/login"
+			)
+			self.assertEqual(response.json["message"], "Password Reset")
+			self.assertIn("sid=Guest;", response.headers.get("Set-Cookie", ""))
 
 	def test_email_login(self):
 		with change_settings("System Settings", {"two_factor_method": "Email"}, commit=True):
