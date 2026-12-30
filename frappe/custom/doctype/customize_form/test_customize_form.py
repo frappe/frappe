@@ -31,6 +31,7 @@ class TestCustomizeForm(IntegrationTestCase):
 				"custom_test_field",
 				"custom_test_add_custom_field_via_customize_form",
 				"custom_test_text",
+				"custom_test_parent_event",
 			)
 		finally:
 			super().tearDownClass()
@@ -418,6 +419,21 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.clear_cache()
 		event = frappe.get_meta("Event")
 		self.assertFalse([d.name for d in (event.links or []) if d.link_doctype == testdt_name])
+
+	def test_new_field_with_dashboard_link(self):
+		fieldname = "custom_test_parent_event"
+		d = self.get_customize_form("Event")
+		d.append(
+			"fields", dict(label="Test Parent Event", fieldtype="Link", options="Event", is_custom_field=1)
+		)
+		d.append("links", dict(link_doctype="Event", link_fieldname=fieldname, custom=1))
+		d.save_customization()
+		self.assertIn(fieldname, [link.link_fieldname for link in frappe.get_meta("Event").links])
+
+		d = self.get_customize_form("Event")
+		d.links = []
+		d.fields = [df for df in d.fields if df.fieldname != fieldname]
+		d.save_customization()
 
 	def test_custom_internal_links(self):
 		# add a custom internal link

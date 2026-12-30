@@ -1438,7 +1438,9 @@ def validate_links_table_fieldnames(meta):
 
 	fieldnames = tuple(field.fieldname for field in meta.fields)
 	for index, link in enumerate(meta.links, 1):
-		_test_connection_query(doctype=link.link_doctype, field=link.link_fieldname, idx=index)
+		_test_connection_query(
+			doctype=link.link_doctype, field=link.link_fieldname, idx=index, parent=meta.name
+		)
 
 		if not link.is_child_table:
 			continue
@@ -1467,7 +1469,7 @@ def validate_links_table_fieldnames(meta):
 			frappe.throw(message, frappe.ValidationError, _("Invalid Table Fieldname"))
 
 
-def _test_connection_query(doctype, field, idx):
+def _test_connection_query(doctype, field, idx, parent):
 	"""Make sure that connection can be queried.
 
 	This function executes query similar to one that would be executed for
@@ -1478,6 +1480,15 @@ def _test_connection_query(doctype, field, idx):
 	filters[field] = ""
 
 	try:
+		# Customize Form adds the column of a new field after this check
+		if (
+			doctype == parent
+			and (columns := frappe.db.get_db_table_columns(f"tab{doctype}"))
+			and field not in columns
+			and field in frappe.get_meta(doctype, cached=False).get_valid_columns()
+		):
+			return
+
 		# SQLite treats unknown double-quoted identifiers as string literals, so an
 		# invalid link field can otherwise make this validation query appear valid.
 		if frappe.db.db_type == "sqlite" and field not in frappe.get_meta(doctype).get_valid_columns():
