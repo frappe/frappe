@@ -301,8 +301,10 @@ class TestRenameDoc(IntegrationTestCase):
 		test_doc.delete()
 
 	def test_queued_rename_leaves_the_work_of_before_rename_to_the_job(self):
-		make_property_setter(self.test_doctype, None, "allow_rename", 1, "Check", for_doctype=True)
-		todo, other_todo = sample(self.available_documents, 2)
+		todo, other_todo = (
+			frappe.get_doc(doctype=self.test_doctype, description=description).insert().name
+			for description in ("renamed in the job", "written by before_rename")
+		)
 		original_description = frappe.db.get_value(self.test_doctype, other_todo, "description")
 
 		def callback_from_request():
@@ -355,7 +357,9 @@ class TestRenameDoc(IntegrationTestCase):
 				queue_action.assert_not_called()
 
 			frappe.db.set_value(self.test_doctype, other_todo, "description", original_description)
-			frappe.get_doc(self.test_doctype, todo)._rename(name=f"{todo}-new-checked", merge=False)
+			frappe.get_doc(self.test_doctype, todo)._rename(
+				name=f"{todo}-new-checked", merge=False, force=True
+			)
 
 		self.assertTrue(frappe.db.exists(self.test_doctype, f"{todo}-new-checked"))
 		self.assertEqual(
