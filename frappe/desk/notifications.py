@@ -284,6 +284,9 @@ def _get_linked_document_counts(doctype: str, name: str, items=None):
 	}
 
 	for d in items:
+		if not frappe.has_permission(d, "read"):
+			continue
+
 		internal_link_for_doctype = links.get("internal_links", {}).get(d) or links.get(
 			"internal_and_external_links", {}
 		).get(d)

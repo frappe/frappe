@@ -179,10 +179,14 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 		tmp_id = frappe.form_dict.get("tmp_id")
 	hotp_token = frappe.cache.get_value(tmp_id + "_token", expires=True)
 	otp_secret = frappe.cache.get_value(tmp_id + "_otp_secret", expires=True)
-	if not otp_secret:
+	pending_user = frappe.cache.get_value(tmp_id + "_usr", expires=True)
+	if not otp_secret or not pending_user:
 		raise ExpiredLoginException(_("Login session expired, refresh page to retry"))
 
 	tracker = get_login_attempt_tracker(login_manager.user)
+	if pending_user != login_manager.user:
+		tracker.add_failure_attempt()
+		login_manager.fail(_("Incorrect Verification code"), login_manager.user)
 
 	hotp = pyotp.HOTP(otp_secret)
 	if hotp_token is not None:
