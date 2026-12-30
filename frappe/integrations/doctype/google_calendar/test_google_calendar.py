@@ -1,10 +1,10 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.integrations.doctype.google_calendar.google_calendar import google_callback
+from frappe.integrations.doctype.google_calendar.google_calendar import GoogleCalendar, google_callback
 from frappe.integrations.google_oauth import create_google_oauth_state
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
@@ -33,3 +33,33 @@ class TestGoogleCalendar(IntegrationTestCase):
 				frappe.db.get_value("Google Calendar", calendar.name, "authorization_code"), "own"
 			)
 			post.assert_called_once()
+
+	def test_first_event_uses_the_calendar_created_for_it(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		calendar = frappe.new_doc(
+			"Google Calendar",
+			calendar_name="_Test First Push",
+			user=frappe.session.user,
+			push_to_google_calendar=1,
+		)
+		calendar.db_insert()
+		service = MagicMock()
+		service.calendars().insert().execute.return_value = {"id": "new-calendar"}
+		service.events().insert().execute.return_value = {"id": "new-event"}
+
+		with (
+			patch.object(frappe.db, "commit"),
+			patch.object(GoogleCalendar, "get_access_token", return_value="token"),
+			patch("googleapiclient.discovery.build", return_value=service),
+		):
+			event = frappe.new_doc(
+				"Event",
+				subject="_Test First Push",
+				starts_on="2026-01-05 10:00:00",
+				sync_with_google_calendar=1,
+				google_calendar=calendar.name,
+			).insert()
+
+		self.assertEqual(service.events().insert.call_args.kwargs["calendarId"], "new-calendar")
+		self.assertEqual(frappe.db.get_value("Event", event.name, "google_calendar_id"), "new-calendar")
