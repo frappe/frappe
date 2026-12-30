@@ -130,6 +130,8 @@ class LoginManager:
 		if frappe.local.form_dict.get("cmd") == "login" or frappe.local.request.path == "/api/method/login":
 			if self.login() is False:
 				frappe.set_user("Guest")  # nosemgrep: frappe-setuser
+				# set_user empties form_dict, and app.py finds the login handler by `cmd`
+				frappe.local.form_dict.cmd = "login"
 				return
 			self.resume = False
 		else:
