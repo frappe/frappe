@@ -199,7 +199,7 @@ class TestDocType(IntegrationTestCase):
 		fieldtype = frappe.db.get_value("DocField", {"parent": dt.name, "fieldname": "amount"}, "fieldtype")
 		self.assertEqual(fieldtype, "Data")
 		self.assertTrue(frappe.db.get_column_index(f"tab{dt.name}", "code", unique=True))
-		self.assertFalse(frappe.db.has_column(dt.name, "extra"))
+		self.assertFalse(frappe.db.exists("DocField", {"parent": dt.name, "fieldname": "extra"}))
 
 	def test_failed_create_does_not_keep_the_doctype(self):
 		if frappe.db.db_type != "mariadb":

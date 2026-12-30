@@ -76,7 +76,10 @@ class MariaDBTable(DBTable):
 		for col in self.columns.values():
 			col.build_for_alter_table(self.current_columns.get(col.fieldname.lower()))
 
-		add_column_query = [f"ADD COLUMN `{col.fieldname}` {col.get_definition()}" for col in self.add_column]
+		add_column_query = [
+			f"ADD COLUMN `{col.fieldname}` {col.get_definition(for_modification=True)}"
+			for col in self.add_column
+		]
 		columns_to_modify = set(self.change_type + self.set_default + self.change_nullability)
 		modify_column_query = [
 			f"MODIFY `{col.fieldname}` {col.get_definition(for_modification=True)}"
@@ -166,6 +169,11 @@ class MariaDBTable(DBTable):
 			}
 
 		for col in self.add_unique:
+			if col in self.add_column:
+				# without a name, as an index of another column can have it
+				modify_column_query.append(f"ADD UNIQUE INDEX (`{col.fieldname}`)")
+				continue
+
 			name_clash = plain_indexes.get(col.fieldname.lower())
 			drop_name_clash = f"DROP INDEX `{name_clash}`"
 			if name_clash and drop_name_clash not in drop_index_query:
@@ -208,15 +216,12 @@ class MariaDBTable(DBTable):
 				print(f"Failed to update data in {self.table_name} for {col.fieldname}")
 				raise
 
-		new_columns = []
 		try:
-			# a new column alone is instant, together with an index it rebuilds the table
+			# first and alone, as others can already use the new field while the rest runs
 			self.run_alter(add_column_query)
-			new_columns = [f"DROP COLUMN `{col.fieldname}`" for col in self.add_column]
 			self.run_alter(drop_index_query + modify_column_query + add_index_query)
 		except Exception:
 			self.put_back_nulls(filled)
-			self.run_alter(new_columns)
 			raise
 
 	def put_back_nulls(self, filled: dict[str, tuple[str, tuple]]):
