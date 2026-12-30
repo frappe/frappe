@@ -7,6 +7,7 @@ from datetime import date
 import frappe
 from frappe.core.utils import find
 from frappe.desk.doctype.event.event import get_events
+from frappe.integrations.doctype.google_calendar.google_calendar import update_event_in_calendar
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import make_test_objects, toggle_test_mode
 from frappe.utils import get_user_by_email
@@ -140,6 +141,41 @@ class TestEvent(IntegrationTestCase):
 
 			self.assertEqual(event.event_participants[0].email, user.email)
 			self.assertIsNone(event.event_participants[1].email)
+
+	def test_event_keeps_its_google_calendar_after_a_reconnect(self):
+		calendar, event = self.make_event_in_google_calendar()
+		calendar.db_set("google_calendar_id", "new-calendar")
+		event.save()
+
+		self.assertEqual(event.google_calendar_id, "old-calendar")
+
+	def test_pull_follows_an_event_moved_to_the_new_google_calendar(self):
+		calendar, event = self.make_event_in_google_calendar()
+		calendar.db_set("google_calendar_id", "new-calendar")
+		date = {"date": "2026-01-05"}
+		update_event_in_calendar(
+			calendar, {"id": "synced-event", "summary": event.subject, "start": date, "end": date}
+		)
+
+		self.assertEqual(event.reload().google_calendar_id, "new-calendar")
+
+	def make_event_in_google_calendar(self):
+		frappe.set_user("test@example.com")
+		calendar = frappe.new_doc(
+			"Google Calendar",
+			calendar_name="_Test Reconnect",
+			user=frappe.session.user,
+			google_calendar_id="old-calendar",
+		)
+		calendar.db_insert()
+		event = frappe.new_doc(
+			"Event",
+			subject="_Test Reconnect",
+			starts_on="2026-01-05 10:00:00",
+			google_calendar=calendar.name,
+			google_calendar_event_id="synced-event",
+		).insert()
+		return calendar, event
 
 	def test_get_events_for_different_timezone(self):
 		frappe.set_user("Administrator")
