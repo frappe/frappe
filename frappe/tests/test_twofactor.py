@@ -1,6 +1,7 @@
 # Copyright (c) 2017, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import time
+from unittest.mock import patch
 
 import pyotp
 
@@ -141,6 +142,18 @@ class TestTwoFactor(FrappeTestCase):
 		self.assertFalse(
 			frappe.qb.from_(sessions).select(sessions.sid).where(sessions.sid == "otp-reset-sid").run()
 		)
+
+	def test_code_step_finishes_only_for_its_user(self):
+		authenticate_for_2factor(self.user)
+		tmp_id = frappe.local.response["tmp_id"]
+		frappe.cache.set_value(tmp_id + "_usr", "other@example.com", expires_in_sec=60)
+		tracker = get_login_attempt_tracker(self.user)
+		self.addCleanup(tracker.add_success_attempt)
+		with patch("pyotp.TOTP.verify", return_value=False) as verify:
+			with self.assertRaises(frappe.AuthenticationError):
+				confirm_otp_token(self.login_manager, otp="wrong-code", tmp_id=tmp_id)
+			verify.assert_not_called()
+		self.assertEqual(tracker.login_failed_count, 1)
 
 	def test_confirm_otp_token(self):
 		"""Ensure otp is confirmed"""
