@@ -843,7 +843,7 @@ def get_attendees(doc):
 		p_email = participant.get("email")
 		if p_email and p_email != owner:
 			attendees.append({"email": p_email})
-		else:
+		elif not p_email:
 			email_not_found.append({"dt": participant.reference_doctype, "dn": participant.reference_docname})
 
 	if email_not_found:
