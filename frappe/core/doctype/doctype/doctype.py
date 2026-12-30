@@ -1350,7 +1350,10 @@ def validate_series(dt, autoname=None, name=None):
 
 
 def validate_naming_expression(dt, autoname, name):
-	if not autoname or "#" in autoname or dt.get("istable") or dt.get("issingle") or is_system_change():
+	if not autoname or "#" in autoname or is_system_change():
+		return
+
+	if cint(dt.get("istable")) or cint(dt.get("issingle")):
 		return
 
 	lowered = autoname.lower()
