@@ -69,7 +69,9 @@ frappe.ui.form.on("Custom Field", {
 						});
 
 						if (frm.is_new() && !fieldnames.includes(insert_after)) {
-							frm.set_value("insert_after", fieldnames.at(-1));
+							// the Connections tab stays last
+							const last_field = r.message.findLast((df) => !df.show_dashboard);
+							frm.set_value("insert_after", last_field?.value);
 						} else if (insert_after && !fieldnames.includes(insert_after)) {
 							frm.set_value("insert_after", "");
 						}
