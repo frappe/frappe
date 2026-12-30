@@ -247,7 +247,7 @@ class CustomField(Document):
 				frappe.db.updatedb(self.dt)
 			except Exception:
 				previous = self.get_doc_before_save()
-				put_back_custom_fields(self.dt, {self.name: previous and previous.get_valid_dict()})
+				put_back_custom_fields([self.dt], {self.name: previous and previous.get_valid_dict()})
 				raise
 
 	def on_trash(self):
@@ -418,7 +418,7 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 			except Exception:
 				# the DocTypes that are already updated keep their fields
 				put_back_custom_fields(
-					doctype,
+					doctypes_to_update,
 					{name: row for name, (dt, row) in saved_fields.items() if dt in doctypes_to_update},
 				)
 				raise
@@ -490,7 +490,7 @@ def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fie
 	)
 
 
-def put_back_custom_fields(doctype, fields):
+def put_back_custom_fields(doctypes, fields):
 	if frappe.db.transaction_writes:
 		# refused before the table was altered, so nothing is committed yet
 		return
@@ -502,7 +502,8 @@ def put_back_custom_fields(doctype, fields):
 			frappe.db.set_value("Custom Field", name, previous, update_modified=False)
 		else:
 			frappe.db.delete("Custom Field", name)
-	frappe.clear_cache(doctype=doctype)
+	for doctype in doctypes:
+		frappe.clear_cache(doctype=doctype)
 	frappe.db.commit()  # nosemgrep
 
 
