@@ -1,6 +1,5 @@
 import os
 from io import BytesIO
-from urllib.parse import urlparse
 
 from PyPDF2 import PdfWriter
 
@@ -147,8 +146,6 @@ def report_to_pdf(html, orientation="Landscape"):
 		html,
 		{
 			"orientation": orientation,
-			"proxy": "http://0.0.0.0:0",
-			"bypass-proxy-for": urlparse(frappe.utils.get_url(allow_header_override=False)).hostname,
 			"load-error-handling": "ignore",
 		},
 	)
