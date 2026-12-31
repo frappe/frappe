@@ -93,6 +93,8 @@ export function create_layout(fields) {
 		}
 	}
 
+	if (!layout.tabs.length) set_tab();
+
 	return layout;
 }
 
