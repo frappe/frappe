@@ -14,7 +14,7 @@ from frappe.integrations.doctype.connected_app.connected_app import (
 	delete_token_cache,
 	has_token,
 )
-from frappe.integrations.frappe_providers import email_oauth
+from frappe.integrations.frappe_providers import email_oauth, oauth_relay
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import (
@@ -78,7 +78,7 @@ class TestInitiateMailboxConnect(IntegrationTestCase):
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
 		self.pilot: MagicMock = self.enterContext(
-			patch.object(email_oauth.PilotClient, "post", return_value=LINK)
+			patch.object(oauth_relay.PilotClient, "post", return_value=LINK)
 		)
 		set_request(method="POST", base_url="http://hd.localhost:8000")
 
@@ -267,10 +267,10 @@ class TestOneClickServices(IntegrationTestCase):
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
 		self.pilot: MagicMock = self.enterContext(
-			patch.object(email_oauth.PilotClient, "post", return_value={"microsoft": None, "zoho": None})
+			patch.object(oauth_relay.PilotClient, "post", return_value={"microsoft": None, "zoho": None})
 		)
-		email_oauth.get_active_providers.clear_cache()
-		self.addCleanup(email_oauth.get_active_providers.clear_cache)
+		oauth_relay.clear_active_providers()
+		self.addCleanup(oauth_relay.clear_active_providers)
 
 	def test_lists_the_services_frappe_cloud_has_turned_on_and_this_site_knows(self) -> None:
 		self.assertEqual(
@@ -344,7 +344,7 @@ class TestCallback(IntegrationTestCase):
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
 		self.pilot: MagicMock = self.enterContext(
-			patch.object(email_oauth.PilotClient, "post", return_value=token("one@email-oauth.example.com"))
+			patch.object(oauth_relay.PilotClient, "post", return_value=token("one@email-oauth.example.com"))
 		)
 		set_request(method="GET", base_url="http://hd.localhost:8000")
 		self.addCleanup(self.delete_mailboxes)
@@ -915,7 +915,7 @@ class TestRefresh(IntegrationTestCase):
 		self.enterContext(self.set_user(self.user))
 		self.enterContext(patch.dict(frappe.conf, V2))
 		self.pilot: MagicMock = self.enterContext(
-			patch.object(email_oauth.PilotClient, "post", return_value=token("one@email-oauth.example.com"))
+			patch.object(oauth_relay.PilotClient, "post", return_value=token("one@email-oauth.example.com"))
 		)
 
 	def expired_app(self, token_uri: str, client_secret: str | None = None) -> ConnectedApp:

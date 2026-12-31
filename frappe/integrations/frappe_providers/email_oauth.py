@@ -1,30 +1,23 @@
 """Connect a mailbox in one click on Frappe Cloud.
 
-Central (central.api.email_oauth) holds each provider's app and its secret; this site reaches it
-through its own Pilot, and keeps the PKCE verifier and, after the callback, the tokens.
+The sign-in goes through Frappe Cloud (oauth_relay); this module adds the mailbox setup.
 """
 
-import secrets
 from typing import Literal
 from urllib.parse import urlencode, urlparse
 
 import jwt
-from oauthlib.oauth2 import WebApplicationClient
 
 import frappe
 from frappe import _
 from frappe.email.doctype.email_account.email_account import EmailAccount
-from frappe.integrations.frappe_providers.cloud_settings import PilotClient, is_v2_site
+from frappe.integrations.frappe_providers import oauth_relay
+from frappe.integrations.frappe_providers.cloud_settings import is_v2_site
+from frappe.integrations.frappe_providers.oauth_relay import FRAPPE_CLOUD_RELAY, OAuthRelay
 from frappe.integrations.utils import make_get_request
-from frappe.utils.caching import redis_cache
-from frappe.utils.data import get_host_name_from_request
 from frappe.www.login import sanitize_redirect
 
-NOTE_TTL = 10 * 60
 CALLBACK_PATH = "/api/method/frappe.integrations.frappe_providers.email_oauth.callback"
-# Token URI of a mailbox connected here is this + its provider key; Connected App refreshes it
-# through relay_refresh
-FRAPPE_CLOUD_RELAY = "frappe-cloud-relay:"
 DEFAULT_LANDING = "/desk/email-account"
 # ONE_CLICK_PROVIDERS' keys; a relay app's Token URI ends in one
 Provider = Literal["microsoft", "google", "yahoo", "yandex"]
@@ -89,8 +82,6 @@ def get_one_click_services() -> dict[str, dict]:
 		frappe.clear_last_message()
 		frappe.log_error("Couldn't get the one-click email providers from Frappe Cloud")
 		return {}
-	if isinstance(active, list):  # Central before it sent client IDs
-		active = dict.fromkeys(active)
 	return {
 		config["service"]: {"label": config["label"], "client_id": active[provider]}
 		for provider, config in ONE_CLICK_PROVIDERS.items()
@@ -98,11 +89,10 @@ def get_one_click_services() -> dict[str, dict]:
 	}
 
 
-@redis_cache(ttl=10 * 60)
 def get_active_providers() -> dict[str, str | None]:
-	"""The providers Frappe Cloud has turned on, with Google's client ID; Central is asked at most
-	every 10 minutes."""
-	return call_central_method("get_active_providers")
+	"""The mail providers Frappe Cloud has turned on, with Google's client ID; Central is asked at
+	most every 10 minutes."""
+	return oauth_relay.get_active_providers(oauth_relay.EMAIL_API)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -141,18 +131,14 @@ def initiate_mailbox_connect(
 		if not provider or not is_v2_site():
 			return None
 
-	client = WebApplicationClient(None)
-	verifier = client.create_code_verifier(64)
-	state = secrets.token_urlsafe(16)
+	context = {
+		"redirect_to": redirect_to,
+		"target_doctype": target_doctype,
+		"email_account": email_account,
+		"email": email,
+	}
 	try:
-		link = call_central_method(
-			"start",
-			provider=provider,
-			state=state,
-			code_challenge=client.create_code_challenge(verifier, "S256"),
-			return_url=get_host_name_from_request() + CALLBACK_PATH,
-			**({"login_hint": login_hint} if login_hint else {}),
-		)
+		return OAuthRelay(provider).start(CALLBACK_PATH, context, login_hint=login_hint)
 	except frappe.ValidationError as e:
 		if str(e) != "provider_unavailable":  # Central's code for a provider it has turned off
 			raise
@@ -162,40 +148,6 @@ def initiate_mailbox_connect(
 		frappe.throw(
 			_("{0} sign-in isn't available right now").format(ONE_CLICK_PROVIDERS[provider]["label"])
 		)
-	frappe.cache.set_value(
-		f"pkce_verifier:{state}",
-		{
-			"user": frappe.session.user,
-			"verifier": verifier,
-			"provider": provider,
-			"client_id": link["client_id"],
-			"authorization_uri": link["authorize_url"].split("?")[0],
-			"scopes": link["scopes"],
-			"redirect_to": redirect_to,
-			"target_doctype": target_doctype,
-			"email_account": email_account,
-			"email": email,
-		},
-		expires_in_sec=NOTE_TTL,
-	)
-	return link["authorize_url"]
-
-
-def relay_refresh(app, token_cache) -> dict:
-	"""Refresh for a Connected App whose Token URI starts with FRAPPE_CLOUD_RELAY; Central adds the secret."""
-	return call_central_method(
-		"relay_token",
-		provider=app.token_uri.removeprefix(FRAPPE_CLOUD_RELAY),
-		grant_type="refresh_token",
-		refresh_token=token_cache.get_password("refresh_token"),
-		scope=" ".join(app.get_scopes()),
-	)
-
-
-def call_central_method(method: str, **data) -> dict:
-	"""Call Central's central.api.email_oauth.<method> through this site's Pilot."""
-	client = PilotClient()
-	return client.post(client.site_path(f"central/central.api.email_oauth.{method}"), data)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
@@ -213,10 +165,9 @@ def callback(
 	if frappe.session.user == "Guest":
 		return redirect("/login?" + urlencode({"redirect-to": frappe.request.url}))
 
-	note = frappe.cache.get_value(f"pkce_verifier:{state}")
-	if not note or note["user"] != frappe.session.user:
+	note = oauth_relay.take_note(state)
+	if not note:
 		return land(DEFAULT_LANDING, "expired")
-	frappe.cache.delete_value(f"pkce_verifier:{state}")
 	account_name = note.get("email_account")
 	account_email = account_name and frappe.db.get_value("Email Account", account_name, "email_id")
 
@@ -258,13 +209,7 @@ def connect_mailbox(
 
 	provider = note["provider"]
 	try:
-		token = call_central_method(
-			"relay_token",
-			provider=provider,
-			grant_type="authorization_code",
-			code=code,
-			code_verifier=note["verifier"],
-		)
+		token = OAuthRelay(provider).exchange_code(note, code)
 	except frappe.ValidationError as e:
 		if str(e) != "invalid_grant":  # Central passes on the provider's error code as the message
 			raise
