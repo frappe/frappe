@@ -384,7 +384,10 @@ frappe.ui.Filter = class {
 		if (Array.isArray(value)) {
 			this._filter_value_set = this.field.set_value(value);
 		} else if (value !== undefined && value !== null) {
-			const field_value = typeof value === "number" ? value : String(value).trim();
+			const field_value =
+				typeof value === "number" && frappe.model.is_numeric_field(this.field.df)
+					? value
+					: String(value).trim();
 			this._filter_value_set = this.field.set_value(field_value);
 		}
 		return this._filter_value_set;
