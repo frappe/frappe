@@ -1,7 +1,6 @@
 # Copyright (c) 2021, Frappe Technologies and contributors
 # License: MIT. See LICENSE
 
-import json
 from datetime import datetime, timedelta
 from random import randint
 
@@ -148,14 +147,6 @@ class ScheduledJobType(Document):
 
 	def on_trash(self):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": self.name})
-
-
-@frappe.whitelist()
-def execute_event(doc: str):
-	frappe.only_for("System Manager")
-	doc = json.loads(doc)
-	frappe.get_doc("Scheduled Job Type", doc.get("name")).enqueue(force=True)
-	return doc
 
 
 def run_scheduled_job(job_type: str):

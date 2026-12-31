@@ -1,6 +1,7 @@
 # Copyright (c) 2017, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import time
+from unittest.mock import patch
 
 import pyotp
 
@@ -61,7 +62,7 @@ class TestTwoFactor(FrappeTestCase):
 		self.assertTrue(verification_obj)
 		self.assertTrue(tmp_id)
 		for k in ["_usr", "_pwd", "_otp_secret"]:
-			self.assertTrue(frappe.cache().get(f"{tmp_id}{k}"), f"{k} not available")
+			self.assertTrue(frappe.cache().get_value(f"{tmp_id}{k}", expires=True), f"{k} not available")
 
 	def test_two_factor_is_enabled(self):
 		"""
@@ -113,6 +114,25 @@ class TestTwoFactor(FrappeTestCase):
 		"""OTP secret should be set for user."""
 		self.assertTrue(get_otpsecret_for_(self.user))
 		self.assertTrue(get_default(self.user + "_otpsecret"))
+
+	def test_code_step_finishes_only_for_its_user(self):
+		authenticate_for_2factor(self.user)
+		tmp_id = frappe.local.response["tmp_id"]
+		frappe.cache().set_value(tmp_id + "_usr", "other@example.com", expires_in_sec=60)
+		tracker = get_login_attempt_tracker(self.user)
+		self.addCleanup(tracker.add_success_attempt)
+		with patch("pyotp.TOTP.verify", return_value=False) as verify:
+			with self.assertRaises(frappe.AuthenticationError):
+				confirm_otp_token(self.login_manager, otp="wrong-code", tmp_id=tmp_id)
+			verify.assert_not_called()
+		self.assertEqual(tracker.login_failed_count, 1)
+
+	def test_code_step_without_its_user_is_expired(self):
+		authenticate_for_2factor(self.user)
+		tmp_id = frappe.local.response["tmp_id"]
+		frappe.cache().delete_value(tmp_id + "_usr")
+		with self.assertRaises(ExpiredLoginException):
+			confirm_otp_token(self.login_manager, otp="wrong-code", tmp_id=tmp_id)
 
 	def test_confirm_otp_token(self):
 		"""Ensure otp is confirmed"""
