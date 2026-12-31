@@ -39,14 +39,7 @@ const {
 let main = ref(null);
 onClickOutside(main, loose_focus);
 
-// cmd/ctrl + s to save the form
-const { meta_s, ctrl_s, Backspace, meta_backspace, ctrl_backspace } = useMagicKeys();
-whenever(
-	() => meta_s.value || ctrl_s.value,
-	() => {
-		store.save_changes();
-	}
-);
+const { Backspace, meta_backspace, ctrl_backspace } = useMagicKeys();
 
 const activeElement = useActiveElement();
 const notUsingInput = computed(
@@ -129,8 +122,6 @@ onConnect((edge) => {
 			action: "",
 			allowed: "All",
 			allow_self_approval: 1,
-			from: source_node.data.state,
-			to: target_node.data.state,
 			from_id: source_node.id,
 			to_id: target_node.id,
 		},

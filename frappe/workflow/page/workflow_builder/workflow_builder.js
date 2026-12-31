@@ -20,6 +20,7 @@ function load_workflow_builder(wrapper) {
 	let route = frappe.get_route();
 	let $parent = $(wrapper).find(".layout-main-section");
 	$parent.empty();
+	wrapper.save_action = null;
 
 	if (route.length > 1) {
 		frappe.require("workflow_builder.bundle.js").then(() => {
@@ -28,6 +29,7 @@ function load_workflow_builder(wrapper) {
 				page: wrapper.page,
 				workflow: route[1],
 			});
+			wrapper.save_action = () => frappe.workflow_builder.store.save_changes();
 		});
 	} else {
 		let d = new frappe.ui.Dialog({
