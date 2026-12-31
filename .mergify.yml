@@ -6,6 +6,8 @@ pull_request_rules:
               - author!=surajshetty3416
               - author!=deepeshgarg007
               - author!=ankush
+              - author!=iamejaaz
+              - author!=ruchamahabal
               - author!=github-actions[bot]
               - author!=mergify[bot]
           - or:
