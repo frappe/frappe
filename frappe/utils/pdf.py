@@ -11,7 +11,9 @@ from urllib.parse import parse_qs, urlparse
 
 import cssutils
 import pdfkit
+import pdfkit.api
 from bs4 import BeautifulSoup
+from pdfkit.pdfkit import PDFKit as OriginalPDFKit
 from PyPDF2 import PdfReader, PdfWriter
 
 import frappe
@@ -28,11 +30,35 @@ PDF_CONTENT_ERRORS = [
 ]
 
 
+class FrappePDFKit(OriginalPDFKit):
+	def _find_options_in_meta(self, content):
+		"""Only options passed explicitly are used, never those in the HTML meta tags."""
+		return {}
+
+	@staticmethod
+	def handle_error(exit_code, stderr):
+		if exit_code == 1 and "due to network error" in stderr:
+			return
+		OriginalPDFKit.handle_error(exit_code, stderr)
+
+
+pdfkit.PDFKit = FrappePDFKit
+pdfkit.pdfkit.PDFKit = FrappePDFKit
+pdfkit.api.PDFKit = FrappePDFKit
+
+
 def get_pdf(html, options=None, output: PdfWriter | None = None):
 	html = scrub_urls(html)
 	html, options = prepare_options(html, options)
 
-	options.update({"disable-javascript": "", "disable-local-file-access": ""})
+	options.update(
+		{
+			"disable-javascript": "",
+			"disable-local-file-access": "",
+			"proxy": "http://0.0.0.0:0",
+			"bypass-proxy-for": _pdf_bypass_proxy_hosts(),
+		}
+	)
 
 	filedata = ""
 	if LooseVersion(get_wkhtmltopdf_version()) > LooseVersion("0.12.3"):
@@ -86,6 +112,23 @@ def get_file_data_from_writer(writer_obj):
 
 	# Read up to size bytes from the object and return them
 	return stream.read()
+
+
+def _pdf_bypass_proxy_hosts() -> list[str]:
+	"""Hosts wkhtmltopdf may fetch from: the site's own host and its `domains` in site config."""
+	hosts = {_hostname(frappe.utils.get_url(allow_header_override=False))}
+	hosts.update(
+		_hostname(domain["domain"] if isinstance(domain, dict) else domain)
+		for domain in (frappe.conf.domains or [])
+	)
+	hosts.discard(None)
+	return sorted(hosts)
+
+
+def _hostname(value: str) -> str | None:
+	if "://" not in value:
+		value = "//" + value
+	return urlparse(value).hostname
 
 
 def prepare_options(html, options):
@@ -199,7 +242,7 @@ def get_print_format_styles(soup: BeautifulSoup) -> list[cssutils.css.Property]:
 		stylesheet += cstr(style_tag.string)
 
 	# Use css parser to tokenize the classes and their styles
-	parsed_sheet = cssutils.parseString(stylesheet)
+	parsed_sheet = cssutils.CSSParser(fetcher=lambda url: (None, "")).parseString(stylesheet)
 
 	# Get all styles that are only for .print-format
 	valid_styles = []
