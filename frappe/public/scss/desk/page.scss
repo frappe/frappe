@@ -67,6 +67,10 @@
 		margin-left: var(--margin-sm, 8px);
 	}
 
+	.primary-action > .es-button__label {
+		pointer-events: none;
+	}
+
 	// below md, a button whose label is breakpoint-hidden (hidden-xs) with no
 	// short-label swap (hidden-lg) is icon-only — square it like an icon
 	// button instead of leaving a lone icon with text padding
