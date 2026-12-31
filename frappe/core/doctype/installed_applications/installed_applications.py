@@ -179,34 +179,3 @@ def get_setup_wizard_not_required_apps():
 	"""Get list of apps that do not require setup wizard"""
 	apps: InstalledApplications = frappe.client_cache.get_doc("Installed Applications")
 	return [a.app_name for a in apps.installed_applications if not a.has_setup_wizard]
-
-
-@frappe.request_cache
-def get_apps_with_incomplete_dependencies(current_app):
-	"""Get apps with incomplete dependencies."""
-	dependent_apps = ["frappe"]
-
-	if apps := frappe.get_hooks("required_apps", app_name=current_app):
-		dependent_apps.extend(apps)
-
-	parsed_apps = []
-	for apps in dependent_apps:
-		apps = apps.split("/")
-		parsed_apps.extend(apps)
-
-	pending_apps = get_setup_wizard_pending_apps(parsed_apps)
-
-	return pending_apps
-
-
-def get_setup_wizard_pending_apps(apps=None):
-	"""Get list of apps that have completed setup wizard"""
-
-	apps: InstalledApplications = frappe.client_cache.get_doc("Installed Applications")
-	pending_apps = [
-		a.app_name for a in apps.installed_applications if a.has_setup_wizard and not a.is_setup_complete
-	]
-	if apps:
-		pending_apps = [a for a in pending_apps if a in apps]
-
-	return pending_apps
