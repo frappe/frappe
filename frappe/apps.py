@@ -9,7 +9,6 @@ import orjson
 import frappe
 from frappe import _
 from frappe.core.doctype.installed_applications.installed_applications import (
-	get_apps_with_incomplete_dependencies,
 	get_setup_wizard_completed_apps,
 	get_setup_wizard_not_required_apps,
 )
@@ -134,27 +133,6 @@ def set_app_as_default(app_name: str):
 		frappe.db.set_value("User", frappe.session.user, "default_app", "")
 	else:
 		frappe.db.set_value("User", frappe.session.user, "default_app", app_name)
-
-
-@frappe.whitelist(methods=["GET", "POST"])
-def get_incomplete_setup_route(current_app: str, app_route: str):
-	pending_apps = get_apps_with_incomplete_dependencies(current_app)
-
-	if not pending_apps:
-		return app_route
-
-	for app in pending_apps:
-		if app == "frappe":
-			return "app"
-
-		app_details = frappe.get_hooks("add_to_apps_screen", app_name=app)
-		if not app_details:
-			continue
-
-		if route := app_details[0].get("route"):
-			return route
-
-	return app_route
 
 
 def get_all_apps(with_internal_apps=True, sites_path=None):
