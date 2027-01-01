@@ -367,6 +367,42 @@ class TestCustomizeForm(IntegrationTestCase):
 				d = self.get_fraction_value_form(length=length, precision=precision)
 				self.assertEqual(d.get_fields_losing_decimals(), expected)
 
+	def test_precision_change_resizes_decimal_column(self):
+		self.insert_currency_with_fraction_value("0.125")
+		self.customize_fraction_value(precision="2")
+
+		column_type = frappe.db.get_column_type("Currency", "smallest_currency_fraction_value")
+		self.assertIn("(30,2)", column_type)
+
+	def test_decimal_precision_of_virtual_doctype(self):
+		d = self.get_customize_form("RQ Worker")
+		d.getone("fields", {"fieldname": "utilization_percent"}).update({"length": 30, "precision": "2"})
+
+		self.assertEqual(d.get_fields_losing_decimals(), [])
+		d.validate_resized_decimal_fields()
+
+	def test_reduce_custom_field_length_below_stored_value(self):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite does not enforce decimal length")
+
+		field = frappe.get_doc(
+			doctype="Custom Field", dt="Currency", label="Length Test", fieldtype="Currency", length=30
+		).insert()
+		self.addCleanup(drop_columns, "Currency", field.fieldname)
+		self.addCleanup(field.delete)
+		frappe.get_doc(doctype="Currency", currency_name="Length Test").insert()
+		frappe.db.set_value("Currency", "Length Test", field.fieldname, "123456789012345.5")
+
+		field.length = 0
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be reduced"):
+			field.save()
+
+		frappe.db.set_value("Currency", "Length Test", field.fieldname, "999999999999.5")
+		field.reload()
+		field.length = 21
+		field.save()
+		self.assertIn("(21,9)", frappe.db.get_column_type("Currency", field.fieldname))
+
 	def get_fraction_value_form(self, **properties):
 		d = self.get_customize_form("Currency")
 		d.getone("fields", {"fieldname": "smallest_currency_fraction_value"}).update(properties)

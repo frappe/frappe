@@ -19,17 +19,18 @@ from frappe.core.doctype.doctype.doctype import (
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
+	validate_decimal_values,
 	validate_fields_for_doctype,
 	validate_series,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
-from frappe.database.schema import CONFIGURABLE_DECIMAL_TYPES, get_decimal_size
+from frappe.database.schema import CONFIGURABLE_DECIMAL_TYPES, get_decimal_size_change
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
 from frappe.model.meta import trim_table
-from frappe.query_builder.functions import Abs, Round
+from frappe.query_builder.functions import Round
 from frappe.utils import cint
 
 
@@ -251,7 +252,7 @@ class CustomizeForm(Document):
 		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
-		self.validate_decimal_values()
+		self.validate_resized_decimal_fields()
 		self.update_custom_fields()
 		self.set_property_setters()
 		self.set_name_translation()
@@ -655,47 +656,18 @@ class CustomizeForm(Document):
 
 		self.flags.update_db = True
 
-	def get_decimal_size_changes(self):
-		if frappe.db.db_type == "sqlite":
-			return []
-
+	def get_resized_decimal_fields(self):
 		meta = frappe.get_meta(self.doc_type)
-		changes = []
-		for df in self.fields:
-			old_df = meta.get_field(df.fieldname)
-			if (
-				not old_df
-				or old_df.is_virtual
-				or df.is_virtual
-				or not {df.fieldtype, old_df.fieldtype} <= set(CONFIGURABLE_DECIMAL_TYPES)
-			):
-				continue
+		return [
+			(df, old_df)
+			for df in self.fields
+			if (old_df := meta.get_field(df.fieldname)) and get_decimal_size_change(self.doc_type, df, old_df)
+		]
 
-			old_size, new_size = get_decimal_size(old_df), get_decimal_size(df)
-			if old_size != new_size:
-				changes.append((df, old_size, new_size))
-
-		return changes
-
-	def validate_decimal_values(self):
-		table = frappe.qb.DocType(self.doc_type)
-		for df, (old_digits, _old_scale), (digits, scale) in self.get_decimal_size_changes():
-			if digits >= old_digits:
-				continue
-
-			too_large = Abs(Round(table[df.fieldname], scale)) >= 10**digits
-			names = frappe.qb.from_(table).select(table.name).where(too_large).limit(5).run(pluck=True)
-			if names:
-				frappe.throw(
-					_(
-						"Length of {0} cannot be reduced. It would allow only {1} digits before the decimal point, and these records have larger values: {2}"
-					).format(
-						frappe.bold(_(df.label) or df.fieldname),
-						digits,
-						", ".join(frappe.utils.get_link_to_form(self.doc_type, name) for name in names),
-					),
-					title=_("Value Too Large"),
-				)
+	def validate_resized_decimal_fields(self):
+		for df, old_df in self.get_resized_decimal_fields():
+			validate_decimal_values(self.doc_type, df, old_df)
+			self.flags.update_db = True
 
 	@frappe.whitelist(methods=["POST"])
 	def get_fields_losing_decimals(self) -> list[str]:
@@ -704,7 +676,8 @@ class CustomizeForm(Document):
 
 		table = frappe.qb.DocType(self.doc_type)
 		labels = []
-		for df, (_old_digits, old_scale), (_digits, scale) in self.get_decimal_size_changes():
+		for df, old_df in self.get_resized_decimal_fields():
+			(_old_digits, old_scale), (_digits, scale) = get_decimal_size_change(self.doc_type, df, old_df)
 			if scale >= old_scale:
 				continue
 

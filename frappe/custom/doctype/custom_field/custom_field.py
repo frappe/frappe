@@ -178,7 +178,11 @@ class CustomField(Document):
 
 	def validate(self):
 		# these imports have been added to avoid cyclical import, should fix in future
-		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, validate_decimal_length
+		from frappe.core.doctype.doctype.doctype import (
+			check_fieldname_conflicts,
+			validate_decimal_length,
+			validate_decimal_values,
+		)
 		from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 
 		# don't always get meta to improve performance
@@ -227,6 +231,8 @@ class CustomField(Document):
 
 		check_fieldname_conflicts(self)
 		validate_decimal_length(self, self.get_doc_before_save())
+		if old_field := self.get_doc_before_save():
+			validate_decimal_values(self.dt, self, old_field)
 
 	def on_update(self):
 		# validate field

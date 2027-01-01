@@ -503,8 +503,28 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 
 def get_decimal_size(df) -> tuple[int, int]:
 	definition = get_definition(df.fieldtype, precision=df.precision, length=df.length)
-	width, scale = map(int, DECIMAL_SIZE_PATTERN.search(definition).groups())
-	return width - scale, scale
+	width, scale = DECIMAL_SIZE_PATTERN.search(definition).groups()
+	return cint(width) - cint(scale), cint(scale)
+
+
+def get_decimal_size_change(doctype, df, old_df) -> tuple[tuple[int, int], tuple[int, int]] | None:
+	if (
+		frappe.db.db_type == "sqlite"
+		or df.is_virtual
+		or old_df.is_virtual
+		or not {df.fieldtype, old_df.fieldtype} <= set(CONFIGURABLE_DECIMAL_TYPES)
+	):
+		return None
+
+	old_size, new_size = get_decimal_size(old_df), get_decimal_size(df)
+	if old_size == new_size:
+		return None
+
+	meta = frappe.get_meta(doctype)
+	if meta.issingle or meta.is_virtual:
+		return None
+
+	return old_size, new_size
 
 
 def add_column(doctype, column_name, fieldtype, precision=None, length=None, default=None, not_null=False):
