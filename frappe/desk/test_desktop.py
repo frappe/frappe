@@ -87,10 +87,14 @@ class TestWorkspaceWithMissingTargets(IntegrationTestCase):
 			]
 		)
 
-		with self.set_user(self.USER):
-			[card] = self.get_items("cards")
-			[link] = card["links"]
-			self.assertEqual(link.incomplete_dependencies, [self.MISSING])
+		# deleting a DocType keeps its table, so its rows can still be counted
+		self.addCleanup(frappe.cache.delete_value, "information_schema:counts")
+		for count in (0, 1):
+			frappe.cache.set_value("information_schema:counts", {self.MISSING: count})
+			with self.subTest(count=count), self.set_user(self.USER):
+				[card] = self.get_items("cards")
+				[link] = card["links"]
+				self.assertEqual(link.incomplete_dependencies, [self.MISSING])
 
 	def test_missing_widget_keeps_the_other_widgets(self):
 		chart = frappe.get_doc(
