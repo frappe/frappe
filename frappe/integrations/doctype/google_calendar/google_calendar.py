@@ -494,7 +494,7 @@ def insert_event_in_google_calendar(doc, method=None):
 		event = (
 			google_calendar.events()
 			.insert(
-				calendarId=doc.google_calendar_id,
+				calendarId=account.google_calendar_id,
 				body=event,
 				conferenceDataVersion=conference_data_version,
 				sendUpdates="all",
@@ -505,7 +505,11 @@ def insert_event_in_google_calendar(doc, method=None):
 		frappe.db.set_value(
 			"Event",
 			doc.name,
-			{"google_calendar_event_id": event.get("id"), "google_meet_link": event.get("hangoutLink")},
+			{
+				"google_calendar_id": account.google_calendar_id,
+				"google_calendar_event_id": event.get("id"),
+				"google_meet_link": event.get("hangoutLink"),
+			},
 			update_modified=False,
 		)
 
