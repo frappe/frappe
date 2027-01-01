@@ -247,7 +247,7 @@ class AttachmentPreview {
 		}
 
 		this.current_attachment_preview_type = preview_type;
-		const preview_request_id = this.next_preview_request();
+		this.next_preview_request();
 		// a resize lasts while the preview stays open
 		if (!this.frm.page.wrapper.hasClass("attachment-preview-open")) {
 			this.set_preview_width(PREVIEW_WIDTH.default);
