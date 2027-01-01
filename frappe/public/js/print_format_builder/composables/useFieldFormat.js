@@ -21,7 +21,7 @@ export function useFieldFormat(props, store, preview_doc) {
 				{ only_value: true },
 				preview_doc.value
 			);
-			if (typeof formatted === "string" && formatted.includes("<")) {
+			if (typeof formatted === "string" && /[<&]/.test(formatted)) {
 				return frappe.utils.html2text(formatted) || String(raw);
 			}
 			return formatted;
@@ -133,7 +133,7 @@ export function useFieldFormat(props, store, preview_doc) {
 		if (HTML_CONTENT_FIELDTYPES.has(col.fieldtype)) return sanitize_html(raw);
 		try {
 			const formatted = frappe.format(raw, col, { only_value: true }, row);
-			if (typeof formatted === "string" && formatted.includes("<")) {
+			if (typeof formatted === "string" && /[<&]/.test(formatted)) {
 				return frappe.utils.html2text(formatted) || String(raw);
 			}
 			return formatted;

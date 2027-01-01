@@ -104,7 +104,7 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 					item._image_url
 			  )}" alt="${escaped_title}">`
 			: `<span class="placeholder-text">
-				${frappe.get_abbr(title)}
+				${frappe.utils.escape_html(frappe.get_abbr(title))}
 			</span>`;
 
 		let details = this.item_details_html(item);
@@ -143,7 +143,7 @@ frappe.views.ImageView = class ImageView extends frappe.views.ListView {
 						<span class="ellipsis" title="${escaped_title}">
 							<a class="ellipsis" href="${this.get_form_link(item)}"
 								title="${escaped_title}" data-doctype="${this.doctype}" data-name="${escaped_name}">
-								${title}
+								${escaped_title}
 							</a>
 						</span>
 					</div>
