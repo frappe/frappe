@@ -14,7 +14,7 @@ from frappe import _
 from frappe.printing.fieldtypes import CONTENT_FIELDTYPES
 from frappe.printing.layout import iter_fields, iter_layout_columns, iter_zones, zone_repeats, zone_show_on
 from frappe.utils.data import cint, cstr, flt
-from frappe.utils.jinja_globals import is_rtl
+from frappe.utils.jinja_globals import escape_unfinished_tags, is_rtl
 from frappe.utils.print_utils import run_after_print
 
 ZONE_PAGE_CLASSES = {
@@ -299,7 +299,7 @@ def get_formatted_field_values(doctype: str, name: str) -> dict:
 			if df.fieldtype in table_fields or not has_access(d, df):
 				continue
 			try:
-				out[df.fieldname] = d.get_formatted(df.fieldname)
+				out[df.fieldname] = escape_unfinished_tags(d.get_formatted(df.fieldname))
 			except Exception:
 				continue
 		return out
@@ -311,12 +311,12 @@ def get_formatted_field_values(doctype: str, name: str) -> dict:
 			child[df.fieldname] = [formatted_fields(row) for row in doc.get(df.fieldname) or []]
 			if df.fieldtype == "Table MultiSelect" and has_access(doc, df):
 				try:
-					values[df.fieldname] = doc.get_formatted(df.fieldname)
+					values[df.fieldname] = escape_unfinished_tags(doc.get_formatted(df.fieldname))
 				except Exception:
 					pass
 		elif has_access(doc, df):
 			try:
-				values[df.fieldname] = doc.get_formatted(df.fieldname)
+				values[df.fieldname] = escape_unfinished_tags(doc.get_formatted(df.fieldname))
 			except Exception:
 				continue
 	return {"values": values, "child": child}
