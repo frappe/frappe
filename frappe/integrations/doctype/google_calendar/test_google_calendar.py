@@ -4,7 +4,11 @@
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.integrations.doctype.google_calendar.google_calendar import GoogleCalendar, google_callback
+from frappe.integrations.doctype.google_calendar.google_calendar import (
+	GoogleCalendar,
+	google_callback,
+	sync,
+)
 from frappe.integrations.google_oauth import create_google_oauth_state
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
@@ -63,3 +67,27 @@ class TestGoogleCalendar(IntegrationTestCase):
 
 		self.assertEqual(service.events().insert.call_args.kwargs["calendarId"], "new-calendar")
 		self.assertEqual(frappe.db.get_value("Event", event.name, "google_calendar_id"), "new-calendar")
+
+	def test_scheduled_sync_continues_after_a_calendar_fails(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		for calendar_name in ("_Test Working", "_Test Failing"):
+			frappe.new_doc(
+				"Google Calendar",
+				calendar_name=calendar_name,
+				user=frappe.session.user,
+				refresh_token="token",
+			).db_insert()
+
+		def sync_events(g_calendar):
+			if g_calendar == "_Test Failing":
+				raise frappe.ValidationError
+			return f"{g_calendar} synced"
+
+		with (
+			self.change_settings("Google Settings", enable=1),
+			patch.object(frappe.db, "commit"),
+			patch.object(frappe.db, "rollback"),
+			patch(f"{sync.__module__}.sync_events_from_google_calendar", sync_events),
+		):
+			self.assertIn("_Test Working synced", sync())

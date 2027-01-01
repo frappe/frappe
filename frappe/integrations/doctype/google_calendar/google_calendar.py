@@ -223,13 +223,27 @@ def google_callback(code: str | None = None, state: str | None = None):
 @frappe.whitelist(methods=["POST"])
 def sync(g_calendar: str | None = None):
 	filters = {"enable": 1, "pull_from_google_calendar": 1}
-	user_messages = []
 
 	if g_calendar:
 		filters.update({"name": g_calendar})
+		calendars = frappe.get_list("Google Calendar", filters=filters, pluck="name")
+		return [sync_events_from_google_calendar(g) for g in calendars]
 
+	if not frappe.get_cached_doc("Google Settings").enable:
+		return []
+
+	user_messages = []
+	filters["refresh_token"] = ("is", "set")
 	for g in frappe.get_list("Google Calendar", filters=filters, pluck="name"):
-		user_messages.append(sync_events_from_google_calendar(g))
+		try:
+			user_messages.append(sync_events_from_google_calendar(g))
+			# keep this calendar's events when a later one rolls back
+			frappe.db.commit()
+		except Exception:
+			frappe.db.rollback()
+			frappe.log_error(
+				"Google Calendar sync failed", reference_doctype="Google Calendar", reference_name=g
+			)
 
 	return user_messages
 
