@@ -18,8 +18,17 @@ from frappe.email.email_body import (
 	inline_style_in_html,
 	replace_filename_with_cid,
 )
+<<<<<<< HEAD
 from frappe.email.receive import Email
 from frappe.tests.utils import FrappeTestCase
+=======
+from frappe.email.queue import get_unsubcribed_url
+from frappe.email.receive import Email, InboundMail
+from frappe.tests import IntegrationTestCase
+from frappe.utils import escape_html, get_url, set_request
+
+PNG_CONTENT = b"\x89PNG\r\n\x1a\n"
+>>>>>>> be1ae8b (fix(email): use the configured site url in view, unsubscribe and tracking links)
 
 
 class TestEmailBody(FrappeTestCase):
@@ -55,6 +64,23 @@ This is the text version of this email
 			.as_string()
 			.replace("\r\n", "\n")
 		)
+
+	@IntegrationTestCase.change_settings("System Settings", attach_view_link=1)
+	def test_mail_links_use_the_site_url(self):
+		user = frappe.get_doc("User", "Administrator")
+		mail = frappe.new_doc("Communication", reference_doctype="User", reference_name=user.name)
+		set_request(path="/", base_url="http://127.0.0.1")
+		self.addCleanup(delattr, frappe.local, "request")
+		site_url = get_url(allow_header_override=False)
+
+		self.assertIn(f'href="{site_url}/User/', mail.get_content(print_format="Standard"))
+		unsubscribe_url = get_unsubcribed_url("User", user.name, user.email, "/unsubscribe", None)
+		self.assertTrue(unsubscribe_url.startswith(f"{site_url}/unsubscribe?"))
+
+		queue = frappe.new_doc("Email Queue", email_read_tracker_url="/seen")
+		context = SendMailContext.__new__(SendMailContext)
+		context.queue_doc = queue
+		self.assertTrue(context.get_tracker_url(user.email).startswith(f"{site_url}/seen?"))
 
 	def test_prepare_message_returns_already_encoded_string(self):
 		uni_chr1 = chr(40960)
