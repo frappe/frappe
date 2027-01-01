@@ -391,7 +391,11 @@ def validate_request_address(ip: str):
 			raise BlockedRequest("Requests to internal network addresses are not permitted")
 
 		# Python reports NAT64 and IPv4-compatible addresses as global; check the embedded IPv4
-		if addr in ipaddress.ip_network("64:ff9b::/96") or addr in ipaddress.ip_network("::/96"):
+		if (
+			addr.ipv4_mapped
+			or addr in ipaddress.ip_network("64:ff9b::/96")
+			or addr in ipaddress.ip_network("::/96")
+		):
 			addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
 
 	if not addr.is_global:
