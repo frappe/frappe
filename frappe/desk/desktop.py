@@ -175,7 +175,7 @@ class Workspace(DeskViews):
 	def _doctype_contains_a_record(self, name):
 		exists = self.table_counts.get(name, False)
 
-		if not exists and frappe.db.exists(name):
+		if not exists and frappe.db.exists("DocType", name):
 			if not frappe.db.get_value("DocType", name, "issingle"):
 				exists = bool(frappe.get_all(name, limit=1))
 			else:
@@ -214,6 +214,13 @@ class Workspace(DeskViews):
 		item["label"] = _(item.label) if item.label else _(item.name)
 
 		return item
+
+	def _has_doc_permission(self, doctype, name):
+		try:
+			return frappe.has_permission(doctype, doc=name)
+		except DoesNotExistError:
+			frappe.clear_last_message()
+			return False
 
 	def is_custom_block_permitted(self, custom_block_name):
 		from frappe.utils import has_common
@@ -257,8 +264,10 @@ class Workspace(DeskViews):
 
 				# Check if user is allowed to view
 				if is_item_allowed(item.link_to, item.link_type, self):
-					prepared_item = self._prepare_item(item)
-					new_items.append(prepared_item)
+					try:
+						new_items.append(self._prepare_item(item))
+					except DoesNotExistError:
+						frappe.clear_last_message()
 
 			if new_items:
 				if isinstance(card, _dict):
@@ -278,7 +287,7 @@ class Workspace(DeskViews):
 			charts = self.doc.charts
 
 			for chart in charts:
-				if frappe.has_permission("Dashboard Chart", doc=chart.chart_name):
+				if self._has_doc_permission("Dashboard Chart", chart.chart_name):
 					# Translate label
 					chart.label = _(chart.label) if chart.label else _(chart.chart_name)
 					all_charts.append(chart)
@@ -336,7 +345,7 @@ class Workspace(DeskViews):
 		if frappe.has_permission("Number Card", throw=False):
 			number_cards = self.doc.number_cards
 			for number_card in number_cards:
-				if frappe.has_permission("Number Card", doc=number_card.number_card_name):
+				if self._has_doc_permission("Number Card", number_card.number_card_name):
 					# Translate label
 					number_card.label = (
 						_(number_card.label) if number_card.label else _(number_card.number_card_name)
@@ -352,7 +361,7 @@ class Workspace(DeskViews):
 			custom_blocks = self.doc.custom_blocks
 
 			for custom_block in custom_blocks:
-				if frappe.has_permission("Custom HTML Block", doc=custom_block.custom_block_name):
+				if self._has_doc_permission("Custom HTML Block", custom_block.custom_block_name):
 					if not self.is_custom_block_permitted(custom_block.custom_block_name):
 						continue
 
