@@ -170,7 +170,7 @@ def get_datetime(
 		return datetime_str
 
 	elif isinstance(datetime_str, (list, tuple)):
-		return datetime.datetime(datetime_str)
+		return datetime.datetime(*datetime_str)
 
 	elif isinstance(datetime_str, datetime.date):
 		return datetime.datetime.combine(datetime_str, datetime.time())
