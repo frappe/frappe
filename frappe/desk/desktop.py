@@ -173,9 +173,12 @@ class Workspace(DeskViews):
 		self.custom_blocks = {"items": self.get_custom_blocks()}
 
 	def _doctype_contains_a_record(self, name):
+		if not frappe.db.exists("DocType", name, cache=True):
+			return False
+
 		exists = self.table_counts.get(name, False)
 
-		if not exists and frappe.db.exists("DocType", name):
+		if not exists:
 			if not frappe.db.get_value("DocType", name, "issingle"):
 				exists = bool(frappe.get_all(name, limit=1))
 			else:
