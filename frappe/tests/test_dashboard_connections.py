@@ -239,7 +239,7 @@ class TestDashboardConnections(IntegrationTestCase):
 				email="dashboard-reader@example.com",
 				first_name="Reader",
 				send_welcome_email=0,
-				roles=[{"role": "Blogger"}],
+				roles=[{"role": "Website Manager"}],
 			).insert(ignore_if_duplicate=True)
 			todo_doc = frappe.get_doc(doctype="ToDo", description="test", allocated_to=user.name).insert()
 			frappe.get_doc(doctype="Test Doctype D", title="d-002", doclink=todo_doc.name).insert()
