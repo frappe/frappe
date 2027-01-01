@@ -66,7 +66,9 @@ class Domain(Document):
 						"Custom Field", dict(dt=doctype, fieldname=custom_field_detail.get("fieldname"))
 					)
 					if custom_field_name:
-						frappe.delete_doc("Custom Field", custom_field_name)
+						frappe.delete_doc(
+							"Custom Field", custom_field_name, flags={"ignore_fetch_sources": True}
+						)
 
 	def setup_roles(self):
 		"""Enable roles that are restricted to this domain"""

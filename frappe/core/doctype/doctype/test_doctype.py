@@ -1119,6 +1119,55 @@ class TestDocType(IntegrationTestCase):
 		doc.submit()
 		frappe.get_meta(doctype.name).as_dict()
 
+	def test_naming_expression_is_checked(self):
+		name = new_doctype(autoname="hash").insert().name
+		prefix = name.replace(" ", "")
+
+		def save_with(autoname):
+			doctype = frappe.get_doc("DocType", name)
+			doctype.autoname = autoname
+			doctype.save()
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, r"series \(#\) missing", save_with, prefix + "-{some_fieldname}"
+		)
+		save_with(prefix + "-.{some_fieldname}.-.####")
+
+		frappe.db.set_value("DocType", name, "autoname", prefix + "-{some_fieldname}")
+		frappe.clear_cache(doctype=name)
+		doctype = frappe.get_doc("DocType", name)
+		doctype.description = "An old expression is kept when the save does not change it"
+		doctype.save()
+
+	def test_removed_select_option_in_use_warns(self):
+		select = {"fieldname": "status", "label": "Status", "fieldtype": "Select", "options": "Open\nClosed"}
+		name = new_doctype(fields=[select]).insert().name
+		for _i in range(2):
+			frappe.get_doc({"doctype": name, "status": "Closed"}).insert()
+
+		doctype = frappe.get_doc("DocType", name)
+		doctype.fields[0].options = "Open"
+		frappe.clear_messages()
+		doctype.save()
+		messages = " ".join(str(message) for message in frappe.get_message_log())
+		self.assertIn("<strong>Closed</strong> (2)", messages)
+
+	def test_fetched_field_cannot_be_removed(self):
+		code = {"fieldname": "code", "label": "Code", "fieldtype": "Data"}
+		spare = {"fieldname": "spare", "label": "Spare", "fieldtype": "Data"}
+		source = new_doctype(fields=[code, spare]).insert()
+		new_doctype(
+			fields=[
+				{"fieldname": "source", "label": "Source", "fieldtype": "Link", "options": source.name},
+				{"fieldname": "code", "label": "Code", "fieldtype": "Data", "fetch_from": "source.code"},
+			]
+		).insert()
+		source.fields = [source.fields[0]]
+		source.save()
+		source.fields = []
+		source.append("fields", {"fieldname": "title", "label": "Title", "fieldtype": "Data"})
+		self.assertRaisesRegex(frappe.ValidationError, "is fetched by", source.save)
+
 	def test_row_compression(self):
 		if frappe.db.db_type != "mariadb":
 			return
