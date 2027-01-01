@@ -2108,7 +2108,7 @@ def scrub_urls(html: str) -> str:
 
 def expand_relative_urls(html: str) -> str:
 	# expand relative urls
-	url = get_url()
+	url = get_url(allow_header_override=False)
 	if url.endswith("/"):
 		url = url[:-1]
 
