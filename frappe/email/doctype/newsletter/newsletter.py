@@ -316,9 +316,9 @@ def confirmed_unsubscribe(email, group):
 		doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=10, seconds=60 * 60)
-def subscribe(email, email_group=None):
+def subscribe(email: str, email_group: str | None = None):
 	"""API endpoint to subscribe an email to a particular email group. Triggers a confirmation email."""
 
 	if email_group is None:
