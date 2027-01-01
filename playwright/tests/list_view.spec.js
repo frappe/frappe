@@ -43,6 +43,32 @@ test.describe("List View", () => {
 			.toBe(true);
 	});
 
+	test("forgets removed and cleared filters before the list refreshes", async ({ page }) => {
+		await page.goto("/desk/todo?priority=High&status=Open");
+		const saved_filters = () =>
+			page.evaluate(async () => {
+				const settings = await frappe.xcall("frappe.model.utils.user_settings.get", {
+					doctype: "ToDo",
+				});
+				return JSON.parse(settings)
+					.List?.filters?.map((f) => f[3])
+					.sort();
+			});
+		await expect.poll(saved_filters).toEqual(["High", "Open"]);
+
+		// the list never refreshes, as when the user reloads within the 300 ms debounce
+		await page.evaluate(async () => {
+			cur_list.refresh = () => Promise.resolve();
+			await cur_list.filter_area.remove("priority");
+		});
+		await expect.poll(() => page.evaluate(() => location.search)).toBe("?status=Open");
+		await expect.poll(saved_filters).toEqual(["Open"]);
+
+		await page.evaluate(() => cur_list.filter_area.clear());
+		await expect.poll(() => page.evaluate(() => location.search)).toBe("");
+		await expect.poll(saved_filters).toEqual([]);
+	});
+
 	test('enables "Actions" button', async ({ page, desk }) => {
 		const actions = [
 			"Approve",
