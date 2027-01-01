@@ -188,7 +188,7 @@ frappe.ui.attachment_queue.start_review = function (entry, dialog) {
 	dialog.hide();
 	// The split screen ships as its own on-demand bundle (kept out of this one),
 	// so load it before opening.
-	frappe.require("upload_first_review.bundle.js", () => {
+	frappe.require(["upload_first_review.bundle.js", "attachment_preview.bundle.js"], () => {
 		frappe.ui.form.upload_first_review.start(entry);
 	});
 };

@@ -170,7 +170,7 @@ frappe.views.GanttPrint = class GanttPrint {
 		});
 		this.dialog.$wrapper.find(".modal-dialog").addClass("gantt-print-dialog");
 		this.dialog.on("hidden", () => this.dialog.$wrapper.remove());
-		if (!frappe.is_mobile()) {
+		if (!frappe.is_phone()) {
 			this.dialog.set_secondary_action(() => this.print());
 			this.dialog.set_secondary_action_label(__("Print"));
 		}

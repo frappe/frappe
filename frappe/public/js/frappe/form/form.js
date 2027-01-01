@@ -909,12 +909,15 @@ frappe.ui.form.Form = class FrappeForm {
 				if (!entry) return;
 
 				// the review ships as its own on-demand bundle
-				frappe.require("upload_first_review.bundle.js", () => {
-					// the form may have moved to another document while this loaded
-					if (this.docname !== docname) return;
+				frappe.require(
+					["upload_first_review.bundle.js", "attachment_preview.bundle.js"],
+					() => {
+						// the form may have moved to another document while this loaded
+						if (this.docname !== docname) return;
 
-					frappe.ui.form.upload_first_review.open(this, entry);
-				});
+						frappe.ui.form.upload_first_review.open(this, entry);
+					}
+				);
 			});
 	}
 

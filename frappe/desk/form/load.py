@@ -233,6 +233,8 @@ def get_attachments(dt, dn, include_stored_prints=False):
 			"is_private",
 			"attached_to_field",
 			"folder",
+			"owner",
+			"creation",
 		],
 		filters={"attached_to_name": str(dn), "attached_to_doctype": dt},
 	)

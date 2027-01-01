@@ -116,8 +116,8 @@ frappe.ui.Dropdown = class Dropdown {
 
 	open({ motion = "animated", focus = null } = {}) {
 		if (this.is_open || !this.trigger_el) return;
-		const build_sheet = frappe.is_mobile() && this.opts.mobile_sheet?.();
-		if (build_sheet || (this.opts.sheet_on_mobile && frappe.is_mobile())) {
+		const build_sheet = frappe.is_phone() && this.opts.mobile_sheet?.();
+		if (build_sheet || (this.opts.sheet_on_mobile && frappe.is_phone())) {
 			this.open_sheet(build_sheet);
 			return;
 		}

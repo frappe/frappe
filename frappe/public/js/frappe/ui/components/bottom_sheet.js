@@ -147,7 +147,7 @@ frappe.ui.BottomSheet = class BottomSheet {
 			</div>`;
 		this.root = root;
 		const anchor = $(this.opts.anchor)[0];
-		this.popover = !!anchor && anchor.isConnected && !frappe.is_mobile();
+		this.popover = !!anchor && anchor.isConnected && !frappe.is_phone();
 		if (this.popover) root.setAttribute("data-presentation", "popover");
 		this.scrim = root.querySelector(".es-bottom-sheet__scrim");
 		this.panel = root.querySelector(".es-bottom-sheet");

@@ -1016,7 +1016,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 
 	/** Goes to a year, a month or a day; a phone picks it in a sheet. */
 	go_to_button() {
-		const phone = frappe.is_mobile();
+		const phone = frappe.is_phone();
 		const $button = frappe.ui.button({
 			label: __("Go to"),
 			title: __("Go to"),
@@ -1746,7 +1746,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 		popover.trigger_el.removeEventListener("click", popover.ontriggerclick);
 		this.$group_button[0].addEventListener("click", (e) => {
 			e.preventDefault();
-			frappe.is_mobile() ? this.open_group_sheet() : popover.toggle();
+			frappe.is_phone() ? this.open_group_sheet() : popover.toggle();
 		});
 		this.update_group_button();
 	}

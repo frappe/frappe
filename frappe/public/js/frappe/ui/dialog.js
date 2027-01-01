@@ -357,7 +357,7 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 
 	show() {
 		this.restore_from_sheet?.();
-		if (this.sheet_on_mobile && !this.static && !this.minimizable && frappe.is_mobile())
+		if (this.sheet_on_mobile && !this.static && !this.minimizable && frappe.is_phone())
 			return this.show_as_sheet();
 
 		if (this.animate) {
