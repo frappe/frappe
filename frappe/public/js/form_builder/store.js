@@ -537,6 +537,12 @@ export const useStore = defineStore("form-builder-store", () => {
 
 		try {
 			let form_builder_fields = get_updated_fields();
+			let error_message = frappe.utils.get_condition_error(
+				form_builder_fields,
+				[...source_doctype_fields.value, ...(frm.value.doc.fields || [])],
+				get_docfields.value
+			);
+			if (error_message) return error_message;
 			// Convert to DocType Layout Field rows (fieldname + overrideable props only)
 			let layout_rows = form_builder_fields
 				.map((field) => {

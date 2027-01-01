@@ -22,6 +22,7 @@ frappe.ui.form.on("Custom Field", {
 		});
 	},
 	refresh: function (frm) {
+		frappe.utils.remember_saved_fields(frm, [frm.doc]);
 		frm.toggle_enable("dt", frm.doc.__islocal);
 		frm.trigger("dt");
 		frm.toggle_reqd("label", !frm.doc.fieldname);
@@ -47,6 +48,14 @@ frappe.ui.form.on("Custom Field", {
 				true
 			);
 		}
+	},
+	validate: function (frm) {
+		let error = frappe.utils.get_condition_error(
+			[frm.doc],
+			frm.saved_fields[frm.doc.name] || [],
+			frappe.get_meta("Custom Field").fields
+		);
+		if (error) frappe.throw(error);
 	},
 	dt: function (frm) {
 		if (!frm.doc.dt) {

@@ -22,6 +22,13 @@ frappe.ui.form.on("DocType", {
 				frappe.throw(fields);
 			}
 		}
+
+		let error = frappe.utils.get_condition_error(
+			frm.doc.fields || [],
+			frm.saved_fields[frm.doc.name] || [],
+			frappe.get_meta("DocField").fields
+		);
+		if (error) frappe.throw(error);
 	},
 
 	after_save: function (frm) {
@@ -35,6 +42,7 @@ frappe.ui.form.on("DocType", {
 	},
 
 	refresh: function (frm) {
+		frappe.utils.remember_saved_fields(frm, frm.doc.fields || []);
 		frm.set_query("role", "permissions", function (doc) {
 			if (doc.custom && frappe.session.user != "Administrator") {
 				return {

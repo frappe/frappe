@@ -1240,6 +1240,73 @@ Object.assign(frappe.utils, {
 		return $el;
 	},
 
+	// frappe.utils.eval logs every error. A TypeError (doc.items.length on an empty doc) is fine,
+	// and the second run reads every field as 1, so a name after doc.x && is reached too.
+	is_valid_condition(condition) {
+		if (!condition.startsWith("eval:")) return true;
+		let run;
+		try {
+			run = new Function(
+				"doc",
+				"parent",
+				"cur_frm",
+				`let out = ${condition.slice(5)}; return out`
+			);
+		} catch (e) {
+			return !(e instanceof SyntaxError);
+		}
+		let filled = new Proxy({}, { get: () => 1 });
+		for (let value of [{}, filled]) {
+			try {
+				run(value, value, value);
+			} catch (e) {
+				if (e instanceof ReferenceError) return false;
+			}
+		}
+		return true;
+	},
+
+	// a saved document that is already dirty on its first refresh is remembered too
+	remember_saved_fields(frm, fields) {
+		frm.saved_fields ??= {};
+		if (!frm.is_new() && (!frm.is_dirty() || !frm.saved_fields[frm.doc.name])) {
+			frm.saved_fields[frm.doc.name] = fields.map((df) => ({ ...df }));
+		}
+	},
+
+	// a condition the field already has in `saved_fields` does not block a save
+	get_condition_error(fields, saved_fields, docfields) {
+		let properties = docfields.filter((df) =>
+			[
+				"depends_on",
+				"collapsible_depends_on",
+				"mandatory_depends_on",
+				"read_only_depends_on",
+			].includes(df.fieldname)
+		);
+		for (let df of fields) {
+			// the builder gives rows a new name, and the user can change the fieldname
+			let saved = saved_fields.filter((f) =>
+				["name", "fieldname", "label"].some((key) => f[key] && f[key] === df[key])
+			);
+			for (let property of properties) {
+				let condition = df[property.fieldname];
+				if (
+					!condition ||
+					saved.some((f) => f[property.fieldname] === condition) ||
+					frappe.utils.is_valid_condition(condition)
+				) {
+					continue;
+				}
+				let field = df.label || df.fieldname || __(df.fieldtype);
+				return __("Invalid {0} condition for field {1}", [
+					__(property.label),
+					frappe.utils.escape_html(field).bold(),
+				]);
+			}
+		}
+	},
+
 	eval(code, context = {}) {
 		if (code.substr(0, 5) == "eval:") {
 			code = code.substr(5);

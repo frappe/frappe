@@ -69,6 +69,7 @@ frappe.ui.form.on("Customize Form", {
 							frm.refresh();
 							frm.trigger("add_customize_child_table_button");
 							frm.trigger("setup_default_views");
+							frm.saved_fields = (frm.doc.fields || []).map((df) => ({ ...df }));
 						}
 					}
 				},
@@ -439,6 +440,13 @@ frappe.ui.form.on("DocType State", {
 
 frappe.customize_form.save_customization = function (frm) {
 	if (frm.doc.doc_type) {
+		let error = frappe.utils.get_condition_error(
+			frm.doc.fields || [],
+			frm.saved_fields || [],
+			frappe.get_meta("Customize Form Field").fields
+		);
+		if (error) frappe.throw(error);
+
 		return frm.call({
 			doc: frm.doc,
 			freeze: true,
@@ -516,6 +524,7 @@ frappe.customize_form.clear_locals_and_refresh = function (frm) {
 	frappe.model.clear_doc("DocType", frm.doc.doc_type);
 	delete frappe.meta.docfield_copy[frm.doc.doc_type];
 	frm.refresh();
+	frm.saved_fields = (frm.doc.fields || []).map((df) => ({ ...df }));
 };
 
 function render_form_builder(frm) {

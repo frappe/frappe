@@ -30,6 +30,7 @@ frappe.ui.form.on("Web Form", {
 	},
 
 	refresh: function (frm) {
+		frappe.utils.remember_saved_fields(frm, frm.doc.web_form_fields || []);
 		frm.__previous_doc_type = frm.doc.doc_type;
 		frm.__saved_doc_type = frm.is_new() ? "" : frm.doc.doc_type;
 		add_embed_link(frm);
@@ -116,6 +117,17 @@ frappe.ui.form.on("Web Form", {
 	validate: function (frm) {
 		// must run before the checks below, which read web_form_fields
 		flush_form_builder(frm);
+
+		let error = frappe.utils.get_condition_error(
+			frm.doc.web_form_fields || [],
+			[
+				...(frm.saved_fields[frm.doc.name] || []),
+				// Get Fields copies conditions from here
+				...(frappe.get_meta(frm.doc.doc_type)?.fields || []),
+			],
+			frappe.get_meta("Web Form Field").fields
+		);
+		if (error) frappe.throw(error);
 
 		!frm.doc.allow_multiple && frm.set_value("allow_delete", 0);
 		frm.doc.allow_multiple && frm.set_value("show_list", 1);
