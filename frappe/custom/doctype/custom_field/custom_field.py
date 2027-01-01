@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
 from frappe.database import savepoint
+from frappe.database.schema import validate_column_length, validate_column_name
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
@@ -306,7 +307,11 @@ def get_fields_label(doctype: str | None = None):
 		return frappe.msgprint(_("Custom Fields can only be added to a standard DocType."))
 
 	return [
-		{"value": df.fieldname or "", "label": _(df.label, context=df.parent) if df.label else ""}
+		{
+			"value": df.fieldname or "",
+			"label": _(df.label, context=df.parent) if df.label else "",
+			"show_dashboard": df.show_dashboard,
+		}
 		for df in frappe.get_meta(doctype).get("fields")
 	]
 
@@ -421,6 +426,8 @@ def get_existing_custom_fields(custom_fields):
 
 @frappe.whitelist(methods=["POST"])
 def rename_fieldname(custom_field: str, fieldname: str):
+	from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, check_invalid_fieldnames
+
 	frappe.only_for("System Manager")
 
 	field: CustomField = frappe.get_doc("Custom Field", custom_field)
@@ -432,11 +439,22 @@ def rename_fieldname(custom_field: str, fieldname: str):
 
 	if field.is_system_generated:
 		frappe.throw(_("System Generated Fields can not be renamed"))
-	if frappe.db.has_column(parent_doctype, fieldname):
-		frappe.throw(_("Can not rename as column {0} is already present on DocType.").format(fieldname))
 	if old_fieldname == new_fieldname:
 		frappe.msgprint(_("Old and new fieldnames are same."), alert=True)
 		return
+
+	validate_column_name(new_fieldname)
+	validate_column_length(new_fieldname, 63)
+	check_invalid_fieldnames(parent_doctype, new_fieldname)
+	if frappe.get_meta(parent_doctype).has_field(new_fieldname):
+		frappe.throw(
+			_("A field with the name {0} already exists in {1}").format(
+				frappe.bold(new_fieldname), parent_doctype
+			)
+		)
+	if frappe.db.has_column(parent_doctype, new_fieldname):
+		frappe.throw(_("Can not rename as column {0} is already present on DocType.").format(new_fieldname))
+	check_fieldname_conflicts(field)
 
 	if frappe.db.has_column(field.dt, old_fieldname):
 		frappe.db.rename_column(parent_doctype, old_fieldname, new_fieldname)
@@ -446,7 +464,7 @@ def rename_fieldname(custom_field: str, fieldname: str):
 	field.db_set("fieldname", field.fieldname, notify=True)
 	_update_fieldname_references(field, old_fieldname, new_fieldname)
 
-	frappe.msgprint(_("Custom field renamed to {0} successfully.").format(fieldname), alert=True)
+	frappe.msgprint(_("Custom field renamed to {0} successfully.").format(new_fieldname), alert=True)
 	frappe.db.commit()
 	frappe.clear_cache()
 
