@@ -163,3 +163,15 @@ def is_rtl(rtl=None):
 	if rtl is None:
 		return local.lang in ["ar", "he", "fa", "ps"]
 	return rtl
+
+
+def escape_unfinished_tags(value):
+	"""Show an unfinished tag in a formatted value as text. The `<br>` of a line break does not finish it."""
+	from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags
+
+	if not isinstance(value, str):
+		return value
+	lines = value.split("<br>")
+	if has_html_tags("\n".join(lines)):
+		return value
+	return "<br>".join(escape_unfinished_tags(line) for line in lines)
