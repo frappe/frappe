@@ -279,6 +279,11 @@ Object.assign(frappe.utils, {
 		return String(txt).replace(/[&<>"'`=]/g, (char) => escape_html_mapping[char] || char);
 	},
 
+	escape_unfinished_tags: function (txt) {
+		if (typeof txt !== "string" || /<[a-zA-Z][^>]*>/.test(txt)) return txt;
+		return txt.replace(/<(?=[a-zA-Z])/g, "&lt;");
+	},
+
 	has_unsafe_url_scheme: has_unsafe_scheme,
 
 	// Escape text and wrap in <strong> — use this instead of String.prototype.bold()

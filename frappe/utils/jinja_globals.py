@@ -181,6 +181,18 @@ def is_left_to_right(text: str) -> bool:
 	return next((d for d in directions if d in ("L", "R", "AL", "AN")), "L") == "L"
 
 
+def escape_unfinished_tags(value):
+	"""Show an unfinished tag in a formatted value as text. The `<br>` of a line break does not finish it."""
+	from frappe.utils.html_utils import escape_unfinished_tags, has_html_tags
+
+	if not isinstance(value, str):
+		return value
+	lines = value.split("<br>")
+	if has_html_tags("\n".join(lines)):
+		return value
+	return "<br>".join(escape_unfinished_tags(line) for line in lines)
+
+
 def isolate_direction(html: str | None) -> str | None:
 	"""In a right to left language, let left to right values keep their own reading order.
 

@@ -288,7 +288,9 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 				const absolute_file_url = base_url + file_url;
 				let file_body_html =
 					d._type == "image"
-						? `<div class="file-image"><img class="w-full" src="${file_url}" alt="${d.file_name}"></div>`
+						? `<div class="file-image"><img class="w-full" src="${file_url}" alt="${frappe.utils.escape_html(
+								d.file_name
+						  )}"></div>`
 						: frappe.utils.icon(d.icon_class, "xl");
 				const name = escape(d.name);
 				const copy_url_btn = `
