@@ -292,7 +292,12 @@ class BackupGenerator:
 		if which("gpg") is None:
 			click.secho("Please install `gpg` and ensure its available in your PATH", fg="red")
 			sys.exit(1)
-		paths = (self.backup_path_db, self.backup_path_files, self.backup_path_private_files)
+		paths = (
+			self.backup_path_db,
+			self.backup_path_files,
+			self.backup_path_private_files,
+			self.backup_path_conf,
+		)
 		for path in paths:
 			if os.path.exists(path):
 				cmd_string = "gpg --yes --passphrase {passphrase} --pinentry-mode loopback -c {filelocation}"
