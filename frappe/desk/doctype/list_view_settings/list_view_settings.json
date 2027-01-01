@@ -60,7 +60,7 @@
   },
   {
    "default": "0",
-   "description": "On very large lists, show only records created in the last 90 days until you add a filter.",
+   "description": "Stop automatically filtering large lists to records created in the last 90 days.",
    "fieldname": "disable_automatic_recency_filters",
    "fieldtype": "Check",
    "label": "Disable Automatic Recency Filters"
@@ -90,7 +90,7 @@
  "grid_page_length": 50,
  "icon": "list",
  "links": [],
- "modified": "2026-12-10 16:30:00.000000",
+ "modified": "2026-12-15 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "List View Settings",
