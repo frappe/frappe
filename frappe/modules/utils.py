@@ -271,6 +271,7 @@ def sync_customizations_for_doctype(data: dict, folder: str, filename: str = "")
 	if data.get("custom_perms"):
 		sync("custom_perms", "Custom DocPerm", "parent")
 
+	frappe.clear_cache(doctype=doctype)
 	validate_fields_for_doctype(doctype)
 
 	if update_schema and not frappe.db.get_value("DocType", doctype, "issingle"):

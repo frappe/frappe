@@ -178,7 +178,11 @@ class CustomField(Document):
 
 	def validate(self):
 		# these imports have been added to avoid cyclical import, should fix in future
-		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, validate_decimal_length
+		from frappe.core.doctype.doctype.doctype import (
+			check_fieldname_conflicts,
+			validate_date_default,
+			validate_decimal_length,
+		)
 		from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 
 		# don't always get meta to improve performance
@@ -227,6 +231,7 @@ class CustomField(Document):
 
 		check_fieldname_conflicts(self)
 		validate_decimal_length(self, self.get_doc_before_save())
+		validate_date_default(self, self.get_doc_before_save(), self)
 
 	def on_update(self):
 		# validate field
@@ -236,9 +241,14 @@ class CustomField(Document):
 			validate_fields_for_doctype(self.dt)
 
 		# clear cache and update the schema
-		if not frappe.flags.in_create_custom_fields:
+		if not (frappe.flags.in_create_custom_fields or self.flags.ignore_schema_update):
 			frappe.clear_cache(doctype=self.dt)
-			frappe.db.updatedb(self.dt)
+			try:
+				frappe.db.updatedb(self.dt)
+			except Exception:
+				previous = self.get_doc_before_save() or self.flags.replaced_doc
+				put_back_custom_fields([self.dt], [(self, previous and previous.get_valid_dict())])
+				raise
 
 	def on_trash(self):
 		# check if Admin owned field
@@ -350,12 +360,16 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 
 		updated = True
 
+		key = (field.dt, field.fieldname)
+		first_save = saved_fields.get(field.name)
+		saved_fields[field.name] = (field, first_save[1] if first_save else existing_custom_fields.get(key))
 		# handles edge case of same field being updated multiple times
-		existing_custom_fields[(field.dt, field.fieldname)] = field.__dict__
+		existing_custom_fields[key] = field.__dict__
 
 	try:
 		frappe.flags.in_create_custom_fields = True
 		doctypes_to_update = set()
+		saved_fields = {}
 
 		if frappe.flags.in_setup_wizard:
 			ignore_validate = True
@@ -398,9 +412,18 @@ def create_custom_fields(custom_fields: dict, ignore_validate=False, update=True
 				if updated:
 					doctypes_to_update.add(doctype)
 
-		for doctype in doctypes_to_update:
+		for doctype in list(doctypes_to_update):
 			frappe.clear_cache(doctype=doctype)
-			frappe.db.updatedb(doctype)
+			try:
+				frappe.db.updatedb(doctype)
+			except Exception:
+				# the DocTypes that are already updated keep their fields
+				put_back_custom_fields(
+					doctypes_to_update,
+					[(field, row) for field, row in saved_fields.values() if field.dt in doctypes_to_update],
+				)
+				raise
+			doctypes_to_update.remove(doctype)
 
 	finally:
 		frappe.flags.in_create_custom_fields = False
@@ -466,6 +489,25 @@ def _update_fieldname_references(field: CustomField, old_fieldname: str, new_fie
 		"insert_after",
 		new_fieldname,
 	)
+
+
+def put_back_custom_fields(doctypes, fields):
+	if frappe.db.transaction_writes:
+		# refused before the table was altered, so nothing is committed yet
+		return
+
+	# the schema update commits the saved fields before it fails
+	frappe.db.rollback()
+	for field, previous in fields:
+		# a version saved by someone else in the meantime stays
+		saved = {"name": field.name, "modified": field.modified}
+		if previous:
+			frappe.db.set_value("Custom Field", saved, previous, update_modified=False)
+		else:
+			frappe.db.delete("Custom Field", saved)
+	for doctype in doctypes:
+		frappe.clear_cache(doctype=doctype)
+	frappe.db.commit()  # nosemgrep
 
 
 def delete_custom_fields(custom_fields: dict, bypass_hooks: bool = False):

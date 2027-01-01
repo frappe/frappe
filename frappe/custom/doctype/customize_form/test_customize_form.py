@@ -6,6 +6,7 @@ import json
 import frappe
 from frappe.core.doctype.doctype.doctype import InvalidFieldNameError
 from frappe.core.doctype.doctype.test_doctype import new_doctype
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import (
 	delete_audit_records,
@@ -25,7 +26,13 @@ class TestCustomizeForm(IntegrationTestCase):
 	def tearDownClass(cls):
 		try:
 			# deleting a custom field keeps its column
-			drop_columns("Event", "custom_test_field", "custom_test_add_custom_field_via_customize_form")
+			drop_columns(
+				"Event",
+				"custom_test_field",
+				"custom_test_add_custom_field_via_customize_form",
+				"custom_test_text",
+				"custom_test_parent_event",
+			)
 		finally:
 			super().tearDownClass()
 
@@ -192,6 +199,43 @@ class TestCustomizeForm(IntegrationTestCase):
 
 		frappe.delete_doc("Custom Field", custom_field_name)
 		self.assertEqual(frappe.db.get_value("Custom Field", custom_field_name), None)
+
+	def test_failed_update_does_not_add_the_new_field(self):
+		d = self.get_customize_form("Event")
+		d.append("fields", {"label": "Test New Field", "fieldtype": "Data", "is_custom_field": 1})
+		d.append(
+			"fields",
+			{"label": "Bad Link", "fieldtype": "Link", "options": "No Such DocType", "is_custom_field": 1},
+		)
+		self.assertRaisesRegex(frappe.ValidationError, "valid DocType", d.run_method, "save_customization")
+		frappe.db.rollback()
+		self.assertFalse(frappe.db.exists("Custom Field", "Event-custom_test_new_field"))
+
+	def test_failed_update_keeps_the_customizations(self):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite keeps long text in Data columns")
+		field = create_custom_field(
+			"Event",
+			{"fieldname": "custom_test_text", "label": "Test Text", "fieldtype": "Text"},
+			is_system_generated=False,
+		)
+		self.addCleanup(delete_committed_docs, "Custom Field", field.name)
+		event = frappe.get_doc(
+			doctype="Event", subject="Test", starts_on=frappe.utils.now_datetime(), custom_test_text="x" * 200
+		).insert()
+		self.addCleanup(delete_committed_docs, "Event", event.name)
+		d = self.get_customize_form("Event")
+		df = d.get("fields", {"fieldname": "custom_test_text"})[0]
+		df.fieldtype = "Data"
+		df.label = "New Label"
+
+		self.assertRaisesRegex(
+			frappe.ValidationError, "cannot be converted", d.run_method, "save_customization"
+		)
+		frappe.db.rollback()
+		self.assertEqual(
+			frappe.db.get_value("Custom Field", field.name, ["fieldtype", "label"]), ("Text", "Test Text")
+		)
 
 	def test_save_customization_remove_field(self):
 		d = self.get_customize_form("Event")
@@ -375,6 +419,21 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.clear_cache()
 		event = frappe.get_meta("Event")
 		self.assertFalse([d.name for d in (event.links or []) if d.link_doctype == testdt_name])
+
+	def test_new_field_with_dashboard_link(self):
+		fieldname = "custom_test_parent_event"
+		d = self.get_customize_form("Event")
+		d.append(
+			"fields", dict(label="Test Parent Event", fieldtype="Link", options="Event", is_custom_field=1)
+		)
+		d.append("links", dict(link_doctype="Event", link_fieldname=fieldname, custom=1))
+		d.save_customization()
+		self.assertIn(fieldname, [link.link_fieldname for link in frappe.get_meta("Event").links])
+
+		d = self.get_customize_form("Event")
+		d.links = []
+		d.fields = [df for df in d.fields if df.fieldname != fieldname]
+		d.save_customization()
 
 	def test_custom_internal_links(self):
 		# add a custom internal link

@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import copy
+import datetime
 import functools
 import json
 import os
@@ -35,7 +36,7 @@ from frappe.model import (
 	table_fields,
 )
 from frappe.model.docfield import supports_translation
-from frappe.model.document import RESERVED_KEYWORDS, Document, get_controller
+from frappe.model.document import RESERVED_KEYWORDS, Document, db_insert_children, get_controller
 from frappe.model.meta import Meta
 from frappe.modules import get_doc_path, make_boilerplate
 from frappe.modules.import_file import get_file_path
@@ -48,6 +49,7 @@ from frappe.permissions import (
 	sync_custom_perms_with_standard,
 )
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
+from frappe.utils.data import DATE_FORMAT, DATETIME_FORMAT, TIME_FORMAT
 from frappe.website.utils import clear_cache
 
 if TYPE_CHECKING:
@@ -584,10 +586,40 @@ class DocType(Document):
 		if self.get("can_change_name_type"):
 			self.setup_autoincrement_and_sequence()
 
+		# a Link to this DocType takes its column type from the cached naming rule
+		frappe.clear_cache(doctype=self.name)
 		try:
 			frappe.db.updatedb(self.name, Meta(self))
 		except Exception as e:
 			print(f"\n\nThere was an issue while migrating the DocType: {self.name}\n")
+			if frappe.db.transaction_writes:
+				# refused before the table was altered, so nothing is committed yet
+				raise
+			# updatedb commits the new rows before it alters the table, so put the previous version back
+			frappe.db.rollback()
+			modified = frappe.db.get_value(self.doctype, self.name, "modified", for_update=True)
+			if modified != get_datetime(self.modified):
+				# saved or deleted by someone else in the meantime
+				raise
+			previous = self.get_doc_before_save() or self.flags.replaced_doc
+			for df in self.meta.get_table_fields():
+				rows = self.get(df.fieldname) + (previous.get(df.fieldname) if previous else [])
+				frappe.db.delete(df.options, {"name": ("in", [row.name for row in rows])})
+			if previous:
+				# db_update skips empty values for a DocType
+				frappe.db.set_value(
+					self.doctype,
+					self.name,
+					previous.get_valid_dict(ignore_virtual=True),
+					update_modified=False,
+				)
+				db_insert_children(previous)
+				if self.get("can_change_name_type"):
+					previous.setup_autoincrement_and_sequence()
+			else:
+				frappe.db.delete(self.doctype, self.name)
+			frappe.clear_cache(doctype=self.name)
+			frappe.db.commit()
 			raise e
 
 		if not self.flags.ignore_validate:
@@ -1008,6 +1040,7 @@ class DocType(Document):
 		old_fields = {df.fieldname: df for df in previous.fields} if previous else {}
 		for df in self.fields:
 			validate_decimal_length(df, old_fields.get(df.fieldname))
+			validate_date_default(df, old_fields.get(df.fieldname), self)
 
 	def warn_on_module_change(self):
 		"""Warn that the old module folder is left behind after a module change, since export only writes to the new one."""
@@ -1410,7 +1443,9 @@ def validate_links_table_fieldnames(meta):
 
 	fieldnames = tuple(field.fieldname for field in meta.fields)
 	for index, link in enumerate(meta.links, 1):
-		_test_connection_query(doctype=link.link_doctype, field=link.link_fieldname, idx=index)
+		_test_connection_query(
+			doctype=link.link_doctype, field=link.link_fieldname, idx=index, parent=meta.name
+		)
 
 		if not link.is_child_table:
 			continue
@@ -1439,7 +1474,7 @@ def validate_links_table_fieldnames(meta):
 			frappe.throw(message, frappe.ValidationError, _("Invalid Table Fieldname"))
 
 
-def _test_connection_query(doctype, field, idx):
+def _test_connection_query(doctype, field, idx, parent):
 	"""Make sure that connection can be queried.
 
 	This function executes query similar to one that would be executed for
@@ -1450,6 +1485,15 @@ def _test_connection_query(doctype, field, idx):
 	filters[field] = ""
 
 	try:
+		# Customize Form adds the column of a new field after this check
+		if (
+			doctype == parent
+			and (columns := frappe.db.get_db_table_columns(f"tab{doctype}"))
+			and field not in columns
+			and field in frappe.get_meta(doctype, cached=False).get_valid_columns()
+		):
+			return
+
 		# SQLite treats unknown double-quoted identifiers as string literals, so an
 		# invalid link field can otherwise make this validation query appear valid.
 		if frappe.db.db_type == "sqlite" and field not in frappe.get_meta(doctype).get_valid_columns():
@@ -1484,6 +1528,59 @@ def validate_decimal_length(df, old_df=None):
 				frappe.bold(df.label or df.fieldname), DEFAULT_DECIMAL_LENGTH, MAX_DECIMAL_LENGTH
 			),
 			title=_("Invalid Length"),
+		)
+
+
+def validate_date_default(df, old_df, doc):
+	if df.fieldtype not in ("Date", "Datetime", "Time") or cint(df.get("is_virtual")):
+		return
+
+	if (
+		doc.flags.from_restore
+		or frappe.flags.in_install
+		or frappe.flags.in_migrate
+		or frappe.flags.in_patch
+		or frappe.flags.in_import
+	):
+		return
+
+	default = cstr(df.default)
+	fixed_default = default and default not in frappe.db.DEFAULT_SHORTCUTS and not default.startswith(":")
+	type_changed = not old_df or old_df.fieldtype != df.fieldtype
+	default_changed = type_changed or cstr(old_df.default) != default
+	formats = {
+		"Date": [DATE_FORMAT],
+		"Datetime": [DATE_FORMAT, f"{DATE_FORMAT} %H:%M", f"{DATE_FORMAT} %H:%M:%S", DATETIME_FORMAT],
+		"Time": ["%H:%M", "%H:%M:%S", TIME_FORMAT],
+	}[df.fieldtype]
+	if fixed_default and default_changed:
+		for value_format in formats:
+			try:
+				datetime.datetime.strptime(default, value_format)
+				break
+			except ValueError:
+				pass
+		else:
+			frappe.throw(
+				_("Default value for {0} must be a valid {1}.").format(
+					frappe.bold(df.fieldname), _(df.fieldtype)
+				)
+			)
+
+	# a column that is already NOT NULL takes Today or Now, as the database never sees them
+	column_changed = type_changed or not old_df.get("not_nullable") or (default_changed and not default)
+	if (
+		frappe.db.db_type == "mariadb"  # the others are never left half saved
+		and doc.doctype == "DocType"
+		and not (cint(doc.issingle) or cint(doc.is_virtual))
+		and cint(df.not_nullable)
+		and not fixed_default
+		and column_changed
+	):
+		frappe.throw(
+			_("Not Nullable field {0} must have a fixed default value.").format(
+				frappe.bold(df.label or df.fieldname)
+			)
 		)
 
 

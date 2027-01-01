@@ -1,9 +1,11 @@
 import click
+from pypika.terms import Tuple
 
 import frappe
 from frappe import _
 from frappe.database.schema import DbColumn, DBTable
-from frappe.query_builder.functions import Count, Trim
+from frappe.query_builder.functions import Coalesce, Count, Trim
+from frappe.utils import cstr
 from frappe.utils.defaults import get_not_null_defaults
 
 
@@ -74,7 +76,10 @@ class MariaDBTable(DBTable):
 		for col in self.columns.values():
 			col.build_for_alter_table(self.current_columns.get(col.fieldname.lower()))
 
-		add_column_query = [f"ADD COLUMN `{col.fieldname}` {col.get_definition()}" for col in self.add_column]
+		add_column_query = [
+			f"ADD COLUMN `{col.fieldname}` {col.get_definition(for_modification=True)}"
+			for col in self.add_column
+		]
 		columns_to_modify = set(self.change_type + self.set_default + self.change_nullability)
 		modify_column_query = [
 			f"MODIFY `{col.fieldname}` {col.get_definition(for_modification=True)}"
@@ -164,6 +169,11 @@ class MariaDBTable(DBTable):
 			}
 
 		for col in self.add_unique:
+			if col in self.add_column:
+				# without a name, as an index of another column can have it
+				modify_column_query.append(f"ADD UNIQUE INDEX (`{col.fieldname}`)")
+				continue
+
 			name_clash = plain_indexes.get(col.fieldname.lower())
 			drop_name_clash = f"DROP INDEX `{name_clash}`"
 			if name_clash and drop_name_clash not in drop_index_query:
@@ -181,24 +191,53 @@ class MariaDBTable(DBTable):
 					f"{drop_name_clash}, ADD UNIQUE INDEX `{col.fieldname}` (`{col.fieldname}`)"
 				)
 			else:
+				# MariaDB checks IF NOT EXISTS before it drops the old index in the same statement
+				if_not_exists = "" if name_clash else "IF NOT EXISTS "
 				modify_column_query.append(
-					f"ADD UNIQUE INDEX IF NOT EXISTS `{col.fieldname}` (`{col.fieldname}`)"
+					f"ADD UNIQUE INDEX {if_not_exists}`{col.fieldname}` (`{col.fieldname}`)"
 				)
 
+		# the ALTER below commits these updates, so a refused change puts the empty values back
+		filled = {}
 		for col in self.columns_to_fill_nulls():
 			try:
 				table = frappe.qb.DocType(self.doctype)
-				frappe.qb.update(table).set(
-					col.fieldname, col.default or get_not_null_defaults(col.fieldtype)
-				).where(table[col.fieldname].isnull()).run()
+				value = col.default or get_not_null_defaults(col.fieldtype)
+				if not frappe.flags.in_migrate:
+					rows = (
+						frappe.qb.from_(table)
+						.select(table.name, Coalesce(table.modified, ""))
+						.where(table[col.fieldname].isnull())
+						.run()
+					)
+					filled[col.fieldname] = (cstr(value), rows)
+				frappe.qb.update(table).set(col.fieldname, value).where(table[col.fieldname].isnull()).run()
 			except Exception:
 				print(f"Failed to update data in {self.table_name} for {col.fieldname}")
 				raise
 
-		self.run_alter(add_column_query)
-		self.run_alter(drop_index_query)
-		self.run_alter(modify_column_query)
-		self.run_alter(add_index_query)
+		try:
+			# first and alone, as others can already use the new field while the rest runs
+			self.run_alter(add_column_query)
+			self.run_alter(drop_index_query + modify_column_query + add_index_query)
+		except Exception:
+			self.put_back_nulls(filled)
+			raise
+
+	def put_back_nulls(self, filled: dict[str, tuple[str, tuple]]):
+		table = frappe.qb.DocType(self.doctype)
+		for fieldname, (value, rows) in filled.items():
+			for start in range(0, len(rows), 1000):
+				try:
+					frappe.qb.update(table).set(fieldname, None).where(
+						Tuple(table.name, Coalesce(table.modified, "")).isin(rows[start : start + 1000])
+						# a value saved by someone else in the meantime stays
+						& (table[fieldname] == value)
+					).run()
+					frappe.db.commit()  # nosemgrep
+				except Exception:
+					# a locked row must not hide why the change was refused
+					frappe.db.rollback()
 
 	def run_alter(self, query_parts: list[str], coerce_blanks: bool = True):
 		if not query_parts:
@@ -221,7 +260,7 @@ class MariaDBTable(DBTable):
 					).format(fieldname, self.table_name)
 				)
 
-			if frappe.db.is_data_truncated(e):
+			if frappe.db.is_data_truncated(e) or frappe.db.is_data_too_long(e):
 				if frappe.flags.in_migrate and coerce_blanks and self.set_blank_values_to_default():
 					self.run_alter(query_parts, coerce_blanks=False)
 					return
