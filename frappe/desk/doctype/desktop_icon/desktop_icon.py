@@ -75,7 +75,8 @@ class DesktopIcon(Document):
 		clear_every_users_desktop_icons()
 
 	def after_rename(self, old, new, merge):
-		delete_desktop_icon_file(self.app, old)
+		if frappe.conf.developer_mode and self.standard and self.app:
+			delete_desktop_icon_file(self.app, old)
 		self.export_desktop_icon()
 
 	def export_desktop_icon(self):
@@ -83,16 +84,14 @@ class DesktopIcon(Document):
 			self.standard and self.app and not frappe.flags.in_import and frappe.conf.developer_mode
 		)
 		if allow_export:
-			folder_path = create_directory_on_app_path("desktop_icon", self.app)
-			file_path = os.path.join(folder_path, f"{frappe.scrub(self.label)}.json")
+			file_path = get_desktop_icon_file_path(self.app, self.label)
 			doc_export = self.as_dict(no_nulls=True, no_private_properties=True)
 			strip_default_fields(self, doc_export)
 			with open(file_path, "w+") as icon_file_doc:  # nosempgrep
 				icon_file_doc.write(frappe.as_json(doc_export) + "\n")
 
 	def delete_desktop_icon_file(self):
-		folder_path = create_directory_on_app_path("desktop_icon", self.app)
-		file_path = os.path.join(folder_path, f"{frappe.scrub(self.label)}.json")
+		file_path = get_desktop_icon_file_path(self.app, self.label)
 		if os.path.exists(file_path):
 			os.remove(file_path)
 
@@ -111,9 +110,13 @@ class DesktopIcon(Document):
 	# 		return True
 
 
-def delete_desktop_icon_file(app, label):
+def get_desktop_icon_file_path(app, label):
 	folder_path = create_directory_on_app_path("desktop_icon", app)
-	file_path = os.path.join(folder_path, f"{frappe.scrub(label)}.json")
+	return os.path.join(folder_path, f"{frappe.scrub(label).replace('/', '_')}.json")
+
+
+def delete_desktop_icon_file(app, label):
+	file_path = get_desktop_icon_file_path(app, label)
 	if os.path.exists(file_path):
 		os.remove(file_path)
 
