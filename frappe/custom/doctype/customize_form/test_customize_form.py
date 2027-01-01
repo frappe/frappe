@@ -58,6 +58,7 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.delete_doc("Custom Field", self.field.name)
 		# customizing runs DDL, which commits, so remove the audit rows the test wrote
 		delete_audit_records(self.audit_records)
+		frappe.db.delete("Currency", {"name": "Length Test"})
 		frappe.db.commit()
 		# and the property setters, with the column changes they made
 		setters = list(self.property_setters)
@@ -335,6 +336,63 @@ class TestCustomizeForm(IntegrationTestCase):
 		frappe.clear_cache(doctype="Event")
 		frappe.db.updatedb("Event")
 		frappe.db.commit()  # nosemgrep
+
+	def test_reduce_decimal_length_below_stored_value(self):
+		self.insert_currency_with_fraction_value("123456789012345.5")
+
+		for length in (21, 0):
+			with self.subTest(length=length):
+				with self.assertRaisesRegex(frappe.ValidationError, "cannot be reduced"):
+					self.customize_fraction_value(length=length)
+				self.assertEqual(self.get_fraction_value_length_setter(), "30")
+
+	def test_reduce_decimal_length_when_values_fit(self):
+		self.insert_currency_with_fraction_value("999999999999.5")
+		self.customize_fraction_value(length=21)
+
+		self.assertEqual(self.get_fraction_value_length_setter(), "21")
+		self.assertEqual(
+			frappe.db.get_value("Currency", "Length Test", "smallest_currency_fraction_value"), 999999999999.5
+		)
+
+	def test_fields_losing_decimals(self):
+		self.insert_currency_with_fraction_value("0.125")
+		for length, precision, expected in (
+			(30, "2", ["Smallest Currency Fraction Value"]),
+			(30, "3", []),
+			(30, "", []),
+			(0, "2", []),
+		):
+			with self.subTest(length=length, precision=precision):
+				d = self.get_fraction_value_form(length=length, precision=precision)
+				self.assertEqual(d.get_fields_losing_decimals(), expected)
+
+	def get_fraction_value_form(self, **properties):
+		d = self.get_customize_form("Currency")
+		d.getone("fields", {"fieldname": "smallest_currency_fraction_value"}).update(properties)
+		return d
+
+	def customize_fraction_value(self, **properties):
+		self.get_fraction_value_form(**properties).run_method("save_customization")
+
+	def get_fraction_value_length_setter(self):
+		return frappe.db.get_value(
+			"Property Setter",
+			{
+				"doc_type": "Currency",
+				"property": "length",
+				"field_name": "smallest_currency_fraction_value",
+			},
+			"value",
+		)
+
+	def insert_currency_with_fraction_value(self, value):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite does not enforce decimal length")
+
+		self.customize_fraction_value(length=30)
+		frappe.get_doc(doctype="Currency", currency_name="Length Test").insert()
+		frappe.db.set_value("Currency", "Length Test", "smallest_currency_fraction_value", value)
 
 	def test_custom_link(self):
 		# runs after tearDown commits the removal of the links; deleting the DocTypes keeps their tables

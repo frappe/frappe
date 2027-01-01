@@ -9,6 +9,7 @@ from frappe.utils.defaults import get_not_null_defaults
 SPECIAL_CHAR_PATTERN = re.compile(r"[\W]", flags=re.UNICODE)
 
 VARCHAR_CAST_PATTERN = re.compile(r"varchar\(([\d]+)\)")
+DECIMAL_SIZE_PATTERN = re.compile(r"\((\d+),(\d+)\)")
 
 CONFIGURABLE_DECIMAL_TYPES = ("Currency", "Float", "Percent")
 DEFAULT_DECIMAL_LENGTH = 21
@@ -498,6 +499,12 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 		coltype = f"{coltype}({size})"
 
 	return coltype
+
+
+def get_decimal_size(df) -> tuple[int, int]:
+	definition = get_definition(df.fieldtype, precision=df.precision, length=df.length)
+	width, scale = map(int, DECIMAL_SIZE_PATTERN.search(definition).groups())
+	return width - scale, scale
 
 
 def add_column(doctype, column_name, fieldtype, precision=None, length=None, default=None, not_null=False):

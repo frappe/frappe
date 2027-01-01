@@ -471,8 +471,23 @@ frappe.customize_form.update_fields_from_form_builder = function (frm) {
 frappe.customize_form.set_primary_action = function (frm) {
 	frm.page.set_primary_action(__("Update"), () => {
 		this.update_fields_from_form_builder(frm);
-		this.save_customization(frm);
+		this.confirm_decimal_rounding(frm, () => this.save_customization(frm));
 	});
+};
+
+frappe.customize_form.confirm_decimal_rounding = async function (frm, save) {
+	if (!frm.doc.doc_type) return;
+
+	const { message: labels } = await frm.call("get_fields_losing_decimals");
+	if (!labels?.length) return save();
+
+	frappe.confirm(
+		__(
+			"Stored values of {0} have more decimals than the new Precision allows. They will be rounded permanently. Continue?",
+			[labels.map((label) => frappe.utils.escape_html(label).bold()).join(", ")]
+		),
+		save
+	);
 };
 
 frappe.customize_form.confirm = function (msg, frm) {
