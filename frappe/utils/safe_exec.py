@@ -16,6 +16,7 @@ import orjson
 import RestrictedPython.Guards
 from RestrictedPython import PrintCollector, compile_restricted, safe_globals
 from RestrictedPython.transformer import RestrictingNodeTransformer
+from rq.job import Job
 
 import frappe
 import frappe.exceptions
@@ -854,7 +855,11 @@ def safe_enqueue(function, **kwargs):
 	:param function: whitelisted function or API Method set in Server Script
 	"""
 
-	return enqueue("frappe.utils.safe_exec.call_whitelisted_function", function=function, **kwargs)
+	ret = enqueue("frappe.utils.safe_exec.call_whitelisted_function", function=function, **kwargs)
+	if not isinstance(ret, Job):
+		return ret
+	# Dont hand out the live Job
+	return frappe._dict(id=ret.id, get_status=ret.get_status)
 
 
 def call_whitelisted_function(function, **kwargs):
@@ -1008,6 +1013,8 @@ UNSAFE_ATTRIBUTES = {
 	"f_trace",
 }
 
+SAFE_JOB_ATTRIBUTES = frozenset({"id", "get_status"})
+
 
 def _getattr_for_safe_exec(object, name, default=None):
 	# guard function for RestrictedPython
@@ -1066,6 +1073,9 @@ def _validate_attribute_read(object, name):
 
 	if isinstance(object, types.ModuleType | types.CodeType | types.TracebackType | types.FrameType):
 		raise SyntaxError(f"Reading {object} attributes is not allowed")
+
+	if isinstance(object, Job) and name not in SAFE_JOB_ATTRIBUTES:
+		raise SyntaxError(f"Reading '{name}' of a background job is not allowed")
 
 	if name.startswith("_"):
 		raise AttributeError(f'"{name}" is an invalid attribute name because it starts with "_"')
