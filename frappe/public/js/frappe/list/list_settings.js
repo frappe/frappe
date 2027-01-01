@@ -187,6 +187,12 @@ export default class ListSettings {
 			let label = __(me.fields[idx].label, null, me.doctype);
 			if (repeated_labels.has(me.fields[idx].label))
 				label += ` (${me.fields[idx].fieldname})`;
+			let locked_hint = "";
+			if (idx == 0) {
+				locked_hint = __("{0} is always the first column.", [label]);
+			} else if (is_status_field(me.fields[idx])) {
+				locked_hint = __("{0} is always shown.", [label]);
+			}
 
 			fields += `
 				<div class="control-input form-control fields_order ${is_sortable} flex ${hidden ? "hide" : ""}"
@@ -200,7 +206,8 @@ export default class ListSettings {
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_sortable_handle)}
 						</div>
 
-						<div class="col flex items-center px-0">
+						<div class="col flex items-center px-0"
+							${locked_hint ? `title="${frappe.utils.escape_html(locked_hint)}"` : ""}>
 							${label}
 						</div>
 
