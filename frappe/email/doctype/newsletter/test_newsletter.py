@@ -14,10 +14,11 @@ from frappe.email.doctype.newsletter.newsletter import (
 	confirmed_unsubscribe,
 	newsletter_email_read,
 	send_scheduled_email,
+	subscribe,
 )
 from frappe.email.queue import flush
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_days, getdate, set_request
+from frappe.utils import add_days, get_url, getdate, set_request
 
 emails = [
 	"test_subscriber1@example.com",
@@ -271,3 +272,14 @@ class TestNewsletter(TestNewsletterMixin, FrappeTestCase):
 				"View Log", {"reference_doctype": "Newsletter", "reference_name": newsletter.name}
 			)
 		)
+
+	def test_confirmation_mail_uses_the_site_url(self):
+		set_request(path="/", base_url="http://127.0.0.1")
+		self.addCleanup(delattr, frappe.local, "request")
+		frappe.local.request_ip = "127.0.0.72"
+
+		with patch("frappe.sendmail") as sendmail:
+			subscribe("test1@example.com", "_Test Email Group")
+
+		site_url = get_url(allow_header_override=False)
+		self.assertIn(f'href="{site_url}/api/method/', sendmail.call_args.kwargs["content"])

@@ -326,7 +326,8 @@ def subscribe(email, email_group=None):
 
 	# build subscription confirmation URL
 	api_endpoint = frappe.utils.get_url(
-		"/api/method/frappe.email.doctype.newsletter.newsletter.confirm_subscription"
+		"/api/method/frappe.email.doctype.newsletter.newsletter.confirm_subscription",
+		allow_header_override=False,
 	)
 	signed_params = get_signed_params({"email": email, "email_group": email_group})
 	confirm_subscription_url = f"{api_endpoint}?{signed_params}"
