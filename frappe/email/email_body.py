@@ -350,7 +350,7 @@ class EMail:
 			"Reply-To": self.reply_to if self.reply_to else None,
 			# cc should always be visible - as that is the semantic meaning of cc, this should not be dependent on expose_recipients
 			"CC": ", ".join(self.cc) if self.cc else None,
-			"X-Frappe-Site": get_url(),
+			"X-Frappe-Site": get_url(allow_header_override=False),
 		}
 
 		if self.x_priority != 3:
@@ -398,6 +398,7 @@ def get_formatted_html(
 ):
 	email_account = email_account or EmailAccount.find_outgoing(match_by_email=sender)
 
+<<<<<<< HEAD
 	rendered_email = frappe.get_template("templates/emails/standard.html").render(
 		{
 			"brand_logo": get_brand_logo(email_account) if with_container or header else None,
@@ -411,6 +412,29 @@ def get_formatted_html(
 			"subject": subject,
 		}
 	)
+=======
+	params = {
+		"site_url": get_url(allow_header_override=False),
+		"title": subject,
+		"print_html": print_html,
+		"subject": subject,
+	}
+
+	if raw_html:
+		rendered_email = message
+	else:
+		params.update(
+			{
+				"brand_logo": get_brand_logo(email_account) if with_container or header else None,
+				"brand_name": get_brand_name() if with_container or header else None,
+				"with_container": with_container,
+				"header": get_header(header),
+				"content": message,
+				"footer": get_footer(email_account, footer),
+			}
+		)
+		rendered_email = frappe.get_template(wrapper).render(params)
+>>>>>>> 75a364c (fix(email): use the configured site url in outgoing mails)
 
 	html = scrub_urls(rendered_email)
 

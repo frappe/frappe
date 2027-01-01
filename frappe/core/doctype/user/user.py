@@ -446,7 +446,12 @@ class User(Document):
 			"new_user",
 			dict(
 				link=link,
+<<<<<<< HEAD
 				site_url=get_url(),
+=======
+				site_url=get_url(allow_header_override=False),
+				app_name=get_brand_name() or "Frappe",
+>>>>>>> 75a364c (fix(email): use the configured site url in outgoing mails)
 			),
 			custom_template=welcome_email_template,
 		)
@@ -464,7 +469,7 @@ class User(Document):
 			"first_name": self.first_name or self.last_name or "user",
 			"user": self.name,
 			"title": subject,
-			"login_url": get_url(),
+			"login_url": get_url(allow_header_override=False),
 			"created_by": created_by,
 		}
 
