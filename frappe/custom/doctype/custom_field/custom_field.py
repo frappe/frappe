@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
 from frappe.database import savepoint
+from frappe.database.schema import CONFIGURABLE_DECIMAL_TYPES
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
@@ -178,11 +179,7 @@ class CustomField(Document):
 
 	def validate(self):
 		# these imports have been added to avoid cyclical import, should fix in future
-		from frappe.core.doctype.doctype.doctype import (
-			check_fieldname_conflicts,
-			validate_decimal_length,
-			validate_decimal_values,
-		)
+		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, validate_decimal_length
 		from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 
 		# don't always get meta to improve performance
@@ -231,8 +228,30 @@ class CustomField(Document):
 
 		check_fieldname_conflicts(self)
 		validate_decimal_length(self, self.get_doc_before_save())
-		if old_field := self.get_doc_before_save():
-			validate_decimal_values(self.dt, self, old_field)
+		self.validate_stored_decimals()
+
+	def validate_stored_decimals(self):
+		from frappe.core.doctype.doctype.doctype import validate_decimal_values
+
+		old_field = self.get_doc_before_save()
+		if not old_field or self.fieldtype not in CONFIGURABLE_DECIMAL_TYPES:
+			return
+
+		overrides = dict(
+			frappe.get_all(
+				"Property Setter",
+				filters={
+					"doc_type": self.dt,
+					"field_name": self.fieldname,
+					"doctype_or_field": "DocField",
+					"property": ("in", ("fieldtype", "length", "precision")),
+				},
+				fields=["property", "value"],
+				as_list=True,
+			)
+		)
+		df, old_df = (frappe._dict({**field.as_dict(), **overrides}) for field in (self, old_field))
+		validate_decimal_values(self.dt, df, old_df)
 
 	def on_update(self):
 		# validate field

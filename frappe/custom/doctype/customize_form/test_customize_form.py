@@ -382,17 +382,7 @@ class TestCustomizeForm(IntegrationTestCase):
 		d.validate_resized_decimal_fields()
 
 	def test_reduce_custom_field_length_below_stored_value(self):
-		if frappe.db.db_type == "sqlite":
-			self.skipTest("SQLite does not enforce decimal length")
-
-		field = frappe.get_doc(
-			doctype="Custom Field", dt="Currency", label="Length Test", fieldtype="Currency", length=30
-		).insert()
-		self.addCleanup(drop_columns, "Currency", field.fieldname)
-		self.addCleanup(field.delete)
-		frappe.get_doc(doctype="Currency", currency_name="Length Test").insert()
-		frappe.db.set_value("Currency", "Length Test", field.fieldname, "123456789012345.5")
-
+		field = self.insert_custom_currency_field("123456789012345.5")
 		field.length = 0
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot be reduced"):
 			field.save()
@@ -402,6 +392,42 @@ class TestCustomizeForm(IntegrationTestCase):
 		field.length = 21
 		field.save()
 		self.assertIn("(21,9)", frappe.db.get_column_type("Currency", field.fieldname))
+
+	def test_reduce_custom_field_length_with_property_setters(self):
+		field = self.insert_custom_currency_field("123456789012345.5")
+		for prop, value, length, size in (("precision", "2", 21, "(21,2)"), ("length", "30", 0, "(30,2)")):
+			with self.subTest(prop=prop):
+				frappe.make_property_setter(
+					{"doctype": "Currency", "fieldname": field.fieldname, "property": prop, "value": value}
+				)
+				field.reload()
+				field.length = length
+				field.save()
+				self.assertIn(size, frappe.db.get_column_type("Currency", field.fieldname))
+
+		frappe.db.delete("Property Setter", {"doc_type": "Currency", "property": "precision"})
+		frappe.make_property_setter(
+			{"doctype": "Currency", "fieldname": field.fieldname, "property": "length", "value": "21"}
+		)
+		field.reload()
+		field.precision = "2"
+		field.save()
+		field.precision = ""
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot be reduced"):
+			field.save()
+
+	def insert_custom_currency_field(self, value):
+		if frappe.db.db_type == "sqlite":
+			self.skipTest("SQLite does not enforce decimal length")
+
+		field = frappe.get_doc(
+			doctype="Custom Field", dt="Currency", label="Length Test", fieldtype="Currency", length=30
+		).insert()
+		self.addCleanup(drop_columns, "Currency", field.fieldname)
+		self.addCleanup(field.delete)
+		frappe.get_doc(doctype="Currency", currency_name="Length Test").insert()
+		frappe.db.set_value("Currency", "Length Test", field.fieldname, value)
+		return field
 
 	def get_fraction_value_form(self, **properties):
 		d = self.get_customize_form("Currency")

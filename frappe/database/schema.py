@@ -502,7 +502,7 @@ def get_definition(fieldtype, precision=None, length=None, *, options=None, duck
 
 
 def get_decimal_size(df) -> tuple[int, int]:
-	definition = get_definition(df.fieldtype, precision=df.precision, length=df.length)
+	definition = get_definition(df.fieldtype, precision=df.precision, length=cint(df.length))
 	width, scale = DECIMAL_SIZE_PATTERN.search(definition).groups()
 	return cint(width) - cint(scale), cint(scale)
 
