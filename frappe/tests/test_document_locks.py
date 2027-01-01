@@ -55,6 +55,7 @@ class TestDocumentLocks(IntegrationTestCase):
 	def test_locks_auto_expiry(self):
 		todo = frappe.get_doc(doctype="ToDo", description=frappe.generate_hash()).insert()
 		todo.lock()
+		self.addCleanup(todo.unlock)
 
 		self.assertRaises(frappe.DocumentLockedError, todo.lock)
 
