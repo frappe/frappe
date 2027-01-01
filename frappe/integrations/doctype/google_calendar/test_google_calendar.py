@@ -38,6 +38,38 @@ class TestGoogleCalendar(IntegrationTestCase):
 			)
 			post.assert_called_once()
 
+	def test_saving_a_new_event_again_updates_it_in_google(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user("test@example.com")
+		calendar = frappe.new_doc(
+			"Google Calendar",
+			calendar_name="_Test Second Save",
+			user=frappe.session.user,
+			google_calendar_id="test-calendar",
+			push_to_google_calendar=1,
+		)
+		calendar.db_insert()
+		service = MagicMock()
+		events = service.events.return_value
+		for method in (events.insert, events.get, events.update):
+			method.return_value.execute.return_value = {"id": "new-event"}
+
+		with (
+			patch.object(GoogleCalendar, "get_access_token", return_value="token"),
+			patch("googleapiclient.discovery.build", return_value=service),
+		):
+			event = frappe.new_doc(
+				"Event",
+				subject="_Test Second Save",
+				starts_on="2026-01-05 10:00:00",
+				sync_with_google_calendar=1,
+				google_calendar=calendar.name,
+			).insert()
+			event.save()
+
+		events.insert.assert_called_once()
+		self.assertEqual(events.update.call_args.kwargs["eventId"], "new-event")
+
 	def test_first_event_uses_the_calendar_created_for_it(self):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user("test@example.com")
