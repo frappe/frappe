@@ -534,10 +534,12 @@ body[data-route^="Form"] {
 		margin-inline: auto calc(var(--spacing) * 2);
 	}
 
+	// the 24px buttons end 2px short, so × is centred under the 28px + button
 	.attachment-row-actions {
 		display: none;
 		flex-shrink: 0;
 		align-items: center;
+		margin-inline-end: calc(var(--spacing) * 0.5);
 	}
 
 	&:hover,
