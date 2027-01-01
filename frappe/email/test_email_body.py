@@ -18,17 +18,10 @@ from frappe.email.email_body import (
 	inline_style_in_html,
 	replace_filename_with_cid,
 )
-<<<<<<< HEAD
-from frappe.email.receive import Email
-from frappe.tests.utils import FrappeTestCase
-=======
 from frappe.email.queue import get_unsubcribed_url
-from frappe.email.receive import Email, InboundMail
-from frappe.tests import IntegrationTestCase
-from frappe.utils import escape_html, get_url, set_request
-
-PNG_CONTENT = b"\x89PNG\r\n\x1a\n"
->>>>>>> be1ae8b (fix(email): use the configured site url in view, unsubscribe and tracking links)
+from frappe.email.receive import Email
+from frappe.tests.utils import FrappeTestCase, change_settings
+from frappe.utils import get_url, set_request
 
 
 class TestEmailBody(FrappeTestCase):
@@ -65,10 +58,10 @@ This is the text version of this email
 			.replace("\r\n", "\n")
 		)
 
-	@IntegrationTestCase.change_settings("System Settings", attach_view_link=1)
+	@change_settings("System Settings", attach_view_link=1)
 	def test_mail_links_use_the_site_url(self):
 		user = frappe.get_doc("User", "Administrator")
-		mail = frappe.new_doc("Communication", reference_doctype="User", reference_name=user.name)
+		mail = frappe.new_doc("Communication", content="", reference_doctype="User", reference_name=user.name)
 		set_request(path="/", base_url="http://127.0.0.1")
 		self.addCleanup(delattr, frappe.local, "request")
 		site_url = get_url(allow_header_override=False)

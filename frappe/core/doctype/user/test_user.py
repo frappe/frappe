@@ -709,29 +709,11 @@ class TestUser(FrappeTestCase):
 
 			get_default_path()  # defaults will also trigger hooks logic
 
-<<<<<<< HEAD
-	@change_settings("System Settings", reset_password_link_expiry_duration=1)
-=======
-	def test_reset_password_finds_the_user_by_email(self):
-		from frappe.core.doctype.user.user import reset_password
-
-		frappe.local.request_ip = "127.0.0.71"
-		admin_key = frappe.db.get_value("User", "Administrator", "reset_password_key")
-
-		with test_user(roles=[], generated_id=True) as user, patch("frappe.sendmail"):
-			reset_password(user.name)
-			self.assertFalse(frappe.db.get_value("User", user.name, "reset_password_key"))
-
-			reset_password(f" {user.email.upper()} ")
-			self.assertTrue(frappe.db.get_value("User", user.name, "reset_password_key"))
-
-			reset_password(frappe.db.get_value("User", "Administrator", "email"))
-			self.assertEqual(frappe.db.get_value("User", "Administrator", "reset_password_key"), admin_key)
-
 	def test_login_mails_use_the_site_url(self):
-		from frappe.utils import get_url, set_request
+		from frappe.utils import set_request
 
-		with test_user(roles=[]) as user:
+		logo = "/assets/frappe/images/frappe-framework-logo.png"
+		with test_user(roles=[]) as user, patch("frappe.email.email_body.get_brand_logo", return_value=logo):
 			set_request(path="/", base_url="http://127.0.0.1")
 			self.addCleanup(delattr, frappe.local, "request")
 			site_url = get_url(allow_header_override=False)
@@ -753,8 +735,7 @@ class TestUser(FrappeTestCase):
 				self.assertIn(f'href="{site_url}"', html)
 				self.assertIn(f'src="{site_url}/', html)
 
-	@IntegrationTestCase.change_settings("System Settings", reset_password_link_expiry_duration=1)
->>>>>>> 75a364c (fix(email): use the configured site url in outgoing mails)
+	@change_settings("System Settings", reset_password_link_expiry_duration=1)
 	def test_reset_password_link_expiry(self):
 		new_password = "new_password"
 		frappe.set_user("testpassword@example.com")
