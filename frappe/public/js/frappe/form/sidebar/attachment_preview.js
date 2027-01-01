@@ -1,15 +1,11 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
-import {
-	has_chrome_pdf_viewer,
-	paint_pdf_backdrop,
-	print_chrome_pdf,
-	watch_chrome_pdf,
-} from "./chrome_pdf_viewer";
-import ImageZoom from "./image_zoom";
+import { has_chrome_pdf_viewer, paint_pdf_backdrop, watch_chrome_pdf } from "./chrome_pdf_viewer";
+import ImageZoom, { ghost_button } from "./image_zoom";
 
 const Attachments = frappe.ui.form.Attachments;
-const { TEXT_PREVIEW_TYPES, TABLE_PREVIEW_TYPES } = Attachments;
+const { TABLE_PREVIEW_TYPES } = Attachments;
+const TEXT_PREVIEW_TYPES = ["markdown", "text", "code"];
 // percent of the form's width; the form keeps at least 40%
 const PREVIEW_WIDTH = { default: 40, min: 25, max: 60 };
 
@@ -29,6 +25,8 @@ const strip_json_spaces = (json) => json.replace(/("(?:[^"\\]|\\.)*")|\s+/g, "$1
 // a longer code file makes every change of the pane's width slow
 const MAX_CODE_LINES = 5000;
 const PREVIEW_KEYS = ["Escape", "ArrowLeft", "ArrowRight", "+", "=", "-", "0"];
+const DOCUMENT_CLASS = "attachment-preview-document flex flex-col w-full m-0 bg-surface-base";
+const TOOLBAR_CLASS = "attachment-preview-toolbar flex items-center justify-end gap-2 py-1.5 px-3";
 
 /** The file preview beside the form; the form's Attachments gets these methods on first use. */
 class AttachmentPreview {
@@ -36,26 +34,22 @@ class AttachmentPreview {
 		const $actions = this.attachment_preview.find(".attachment-preview-actions");
 		const { files, index } = this.get_preview_position(file_url);
 		const o = this.get_file_options(attachment, file_url);
-		const ghost = (opts) => frappe.ui.button({ variant: "ghost", ...opts });
 
 		// buttons that come and go sit before the pager, so the pager never moves
 		if (preview_type === "pdf" && !has_ios_pdf_viewer()) {
 			$actions.append(
-				ghost({
-					icon: "printer",
-					title: __("Print"),
-					css_class: "attachment-preview-print attachment-preview-print-pending",
-					onclick: () => this.print_preview(),
-				})
+				ghost_button(
+					"printer",
+					__("Print"),
+					"attachment-preview-print attachment-preview-print-pending",
+					() => this.print_preview()
+				)
 			);
 		}
 
 		if (o.open.condition()) {
 			$actions.append(
-				ghost({
-					icon: o.open.icon,
-					title: o.open.label,
-					css_class: "attachment-preview-open",
+				ghost_button(o.open.icon, o.open.label, "attachment-preview-open", null, {
 					href: o.open.href,
 					attrs: { target: "_blank", rel: "noopener noreferrer" },
 				})
@@ -63,24 +57,21 @@ class AttachmentPreview {
 		}
 
 		if (index !== -1) {
-			$(`<span class="attachment-preview-pager"></span>`)
+			$(`<span class="attachment-preview-pager flex items-center"></span>`)
 				.append(
-					ghost({
-						icon: "chevron-left",
-						title: __("Previous file"),
-						css_class: "attachment-preview-prev",
-						onclick: () => this.move_preview(-1),
-					}),
-					`<span class="attachment-preview-count">${__("{0}/{1}", [
-						index + 1,
-						files.length,
-					])}</span>`,
-					ghost({
-						icon: "chevron-right",
-						title: __("Next file"),
-						css_class: "attachment-preview-next",
-						onclick: () => this.move_preview(1),
-					})
+					ghost_button(
+						"chevron-left",
+						__("Previous file"),
+						"attachment-preview-prev",
+						() => this.move_preview(-1)
+					),
+					`<span class="attachment-preview-count px-1.5 text-center text-ink-gray-6">${__(
+						"{0}/{1}",
+						[index + 1, files.length]
+					)}</span>`,
+					ghost_button("chevron-right", __("Next file"), "attachment-preview-next", () =>
+						this.move_preview(1)
+					)
 				)
 				.appendTo($actions);
 		}
@@ -88,42 +79,25 @@ class AttachmentPreview {
 		this.attachment_preview.find(".attachment-preview-position").text(position);
 
 		$actions.append(
-			ghost({
-				icon: o.download.icon,
-				title: o.download.label,
-				css_class: "attachment-preview-download",
-				onclick: o.download.onclick,
-			}),
+			ghost_button(
+				o.download.icon,
+				o.download.label,
+				"attachment-preview-download",
+				o.download.onclick
+			),
 			this.make_more_menu(
-				() => this.get_preview_menu(attachment, file_url),
+				() => this.get_file_menu(attachment, file_url, true),
 				attachment.file_name || file_url
 			).addClass("attachment-preview-more")
 		);
 	}
 
-	render_preview_close() {
-		this.attachment_preview.find(".attachment-preview-end").append(
-			frappe.ui.divider.html({ orientation: "vertical" }),
-			frappe.ui.button({
-				variant: "ghost",
-				icon: "x",
-				title: __("Close"),
-				css_class: "attachment-preview-close",
-				onclick: () => this.close_preview(),
-			})
-		);
-	}
-
-	get_previewable_attachments() {
-		return this.get_attachments()
+	/** The open file's place among the others; index is -1 when there is no other. */
+	get_preview_position(file_url) {
+		const files = this.get_attachments()
 			.uniqBy((attachment) => attachment.file_name)
 			.filter((attachment) => this.is_local_file(this.get_file_url(attachment)))
 			.reverse();
-	}
-
-	/** The open file's place among the others; index is -1 when there is no other. */
-	get_preview_position(file_url) {
-		const files = this.get_previewable_attachments();
 		const index = files.findIndex((file) => this.get_file_url(file) === file_url);
 		return { files, index: files.length > 1 ? index : -1 };
 	}
@@ -152,7 +126,7 @@ class AttachmentPreview {
 				this.close_preview();
 			} else if (
 				["ArrowLeft", "ArrowRight"].includes(event.key) &&
-				!this.viewer_uses_arrows(event.target) &&
+				!this.attachment_preview.find(".attachment-preview-header").hasClass("hidden") &&
 				!this.uses_arrows(event.target)
 			) {
 				event.preventDefault();
@@ -175,18 +149,6 @@ class AttachmentPreview {
 				frappe.ui.open_dialogs.length ||
 				document.querySelector("[role='menu'], [aria-modal='true'], .grid-row-open")
 		);
-	}
-
-	/**
-	 * A viewer that draws its own header keeps ←/→; under the preview's header they change
-	 * the file unless the focus is inside the viewer.
-	 */
-	viewer_uses_arrows(element) {
-		if (!this.attachment_preview.data("viewer")) return false;
-		const has_header = !this.attachment_preview
-			.find(".attachment-preview-header")
-			.hasClass("hidden");
-		return !has_header || this.preview_body()[0].contains(element);
 	}
 
 	/** Players, tab bars, radio groups and wide tables or code use ←/→ themselves. */
@@ -217,19 +179,14 @@ class AttachmentPreview {
 
 	print_preview() {
 		const embed = this.preview_body().find("embed").get(0);
-		if (embed) return print_chrome_pdf(embed);
+		if (embed) return embed.postMessage({ type: "print" });
 		this.attachment_preview.find("iframe").get(0)?.contentWindow?.print();
 	}
 
-	get_attachment_meta(attachment) {
-		const parts = [];
-		if (attachment.owner) {
-			parts.push(frappe.utils.escape_html(frappe.user.full_name(attachment.owner)));
-		}
-		if (attachment.creation) {
-			parts.push(frappe.datetime.comment_when(attachment.creation));
-		}
-		return parts.join(" · ");
+	get_attachment_meta({ owner, creation }) {
+		const by = owner && frappe.utils.escape_html(frappe.user.full_name(owner));
+		const when = creation && frappe.datetime.comment_when(creation);
+		return [by, when].filter(Boolean).join(" · ");
 	}
 
 	take_over_preview() {
@@ -250,7 +207,7 @@ class AttachmentPreview {
 		if (printable) this.set_printable(true);
 	}
 
-	async show_attachment_preview(attachment, file_url, force = false) {
+	show_attachment_preview(attachment, file_url, force = false) {
 		// callers like the Attach field pass a bare url; use the listed file when there is one
 		const listed = this.find_attachment_by_url(file_url);
 		if (listed) {
@@ -258,9 +215,7 @@ class AttachmentPreview {
 			file_url = this.get_file_url(listed);
 		}
 
-		// Already showing this file for this document: rebuilding the body below would
-		// make the browser load the file again, which is wasted work and, for a PDF,
-		// drops the page the reader was on.
+		// a rebuild loads the file again and, for a PDF, drops the page the reader was on
 		if (!force && this.is_previewing(file_url)) {
 			return;
 		}
@@ -269,7 +224,8 @@ class AttachmentPreview {
 			this.attachment_preview.data("opener", document.activeElement);
 		}
 		let file_name = attachment.file_name || file_url;
-		const file = this.get_hook_file(attachment, file_url);
+		const kind = this.get_file_kind(attachment, file_url);
+		const file = { attachment, file_url, kind, frm: this.frm };
 		const viewer = Object.values(frappe.ui.form.attachment_viewers).find((viewer) =>
 			viewer.can_view(file)
 		);
@@ -282,16 +238,12 @@ class AttachmentPreview {
 
 		if (preview_type === "pdf") {
 			preview_html = this.get_pdf_html(file_url, file_name);
-		} else if (preview_type === "image") {
-			preview_html = `<img src="${escaped_file_url}" alt="${escaped_file_name}" loading="lazy">`;
 		} else if ([...TABLE_PREVIEW_TYPES, ...TEXT_PREVIEW_TYPES].includes(preview_type)) {
 			preview_html = `<div class="text-muted attachment-preview-loading">${__(
 				"Loading preview..."
 			)}</div>`;
-		} else if (preview_type === "video") {
-			preview_html = `<video src="${escaped_file_url}" controls preload="metadata"></video>`;
-		} else if (preview_type === "audio") {
-			preview_html = `<audio src="${escaped_file_url}" controls preload="metadata"></audio>`;
+		} else if (["video", "audio"].includes(preview_type)) {
+			preview_html = `<${preview_type} src="${escaped_file_url}" controls preload="metadata"></${preview_type}>`;
 		}
 
 		this.current_attachment_preview_type = preview_type;
@@ -312,23 +264,23 @@ class AttachmentPreview {
 				"data-preview-type": preview_type,
 			})
 			.html(
-				`<div class="attachment-preview-resize-handle"
+				`<div class="attachment-preview-resize-handle absolute"
 					title="${__("Drag to resize. Double-click to reset.")}"></div>
-				<div class="attachment-preview-header">
+				<div class="attachment-preview-header shrink-0 flex items-center justify-between gap-2">
 					${this.get_file_icon_html(attachment, file_url)}
-					<div class="attachment-preview-title">
-						<div class="ellipsis attachment-preview-name" title="${escaped_file_name}">
+					<div class="attachment-preview-title flex-1 min-w-0">
+						<div class="ellipsis attachment-preview-name text-ink-gray-8" title="${escaped_file_name}">
 							${escaped_file_name}
 						</div>
-						<div class="ellipsis attachment-preview-meta">
+						<div class="ellipsis attachment-preview-meta text-ink-gray-6">
 							${this.get_attachment_meta(attachment)}<span
 								class="attachment-preview-position"></span>
 						</div>
 					</div>
-					<div class="attachment-preview-actions"></div>
-					<div class="attachment-preview-end"></div>
+					<div class="attachment-preview-actions flex items-center gap-0.5 shrink-0"></div>
+					<div class="attachment-preview-end flex items-center gap-0.5 shrink-0"></div>
 				</div>
-				<div class="attachment-preview-body">
+				<div class="attachment-preview-body relative flex flex-1 items-center justify-center min-h-0 bg-surface-gray-2">
 					${preview_html}
 				</div>`
 			);
@@ -337,20 +289,19 @@ class AttachmentPreview {
 			this.attachment_preview.find(".attachment-preview-header").addClass("hidden");
 		} else {
 			this.render_preview_actions(attachment, file_url, preview_type);
-			this.render_preview_close();
+			this.attachment_preview.find(".attachment-preview-end").append(
+				frappe.ui.divider.html({ orientation: "vertical" }),
+				ghost_button("x", __("Close"), "attachment-preview-close", () =>
+					this.close_preview()
+				)
+			);
 		}
 		this.mark_active_row();
 		this.bind_preview_keys();
 
 		this.attachment_preview
 			.find(".attachment-preview-resize-handle")
-			.on("mousedown", (event) => {
-				if (event.target !== event.currentTarget) {
-					return;
-				}
-
-				this.start_preview_resize(event);
-			})
+			.on("mousedown", (event) => this.start_preview_resize(event))
 			.on("dblclick", () => this.resize_preview_to(PREVIEW_WIDTH.default));
 
 		if (viewer) {
@@ -358,20 +309,15 @@ class AttachmentPreview {
 				"viewer",
 				viewer.mount(this.preview_body().get(0), file) || {}
 			);
-		} else if (preview_type === "image") {
-			const img = this.preview_body().find("img")[0];
-			img.addEventListener("error", () =>
-				this.show_unavailable(attachment, file_url, {
-					message: __("This image can't be shown here."),
-				})
-			);
-			new ImageZoom(this.preview_body()[0], img);
 		} else if (preview_type === "pdf") {
 			this.watch_pdf_load(attachment, file_url);
 		} else if (TABLE_PREVIEW_TYPES.includes(preview_type)) {
-			this.render_table_preview(attachment, file_url, preview_request_id);
+			this.render_table_preview(attachment, file_url);
 		} else if (TEXT_PREVIEW_TYPES.includes(preview_type)) {
-			this.render_text_preview(attachment, file_url, preview_type, preview_request_id);
+			this.render_loaded_preview(
+				this.fetch_preview_text(attachment, file_url, this.max_text_preview_size),
+				(text) => this.get_text_preview(text, preview_type)
+			);
 		} else if (["video", "audio"].includes(preview_type)) {
 			// the browser can't play every codec, e.g. some .mov files
 			const message =
@@ -381,12 +327,9 @@ class AttachmentPreview {
 			this.attachment_preview
 				.find(preview_type)
 				.on("error", () => this.show_unavailable(attachment, file_url, { message }));
-		} else if (pdf_blocked) {
-			this.show_unavailable(attachment, file_url, {
-				message: __("This browser can't show PDFs here."),
-			});
 		} else if (preview_type === "unsupported") {
-			this.show_unavailable(attachment, file_url);
+			const message = pdf_blocked ? __("This browser can't show PDFs here.") : undefined;
+			this.show_unavailable(attachment, file_url, { message });
 		}
 	}
 
@@ -411,7 +354,7 @@ class AttachmentPreview {
 					...(can_open ? [open] : []),
 					download,
 				],
-				css_class: "attachment-preview-unavailable",
+				css_class: "attachment-preview-unavailable flex-1 bg-surface-base",
 			})
 		);
 	}
@@ -423,12 +366,11 @@ class AttachmentPreview {
 				description: "",
 			});
 		}
-		let message = __("This file could not be shown.");
-		if (error?.max_size) {
-			message = __("Only files up to {0} MB are supported for preview.", [
-				error.max_size / (1024 * 1024),
-			]);
-		}
+		const message = error?.max_size
+			? __("Only files up to {0} MB are supported for preview.", [
+					error.max_size / (1024 * 1024),
+			  ])
+			: __("This file could not be shown.");
 		this.show_unavailable(attachment, file_url, { message });
 	}
 
@@ -440,8 +382,8 @@ class AttachmentPreview {
 			has_chrome_pdf_viewer() || has_ios_pdf_viewer()
 				? `<embed type="application/pdf" src="${src}" title="${title}">`
 				: `<iframe src="${src}" title="${title}"></iframe>`;
-		return `<div class="attachment-preview-pdf-loading" aria-hidden="true">
-			<div class="attachment-preview-pdf-page">
+		return `<div class="attachment-preview-pdf-loading absolute inset-0 p-3 bg-surface-gray-2" aria-hidden="true">
+			<div class="attachment-preview-pdf-page flex flex-col gap-2 rounded-sm">
 				${frappe.ui.skeleton.html().repeat(7)}
 			</div>
 		</div>${frame}`;
@@ -482,34 +424,27 @@ class AttachmentPreview {
 
 		// same-origin, so a failed load shows as an HTML error page inside the frame
 		$body.find("iframe").on("load", (event) => {
-			let content_type;
-			try {
-				content_type = event.currentTarget.contentDocument?.contentType;
-			} catch {
-				content_type = null;
-			}
-			if (content_type === "text/html") show_failed();
-			else show_pdf();
+			const doc = event.currentTarget.contentDocument;
+			if (doc?.contentType === "text/html") return show_failed();
+			$body.find(".attachment-preview-pdf-loading").remove();
+			// null when storage redirected the file to another site, which can't be printed from here
+			if (doc) this.set_printable(true);
 		});
 	}
 
-	async render_text_preview(attachment, file_url, preview_type, preview_request_id) {
+	/** Shows `render(data)` once `loading` gives the data, unless another file opened since. */
+	async render_loaded_preview(loading, render) {
+		const $pane = this.attachment_preview;
+		const request_id = $pane.data("request_id");
+		const is_stale = () => request_id !== $pane.data("request_id");
 		try {
-			const text = await this.fetch_preview_text(
-				attachment,
-				file_url,
-				this.max_text_preview_size
-			);
-			if (this.is_stale(preview_request_id)) return;
-			this.preview_body().empty().append(this.get_text_preview(text, preview_type));
+			const data = await loading;
+			if (is_stale()) return;
+			this.preview_body().empty().append(render(data));
 		} catch (error) {
-			if (this.is_stale(preview_request_id)) return;
-			this.show_preview_error(attachment, file_url, error);
+			if (is_stale()) return;
+			this.show_preview_error($pane.data("attachment"), this.open_file_url(), error);
 		}
-	}
-
-	is_stale(preview_request_id) {
-		return preview_request_id !== this.attachment_preview.data("request_id");
 	}
 
 	async fetch_preview_text(attachment, file_url, max_size) {
@@ -534,16 +469,16 @@ class AttachmentPreview {
 			return this.get_code_preview(text);
 		}
 		const $source = $(
-			`<pre class="attachment-preview-text" dir="ltr" tabindex="0"></pre>`
+			`<pre class="attachment-preview-text w-full m-0 overflow-auto bg-surface-base text-ink-gray-8" dir="ltr" tabindex="0"></pre>`
 		).text(text);
 		if (preview_type !== "markdown") {
 			return $source;
 		}
 
 		const { $page, load_images } = this.get_markdown_page(text);
-		const $view = $(`<div class="attachment-preview-scroll" tabindex="0"></div>`).append(
-			$page
-		);
+		const $view = $(
+			`<div class="attachment-preview-scroll flex-1 min-h-0 overflow-auto" tabindex="0"></div>`
+		).append($page);
 		let $notice;
 		const toggle = new frappe.ui.TabButtons({
 			label: __("View"),
@@ -556,7 +491,7 @@ class AttachmentPreview {
 				$notice?.toggleClass("hidden", value !== "page");
 			},
 		});
-		const $toolbar = $(`<div class="attachment-preview-toolbar"></div>`).append(toggle.$el);
+		const $toolbar = $(`<div class="${TOOLBAR_CLASS}"></div>`).append(toggle.$el);
 		if (load_images) {
 			$notice = this.get_notice(__("Some images are hidden.")).prependTo($toolbar);
 			frappe.ui
@@ -570,7 +505,7 @@ class AttachmentPreview {
 				})
 				.appendTo($notice);
 		}
-		return $(`<div class="attachment-preview-document"></div>`).append($toolbar, $view);
+		return $(`<div class="${DOCUMENT_CLASS}"></div>`).append($toolbar, $view);
 	}
 
 	/**
@@ -591,7 +526,7 @@ class AttachmentPreview {
 		}
 		// frappe.markdown drops heading ids, and the desk router would take the link
 		for (const link of doc.querySelectorAll('a[href^="#"]')) link.removeAttribute("href");
-		const $page = $(`<div class="attachment-preview-markdown"></div>`).append(
+		const $page = $(`<div class="attachment-preview-markdown text-ink-gray-8"></div>`).append(
 			...doc.body.childNodes
 		);
 		const load_images = () => {
@@ -610,17 +545,12 @@ class AttachmentPreview {
 		} catch {
 			// plain text that looks like JSON is shown as it is
 		}
-		const lines = text.replace(/\n$/, "").split("\n");
+		const lines = frappe.utils.escape_html(text.replace(/\n$/, "")).split("\n");
 		const shown = lines
 			.slice(0, MAX_CODE_LINES)
-			.map(
-				(line) =>
-					`<span class="attachment-preview-line">${frappe.utils.escape_html(
-						line
-					)}</span>`
-			);
+			.map((line) => `<span class="attachment-preview-line">${line}</span>`);
 		const $code = $(
-			`<pre class="attachment-preview-code" dir="ltr" tabindex="0"><code>${shown.join(
+			`<pre class="attachment-preview-code w-full m-0 overflow-auto bg-surface-gray-2 text-ink-gray-8" dir="ltr" tabindex="0"><code>${shown.join(
 				""
 			)}</code></pre>`
 		);
@@ -630,35 +560,30 @@ class AttachmentPreview {
 			format_number(MAX_CODE_LINES, null, 0),
 			format_number(lines.length, null, 0),
 		]);
-		return $(`<div class="attachment-preview-document"></div>`).append(
-			$(`<div class="attachment-preview-toolbar"></div>`).append(this.get_notice(note)),
+		return $(`<div class="${DOCUMENT_CLASS}"></div>`).append(
+			$(`<div class="${TOOLBAR_CLASS}"></div>`).append(this.get_notice(note)),
 			$code
 		);
 	}
 
 	get_notice(text) {
-		return $(`<div class="attachment-preview-notice"></div>`).append(
-			$("<span></span>").text(text)
-		);
+		return $(
+			`<div class="attachment-preview-notice flex items-center gap-2 min-w-0 me-auto text-ink-gray-6"></div>`
+		).append($("<span></span>").text(text));
 	}
 
-	async render_table_preview(attachment, file_url, preview_request_id) {
-		try {
-			const xlsx = this.current_attachment_preview_type === "xlsx";
-			if (xlsx && !attachment.name) {
-				return this.show_unavailable(attachment, file_url);
+	render_table_preview(attachment, file_url) {
+		const xlsx = this.current_attachment_preview_type === "xlsx";
+		if (xlsx && !attachment.name) return this.show_unavailable(attachment, file_url);
+		this.render_loaded_preview(
+			xlsx
+				? this.get_xlsx_preview_rows(attachment)
+				: this.get_csv_preview_rows(file_url, attachment),
+			({ rows, total_rows, total_columns }) => {
+				if (!rows.length) throw Object.assign(new Error("Empty file"), { empty: true });
+				return this.get_table_preview_html(rows, total_rows, total_columns);
 			}
-			const { rows, total_rows, total_columns } = xlsx
-				? await this.get_xlsx_preview_rows(attachment)
-				: await this.get_csv_preview_rows(file_url, attachment);
-			if (!rows.length) throw Object.assign(new Error("Empty file"), { empty: true });
-			if (this.is_stale(preview_request_id)) return;
-
-			this.preview_body().html(this.get_table_preview_html(rows, total_rows, total_columns));
-		} catch (error) {
-			if (this.is_stale(preview_request_id)) return;
-			this.show_preview_error(attachment, file_url, error);
-		}
+		);
 	}
 
 	async get_csv_preview_rows(file_url, attachment = {}) {
@@ -692,76 +617,53 @@ class AttachmentPreview {
 	}
 
 	get_preview_size_error(max_size) {
-		const error = new Error("File exceeds preview size limit");
-		error.max_size = max_size;
-		return error;
+		return Object.assign(new Error("File exceeds preview size limit"), { max_size });
 	}
 
 	get_table_preview_html(rows, total_rows, total_columns) {
-		let max_rows = 100;
-		let max_columns = 20;
-		let header_row = rows[0];
-		let visible_rows = rows.slice(1, max_rows + 1);
-		let visible_column_count = Math.min(total_columns, max_columns);
-		let visible_row_count = visible_rows.length;
-		let is_row_truncated = total_rows == null || total_rows > max_rows;
-		let is_column_truncated = total_columns > max_columns;
-
-		let get_cell_html = (value = "", tag = "td") => {
-			let cell_value = String(value);
-			let max_cell_length = 200;
-			let max_title_length = 1000;
-			let is_cell_truncated = cell_value.length > max_cell_length;
-			let display_value = is_cell_truncated
-				? cell_value.slice(0, max_cell_length) + "…"
-				: cell_value;
-			let title =
-				cell_value.length && cell_value.length <= max_title_length
-					? ` title="${frappe.utils.escape_html(cell_value)}"`
+		const max_rows = 100;
+		const max_columns = 20;
+		const visible_rows = rows.slice(1, max_rows + 1);
+		const column_count = Math.min(total_columns, max_columns);
+		const count = (n) => format_number(n, null, 0);
+		const cell = (value = "", tag = "td") => {
+			value = String(value);
+			const shown = value.length > 200 ? value.slice(0, 200) + "…" : value;
+			const title =
+				value.length && value.length <= 1000
+					? ` title="${frappe.utils.escape_html(value)}"`
 					: "";
-
-			return `<${tag}${title}>${frappe.utils.escape_html(display_value)}</${tag}>`;
+			return `<${tag}${title}>${frappe.utils.escape_html(shown)}</${tag}>`;
 		};
-
-		let table_headers = [`<th class="attachment-preview-row-number"></th>`];
-		for (let i = 0; i < visible_column_count; i++) {
-			table_headers.push(get_cell_html(header_row[i] || "", "th"));
-		}
-
-		let table_rows = visible_rows
-			.map((row, index) => {
-				let cells = [`<td class="attachment-preview-row-number">${index + 1}</td>`];
-				for (let i = 0; i < visible_column_count; i++) {
-					cells.push(get_cell_html(row[i] || ""));
-				}
-				return `<tr>${cells.join("")}</tr>`;
-			})
+		const cells = (row, tag) =>
+			Array.from({ length: column_count }, (_, i) => cell(row[i] || "", tag)).join("");
+		const table_headers = `<th></th>${cells(rows[0], "th")}`;
+		const table_rows = visible_rows
+			.map((row, index) => `<tr><td>${index + 1}</td>${cells(row)}</tr>`)
 			.join("");
 
-		let format_count = (count) => format_number(count, null, 0);
-		let row_total =
-			total_rows == null ? __("{0}+", [format_count(max_rows)]) : format_count(total_rows);
+		const rows_cut = total_rows == null || total_rows > max_rows;
+		const columns_cut = total_columns > max_columns;
+		const shown_rows = count(visible_rows.length);
+		const row_total = total_rows == null ? __("{0}+", [count(max_rows)]) : count(total_rows);
 		let note = "";
-		if (is_row_truncated && is_column_truncated) {
+		if (rows_cut && columns_cut) {
 			note = __("Showing {0} of {1} rows and {2} of {3} columns.", [
-				format_count(visible_row_count),
+				shown_rows,
 				row_total,
-				format_count(visible_column_count),
-				format_count(total_columns),
+				count(column_count),
+				count(total_columns),
 			]);
-		} else if (is_row_truncated) {
-			note = __("Showing {0} of {1} rows.", [format_count(visible_row_count), row_total]);
-		} else if (is_column_truncated) {
-			note = __("Showing {0} of {1} columns.", [
-				format_count(visible_column_count),
-				format_count(total_columns),
-			]);
+		} else if (rows_cut) {
+			note = __("Showing {0} of {1} rows.", [shown_rows, row_total]);
+		} else if (columns_cut) {
+			note = __("Showing {0} of {1} columns.", [count(column_count), count(total_columns)]);
 		}
 
-		return `<div class="attachment-preview-csv">
-			<div class="attachment-preview-csv-table" tabindex="0">
+		return `<div class="attachment-preview-csv w-full flex flex-col bg-surface-base">
+			<div class="attachment-preview-csv-table flex-1 overflow-auto" tabindex="0">
 				<table>
-					<thead><tr>${table_headers.join("")}</tr></thead>
+					<thead><tr>${table_headers}</tr></thead>
 					<tbody>${table_rows}</tbody>
 				</table>
 			</div>
@@ -778,40 +680,23 @@ class AttachmentPreview {
 		if (this.current_attachment_preview_type === "pdf") {
 			this.attachment_preview.addClass("attachment-preview-resizing-pdf");
 			this.preview_body().append(
-				`<div class="attachment-preview-resize-overlay">${__("Resizing preview...")}</div>`
+				`<div class="attachment-preview-resize-overlay absolute whitespace-nowrap rounded pointer-events-none text-ink-gray-6 bg-surface-base">${__(
+					"Resizing preview..."
+				)}</div>`
 			);
 		}
 
 		$(document)
-			.on("mousemove.attachment_preview_resize", (event) => {
-				this.resize_preview(event);
-			})
-			.on("mouseup.attachment_preview_resize", () => {
-				this.stop_preview_resize();
-			});
+			.on("mousemove.attachment_preview_resize", (e) => this.resize_preview(e))
+			.on("mouseup.attachment_preview_resize", () => this.stop_preview_resize());
 	}
 
 	resize_preview(event) {
-		if (!this.is_resizing_attachment_preview) {
-			return;
-		}
-
-		let layout = this.frm.page.wrapper.find(".layout-main").get(0);
-		if (!layout) {
-			return;
-		}
-
-		let layout_rect = layout.getBoundingClientRect();
-		let preview_width = ((layout_rect.right - event.clientX) / layout_rect.width) * 100;
-
-		this.set_preview_width(preview_width);
+		const rect = this.frm.page.wrapper.find(".layout-main")[0].getBoundingClientRect();
+		this.set_preview_width(((rect.right - event.clientX) / rect.width) * 100);
 	}
 
 	stop_preview_resize() {
-		if (!this.is_resizing_attachment_preview) {
-			return;
-		}
-
 		this.is_resizing_attachment_preview = false;
 		this.frm.page.wrapper.removeClass("attachment-preview-resizing");
 		this.attachment_preview
@@ -833,13 +718,11 @@ class AttachmentPreview {
 		const $pane = this.attachment_preview;
 		$pane.data("pdf_width_observer")?.disconnect();
 		this.pdf_loaded_width = $pane[0].clientWidth;
-		let timer;
-		const observer = new ResizeObserver(() => {
-			clearTimeout(timer);
-			timer = setTimeout(() => {
+		const observer = new ResizeObserver(
+			frappe.utils.debounce(() => {
 				if (!this.is_resizing_attachment_preview) this.reload_pdf_if_resized();
-			}, 250);
-		});
+			}, 250)
+		);
 		observer.observe($pane[0]);
 		$pane.data("pdf_width_observer", observer);
 	}
@@ -868,17 +751,28 @@ class AttachmentPreview {
 
 	set_preview_width(width) {
 		const { min, max } = PREVIEW_WIDTH;
-		this.frm.page.wrapper
-			.get(0)
-			?.style.setProperty(
-				"--attachment-preview-width",
-				`${Math.min(Math.max(width, min), max)}%`
-			);
+		const value = `${Math.min(Math.max(width, min), max)}%`;
+		this.frm.page.wrapper[0]?.style.setProperty("--attachment-preview-width", value);
 	}
 }
 
-for (const name of Object.getOwnPropertyNames(AttachmentPreview.prototype)) {
-	if (name === "constructor") continue;
-	const method = Object.getOwnPropertyDescriptor(AttachmentPreview.prototype, name);
-	Object.defineProperty(Attachments.prototype, name, method);
-}
+frappe.ui.form.attachment_viewers.image = {
+	keep_header: true,
+	can_view: (file) => file.kind === "image",
+	mount(el, { attachment, file_url, frm }) {
+		const img = Object.assign(document.createElement("img"), {
+			src: file_url,
+			alt: attachment.file_name || file_url,
+			loading: "lazy",
+		});
+		img.addEventListener("error", () =>
+			frm.attachments.show_unavailable(attachment, file_url, {
+				message: __("This image can't be shown here."),
+			})
+		);
+		new ImageZoom(el, img);
+	},
+};
+
+const { constructor, ...methods } = Object.getOwnPropertyDescriptors(AttachmentPreview.prototype);
+Object.defineProperties(Attachments.prototype, methods);

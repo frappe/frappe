@@ -6,6 +6,9 @@ const DOUBLE_TAP_PX = 40;
 // what a press inside the scroll bar's strip counts as, for bars drawn over the image
 const SCROLLBAR_PX = 16;
 
+export const ghost_button = (icon, title, css_class, onclick, opts) =>
+	frappe.ui.button({ variant: "ghost", icon, title, css_class, onclick, ...opts });
+
 /**
  * Zoom and pan for an image in the preview. It opens fitted to the pane and is never blown up
  * past its real size at fit. Click (or double-tap) zooms in at that spot and back to fit;
@@ -15,9 +18,9 @@ export default class ImageZoom {
 	constructor(body, img) {
 		this.img = img;
 		this.pointers = new Map();
-		this.$viewport = $(`<div class="attachment-preview-image" tabindex="0"
+		this.$viewport = $(`<div class="attachment-preview-image absolute inset-0" tabindex="0"
 			aria-label="${frappe.utils.escape_html(img.alt)}">
-			<div class="attachment-preview-image-stage"></div>
+			<div class="attachment-preview-image-stage flex items-center justify-center"></div>
 		</div>`);
 		this.stage = this.$viewport.children()[0];
 		this.viewport = this.$viewport[0];
@@ -44,30 +47,22 @@ export default class ImageZoom {
 	}
 
 	make_controls() {
-		const ghost = (opts) => frappe.ui.button({ variant: "ghost", ...opts });
-		this.$zoom_out = ghost({
-			icon: "minus",
-			title: __("Zoom out"),
-			css_class: "attachment-preview-zoom-out",
-			onclick: () => this.step(-1),
-		});
-		this.$level = ghost({
-			label: "100%",
-			title: __("Fit to pane"),
-			css_class: "attachment-preview-zoom-level",
-			onclick: () => this.zoom_to(this.fit),
-		}).attr("aria-label", __("Fit to pane"));
-		this.$zoom_in = ghost({
-			icon: "plus",
-			title: __("Zoom in"),
-			css_class: "attachment-preview-zoom-in",
-			onclick: () => this.step(1),
-		});
-		this.$controls = $(`<div class="attachment-preview-zoom hidden"></div>`).append(
-			this.$zoom_out,
-			this.$level,
-			this.$zoom_in
+		this.$zoom_out = ghost_button("minus", __("Zoom out"), "attachment-preview-zoom-out", () =>
+			this.step(-1)
 		);
+		this.$level = ghost_button(
+			null,
+			__("Fit to pane"),
+			"attachment-preview-zoom-level justify-center",
+			() => this.zoom_to(this.fit),
+			{ label: "100%" }
+		).attr("aria-label", __("Fit to pane"));
+		this.$zoom_in = ghost_button("plus", __("Zoom in"), "attachment-preview-zoom-in", () =>
+			this.step(1)
+		);
+		this.$controls = $(
+			`<div class="attachment-preview-zoom absolute flex items-center gap-0.5 p-0.5 border rounded-lg shadow-md bg-surface-base hidden"></div>`
+		).append(this.$zoom_out, this.$level, this.$zoom_in);
 		return this.$controls;
 	}
 
@@ -133,21 +128,12 @@ export default class ImageZoom {
 		}
 	}
 
-	/** Where a click or double-tap zooms to: the real size, at most three steps up on a phone. */
-	get_zoom_in_scale(pointer_type) {
-		return pointer_type === "touch" ? Math.min(1, this.fit * 3) : 1;
-	}
-
+	/** Click or double-tap: back to fit, or in to the real size (at most 3× the fit on a phone). */
 	toggle_at(event) {
 		if (!this.can_zoom()) return;
 		const { x, y } = this.point(event);
-		if (this.scale > this.fit) this.zoom_to(this.fit, x, y);
-		else
-			this.zoom_to(
-				Math.min(1, Math.max(this.get_zoom_in_scale(event.pointerType), this.fit * STEP)),
-				x,
-				y
-			);
+		const zoom_in = event.pointerType === "touch" ? Math.min(1, this.fit * 3) : 1;
+		this.zoom_to(this.scale > this.fit ? this.fit : zoom_in, x, y);
 	}
 
 	point({ clientX, clientY }) {
@@ -253,11 +239,7 @@ export default class ImageZoom {
 			Math.hypot(now.x - last.x, now.y - last.y) < DOUBLE_TAP_PX;
 		this.last_press = again ? null : now;
 		// a mouse zooms on each click, but the second click of a double-click is not a new one
-		if (event.pointerType !== "touch") {
-			if (!again) this.toggle_at(event);
-		} else if (again) {
-			this.toggle_at(event);
-		}
+		if (!again === (event.pointerType !== "touch")) this.toggle_at(event);
 	}
 
 	get_pinch() {

@@ -92,10 +92,6 @@ async function read_pdf_end(url, file_size) {
 	}
 }
 
-export function print_chrome_pdf(embed) {
-	embed.postMessage({ type: "print" });
-}
-
 export function paint_pdf_backdrop(body) {
 	const filter = get_filter();
 	const layer = document.createElement("div");

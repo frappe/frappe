@@ -492,20 +492,14 @@ body[data-route^="Form"] {
 
 .attachment-dialog-file.attachment-row {
 	margin: 0 0 var(--margin-md);
-	padding: 0 calc(var(--spacing) * 2);
-	gap: calc(var(--spacing) * 2);
-	background-color: var(--subtle-fg);
 }
 
 .attachment-row {
 	@include get_textstyle("sm", "regular");
-	display: flex;
-	align-items: center;
 	gap: var(--spacing);
 	height: calc(var(--spacing) * 7);
 	margin-inline: calc(var(--spacing) * -1.5);
 	padding-inline: calc(var(--spacing) * 1.5);
-	border-radius: var(--radius-md);
 
 	&:hover,
 	&:focus-within,
@@ -514,9 +508,6 @@ body[data-route^="Form"] {
 	}
 
 	.attachment-file-label {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--spacing) * 2);
 		color: var(--text-color);
 
 		&:hover {
@@ -531,36 +522,23 @@ body[data-route^="Form"] {
 
 	// one column for every row; centred under the section's + button
 	.attachment-lock {
-		margin-inline: auto calc(var(--spacing) * 2);
+		margin-inline-start: auto;
 	}
 
 	// the 24px buttons end 2px short, so × is centred under the 28px + button
 	.attachment-row-actions {
-		display: none;
-		flex-shrink: 0;
-		align-items: center;
 		margin-inline-end: calc(var(--spacing) * 0.5);
 	}
 
-	&:hover,
-	&:focus-within,
-	&:has([aria-expanded="true"]) {
-		.attachment-lock {
-			margin-inline-end: 0;
-		}
+	@media (hover: hover) {
+		&:not(:hover, :focus-within, :has([aria-expanded="true"])) {
+			.attachment-lock {
+				margin-inline-end: calc(var(--spacing) * 2);
+			}
 
-		.attachment-row-actions {
-			display: flex;
-		}
-	}
-
-	@media (hover: none) {
-		.attachment-lock {
-			margin-inline-end: 0;
-		}
-
-		.attachment-row-actions {
-			display: flex;
+			.attachment-row-actions {
+				display: none;
+			}
 		}
 	}
 }
@@ -608,21 +586,11 @@ body[data-route^="Form"] {
 }
 
 body[data-route^="Form"] .attachment-preview {
-	overflow: hidden;
 	position: relative;
-	display: flex;
-	flex-direction: column;
-	background-color: var(--fg-color);
 	border-left: 1px solid var(--border-color);
-	outline: none;
 	container-type: inline-size;
 
 	.attachment-preview-header {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: calc(var(--spacing) * 2);
 		// the end lines up with the page's last button
 		padding-inline: calc(var(--spacing) * 3) var(--padding-md);
 		// the form's tab bar is 42px, so their bottom lines meet
@@ -630,21 +598,14 @@ body[data-route^="Form"] .attachment-preview {
 		border-bottom: 1px solid var(--border-color);
 	}
 
-	.attachment-preview-title {
-		flex: 1;
-		min-width: 0;
-	}
-
 	.attachment-preview-name {
 		@include get_textstyle("sm", "regular");
 		line-height: 1.3;
-		color: var(--text-color);
 	}
 
 	.attachment-preview-meta {
 		@include get_textstyle("xs", "regular");
 		line-height: 1.3;
-		color: var(--text-muted);
 	}
 
 	.attachment-preview-position {
@@ -655,21 +616,11 @@ body[data-route^="Form"] .attachment-preview {
 		}
 	}
 
-	.attachment-preview-actions {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--spacing) * 0.5);
-		flex-shrink: 0;
-	}
-
 	.attachment-preview-print-pending {
 		display: none;
 	}
 
 	.attachment-preview-pager {
-		display: flex;
-		align-items: center;
-
 		@container (max-width: 420px) {
 			.attachment-preview-count {
 				display: none;
@@ -689,19 +640,12 @@ body[data-route^="Form"] .attachment-preview {
 	.attachment-preview-count {
 		// room for "99/99", so the arrows stay put as the count grows
 		min-width: calc(5ch + var(--spacing) * 3);
-		padding: 0 calc(var(--spacing) * 1.5);
 		@include get_textstyle("sm", "regular");
-		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
-		text-align: center;
 	}
 
 	// ✕ sits outside the buttons, so the phone can move them to a bar and keep ✕ on top
 	.attachment-preview-end {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--spacing) * 0.5);
-		flex-shrink: 0;
 		margin-inline-start: calc(var(--spacing) * -1.5);
 
 		.es-divider {
@@ -782,14 +726,6 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-body {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background-color: var(--subtle-fg);
-
 		iframe,
 		embed {
 			width: 100%;
@@ -800,8 +736,6 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-image {
-		position: absolute;
-		inset: 0;
 		overflow: hidden;
 		touch-action: none;
 
@@ -820,9 +754,6 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-image-stage {
-		display: flex;
-		align-items: center;
-		justify-content: center;
 		width: max-content;
 		min-width: 100%;
 		min-height: 100%;
@@ -847,22 +778,12 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-zoom {
-		position: absolute;
 		bottom: calc(var(--spacing) * 3);
 		left: 50%;
 		transform: translateX(-50%);
-		display: flex;
-		align-items: center;
-		gap: calc(var(--spacing) * 0.5);
-		padding: calc(var(--spacing) * 0.5);
-		background-color: var(--fg-color);
-		border: 1px solid var(--outline-gray-2);
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow-md);
 
 		.attachment-preview-zoom-level {
 			min-width: calc(5ch + var(--spacing) * 3);
-			justify-content: center;
 			font-variant-numeric: tabular-nums;
 		}
 	}
@@ -900,20 +821,9 @@ body[data-route^="Form"] .attachment-preview {
 		backdrop-filter: url(#attachment-pdf-backdrop);
 	}
 
-	.attachment-preview-pdf-loading {
-		position: absolute;
-		inset: 0;
-		padding: calc(var(--spacing) * 3);
-		background-color: var(--subtle-fg);
-	}
-
 	.attachment-preview-pdf-page {
-		display: flex;
-		flex-direction: column;
-		gap: calc(var(--spacing) * 2);
 		aspect-ratio: 1 / 1.414;
 		padding: 6%;
-		border-radius: var(--radius-sm);
 		background-color: var(--fg-color);
 		// a quick load shows only the plain gray, so it does not look like loading
 		opacity: 0;
@@ -935,17 +845,10 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-csv {
-		width: 100%;
 		height: 100%;
-		display: flex;
-		flex-direction: column;
-		background-color: var(--fg-color);
 	}
 
 	.attachment-preview-csv-table {
-		flex: 1;
-		overflow: auto;
-
 		table {
 			min-width: 100%;
 			border-collapse: separate;
@@ -973,7 +876,7 @@ body[data-route^="Form"] .attachment-preview {
 			color: var(--text-muted);
 		}
 
-		.attachment-preview-row-number {
+		:is(th, td):first-child {
 			width: calc(var(--spacing) * 8);
 			color: var(--text-light);
 			text-align: end;
@@ -988,9 +891,7 @@ body[data-route^="Form"] .attachment-preview {
 
 	.attachment-preview-unavailable {
 		align-self: stretch;
-		flex: 1;
 		padding: var(--padding-md);
-		background-color: var(--fg-color);
 	}
 
 	video {
@@ -1007,41 +908,18 @@ body[data-route^="Form"] .attachment-preview {
 	.attachment-preview-document,
 	.attachment-preview-text,
 	.attachment-preview-code {
-		width: 100%;
 		height: 100%;
-		margin: 0;
-		background-color: var(--fg-color);
-	}
-
-	.attachment-preview-document {
-		display: flex;
-		flex-direction: column;
 	}
 
 	.attachment-preview-toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: calc(var(--spacing) * 2);
-		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
 		border-bottom: 1px solid var(--border-color);
 	}
 
 	.attachment-preview-notice {
-		display: flex;
-		align-items: center;
-		gap: calc(var(--spacing) * 2);
-		min-width: 0;
-		margin-inline-end: auto;
 		@include get_textstyle("sm", "regular");
-		color: var(--text-muted);
 	}
 
 	.attachment-preview-scroll {
-		flex: 1;
-		min-height: 0;
-		overflow: auto;
-
 		.attachment-preview-text {
 			height: auto;
 			min-height: 100%;
@@ -1057,9 +935,17 @@ body[data-route^="Form"] .attachment-preview {
 		max-width: calc(var(--spacing) * 180);
 		margin: 0 auto;
 		padding: calc(var(--spacing) * 5) calc(var(--spacing) * 6);
-		color: var(--text-color);
 		@include get_textstyle("base", "regular");
 		line-height: 1.6;
+
+		:is(h1, h2, h3, h4, h5, h6) {
+			@include get_textstyle("base", "semibold");
+			margin: 1.2em 0 0.5em;
+
+			&:first-child {
+				margin-top: 0;
+			}
+		}
 
 		h1 {
 			@include get_textstyle("xl", "semibold");
@@ -1067,26 +953,6 @@ body[data-route^="Form"] .attachment-preview {
 
 		h2 {
 			@include get_textstyle("lg", "semibold");
-		}
-
-		h3,
-		h4,
-		h5,
-		h6 {
-			@include get_textstyle("base", "semibold");
-		}
-
-		h1,
-		h2,
-		h3,
-		h4,
-		h5,
-		h6 {
-			margin: 1.2em 0 0.5em;
-
-			&:first-child {
-				margin-top: 0;
-			}
 		}
 
 		img {
@@ -1107,12 +973,10 @@ body[data-route^="Form"] .attachment-preview {
 
 	.attachment-preview-text,
 	.attachment-preview-code {
-		overflow: auto;
 		padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
 		font-family: var(--font-family-monospace);
 		@include get_textstyle("sm", "regular");
 		line-height: 1.7;
-		color: var(--text-color);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		tab-size: 4;
@@ -1122,7 +986,6 @@ body[data-route^="Form"] .attachment-preview {
 		padding-inline-start: 0;
 		white-space: pre;
 		counter-reset: line;
-		background-color: var(--subtle-fg);
 
 		.attachment-preview-line {
 			display: block;
@@ -1148,21 +1011,14 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-resize-overlay {
-		position: absolute;
-		white-space: nowrap;
 		top: 50%;
 		left: 50%;
 		transform: translate(-50%, -50%);
-		color: var(--text-muted);
-		background-color: var(--bg-color);
 		padding: var(--padding-sm) var(--padding-md);
 		border: 1px solid var(--border-color);
-		border-radius: var(--radius);
-		pointer-events: none;
 	}
 
 	.attachment-preview-resize-handle {
-		position: absolute;
 		top: 0;
 		left: 0;
 		width: 3px;

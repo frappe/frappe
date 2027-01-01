@@ -101,7 +101,7 @@ test.describe("Sidebar", () => {
 });
 
 test.describe("Attachment hooks", () => {
-	test("apps can show a file and add to its menu", async ({ page, desk, api }) => {
+	test("apps can show a file", async ({ page, desk, api }) => {
 		const todo = await api.insert_doc("ToDo", { description: "Attachment hooks ToDo" });
 		await page.goto(`/desk/todo/${todo.name}`);
 		await attach_file(page, desk, fixture("sample_attachments/attachment-2.txt"));
@@ -111,23 +111,9 @@ test.describe("Attachment hooks", () => {
 				can_view: (file) => file.kind === "text",
 				mount: (el, file) => (el.textContent = `Viewer: ${file.attachment.file_name}`),
 			};
-			frappe.ui.form.attachment_actions.push({
-				label: "App action",
-				condition: (file) => file.kind === "text",
-				action: (file) => (window.app_action_file = file.attachment.file_name),
-			});
-			frappe.ui.form.on("ToDo", {
-				attachment_actions: () => [{ label: "Form action", action: () => {} }],
-			});
 		});
 
 		const row = page.locator(".attachment-row", { hasText: "attachment-2.txt" });
-		await row.hover();
-		await row.getByRole("button", { name: "More" }).click();
-		await expect(page.getByRole("menuitem", { name: "Form action" })).toBeVisible();
-		await page.getByRole("menuitem", { name: "App action" }).click();
-		expect(await page.evaluate(() => window.app_action_file)).toBe("attachment-2.txt");
-
 		await row.locator(".attachment-file-label").click();
 		await expect(page.locator(".attachment-preview-body")).toHaveText(
 			"Viewer: attachment-2.txt"

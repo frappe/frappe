@@ -7,30 +7,19 @@ const PREVIEW_EXTENSIONS = {
 	video: ["mp4", "webm", "mov", "m4v", "ogv"],
 	audio: ["mp3", "m4a", "wav", "ogg", "aac", "flac"],
 };
-const TEXT_PREVIEW_TYPES = ["markdown", "text", "code"];
 const TABLE_PREVIEW_TYPES = ["csv", "xlsx"];
 // the rest download from a tab: nginx sends .md, .log and .py as octet-stream, and
 // Chrome has no player for .mov or .flac
 const TAB_EXTENSIONS = ["txt", "json", "js", "css", "mp4", "webm", "ogv", "mp3", "wav", "ogg"];
 
 /**
- * How apps extend attachments. Every hook gets the same `file`:
- * `{ attachment, file_url, kind, frm }`, where kind is pdf, image, sheet, text, code,
- * video, audio, archive or other.
- *
- * Viewers draw the preview, by name: `can_view(file)` picks the files, and `mount(el, file)`
- * draws the file and its own header in `el`, which is removed when the preview closes. With
- * `keep_header: true` the preview keeps its own header (pager, Download, ⋯, close) and `el`
- * is only the area under it.
- * `mount` can return `{ on_escape, destroy }`: when `on_escape` returns true the preview stays
- * open, and `destroy` runs before the preview closes or shows another file.
- *
- * Actions add items to a file's menus: `{ label, icon, group, doctypes, condition(file),
- * action(file) }`. `doctypes` limits them to some DocTypes. A form script adds items for its
- * DocType with the `attachment_actions(frm, file)` event, which returns a list of the same.
+ * Viewers by name. `can_view(file)` picks files; file is `{ attachment, file_url, kind, frm }`, kind
+ * is pdf, image, sheet, text, code, video, audio, archive or other. `mount(el, file)` draws the file
+ * and its header in `el`, or only under the pane's header (pager, Download, ⋯, close) with
+ * `keep_header: true`. It can return `{ on_escape, destroy }`: on_escape returning true keeps the
+ * preview open; destroy runs before the preview closes or shows another file.
  */
 frappe.provide("frappe.ui.form.attachment_viewers");
-frappe.ui.form.attachment_actions = frappe.ui.form.attachment_actions || [];
 
 frappe.ui.form.Attachments = class Attachments {
 	constructor(opts) {
@@ -165,21 +154,21 @@ frappe.ui.form.Attachments = class Attachments {
 		const file_name = attachment.file_name || file_url;
 		const escaped_name = frappe.utils.escape_html(file_name);
 
-		const $attachment_row = $(`<div class="attachment-row"
+		const $attachment_row = $(`<div class="attachment-row flex items-center rounded-md"
 			data-file-url="${frappe.utils.escape_html(file_url)}"
 		>
 			<a href="${frappe.utils.escape_html(file_url)}" target="_blank" title="${escaped_name}"
-				class="attachment-file-label flex-1 min-w-0 focus-outline-default"
+				class="attachment-file-label flex flex-1 items-center gap-2 min-w-0 focus-outline-default"
 			>
 				${this.get_file_icon_html(attachment, file_url)}
 				<span class="ellipsis">${escaped_name}</span>
 				${attachment.is_private ? this.get_lock_icon_html() : ""}
 			</a>
-			<span class="attachment-row-actions"></span>
+			<span class="attachment-row-actions flex shrink-0 items-center"></span>
 		</div>`).insertAfter(this.add_attachment_wrapper);
 
 		const $actions = $attachment_row.find(".attachment-row-actions");
-		this.make_more_menu(() => this.get_attachment_menu(attachment), file_name, "xs").appendTo(
+		this.make_more_menu(() => this.get_file_menu(attachment), file_name, "xs").appendTo(
 			$actions
 		);
 
@@ -230,9 +219,9 @@ frappe.ui.form.Attachments = class Attachments {
 			.on("hide.attachment_preview", () => this.hide_attachment_preview());
 
 		if (!this.attachment_preview.length) {
-			this.attachment_preview = $(`<div class="attachment-preview hidden"></div>`).appendTo(
-				layout
-			);
+			this.attachment_preview = $(
+				`<div class="attachment-preview flex flex-col overflow-hidden bg-surface-base hidden"></div>`
+			).appendTo(layout);
 		} else if (this.attachment_preview.attr("data-docname") !== this.frm.docname) {
 			// left open on the document that was in this form before this one
 			this.hide_attachment_preview();
@@ -291,11 +280,7 @@ frappe.ui.form.Attachments = class Attachments {
 		this.mark_active_row();
 		this.next_preview_request();
 		Attachments.unbind_preview_keys();
-		if (this.is_resizing_attachment_preview) {
-			this.is_resizing_attachment_preview = false;
-			this.frm.page.wrapper.removeClass("attachment-preview-resizing");
-			$(document).off(".attachment_preview_resize");
-		}
+		if (this.is_resizing_attachment_preview) this.stop_preview_resize();
 	}
 
 	destroy_preview_viewer() {
@@ -362,13 +347,8 @@ frappe.ui.form.Attachments = class Attachments {
 
 	/** A plain click on this site's file; other clicks keep the link's own behaviour. */
 	opens_in_preview(event, file_url) {
-		const plain =
-			!event.metaKey &&
-			!event.ctrlKey &&
-			!event.shiftKey &&
-			!event.altKey &&
-			event.button === 0;
-		return plain && this.is_local_file(file_url);
+		const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+		return !modified && event.button === 0 && this.is_local_file(file_url);
 	}
 
 	is_local_file(file_url) {
@@ -418,8 +398,8 @@ frappe.ui.form.Attachments = class Attachments {
 		return "other";
 	}
 
-	get_file_icon(attachment, file_url) {
-		return (
+	get_file_icon_html(attachment, file_url) {
+		const icon =
 			{
 				pdf: "file-text",
 				image: "image",
@@ -429,54 +409,23 @@ frappe.ui.form.Attachments = class Attachments {
 				video: "film",
 				audio: "audio-lines",
 				archive: "file-archive",
-			}[this.get_file_kind(attachment, file_url)] || "file"
-		);
+			}[this.get_file_kind(attachment, file_url)] || "file";
+		return frappe.utils.icon(icon, "sm", "", "", "attachment-file-icon");
 	}
 
-	get_file_icon_html(attachment, file_url) {
-		return frappe.utils.icon(
-			this.get_file_icon(attachment, file_url),
-			"sm",
-			"",
-			"",
-			"attachment-file-icon"
-		);
-	}
-
-	get_attachment_menu(attachment) {
-		const o = this.get_file_options(attachment);
-		return this.get_menu(attachment, o, [o.open, o.download, o.copy]);
-	}
-
-	/** The preview's ⋯ menu: what its header doesn't already show. */
-	get_preview_menu(attachment, file_url) {
+	/** The row's ⋯ menu, or the preview's: what its header doesn't already show. */
+	get_file_menu(attachment, file_url, in_preview = false) {
 		const o = this.get_file_options(attachment, file_url);
 		// a file the Attach field links to need not be in the list, so it has no File name
-		if (!attachment.name) {
+		if (in_preview && !attachment.name) {
 			return [{ group: __("File"), hide_label: true, options: [o.copy] }];
 		}
-		return [
-			...this.get_menu(attachment, o, [o.copy]),
-			{ group: __("Delete"), hide_label: true, options: [o.delete] },
-		];
-	}
-
-	get_menu(attachment, o, first) {
-		return [
-			{
-				group: __("File"),
-				hide_label: true,
-				options: [
-					...first,
-					...this.get_type_actions(attachment),
-					o.attach,
-					o.rename,
-					o.privacy,
-					o.record,
-				],
-			},
-			...this.get_app_action_groups(attachment),
-		];
+		const first = in_preview ? [o.copy] : [o.open, o.download, o.copy];
+		const type_actions = this.get_type_actions(attachment);
+		const options = [...first, ...type_actions, o.attach, o.rename, o.privacy, o.record];
+		const menu = [{ group: __("File"), hide_label: true, options }];
+		if (in_preview) menu.push({ group: __("Delete"), hide_label: true, options: [o.delete] });
+		return menu;
 	}
 
 	make_more_menu(options, title, size) {
@@ -487,42 +436,6 @@ frappe.ui.form.Attachments = class Attachments {
 			sheet_on_mobile: true,
 			sheet_title: () => title,
 		}).$trigger;
-	}
-
-	get_hook_file(attachment, file_url = this.get_file_url(attachment)) {
-		return {
-			attachment,
-			file_url,
-			kind: this.get_file_kind(attachment, file_url),
-			frm: this.frm,
-		};
-	}
-
-	get_app_action_groups(attachment) {
-		const file = this.get_hook_file(attachment);
-		const from_apps = frappe.ui.form.attachment_actions.filter(
-			(item) => !item.doctypes || item.doctypes.includes(this.frm.doctype)
-		);
-		const from_form = this.frm.script_manager
-			.get_handlers("attachment_actions", this.frm.doctype)
-			.new_style.flatMap((handler) => handler(this.frm, file) || []);
-
-		const groups = [];
-		for (const item of [...from_apps, ...from_form]) {
-			if (item.condition && !item.condition(file)) continue;
-			const label = item.group || "";
-			let group = groups.find((g) => g.group === label);
-			if (!group) {
-				group = { group: label, hide_label: !label, options: [] };
-				groups.push(group);
-			}
-			group.options.push({
-				label: item.label,
-				icon: item.icon,
-				onclick: () => item.action(file),
-			});
-		}
-		return groups;
 	}
 
 	/** One action per file type, where it is a real job. PDF Print is a header button. */
@@ -568,25 +481,26 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 
 	unzip_attachment(attachment) {
-		frappe.dom.freeze(
-			__("Unzipping {0}...", [frappe.utils.escape_html(attachment.file_name)])
+		const name = frappe.utils.escape_html(attachment.file_name);
+		frappe.confirm(
+			__("Unzip {0}? Its files are added here, and the zip file is deleted.", [name]),
+			() => {
+				frappe.dom.freeze(__("Unzipping {0}...", [name]));
+				frappe
+					.xcall("frappe.core.api.file.unzip_file", { name: attachment.name })
+					.then((files) => {
+						frappe.show_alert({
+							message: __("Added {0} files from {1}", [files.length, name]),
+							indicator: "green",
+						});
+						if (this.is_previewing(this.get_file_url(attachment))) {
+							this.hide_attachment_preview();
+						}
+						this.frm.sidebar.reload_docinfo();
+					})
+					.finally(() => frappe.dom.unfreeze());
+			}
 		);
-		return frappe
-			.xcall("frappe.core.api.file.unzip_file", { name: attachment.name })
-			.then((files) => {
-				frappe.show_alert({
-					message: __("Added {0} files from {1}", [
-						files.length,
-						frappe.utils.escape_html(attachment.file_name),
-					]),
-					indicator: "green",
-				});
-				if (this.is_previewing(this.get_file_url(attachment))) {
-					this.hide_attachment_preview();
-				}
-				this.frm.sidebar.reload_docinfo();
-			})
-			.finally(() => frappe.dom.unfreeze());
 	}
 
 	is_preview_open() {
@@ -678,7 +592,7 @@ frappe.ui.form.Attachments = class Attachments {
 				{
 					fieldname: "file",
 					fieldtype: "HTML",
-					options: `<div class="attachment-row attachment-dialog-file">
+					options: `<div class="attachment-row attachment-dialog-file flex items-center px-2 gap-2 rounded-md bg-surface-gray-2">
 						${this.get_file_icon_html(attachment)}
 						<span class="ellipsis">${frappe.utils.escape_html(attachment.file_name)}</span>
 					</div>`,
@@ -808,7 +722,10 @@ frappe.ui.form.Attachments = class Attachments {
 
 	download_attachment(attachment, file_url = this.get_file_url(attachment)) {
 		const link = document.createElement("a");
-		link.href = file_url;
+		const url = new URL(file_url, window.location.origin);
+		// storage can redirect to another site, where only the server can ask for a download
+		if (this.is_local_file(file_url)) url.searchParams.set("download", "1");
+		link.href = url.href;
 		link.download = attachment.file_name || "";
 		// browsers ignore `download` for another site's file and open it instead
 		link.target = "_blank";
@@ -851,8 +768,16 @@ frappe.ui.form.Attachments = class Attachments {
 		return file_name.slice(0, 140 - extension.length) + extension;
 	}
 
+	/** The file moves, and the server writes its new URL into the field that uses it. */
 	set_attachment_private(attachment, is_private) {
-		return this.update_file(attachment, { is_private: is_private ? 1 : 0 });
+		const in_field = Boolean(attachment.attached_to_field);
+		if (in_field && this.frm.is_dirty()) {
+			frappe.msgprint(__("Save this record first: a field in it uses this file."));
+			return;
+		}
+		return this.update_file(attachment, { is_private: is_private ? 1 : 0 }).then(
+			() => in_field && this.frm.reload_doc()
+		);
 	}
 
 	update_file(attachment, values) {
@@ -985,7 +910,7 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 };
 
-Object.assign(frappe.ui.form.Attachments, { TEXT_PREVIEW_TYPES, TABLE_PREVIEW_TYPES });
+Object.assign(frappe.ui.form.Attachments, { TABLE_PREVIEW_TYPES });
 
 // The preview loads on first use; attachment_preview.bundle.js replaces these with the real ones.
 for (const name of ["show_attachment_preview", "get_csv_preview_rows", "get_xlsx_preview_rows"]) {
