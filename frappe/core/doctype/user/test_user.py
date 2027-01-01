@@ -713,7 +713,11 @@ class TestUser(FrappeTestCase):
 		from frappe.utils import set_request
 
 		logo = "/assets/frappe/images/frappe-framework-logo.png"
-		with test_user(roles=[]) as user, patch("frappe.email.email_body.get_brand_logo", return_value=logo):
+		with (
+			test_user(roles=[]) as user,
+			patch("frappe.email.email_body.get_brand_logo", return_value=logo),
+			patch.dict(frappe.flags, mute_emails=True),
+		):
 			set_request(path="/", base_url="http://127.0.0.1")
 			self.addCleanup(delattr, frappe.local, "request")
 			site_url = get_url(allow_header_override=False)
