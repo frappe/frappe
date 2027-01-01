@@ -22,12 +22,7 @@ from frappe.email.email_body import (
 from frappe.email.queue import get_unsubcribed_url
 from frappe.email.receive import Email, InboundMail
 from frappe.tests import IntegrationTestCase
-<<<<<<< HEAD
-=======
-from frappe.utils import escape_html, get_url, set_request
-
-PNG_CONTENT = b"\x89PNG\r\n\x1a\n"
->>>>>>> be1ae8b (fix(email): use the configured site url in view, unsubscribe and tracking links)
+from frappe.utils import get_url, set_request
 
 
 class TestEmailBody(IntegrationTestCase):
