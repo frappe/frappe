@@ -2540,7 +2540,7 @@ def expand_relative_urls(html: str) -> str:
 	        returns '<a href="https://frappe.io/files/abc.jpeg">View Image</a>'.
 	"""
 	# expand relative urls
-	url = get_url()
+	url = get_url(allow_header_override=False)
 	if url.endswith("/"):
 		url = url[:-1]
 

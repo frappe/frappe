@@ -186,7 +186,7 @@ class CommunicationEmailMixin:
 		"""Return public link for the attachment via `templates/emails/print_link.html`."""
 		return frappe.get_template("templates/emails/print_link.html").render(
 			{
-				"url": get_url(),
+				"url": get_url(allow_header_override=False),
 				"doctype": self.reference_doctype,
 				"name": self.reference_name,
 				"print_format": print_format,
