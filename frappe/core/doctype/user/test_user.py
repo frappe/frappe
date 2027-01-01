@@ -3,6 +3,7 @@
 import json
 import time
 from contextlib import contextmanager
+from email import message_from_string
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -876,6 +877,31 @@ class TestUser(IntegrationTestCase):
 
 			reset_password(frappe.db.get_value("User", "Administrator", "email"))
 			self.assertEqual(frappe.db.get_value("User", "Administrator", "reset_password_key"), admin_key)
+
+	def test_login_mails_use_the_site_url(self):
+		from frappe.utils import get_url, set_request
+
+		with test_user(roles=[]) as user:
+			set_request(path="/", base_url="http://127.0.0.1")
+			self.addCleanup(delattr, frappe.local, "request")
+			site_url = get_url(allow_header_override=False)
+
+			for send_mail in (
+				lambda: user._reset_password(send_email=True),
+				user.send_welcome_mail_to_user,
+			):
+				frappe.db.delete("Email Queue")
+				send_mail()
+				mail = message_from_string(frappe.get_last_doc("Email Queue").message)
+				html = next(
+					part.get_payload(decode=True).decode()
+					for part in mail.walk()
+					if part.get_content_type() == "text/html"
+				)
+
+				self.assertEqual(mail["X-Frappe-Site"], site_url)
+				self.assertIn(f'href="{site_url}"', html)
+				self.assertIn(f'src="{site_url}/', html)
 
 	@IntegrationTestCase.change_settings("System Settings", reset_password_link_expiry_duration=1)
 	def test_reset_password_link_expiry(self):
