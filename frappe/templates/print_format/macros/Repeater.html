@@ -17,7 +17,7 @@
 			<td class="pfb-repeater-cell" style="text-align: {{ _align }}{% if _color %}; color: {{ _color }}{% endif %}">
 				{%- set _cell -%}
 				{%- for tok in (col.template or []) -%}
-					{%- if tok.t == 'f' and row.get(tok.v) and row.meta.get_field(tok.v).options == "Email" -%}<span dir="ltr">{{ row.get_formatted(tok.v) }}</span>{%- elif tok.t == 'f' -%}{{ isolate_direction(row.get_formatted(tok.v)|e if row.meta.get_field(tok.v).fieldtype in ("Code", "JSON") else row.get_formatted(tok.v)) }}{%- else -%}{{ tok.v|e }}{%- endif -%}
+					{%- if tok.t == 'f' and row.get(tok.v) and row.meta.get_field(tok.v).options == "Email" -%}<span dir="ltr">{{ escape_unfinished_tags(row.get_formatted(tok.v)) }}</span>{%- elif tok.t == 'f' -%}{{ isolate_direction(row.get_formatted(tok.v)|e if row.meta.get_field(tok.v).fieldtype in ("Code", "JSON") else escape_unfinished_tags(row.get_formatted(tok.v))) }}{%- else -%}{{ tok.v|e }}{%- endif -%}
 				{%- endfor -%}
 				{%- endset -%}
 				{{ isolate_direction(_cell) }}

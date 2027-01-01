@@ -45,7 +45,7 @@ frappe.form.formatters = {
 			if (!value) return "";
 			return frappe.utils.get_formatted_iban(value);
 		}
-		value = value == null ? "" : value;
+		value = value == null ? "" : frappe.utils.escape_unfinished_tags(value);
 		value = frappe.form.formatters._apply_custom_formatter(value, df);
 		if (df?.options == "Email" && value) {
 			return `<span dir="ltr">${value}</span>`;
@@ -269,6 +269,7 @@ frappe.form.formatters = {
 	},
 	Text: function (value, df) {
 		if (value) {
+			value = frappe.utils.escape_unfinished_tags(value);
 			var tags = ["<p", "<div", "<br", "<table"];
 			var match = false;
 
@@ -437,9 +438,9 @@ frappe.form.formatters = {
 function get_link_display_value(doctype, link_title, value) {
 	let translated_doctypes = frappe.boot?.translated_doctypes || [];
 	if (translated_doctypes.includes(doctype)) {
-		return __(link_title || value);
+		return frappe.utils.escape_unfinished_tags(__(link_title || value));
 	}
-	return link_title || value;
+	return frappe.utils.escape_unfinished_tags(link_title || value);
 }
 function format_attachment_url(url) {
 	let escaped = frappe.utils.escape_html(url);

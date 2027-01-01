@@ -404,7 +404,9 @@ frappe.ui.FilterGroup = class {
 		const texts = values.map((v) =>
 			is_range
 				? frappe.datetime.str_to_user(v)
-				: strip_html(frappe.ui.filter_utils.get_formatted_value(filter.field, v))
+				: frappe.utils.html2text(
+						frappe.ui.filter_utils.get_formatted_value(filter.field, v)
+				  )
 		);
 		if (filter.get_condition() === "Between" && texts.length === 2) {
 			return __("{0} to {1}", texts);
