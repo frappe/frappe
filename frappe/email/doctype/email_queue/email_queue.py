@@ -471,14 +471,17 @@ class SendMailContext:
 				"reference_name": self.queue_doc.reference_name,
 				"reference_doctype": self.queue_doc.reference_doctype,
 			}
-			tracker_url = get_url(f"{email_read_tracker_url}?{get_signed_params(params)}")
+			tracker_url = get_url(
+				f"{email_read_tracker_url}?{get_signed_params(params)}", allow_header_override=False
+			)
 
 		elif (
 			self.email_account_doc
 			and self.email_account_doc.track_email_status
 			and self.queue_doc.communication
 		):
-			tracker_url = f"{get_url()}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={self.queue_doc.communication}"
+			site_url = get_url(allow_header_override=False)
+			tracker_url = f"{site_url}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={self.queue_doc.communication}"
 
 		return tracker_url
 
