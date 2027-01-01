@@ -121,6 +121,15 @@ class Event(Document):
 		if self.google_meet_link and not self.google_meet_link.startswith("https://"):
 			self.google_meet_link = ""
 
+		# Google keeps the event in the calendar it was synced to, even when the link fetches a newer one
+		previous = self.get_doc_before_save()
+		if (
+			previous
+			and previous.google_calendar_event_id
+			and previous.google_calendar == self.google_calendar
+		):
+			self.google_calendar_id = previous.google_calendar_id or self.google_calendar_id
+
 	def before_save(self):
 		self.set_participants_email()
 

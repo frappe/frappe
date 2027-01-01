@@ -471,6 +471,17 @@ def update_event_in_calendar(account, event, recurrence=None):
 	Updates Event in Frappe Calendar if any existing Google Calendar Event is updated
 	"""
 	calendar_event = frappe.get_doc("Event", {"google_calendar_event_id": event.get("id")})
+	if (
+		calendar_event.google_calendar == account.name
+		and calendar_event.google_calendar_id != account.google_calendar_id
+	):
+		frappe.db.set_value(
+			"Event",
+			calendar_event.name,
+			"google_calendar_id",
+			account.google_calendar_id,
+			update_modified=False,
+		)
 	calendar_event.subject = event.get("summary")
 	calendar_event.description = event.get("description")
 	calendar_event.google_meet_link = event.get("hangoutLink")
