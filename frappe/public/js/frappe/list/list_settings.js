@@ -26,6 +26,19 @@ export default class ListSettings {
 		});
 	}
 
+	show_descriptions_as_tooltips() {
+		this.dialog.fields_list
+			.filter((field) => field.df.fieldtype === "Check" && field.df.description)
+			.forEach((field) => {
+				field.$wrapper.find(".help-box").hide();
+				const hint = __(field.df.description, null, field.df.parent);
+				field.$input.attr("aria-label", $(field.label_area).text());
+				$(info_icon(hint))
+					.on("click", (e) => e.preventDefault())
+					.appendTo(field.label_area);
+			});
+	}
+
 	make() {
 		let me = this;
 
@@ -46,6 +59,7 @@ export default class ListSettings {
 				.find(`.fields_order[data-fieldname="${TAG_COLUMN}"]`)
 				.toggleClass("hide", !me.show_tags);
 		};
+		me.show_descriptions_as_tooltips();
 
 		// Collapse the unlabelled section that wraps fields_html — it adds
 		// an empty section-head + default section-body margins with no content.
@@ -164,6 +178,12 @@ export default class ListSettings {
 			let label = __(me.fields[idx].label, null, me.doctype);
 			if (repeated_labels.has(me.fields[idx].label))
 				label += ` (${me.fields[idx].fieldname})`;
+			let locked_hint = "";
+			if (idx == 0) {
+				locked_hint = __("{0} is always the first column.", [label]);
+			} else if (is_status_field(me.fields[idx])) {
+				locked_hint = __("{0} is always shown.", [label]);
+			}
 
 			fields += `
 				<div class="control-input form-control fields_order ${is_sortable} flex ${hidden ? "hide" : ""}"
@@ -177,7 +197,8 @@ export default class ListSettings {
 							${frappe.utils.icon("grip", "xs", "", "", "sortable-handle " + show_sortable_handle)}
 						</div>
 
-						<div class="col flex items-center px-0">
+						<div class="col flex items-center px-0"
+							${locked_hint ? `title="${frappe.utils.escape_html(locked_hint)}"` : ""}>
 							${label}
 						</div>
 
@@ -208,11 +229,6 @@ export default class ListSettings {
 
 		fields_html.html(`
 			<div class="form-group">
-				<div class="text-right mb-1">
-					<a class="add-new-fields text-muted" style="font-size: var(--text-xs); white-space: nowrap;">
-						${__("+ Add / Remove Fields")}
-					</a>
-				</div>
 				<div class="row flex-fill px-1 mb-1" style="font-size: var(--text-xs); color: var(--text-muted);">
 					<div class="col-1"></div>
 					<div class="col px-0">
@@ -220,18 +236,21 @@ export default class ListSettings {
 							"Fields"
 						)}</label>
 					</div>
-					<div class="col-2 text-right pr-2" style="white-space: nowrap;">
+					<div class="col-2 px-0 flex justify-end items-center" style="white-space: nowrap;">
 						${__("Width (px)")}
-						<span
-							class="ml-1"
-							title="${__("You can also drag column borders directly in the list view to resize")}"
-							style="cursor: help;"
-						>${frappe.utils.icon("info", "xs")}</span>
+						${info_icon(__("You can also drag column borders directly in the list view to resize"))}
 					</div>
 					<div class="col-1"></div>
 				</div>
 				<div class="control-input-wrapper">
 				${fields}
+				</div>
+				<div class="text-right">
+					${frappe.ui.button.html({
+						label: __("+ Add / Remove Fields"),
+						size: "sm",
+						css_class: "add-new-fields",
+					})}
 				</div>
 			</div>
 		`);
@@ -518,4 +537,12 @@ export default class ListSettings {
 
 function get_repeated_labels(labels) {
 	return new Set(labels.filter((label, i) => labels.indexOf(label) !== i));
+}
+
+function info_icon(hint) {
+	const text = frappe.utils.escape_html(hint);
+	return `<span class="ml-1 text-muted" tabindex="0" role="img" title="${text}" aria-label="${text}">${frappe.utils.icon(
+		"info",
+		"xs"
+	)}</span>`;
 }
