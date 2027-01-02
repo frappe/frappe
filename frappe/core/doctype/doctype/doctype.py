@@ -1179,7 +1179,13 @@ def change_name_column_type(doctype_name: str, type: str) -> None:
 
 def validate_links_table_fieldnames(meta):
 	"""Validate fieldnames in Links table"""
-	if not meta.links or frappe.flags.in_patch or frappe.flags.in_fixtures or frappe.flags.in_migrate:
+	if (
+		not meta.links
+		or frappe.flags.in_patch
+		or frappe.flags.in_fixtures
+		or frappe.flags.in_migrate
+		or frappe.flags.package
+	):
 		return
 
 	fieldnames = tuple(field.fieldname for field in meta.fields)
@@ -1305,6 +1311,8 @@ def validate_fields(meta: Meta):
 					),
 					DoctypeLinkError,
 				)
+			if frappe.flags.package and d.fieldtype == "Link":
+				return
 			if d.options == "[Select]" or d.options == d.parent:
 				return
 			if d.options != d.parent:
@@ -1640,7 +1648,7 @@ def validate_fields(meta: Meta):
 				title=_("Invalid Option"),
 			)
 
-		if not (meta.is_virtual == child_doctype_meta.is_virtual):
+		if cint(meta.is_virtual) != cint(child_doctype_meta.is_virtual):
 			error_msg = " should be virtual." if meta.is_virtual else " cannot be virtual."
 			frappe.throw(
 				_("Child Table {0} for field {1}" + error_msg).format(
@@ -1915,10 +1923,11 @@ def make_module_and_roles(doc, perm_fieldname="permissions"):
 				m.app_name = frappe.local.module_app[frappe.scrub(doc.module)]
 			else:
 				m.app_name = "frappe"
-			m.flags.ignore_mandatory = m.flags.ignore_permissions = True
 			if frappe.flags.package:
 				m.package = frappe.flags.package.name
 				m.custom = 1
+			else:
+				m.flags.ignore_mandatory = m.flags.ignore_permissions = True
 			m.insert()
 
 		roles = [p.role for p in doc.get("permissions") or []] + list(AUTOMATIC_ROLES)
