@@ -72,7 +72,7 @@ class PackageImport(Document):
 			frappe.throw(_("Invalid Package Name"), title=_("Invalid Package"))
 
 		with TemporaryDirectory() as extract_path, attachment._open_stored_bytes() as stream:
-			with tarfile.open(fileobj=stream, mode="r|gz") as tar:
+			with tarfile.open(fileobj=stream, mode="r:gz") as tar:
 				for member in tar:
 					if (
 						member.issym()
