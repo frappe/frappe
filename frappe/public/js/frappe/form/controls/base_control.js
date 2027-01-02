@@ -50,11 +50,7 @@ frappe.ui.form.Control = class BaseControl {
 			return this.df.get_status(this);
 		}
 
-		if (
-			(!this.doctype && !this.docname) ||
-			this.df.parenttype === "Web Form" ||
-			this.df.is_web_form
-		) {
+		if (!this.uses_doc_perms()) {
 			let status = "Write";
 
 			// like in case of a dialog box
@@ -139,6 +135,24 @@ frappe.ui.form.Control = class BaseControl {
 		}
 
 		return status;
+	}
+	uses_doc_perms() {
+		// dialogs and web forms have no document permissions
+		return (
+			(this.doctype || this.docname) &&
+			this.df.parenttype !== "Web Form" &&
+			!this.df.is_web_form
+		);
+	}
+	get_read_only_reason() {
+		if (this.disp_status !== "Read" || this.df.get_status || !this.uses_doc_perms()) {
+			return null;
+		}
+		return frappe.perm.get_field_read_only_reason(
+			this.df,
+			frappe.model.get_doc(this.doctype, this.docname),
+			this.perm || (this.frm && this.frm.perm)
+		);
 	}
 	refresh() {
 		this.disp_status = this.get_status();
