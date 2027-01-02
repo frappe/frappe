@@ -237,11 +237,6 @@ export default class ListSettings {
 
 		fields_html.html(`
 			<div class="form-group">
-				<div class="text-right mb-1">
-					<a class="add-new-fields text-muted" style="font-size: var(--text-xs); white-space: nowrap;">
-						${__("+ Add / Remove Fields")}
-					</a>
-				</div>
 				<div class="row flex-fill px-1 mb-1" style="font-size: var(--text-xs); color: var(--text-muted);">
 					<div class="col-1"></div>
 					<div class="col px-0">
@@ -262,6 +257,11 @@ export default class ListSettings {
 				<div class="control-input-wrapper">
 				${fields}
 				</div>
+				${frappe.ui.button.html({
+					label: __("+ Add / Remove Fields"),
+					size: "sm",
+					css_class: "add-new-fields",
+				})}
 			</div>
 		`);
 
