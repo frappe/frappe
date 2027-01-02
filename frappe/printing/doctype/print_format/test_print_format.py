@@ -1316,6 +1316,41 @@ class TestPrintFormatDraft(IntegrationTestCase):
 		self.assertEqual(live.margin_top, 25)
 		self.assertFalse(live.draft_data)
 
+	def test_edits_change_the_draft_in_steps_or_not_at_all(self):
+		from frappe.printing.doctype.print_format.print_format import edit_draft
+
+		block = {"fieldname": "description", "fieldtype": "Text Editor"}
+		section = {"columns": [{"fields": [block, {"fieldname": "no_such_field", "fieldtype": "Data"}]}]}
+		reply = edit_draft(
+			self.pf.name,
+			[
+				{"path": "layout.sections.0", "insert": section},
+				{"path": "layout.sections.0.columns.0.fields.0.font_size", "value": 20},
+				{"path": "margin_top", "value": 25},
+			],
+		)
+		self.assertEqual(reply["unknown_fields"], ["ToDo: no_such_field"])
+		live = self.live("margin_top", "format_data", "draft_data")
+		self.assertEqual(live.margin_top, 10)
+		self.assertEqual(frappe.parse_json(live.format_data)["sections"], [])
+		draft = frappe.parse_json(live.draft_data)
+		self.assertEqual(draft["margin_top"], 25)
+		fields = frappe.parse_json(draft["format_data"])["sections"][0]["columns"][0]["fields"]
+		self.assertEqual(fields[0]["font_size"], 20)
+
+		with self.assertRaises(frappe.ValidationError):
+			edit_draft(
+				self.pf.name,
+				[
+					{"path": "layout.sections.0.columns.0.fields.1", "remove": True},
+					{"path": "layout.sections.4.label", "value": "Totals"},
+				],
+			)
+		draft = frappe.parse_json(self.live("draft_data").draft_data)
+		self.assertEqual(
+			len(frappe.parse_json(draft["format_data"])["sections"][0]["columns"][0]["fields"]), 2
+		)
+
 	def test_versions_are_recorded_and_restore_into_the_draft(self):
 		from frappe.printing.doctype.print_format.print_format import (
 			apply_draft,

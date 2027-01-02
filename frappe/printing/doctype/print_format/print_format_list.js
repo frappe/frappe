@@ -19,6 +19,14 @@ frappe.listview_settings["Print Format"] = {
 
 	primary_action() {
 		const dev = !!frappe.boot.developer_mode;
+		const with_flow = frappe.flow.is_enabled() && frappe.model.can_create("Flow Session");
+		const start_with = with_flow ? "Flow" : "Print Format Editor";
+		const start_help = {
+			Flow: __("Describe it and Flow makes the first version. You can edit it after."),
+			"Print Format Editor": __("Build it yourself by placing fields on the page."),
+			HTML: __("Write the template by hand."),
+		};
+		let sample = null;
 		// carry the list's active doc_type/report filter into the dialog, like New does
 		const active = Object.fromEntries(
 			(cur_list?.filter_area?.get() || [])
@@ -64,10 +72,23 @@ frappe.listview_settings["Print Format"] = {
 				label: __("Start with"),
 				fieldname: "start_with",
 				fieldtype: "Select",
-				options: "Print Format Editor\nHTML",
-				default: "Print Format Editor",
+				options: [with_flow && "Flow", "Print Format Editor", "HTML"]
+					.filter(Boolean)
+					.join("\n"),
+				default: start_with,
 				depends_on: 'eval:doc.print_format_for !== "Report"',
-				description: __("The Print Format Editor is visual. HTML is hand-written."),
+				description: start_help[start_with],
+				onchange() {
+					this.set_description(start_help[this.get_value()]);
+				},
+			},
+			{
+				label: __("What should it look like?"),
+				fieldname: "flow_message",
+				fieldtype: "Small Text",
+				max_height: "80px",
+				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
+				description: __("A few words are enough. Leave it empty to let Flow decide."),
 			},
 			{
 				label: __("Templating"),
@@ -78,11 +99,51 @@ frappe.listview_settings["Print Format"] = {
 				depends_on: 'eval:doc.print_format_for === "Report"',
 				description: __("JS renders in the browser. Jinja renders on the server."),
 			},
+			{
+				fieldtype: "Section Break",
+				hide_border: 1,
+				depends_on: 'eval:doc.start_with === "Flow" && doc.print_format_for !== "Report"',
+			},
+			{
+				label: __("Sample"),
+				fieldname: "flow_sample",
+				fieldtype: "Attach",
+				description: __("A PDF or photo of a print to follow."),
+				options: {
+					restrictions: {
+						allowed_file_types: [
+							".pdf",
+							".png",
+							".jpg",
+							".jpeg",
+							".webp",
+							".bmp",
+							".tiff",
+							".tif",
+							".gif",
+						],
+					},
+					disable_file_browser: true,
+					allow_web_link: false,
+					on_success(file) {
+						sample = file;
+						dialog.set_value("flow_sample", file.file_url);
+					},
+				},
+			},
+			{ fieldtype: "Column Break" },
+			{
+				label: __("Model"),
+				fieldname: "flow_model",
+				fieldtype: "Select",
+				hidden: 1,
+			},
 		];
 
 		// Standard formats are saved as files in an app — a developer-only concern
 		if (dev) {
 			fields.push(
+				{ fieldtype: "Section Break", hide_border: 1 },
 				{
 					label: __("Standard"),
 					fieldname: "standard",
@@ -135,6 +196,24 @@ frappe.listview_settings["Print Format"] = {
 					dialog.hide();
 					// only builder formats open the builder; HTML/Report go to the form
 					if (doc.print_format_builder_beta) {
+						if (values.start_with === "Flow") {
+							const file = values.flow_sample ? sample.name : null;
+							const target = [saved.name, __(doc.doc_type), values.flow_message];
+							const message = values.flow_message
+								? __("Design the print format {0} for {1}: {2}", target)
+								: file
+								? __(
+										"Design the print format {0} for {1} like the attached sample",
+										target
+								  )
+								: __("Design the print format {0} for {1}", target);
+							frappe.provide("frappe.printing").flow_request = {
+								print_format: saved.name,
+								message,
+								file,
+								model: values.flow_model,
+							};
+						}
 						frappe.set_route("print-format-builder", saved.name);
 					} else {
 						frappe.set_route("Form", "Print Format", saved.name);
@@ -143,5 +222,25 @@ frappe.listview_settings["Print Format"] = {
 			},
 		});
 		dialog.show();
+		if (with_flow) show_flow_models(dialog);
 	},
 };
+
+async function show_flow_models(dialog) {
+	const { models, default_model } = await frappe.xcall("frappe.flow.api.boot");
+	if (models.length < 2) return;
+	const usual = models.find((model) => model.name === default_model);
+	const field = dialog.get_field("flow_model");
+	Object.assign(field.df, {
+		hidden: 0,
+		options: models.map((model) => ({ label: model.title, value: model.name })),
+		description: usual
+			? __("{0} is the default on this site. Keep it if you are not sure.", [
+					frappe.utils.escape_html(usual.title),
+			  ])
+			: "",
+	});
+	field.refresh();
+	dialog.set_value("flow_model", (usual || models[0]).name);
+	dialog.refresh_dependency();
+}
