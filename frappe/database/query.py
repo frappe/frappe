@@ -1283,22 +1283,15 @@ class Engine:
 					for df in meta.get_fieldnames_with_value(with_field_meta=True, with_virtual_fields=False):
 						if df.permlevel == 0:
 							permlevel_0_fields.add(df.fieldname)
-					if doctype == "User":
-						# user_type is permlevel 1 but not itself sensitive, and the built-in
-						# Link-field search (user.user_query) filters by it for every select-only caller
-						permlevel_0_fields.add("user_type")
+					permlevel_0_fields |= get_always_filterable_fields(meta)
 					self.permitted_fields_cache[cache_key] = permlevel_0_fields
 			return self.permitted_fields_cache[cache_key]
 		else:
 			# for read permission, use standard permitted fields
 			permitted_fields = self._get_cached_permitted_fields(doctype, parenttype, permission_type)
-			if doctype == "User" and "user_type" not in permitted_fields:
-				# user_type is permlevel 1 but not itself sensitive, and the built-in
-				# Link-field search (user.user_query) filters by it for every caller.
-				# Allow it for filtering only - do not mutate the cached set, since that
-				# is also used to check permission for selecting/returning fields.
-				return permitted_fields | {"user_type"}
-			return permitted_fields
+			# Allow these for filtering only - do not mutate the cached set, since that
+			# is also used to check permission for selecting/returning fields.
+			return permitted_fields | get_always_filterable_fields(frappe.get_meta(doctype))
 
 	def parse_string_field(self, field: str):
 		"""
@@ -2879,3 +2872,21 @@ class SQLFunctionParser:
 			self.engine.check_select_field_permission(
 				self.engine.doctype, field_name, self.engine.parent_doctype
 			)
+
+
+def get_always_filterable_fields(meta) -> set[str]:
+	"""Fields every caller can filter on, even when their permlevel is not readable.
+
+	The built-in Link-field search filters on these for every caller:
+	- `enabled` / `disabled` checks, so inactive records are left out of the results.
+	  The search already hides those records, so a filter on them reveals nothing new.
+	- `User.user_type`, which `user.user_query` filters on. It is not sensitive.
+	"""
+	fields = {
+		fieldname
+		for fieldname in ("enabled", "disabled")
+		if (df := meta.get_field(fieldname)) and df.fieldtype == "Check"
+	}
+	if meta.name == "User":
+		fields.add("user_type")
+	return fields

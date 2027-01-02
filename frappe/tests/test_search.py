@@ -1142,6 +1142,56 @@ class TestSearch(IntegrationTestCase):
 		self.assertEqual(values(locked_form, "member"), [allowed.name])
 		self.assertEqual(values(locked_form, "linked"), [allowed.name])
 
+	def test_search_link_hides_disabled_records_when_disabled_is_not_readable(self):
+		"""A `disabled` check at a higher permlevel must not break Link-field search."""
+		doctype = "Test Search Hidden Disabled"
+		role = "Test Search Hidden Disabled Role"
+		frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
+			ignore_if_duplicate=True
+		)
+		self.addCleanup(lambda: frappe.delete_doc("Role", role, force=True))
+
+		new_doctype(
+			doctype,
+			fields=[
+				{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+				{"fieldname": "disabled", "fieldtype": "Check", "label": "Disabled", "permlevel": 1},
+				{"fieldname": "secret", "fieldtype": "Data", "label": "Secret", "permlevel": 1},
+			],
+			permissions=[
+				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "permlevel": 0},
+				{"role": "System Manager", "read": 1, "write": 1, "permlevel": 1},
+				{"role": role, "read": 1, "permlevel": 0},
+			],
+			search_fields="title",
+		).insert()
+		self.addCleanup(lambda: frappe.delete_doc("DocType", doctype, force=True))
+
+		active = frappe.get_doc({"doctype": doctype, "title": "Hidden Disabled Active"}).insert()
+		inactive = frappe.get_doc(
+			{"doctype": doctype, "title": "Hidden Disabled Inactive", "disabled": 1}
+		).insert()
+
+		email = "test_search_hidden_disabled@example.com"
+		if not (test_user := get_user_by_email(email)):
+			user = frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": email, "user_type": "System User"}
+			).insert(ignore_permissions=True)
+			user.add_roles(role)
+			test_user = user.name
+			self.addCleanup(lambda: frappe.delete_doc("User", test_user, force=True))
+
+		with self.set_user(test_user):
+			names = [r["value"] for r in search_link(doctype=doctype, txt="Hidden Disabled")]
+			self.assertIn(active.name, names)
+			self.assertNotIn(inactive.name, names)
+
+			# the exemption is for filtering on the active flag only
+			rows = frappe.get_list(doctype, fields=["name", "disabled"], filters={"name": active.name})
+			self.assertNotIn("disabled", rows[0])
+			with self.assertRaises(frappe.PermissionError):
+				frappe.get_list(doctype, filters={"secret": "x"})
+
 	def test_search_link_ignore_user_permissions_needs_rights_on_the_form(self):
 		"""Only a user who can fill the form sees all records, and only the columns a dropdown shows."""
 
