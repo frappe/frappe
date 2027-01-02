@@ -6,7 +6,8 @@
 		:name="editing"
 		:title="__('Edit model')"
 		:back="__('Back to models')"
-		@saved="load"
+		:menu-items="editingMenu"
+		@saved="(doc) => ((editing = doc.name), load())"
 		@deleted="leave"
 		@close="leave"
 	/>
@@ -195,6 +196,7 @@
 						:model="model"
 						:paused="!service.enabled"
 						:can-write="canWriteModel"
+						:menu="rowMenu(model, !service.enabled)"
 						@toggle="(on) => toggle(model, on, service.name)"
 						@open="openModel(model.name)"
 					/>
@@ -214,6 +216,7 @@
 						:key="model.name"
 						:model="model"
 						:can-write="canWriteModel"
+						:menu="rowMenu(model)"
 						@toggle="(on) => toggle(model, on)"
 						@open="openModel(model.name)"
 					/>
@@ -378,6 +381,46 @@ async function toggle(model: Model, on: boolean, provider = "") {
 	} finally {
 		saving.delete(model.name);
 	}
+}
+
+const editingMenu = computed(() => {
+	for (const service of services.value) {
+		const model = service.models.find((m) => m.name === editing.value);
+		if (model) return modelMenu(model, !service.enabled);
+	}
+	const model = other.value.find((m) => m.name === editing.value);
+	return model ? modelMenu(model) : [];
+});
+function modelMenu(model: Model, paused = false) {
+	const settable =
+		page.can("Flow Settings", "write") &&
+		!model.embedding &&
+		model.enabled &&
+		!paused &&
+		model.name !== page.state.boot.default_model;
+	return settable
+		? [{ label: __("Set as default"), icon: "lucide-check", onClick: () => setDefault(model) }]
+		: [];
+}
+function rowMenu(model: Model, paused = false) {
+	return [
+		...modelMenu(model, paused),
+		{ label: __("Edit"), icon: "lucide-pencil", onClick: () => openModel(model.name) },
+	];
+}
+async function setDefault(model: Model) {
+	try {
+		await call("frappe.client.set_value", {
+			doctype: "Flow Settings",
+			name: "Flow Settings",
+			fieldname: "default_model",
+			value: model.name,
+		});
+	} catch (failure) {
+		return toast.error((failure as Error).message);
+	}
+	page.changed("Flow Settings");
+	toast.success(__("{0} is the default model", [model.title]));
 }
 
 // Add model opening: the last one's failure goes, and the provider's list is asked for

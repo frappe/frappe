@@ -177,6 +177,10 @@ const props = defineProps({
 	back: { type: String, default: "" }, // the way back to a list, when there is one
 	rows: { type: Boolean, default: false }, // each field beside its label, as a settings row
 	app: { type: [String, Array] as PropType<string | string[]>, default: undefined }, // a new record's
+	menuItems: {
+		type: Array as PropType<{ label: string; icon: string; onClick: () => void }[]>,
+		default: () => [],
+	},
 });
 const emit = defineEmits(["saved", "deleted", "close"]);
 const {
@@ -227,11 +231,12 @@ const heading = computed(() => {
 });
 
 // shown only when it holds something
-const menu = computed(() =>
-	canDelete.value
+const menu = computed(() => [
+	...props.menuItems,
+	...(canDelete.value
 		? [{ label: __("Delete"), icon: "lucide-trash-2", theme: "red" as const, onClick: remove }]
-		: []
-);
+		: []),
+]);
 
 // Enabled is the header's switch, so the body leaves it out
 const enabledField = computed(() => visibleFields.value.find((field) => field.name === "enabled"));

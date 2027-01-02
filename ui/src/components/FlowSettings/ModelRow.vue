@@ -22,6 +22,13 @@
 					size="sm"
 					class="flex-none"
 				/>
+				<Badge
+					v-else-if="model.name === page.state.boot.default_model"
+					:label="__('Default')"
+					theme="gray"
+					size="sm"
+					class="flex-none"
+				/>
 			</span>
 			<span class="mt-1 block truncate text-sm text-ink-gray-5">{{ model.model_id }}</span>
 		</button>
@@ -31,12 +38,20 @@
 			:aria-label="__('{0} on', [model.title])"
 			@update:model-value="(on) => emit('toggle', on)"
 		/>
+		<Dropdown :options="menu" align="end">
+			<Button
+				variant="ghost"
+				icon="lucide-ellipsis"
+				:aria-label="__('{0} settings', [model.title])"
+			/>
+		</Dropdown>
 	</li>
 </template>
 
 <script setup lang="ts">
-import { Badge, Switch } from "frappe-ui";
+import { Badge, Button, Dropdown, Switch } from "frappe-ui";
 import { translate as __ } from "../../utils/translate";
+import { useFlowSettingsHost } from "./host";
 import type { Model } from "./services";
 
 // A model on the Models tab: its name, and its switch.
@@ -45,8 +60,10 @@ withDefaults(
 		model: Model;
 		canWrite?: boolean;
 		paused?: boolean; // its provider is off
+		menu: { label: string; icon: string; onClick: () => void }[];
 	}>(),
 	{ canWrite: false, paused: false }
 );
+const page = useFlowSettingsHost();
 const emit = defineEmits<{ toggle: [on: boolean]; open: [] }>();
 </script>
