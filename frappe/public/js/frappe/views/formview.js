@@ -152,8 +152,10 @@ frappe.views.FormFactory = class FormFactory extends frappe.views.Factory {
 		$(".attachment-preview-open, .attachment-preview-resizing")
 			.removeClass("attachment-preview-open attachment-preview-resizing")
 			.each((_, el) => el.style.removeProperty("--attachment-preview-width"));
-		$(".attachment-preview").remove();
-		$(document).off("keydown.attachment_preview");
+		$(".attachment-preview")
+			.each((_, el) => $(el).data("viewer")?.destroy?.())
+			.remove();
+		frappe.ui.form.Attachments.unbind_preview_keys();
 		$(document).off(".attachment_preview_resize");
 	}
 };

@@ -286,6 +286,12 @@ frappe.is_mobile = function () {
 	return _is_mobile_cache;
 };
 
+// a phone on its side is wider than 768px but too short for dropdowns and dialogs
+const short_touch_screen = window.matchMedia("(max-height: 500px) and (pointer: coarse)");
+frappe.is_phone = function () {
+	return frappe.is_mobile() || short_touch_screen.matches;
+};
+
 frappe.is_large_screen = function () {
 	return window.innerHeight > 1180;
 };

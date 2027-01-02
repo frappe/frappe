@@ -99,3 +99,24 @@ test.describe("Sidebar", () => {
 		await expect(page.locator(".attachment-row")).toHaveCount(12);
 	});
 });
+
+test.describe("Attachment hooks", () => {
+	test("apps can show a file", async ({ page, desk, api }) => {
+		const todo = await api.insert_doc("ToDo", { description: "Attachment hooks ToDo" });
+		await page.goto(`/desk/todo/${todo.name}`);
+		await attach_file(page, desk, fixture("sample_attachments/attachment-2.txt"));
+
+		await page.evaluate(() => {
+			frappe.ui.form.attachment_viewers.test_viewer = {
+				can_view: (file) => file.kind === "text",
+				mount: (el, file) => (el.textContent = `Viewer: ${file.attachment.file_name}`),
+			};
+		});
+
+		const row = page.locator(".attachment-row", { hasText: "attachment-2.txt" });
+		await row.locator(".attachment-file-label").click();
+		await expect(page.locator(".attachment-preview-body")).toHaveText(
+			"Viewer: attachment-2.txt"
+		);
+	});
+});

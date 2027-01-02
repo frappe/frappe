@@ -1,3 +1,19 @@
+// the preview is full screen on phones, upright or on their side
+@mixin attachment-preview-phone {
+	@include media-breakpoint-down(sm) {
+		@content;
+	}
+
+	@media (max-height: 500px) and (pointer: coarse) {
+		@content;
+	}
+
+	// a tablet held upright leaves too little room for the form beside it
+	@media (max-width: 1024px) and (pointer: coarse) and (orientation: portrait) {
+		@content;
+	}
+}
+
 :root {
 	--form-sidebar-width: 277px;
 	--form-sidebar-image-width: 80px;
@@ -286,10 +302,31 @@ body[data-route^="Form"] {
 			height: calc(100vh - var(--page-head-height));
 			position: sticky;
 			top: var(--page-head-height);
+
+			@include attachment-preview-phone {
+				position: fixed;
+				inset: 0;
+				z-index: $zindex-fixed;
+				width: 100%;
+				min-width: 0;
+				height: auto;
+				padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+					env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+				border-left: 0;
+
+				.attachment-preview-resize-handle {
+					display: none;
+				}
+			}
 		}
 
 		.layout-side-section {
 			display: none !important;
+		}
+
+		// it is placed beside the sidebar, which is now under the preview
+		.scroll-to-top {
+			display: none;
 		}
 	}
 
@@ -443,57 +480,65 @@ body[data-route^="Form"] {
 	margin: 4px 0;
 }
 
-.attachment-row {
-	.data-pill {
-		@include get_textstyle("sm", "regular");
-		justify-content: space-between;
-		height: 24px;
-
-		.pill-label {
-			color: inherit !important;
-		}
-
-		.icon {
-			stroke: currentColor;
-		}
+.attachment-row,
+.attachment-preview-header {
+	.attachment-file-icon,
+	.attachment-lock {
+		flex-shrink: 0;
+		margin: 0;
+		--icon-stroke: var(--text-muted);
 	}
 }
 
+.attachment-dialog-file.attachment-row {
+	margin: 0 0 var(--margin-md);
+}
+
 .attachment-row {
-	margin-left: -6px;
-	margin-right: 0px;
+	@include get_textstyle("sm", "regular");
+	gap: var(--spacing);
+	height: calc(var(--spacing) * 7);
+	margin-inline: calc(var(--spacing) * -1.5);
+	padding-inline: calc(var(--spacing) * 1.5);
 
-	.data-pill {
-		display: flex;
-		align-items: center;
-		height: 28px;
-		border-radius: var(--radius-md);
-		padding: 0px 6px !important;
-		background-color: unset;
-		box-shadow: none;
-		width: 100%;
+	&:hover,
+	&:focus-within,
+	&.active {
+		background-color: var(--subtle-fg);
+	}
 
-		&:hover,
-		&:focus-within {
-			background-color: var(--subtle-fg);
+	.attachment-file-label {
+		color: var(--text-color);
+
+		&:hover {
+			text-decoration: none;
 		}
 
-		&:active {
-			background-color: transparent !important;
-			box-shadow: none !important;
+		&:focus-visible {
+			border-radius: var(--radius-sm);
+			text-decoration: none;
 		}
+	}
 
-		> div {
-			gap: 8px;
-		}
+	// one column for every row; centred under the section's + button
+	.attachment-lock {
+		margin-inline-start: auto;
+	}
 
-		.attachment-file-label {
-			display: block;
-			text-align: left;
-		}
+	// the 24px buttons end 2px short, so × is centred under the 28px + button
+	.attachment-row-actions {
+		margin-inline-end: calc(var(--spacing) * 0.5);
+	}
 
-		.attachment-icon {
-			line-height: 0;
+	@media (hover: hover) {
+		&:not(:hover, :focus-within, :has([aria-expanded="true"])) {
+			.attachment-lock {
+				margin-inline-end: calc(var(--spacing) * 2);
+			}
+
+			.attachment-row-actions {
+				display: none;
+			}
 		}
 	}
 }
@@ -541,65 +586,222 @@ body[data-route^="Form"] {
 }
 
 body[data-route^="Form"] .attachment-preview {
-	overflow: hidden;
 	position: relative;
-	display: flex;
-	flex-direction: column;
-	background-color: var(--fg-color);
 	border-left: 1px solid var(--border-color);
-	outline: none;
+	container-type: inline-size;
 
 	.attachment-preview-header {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		padding: 0 8px 0 12px;
-		height: 40px;
-		background-color: var(--subtle-fg);
+		// the end lines up with the page's last button
+		padding-inline: calc(var(--spacing) * 3) var(--padding-md);
+		// the form's tab bar is 42px, so their bottom lines meet
+		height: calc(var(--spacing) * 10.5);
 		border-bottom: 1px solid var(--border-color);
 	}
 
-	.attachment-preview-title {
-		flex: 1;
-		min-width: 0;
-		font-size: var(--text-sm);
-		font-weight: 500;
-		color: var(--text-color);
+	.attachment-preview-name {
+		@include get_textstyle("sm", "regular");
+		line-height: 1.3;
 	}
 
-	.attachment-preview-actions {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		flex-shrink: 0;
+	.attachment-preview-meta {
+		@include get_textstyle("xs", "regular");
+		line-height: 1.3;
+	}
+
+	.attachment-preview-position {
+		display: none;
+
+		&:not(:empty)::before {
+			content: " · ";
+		}
+	}
+
+	.attachment-preview-print-pending {
+		display: none;
+	}
+
+	.attachment-preview-pager {
+		@container (max-width: 420px) {
+			.attachment-preview-count {
+				display: none;
+			}
+		}
+
+		@container (max-width: 340px) {
+			display: none;
+		}
+
+		// a phone has no arrow keys, so it keeps the buttons
+		@include attachment-preview-phone {
+			display: contents;
+		}
+	}
+
+	.attachment-preview-count {
+		// room for "99/99", so the arrows stay put as the count grows
+		min-width: calc(5ch + var(--spacing) * 3);
+		@include get_textstyle("sm", "regular");
+		font-variant-numeric: tabular-nums;
+	}
+
+	// ✕ sits outside the buttons, so the phone can move them to a bar and keep ✕ on top
+	.attachment-preview-end {
+		margin-inline-start: calc(var(--spacing) * -1.5);
+
+		.es-divider {
+			height: calc(var(--spacing) * 4);
+			margin: 0 var(--spacing);
+		}
+	}
+
+	// the file's buttons move to a bar at the bottom, in reach of the thumb
+	@include attachment-preview-phone {
+		--attachment-preview-bar-height: calc(var(--spacing) * 14);
+
+		.attachment-preview-header {
+			height: calc(var(--spacing) * 12);
+			padding-inline: calc(var(--spacing) * 3) var(--spacing);
+
+			.es-button {
+				--es-bt-icon: calc(var(--spacing) * 5);
+			}
+		}
+
+		.attachment-preview-end {
+			.es-divider {
+				display: none;
+			}
+
+			.es-button {
+				--es-bt-h: calc(var(--spacing) * 10);
+			}
+		}
+
+		.attachment-preview-actions {
+			position: absolute;
+			inset-inline: 0;
+			bottom: 0;
+			justify-content: space-between;
+			height: calc(var(--attachment-preview-bar-height) + env(safe-area-inset-bottom, 0px));
+			padding: 0 max(calc(var(--spacing) * 2), env(safe-area-inset-right, 0px))
+				env(safe-area-inset-bottom, 0px)
+				max(calc(var(--spacing) * 2), env(safe-area-inset-left, 0px));
+			border-top: 1px solid var(--border-color);
+
+			.es-button {
+				--es-bt-h: calc(var(--spacing) * 11);
+			}
+		}
+
+		// keeps its place while the PDF loads, so the other buttons don't move under a finger
+		.attachment-preview-print-pending {
+			display: inline-flex;
+			visibility: hidden;
+		}
+
+		.attachment-preview-count {
+			display: none;
+		}
+
+		.attachment-preview-position {
+			display: inline;
+		}
+
+		.attachment-preview-prev {
+			order: -1;
+		}
+
+		.attachment-preview-open,
+		.attachment-preview-more {
+			order: 1;
+		}
+
+		.attachment-preview-next {
+			order: 2;
+		}
+
+		.attachment-preview-header:not(.hidden) + .attachment-preview-body {
+			margin-bottom: var(--attachment-preview-bar-height);
+		}
 	}
 
 	.attachment-preview-body {
-		position: relative;
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background-color: var(--subtle-fg);
-
-		iframe {
+		iframe,
+		embed {
 			width: 100%;
 			height: 100%;
 			border: 0;
 			outline: none;
 		}
+	}
+
+	.attachment-preview-image {
+		overflow: hidden;
+		touch-action: none;
+
+		&.can-zoom {
+			cursor: zoom-in;
+		}
+
+		&.zoomed {
+			overflow: auto;
+			cursor: grab;
+		}
+
+		&.dragging {
+			cursor: grabbing;
+		}
+	}
+
+	.attachment-preview-image-stage {
+		width: max-content;
+		min-width: 100%;
+		min-height: 100%;
+		padding: calc(var(--spacing) * 4);
+		// room for the zoom bar, so it never covers the image at fit
+		padding-bottom: calc(var(--spacing) * 14);
 
 		img {
-			max-width: calc(100% - 32px);
-			max-height: calc(100% - 32px);
-			width: auto;
-			height: auto;
-			border: 0;
+			max-width: 100%;
+			max-height: 100%;
 			border-radius: var(--radius);
-			box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+			box-shadow: var(--shadow-md);
+			user-select: none;
+		}
+
+		&.ready img {
+			width: var(--image-width);
+			height: var(--image-height);
+			max-width: none;
+			max-height: none;
+		}
+	}
+
+	.attachment-preview-zoom {
+		bottom: calc(var(--spacing) * 3);
+		left: 50%;
+		transform: translateX(-50%);
+
+		.attachment-preview-zoom-level {
+			min-width: calc(5ch + var(--spacing) * 3);
+			font-variant-numeric: tabular-nums;
+		}
+	}
+
+	// pinch zooms on a phone; the percent shows only while zoomed, and a tap on it fits again
+	@include attachment-preview-phone {
+		.attachment-preview-zoom-out,
+		.attachment-preview-zoom-in {
+			display: none;
+		}
+
+		.attachment-preview-zoom.at-fit {
+			display: none;
+		}
+
+		// the bar shows only while zoomed
+		.attachment-preview-image-stage {
+			padding-bottom: calc(var(--spacing) * 4);
 		}
 	}
 
@@ -607,26 +809,78 @@ body[data-route^="Form"] .attachment-preview {
 		padding: var(--padding-md);
 	}
 
-	.attachment-preview-csv {
-		width: 100%;
-		height: 100%;
-		display: flex;
-		flex-direction: column;
+	[tabindex="0"]:focus-visible {
+		outline: var(--focus-outline-default);
+		outline-offset: calc(var(--spacing) * -0.5);
+	}
+
+	.attachment-preview-pdf-backdrop {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		backdrop-filter: url(#attachment-pdf-backdrop);
+	}
+
+	.attachment-preview-pdf-page {
+		aspect-ratio: 1 / 1.414;
+		padding: 6%;
 		background-color: var(--fg-color);
+		// a quick load shows only the plain gray, so it does not look like loading
+		opacity: 0;
+		animation: attachment-preview-pdf-page-in 150ms ease-out 400ms forwards;
+
+		.es-skeleton {
+			height: calc(var(--spacing) * 2);
+
+			&:first-child {
+				width: 33%;
+				height: calc(var(--spacing) * 3);
+				margin-bottom: calc(var(--spacing) * 4);
+			}
+
+			&:nth-child(3n + 1):not(:first-child) {
+				width: 66%;
+			}
+		}
+	}
+
+	.attachment-preview-csv {
+		height: 100%;
 	}
 
 	.attachment-preview-csv-table {
-		flex: 1;
-		overflow: auto;
-
 		table {
-			margin: 0;
+			min-width: 100%;
+			border-collapse: separate;
+			border-spacing: 0;
 			background-color: var(--fg-color);
+			@include get_textstyle("sm", "regular");
 		}
 
 		th,
 		td {
+			padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+			border-bottom: 1px solid var(--border-color);
+			border-inline-end: 1px solid var(--border-color);
+			color: var(--text-color);
+			text-align: start;
 			white-space: nowrap;
+		}
+
+		th {
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			background-color: var(--subtle-accent);
+			font-weight: var(--font-weight-medium);
+			color: var(--text-muted);
+		}
+
+		:is(th, td):first-child {
+			width: calc(var(--spacing) * 8);
+			color: var(--text-light);
+			text-align: end;
+			font-variant-numeric: tabular-nums;
 		}
 	}
 
@@ -636,42 +890,141 @@ body[data-route^="Form"] .attachment-preview {
 	}
 
 	.attachment-preview-unavailable {
+		align-self: stretch;
 		padding: var(--padding-md);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--margin-sm);
-		text-align: center;
+	}
+
+	video {
+		max-width: 100%;
+		max-height: 100%;
+		background-color: var(--gray-900);
+	}
+
+	audio {
+		width: calc(100% - var(--spacing) * 8);
+		max-width: calc(var(--spacing) * 120);
+	}
+
+	.attachment-preview-document,
+	.attachment-preview-text,
+	.attachment-preview-code {
+		height: 100%;
+	}
+
+	.attachment-preview-toolbar {
+		border-bottom: 1px solid var(--border-color);
+	}
+
+	.attachment-preview-notice {
+		@include get_textstyle("sm", "regular");
+	}
+
+	.attachment-preview-scroll {
+		.attachment-preview-text {
+			height: auto;
+			min-height: 100%;
+		}
+	}
+
+	.attachment-preview-markdown {
+		// an image from another site takes no room until the reader loads it
+		img[data-src]:not([src]) {
+			display: none;
+		}
+
+		max-width: calc(var(--spacing) * 180);
+		margin: 0 auto;
+		padding: calc(var(--spacing) * 5) calc(var(--spacing) * 6);
+		@include get_textstyle("base", "regular");
+		line-height: 1.6;
+
+		:is(h1, h2, h3, h4, h5, h6) {
+			@include get_textstyle("base", "semibold");
+			margin: 1.2em 0 0.5em;
+
+			&:first-child {
+				margin-top: 0;
+			}
+		}
+
+		h1 {
+			@include get_textstyle("xl", "semibold");
+		}
+
+		h2 {
+			@include get_textstyle("lg", "semibold");
+		}
+
+		img {
+			max-width: 100%;
+		}
+
+		table {
+			width: 100%;
+			margin-bottom: var(--margin-md);
+		}
+
+		th,
+		td {
+			padding: var(--padding-xs) var(--padding-sm);
+			border: 1px solid var(--border-color);
+		}
+	}
+
+	.attachment-preview-text,
+	.attachment-preview-code {
+		padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+		font-family: var(--font-family-monospace);
+		@include get_textstyle("sm", "regular");
+		line-height: 1.7;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		tab-size: 4;
+	}
+
+	.attachment-preview-code {
+		padding-inline-start: 0;
+		white-space: pre;
+		counter-reset: line;
+
+		.attachment-preview-line {
+			display: block;
+			counter-increment: line;
+
+			&::before {
+				content: counter(line);
+				display: inline-block;
+				width: calc(var(--spacing) * 12);
+				padding-inline-end: calc(var(--spacing) * 3);
+				text-align: end;
+				color: var(--text-light);
+				user-select: none;
+			}
+		}
 	}
 
 	&.attachment-preview-resizing-pdf {
-		iframe {
+		iframe,
+		embed {
 			visibility: hidden;
 		}
 	}
 
 	.attachment-preview-resize-overlay {
-		position: absolute;
 		top: 50%;
 		left: 50%;
 		transform: translate(-50%, -50%);
-		color: var(--text-muted);
-		background-color: var(--bg-color);
 		padding: var(--padding-sm) var(--padding-md);
 		border: 1px solid var(--border-color);
-		border-radius: var(--radius);
-		pointer-events: none;
 	}
 
 	.attachment-preview-resize-handle {
-		position: absolute;
 		top: 0;
 		left: 0;
 		width: 3px;
 		height: 100%;
 		cursor: col-resize;
 		z-index: 1;
-		background-color: var(--border-color);
 		transition: background-color 120ms ease;
 
 		&:hover {
@@ -801,4 +1154,20 @@ body[data-route^="Form"] .attachment-preview {
 // menus open on the body, under the narrow-screen sidebar (1300)
 body:has(.overlay-sidebar.opened) .es-menu {
 	z-index: 1301;
+}
+
+.attachment-preview-pdf-filter {
+	position: absolute;
+	width: 0;
+	height: 0;
+
+	.attachment-preview-pdf-fill {
+		flood-color: var(--subtle-fg);
+	}
+}
+
+@keyframes attachment-preview-pdf-page-in {
+	to {
+		opacity: 1;
+	}
 }

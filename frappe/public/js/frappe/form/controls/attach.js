@@ -27,17 +27,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			.toggle(false);
 		this.$value.find(".attached-file-link").on("click", (event) => {
 			const file_url = event.currentTarget.getAttribute("href");
-			if (
-				!this.frm?.attachments ||
-				!file_url ||
-				!this.frm.attachments.is_local_file(file_url) ||
-				event.metaKey ||
-				event.ctrlKey ||
-				event.shiftKey ||
-				event.button !== 0
-			) {
-				return;
-			}
+			if (!file_url || !this.frm?.attachments?.opens_in_preview(event, file_url)) return;
 			event.preventDefault();
 			this.frm.attachments.show_attachment_preview(
 				{ file_name: event.currentTarget.textContent },

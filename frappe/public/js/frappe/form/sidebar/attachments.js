@@ -1,14 +1,34 @@
 // Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
+const PREVIEW_EXTENSIONS = {
+	markdown: ["md", "markdown"],
+	text: ["txt", "log"],
+	code: ["json", "js", "py", "html", "xml", "css", "yaml", "yml", "sql"],
+	video: ["mp4", "webm", "mov", "m4v", "ogv"],
+	audio: ["mp3", "m4a", "wav", "ogg", "aac", "flac"],
+};
+const TABLE_PREVIEW_TYPES = ["csv", "xlsx"];
+// the rest download from a tab: nginx sends .md, .log and .py as octet-stream, and
+// Chrome has no player for .mov or .flac
+const TAB_EXTENSIONS = ["txt", "json", "js", "css", "mp4", "webm", "ogv", "mp3", "wav", "ogg"];
+
+/**
+ * Viewers by name. `can_view(file)` picks files; file is `{ attachment, file_url, kind, frm }`, kind
+ * is pdf, image, sheet, text, code, video, audio, archive or other. `mount(el, file)` draws the file
+ * and its header in `el`, or only under the pane's header (pager, Download, ⋯, close) with
+ * `keep_header: true`. It can return `{ on_escape, destroy }`: on_escape returning true keeps the
+ * preview open; destroy runs before the preview closes or shows another file.
+ */
+frappe.provide("frappe.ui.form.attachment_viewers");
+
 frappe.ui.form.Attachments = class Attachments {
 	constructor(opts) {
 		$.extend(this, opts);
 
 		this.attachments_page_length = 10; // show n attachments initially
 		this.show_all_attachments = false;
-		this.attachment_preview_width_key = "form_attachment_preview_width";
 		this.max_table_preview_size = 5 * 1024 * 1024;
-		this.attachment_preview_width = this.get_stored_preview_width();
+		this.max_text_preview_size = 1024 * 1024;
 
 		this.make();
 	}
@@ -29,7 +49,19 @@ frappe.ui.form.Attachments = class Attachments {
 
 		this.add_attachment_wrapper = this.parent.find(".attachments-actions");
 		this.attachments_label = this.parent.find(".explore-link");
+		this.parent.one("pointerenter focusin", () => Attachments.prefetch_preview());
 		this.setup_preview_area();
+	}
+
+	/** Fetched into the cache before the first click, so opening a file does not wait. */
+	static prefetch_preview() {
+		if (Attachments.preview_prefetched) return;
+		Attachments.preview_prefetched = true;
+		$("<link>", {
+			rel: "prefetch",
+			as: "script",
+			href: frappe.assets.bundled_asset("attachment_preview.bundle.js"),
+		}).appendTo("head");
 	}
 	max_reached(raise_exception = false) {
 		const attachment_count = this.get_attachment_count();
@@ -64,6 +96,7 @@ frappe.ui.form.Attachments = class Attachments {
 		// add attachment objects
 		var attachments = this.get_attachments();
 		this.render_attachments(attachments);
+		this.mark_active_row();
 		this.setup_show_all_button(attachments);
 		this.notify_change();
 	}
@@ -100,7 +133,6 @@ frappe.ui.form.Attachments = class Attachments {
 	}
 
 	render_attachments(attachments) {
-		var me = this;
 		let attachments_to_render = attachments;
 
 		let is_slicable = attachments.length > this.attachments_page_length;
@@ -110,71 +142,64 @@ frappe.ui.form.Attachments = class Attachments {
 			attachments_to_render = attachments.slice(start, attachments.length);
 		}
 
-		if (attachments_to_render.length) {
-			let exists = {};
-			let unique_attachments = attachments_to_render.filter((attachment) => {
-				return Object.prototype.hasOwnProperty.call(exists, attachment.file_name)
-					? false
-					: (exists[attachment.file_name] = true);
-			});
-			unique_attachments.forEach((attachment) => {
-				me.add_attachment(attachment);
-			});
-		}
+		attachments_to_render
+			.uniqBy((attachment) => attachment.file_name)
+			.forEach((attachment) => this.add_attachment(attachment));
 
 		this.attachments_label.toggleClass("has-attachments", attachments.length > 0);
 	}
 
 	add_attachment(attachment) {
-		var file_name = attachment.file_name;
-		var file_url = this.get_file_url(attachment);
-		var fileid = attachment.name;
-		if (!file_name) {
-			file_name = file_url;
-		}
+		const file_url = this.get_file_url(attachment);
+		const file_name = attachment.file_name || file_url;
+		const escaped_name = frappe.utils.escape_html(file_name);
 
-		var me = this;
-
-		let file_label = `
-			<a href="${file_url}" target="_blank" title="${frappe.utils.escape_html(file_name)}"
-				class="ellipsis attachment-file-label ellipsis-width"
+		const $attachment_row = $(`<div class="attachment-row flex items-center rounded-md"
+			data-file-url="${frappe.utils.escape_html(file_url)}"
+		>
+			<a href="${frappe.utils.escape_html(file_url)}" target="_blank" title="${escaped_name}"
+				class="attachment-file-label flex flex-1 items-center gap-2 min-w-0 focus-outline-default"
 			>
-				<span>${frappe.utils.xss_sanitise(file_name)}</span>
-			</a>`;
+				${this.get_file_icon_html(attachment, file_url)}
+				<span class="ellipsis">${escaped_name}</span>
+				${attachment.is_private ? this.get_lock_icon_html() : ""}
+			</a>
+			<span class="attachment-row-actions flex shrink-0 items-center"></span>
+		</div>`).insertAfter(this.add_attachment_wrapper);
 
-		let remove_action = null;
+		const $actions = $attachment_row.find(".attachment-row-actions");
+		this.make_more_menu(() => this.get_file_menu(attachment), file_name, "xs").appendTo(
+			$actions
+		);
+
 		if (this.can_delete_attachment()) {
-			remove_action = function () {
-				const same_name = me
-					.get_attachments()
-					.filter((a) => a.file_name === attachment.file_name);
-				me.confirm_remove(same_name.map((a) => a.name));
-				return false;
-			};
+			frappe.ui
+				.button({
+					icon: "x",
+					variant: "ghost",
+					size: "xs",
+					title: __("Remove {0}", [file_name]),
+					onclick: () => this.confirm_remove_attachment(attachment),
+				})
+				.appendTo($actions);
 		}
-
-		const icon = `<a href="/desk/file/${fileid}" class="attachment-icon">
-				${frappe.utils.icon(attachment.is_private ? "lock" : "lock-open", "sm ml-0")}
-			</a>`;
-
-		let $attachment_row = $(`<div class="attachment-row"></div>`)
-			.append(frappe.get_data_pill(file_label, fileid, remove_action, icon))
-			.insertAfter(this.add_attachment_wrapper);
 
 		$attachment_row.find(".attachment-file-label").on("click", (event) => {
-			if (
-				event.metaKey ||
-				event.ctrlKey ||
-				event.shiftKey ||
-				event.button !== 0 ||
-				!this.is_local_file(file_url)
-			) {
-				return;
-			}
-
+			if (!this.opens_in_preview(event, file_url)) return;
 			event.preventDefault();
 			this.show_attachment_preview(attachment, file_url);
 		});
+	}
+
+	mark_active_row() {
+		const open_url = this.is_preview_open() && this.open_file_url();
+		this.get_rows().each((i, row) => {
+			row.classList.toggle("active", Boolean(open_url) && row.dataset.fileUrl === open_url);
+		});
+	}
+
+	static unbind_preview_keys() {
+		document.removeEventListener("keydown", Attachments.on_preview_key, true);
 	}
 
 	setup_preview_area() {
@@ -188,123 +213,20 @@ frappe.ui.form.Attachments = class Attachments {
 		// and each new Attachments takes over the one already there.
 		const layout = this.frm.page.wrapper.find(".layout-main").first();
 		this.attachment_preview = layout.children(".attachment-preview");
+		// stops audio, video and app viewers when the user leaves the form
+		this.frm.page.wrapper
+			.off("hide.attachment_preview")
+			.on("hide.attachment_preview", () => this.hide_attachment_preview());
 
 		if (!this.attachment_preview.length) {
-			this.attachment_preview = $(`<div class="attachment-preview hidden"></div>`).appendTo(
-				layout
-			);
+			this.attachment_preview = $(
+				`<div class="attachment-preview flex flex-col overflow-hidden bg-surface-base hidden"></div>`
+			).appendTo(layout);
 		} else if (this.attachment_preview.attr("data-docname") !== this.frm.docname) {
 			// left open on the document that was in this form before this one
 			this.hide_attachment_preview();
-		}
-	}
-
-	show_attachment_preview(attachment, file_url) {
-		// Already showing this file for this document: rebuilding the body below would
-		// make the browser load the file again, which is wasted work and, for a PDF,
-		// drops the page the reader was on.
-		if (
-			!this.attachment_preview.hasClass("hidden") &&
-			this.attachment_preview.attr("data-file-url") === file_url &&
-			this.attachment_preview.attr("data-docname") === this.frm.docname
-		) {
-			return;
-		}
-
-		let file_name = attachment.file_name || file_url;
-		let preview_type = this.get_preview_type(attachment, file_url);
-		let escaped_file_name = frappe.utils.escape_html(file_name);
-		let escaped_file_url = frappe.utils.escape_html(file_url);
-		let preview_html = "";
-
-		if (preview_type === "pdf") {
-			preview_html = `<iframe src="${escaped_file_url}" title="${escaped_file_name}"></iframe>`;
-		} else if (preview_type === "image") {
-			preview_html = `<img src="${escaped_file_url}" alt="${escaped_file_name}" loading="lazy">`;
-		} else if (["csv", "xlsx"].includes(preview_type)) {
-			preview_html = `<div class="text-muted attachment-preview-loading">${__(
-				"Loading preview..."
-			)}</div>`;
-		} else {
-			preview_html = this.get_unsupported_preview_html(escaped_file_url);
-		}
-
-		this.current_attachment_preview_type = preview_type;
-		this.attachment_preview_request_id = (this.attachment_preview_request_id || 0) + 1;
-		let preview_request_id = this.attachment_preview_request_id;
-		this.set_preview_width(this.attachment_preview_width);
-		this.frm.page.wrapper.addClass("attachment-preview-open");
-
-		this.attachment_preview
-			.removeClass("hidden")
-			.attr({ "data-docname": this.frm.docname, "data-file-url": file_url })
-			.html(
-				`<div class="attachment-preview-resize-handle"></div>
-				<div class="attachment-preview-header">
-					<div class="attachment-preview-title">
-						<div class="ellipsis" title="${escaped_file_name}">${escaped_file_name}</div>
-					</div>
-					<div class="attachment-preview-actions">
-						<a class="es-button attachment-preview-open-link"
-							data-variant="ghost" data-icon-button="true"
-							href="${escaped_file_url}" target="_blank" rel="noopener noreferrer"
-							title="${__("Open file in new tab")}"
-							aria-label="${__("Open file in new tab")}"
-						>
-							${frappe.utils.icon("arrow-up-right", "sm", "", "", "", true)}
-						</a>
-						${frappe.ui.button.html({
-							icon: "copy",
-							variant: "ghost",
-							title: __("Copy file URL to clipboard"),
-							css_class: "attachment-preview-copy-link",
-							// raw url: button.html escapes attr values itself
-							attrs: { "data-file-url": this.get_absolute_file_url(file_url) },
-						})}
-						${frappe.ui.button.html({
-							icon: "x",
-							variant: "ghost",
-							title: __("Close"),
-							css_class: "attachment-preview-close",
-						})}
-					</div>
-				</div>
-				<div class="attachment-preview-body">
-					${preview_html}
-				</div>`
-			);
-
-		this.attachment_preview.find(".attachment-preview-close").on("click", () => {
-			this.hide_attachment_preview();
-		});
-
-		this.attachment_preview.find(".attachment-preview-copy-link").on("click", (event) => {
-			frappe.utils.copy_to_clipboard(event.currentTarget.dataset.fileUrl);
-		});
-
-		$(document)
-			.off("keydown.attachment_preview")
-			.on("keydown.attachment_preview", (event) => {
-				if (event.key !== "Escape") return;
-				if (!document.body.contains(this.attachment_preview?.[0])) {
-					$(document).off("keydown.attachment_preview");
-					return;
-				}
-				this.hide_attachment_preview();
-			});
-
-		this.attachment_preview
-			.find(".attachment-preview-resize-handle")
-			.on("mousedown", (event) => {
-				if (event.target !== event.currentTarget) {
-					return;
-				}
-
-				this.start_preview_resize(event);
-			});
-
-		if (["csv", "xlsx"].includes(preview_type)) {
-			this.render_table_preview(attachment, file_url, escaped_file_url, preview_request_id);
+		} else if (this.is_preview_open()) {
+			this.take_over_preview();
 		}
 	}
 
@@ -314,15 +236,14 @@ frappe.ui.form.Attachments = class Attachments {
 		}
 
 		let file_type = (attachment.file_type || "").toLowerCase();
-		let file_name = (attachment.file_name || file_url || "").split("?")[0].toLowerCase();
 		let image_extensions = ["jpg", "jpeg", "png", "gif", "webp", "svg", "avif", "bmp", "ico"];
-		let extension = file_name.includes(".") ? file_name.split(".").pop() : "";
+		let extension = this.get_extension(attachment, file_url);
 
 		if (file_type.includes("pdf") || extension === "pdf") {
 			return "pdf";
 		}
 
-		if (["csv", "xlsx"].includes(extension)) {
+		if (TABLE_PREVIEW_TYPES.includes(extension)) {
 			return extension;
 		}
 
@@ -334,290 +255,37 @@ frappe.ui.form.Attachments = class Attachments {
 			return "image";
 		}
 
-		return "unsupported";
-	}
-
-	get_unsupported_preview_html(
-		file_url,
-		message = __("Preview not available for this file type.")
-	) {
-		return `<div class="attachment-preview-unavailable">
-			<div class="text-muted">${frappe.utils.escape_html(message)}</div>
-			<a class="es-button" href="${file_url}" target="_blank" rel="noopener noreferrer">
-				<span class="es-button__label">${__("Open file")}</span>
-				${frappe.utils.icon("arrow-up-right", "sm", "", "", "", true)}
-			</a>
-		</div>`;
-	}
-
-	async render_table_preview(attachment, file_url, escaped_file_url, preview_request_id) {
-		let preview_type = this.current_attachment_preview_type;
-		let is_stale = () =>
-			preview_request_id !== this.attachment_preview_request_id ||
-			this.current_attachment_preview_type !== preview_type;
-
-		try {
-			let file_size = Number(attachment.file_size);
-			if (file_size > this.max_table_preview_size) {
-				throw this.get_preview_size_error();
-			}
-
-			let { rows, total_rows, total_columns } =
-				preview_type === "xlsx"
-					? await this.get_xlsx_preview_rows(attachment)
-					: await this.get_csv_preview_rows(file_url);
-			if (!rows.length) {
-				throw new Error("Empty file");
-			}
-
-			if (is_stale()) {
-				return;
-			}
-
-			this.attachment_preview
-				.find(".attachment-preview-body")
-				.html(this.get_table_preview_html(rows, total_rows, total_columns));
-		} catch (error) {
-			if (is_stale()) {
-				return;
-			}
-
-			this.attachment_preview
-				.find(".attachment-preview-body")
-				.html(
-					this.get_unsupported_preview_html(
-						escaped_file_url,
-						error?.code === "PREVIEW_TOO_LARGE"
-							? __("Only files up to {0} MB are supported for preview.", [
-									this.max_table_preview_size / (1024 * 1024),
-							  ])
-							: __("Preview not available for this file type.")
-					)
-				);
-		}
-	}
-
-	async get_csv_preview_rows(file_url) {
-		let response = await fetch(file_url);
-		if (!response.ok) {
-			throw new Error("Unable to fetch CSV");
-		}
-
-		let content_length = Number(response.headers.get("Content-Length"));
-		if (content_length > this.max_table_preview_size) {
-			throw this.get_preview_size_error();
-		}
-
-		let csv_text = await response.text();
-		if (csv_text.length > this.max_table_preview_size) {
-			throw this.get_preview_size_error();
-		}
-
-		let rows = frappe.utils.csv_to_array(csv_text);
-		return {
-			rows,
-			total_rows: Math.max(rows.length - 1, 0),
-			total_columns: rows.reduce((max, row) => Math.max(max, row.length), 0),
-		};
-	}
-
-	get_xlsx_preview_rows(attachment) {
-		return frappe.xcall(
-			"frappe.core.api.file.get_spreadsheet_preview",
-			{ name: attachment.name },
-			"GET",
-			{ silent: true }
+		return (
+			Object.keys(PREVIEW_EXTENSIONS).find((type) =>
+				PREVIEW_EXTENSIONS[type].includes(extension)
+			) || "unsupported"
 		);
 	}
 
-	get_preview_size_error() {
-		let error = new Error("File exceeds preview size limit");
-		error.code = "PREVIEW_TOO_LARGE";
-		return error;
-	}
-
-	get_table_preview_html(rows, total_rows, total_columns) {
-		let max_rows = 100;
-		let max_columns = 20;
-		let header_row = rows[0];
-		let visible_rows = rows.slice(1, max_rows + 1);
-		let visible_column_count = Math.min(total_columns, max_columns);
-		let visible_row_count = visible_rows.length;
-		let is_row_truncated = total_rows == null || total_rows > max_rows;
-		let is_column_truncated = total_columns > max_columns;
-
-		let get_cell_html = (value = "", tag = "td") => {
-			let cell_value = String(value);
-			let max_cell_length = 200;
-			let max_title_length = 1000;
-			let is_cell_truncated = cell_value.length > max_cell_length;
-			let display_value = is_cell_truncated
-				? cell_value.slice(0, max_cell_length) + "…"
-				: cell_value;
-			let title =
-				cell_value.length && cell_value.length <= max_title_length
-					? ` title="${frappe.utils.escape_html(cell_value)}"`
-					: "";
-
-			return `<${tag}${title}>${frappe.utils.escape_html(display_value)}</${tag}>`;
-		};
-
-		let table_headers = [];
-		for (let i = 0; i < visible_column_count; i++) {
-			table_headers.push(get_cell_html(header_row[i] || "", "th"));
-		}
-
-		let table_rows = visible_rows
-			.map((row) => {
-				let cells = [];
-				for (let i = 0; i < visible_column_count; i++) {
-					cells.push(get_cell_html(row[i] || ""));
-				}
-				return `<tr>${cells.join("")}</tr>`;
-			})
-			.join("");
-
-		let format_count = (count) => format_number(count, null, 0);
-		let row_total =
-			total_rows == null ? __("{0}+", [format_count(max_rows)]) : format_count(total_rows);
-		let note = "";
-		if (is_row_truncated && is_column_truncated) {
-			note = __("Showing {0} of {1} rows and {2} of {3} columns.", [
-				format_count(visible_row_count),
-				row_total,
-				format_count(visible_column_count),
-				format_count(total_columns),
-			]);
-		} else if (is_row_truncated) {
-			note = __("Showing {0} of {1} rows.", [format_count(visible_row_count), row_total]);
-		} else if (is_column_truncated) {
-			note = __("Showing {0} of {1} columns.", [
-				format_count(visible_column_count),
-				format_count(total_columns),
-			]);
-		}
-
-		return `<div class="attachment-preview-csv">
-			<div class="attachment-preview-csv-table">
-				<table class="table table-bordered">
-					<thead><tr>${table_headers.join("")}</tr></thead>
-					<tbody>${table_rows}</tbody>
-				</table>
-			</div>
-			${note ? `<div class="text-muted attachment-preview-note">${note}</div>` : ""}
-		</div>`;
+	/** Kept on the pane, which a new Attachments takes over after each form refresh. */
+	next_preview_request() {
+		this.attachment_preview.data("preview_abort")?.abort();
+		this.attachment_preview.data("preview_abort", new AbortController());
+		const id = (this.attachment_preview.data("request_id") || 0) + 1;
+		this.attachment_preview.data("request_id", id);
+		return id;
 	}
 
 	hide_attachment_preview() {
+		this.destroy_preview_viewer();
+		this.attachment_preview?.data("pdf_width_observer")?.disconnect();
+		this.attachment_preview?.removeData("pdf_width_observer");
 		this.attachment_preview?.addClass("hidden").empty();
 		this.frm.page.wrapper.removeClass("attachment-preview-open");
-		this.attachment_preview_request_id = (this.attachment_preview_request_id || 0) + 1;
-		$(document).off("keydown.attachment_preview");
-		if (this.is_resizing_attachment_preview) {
-			this.is_resizing_attachment_preview = false;
-			this.frm.page.wrapper.removeClass("attachment-preview-resizing");
-			$(document).off(".attachment_preview_resize");
-		}
+		this.mark_active_row();
+		this.next_preview_request();
+		Attachments.unbind_preview_keys();
+		if (this.is_resizing_attachment_preview) this.stop_preview_resize();
 	}
 
-	start_preview_resize(event) {
-		event.preventDefault();
-
-		this.is_resizing_attachment_preview = true;
-		this.width_before_resize = this.attachment_preview_width;
-		this.frm.page.wrapper.addClass("attachment-preview-resizing");
-
-		if (this.current_attachment_preview_type === "pdf") {
-			this.attachment_preview
-				.addClass("attachment-preview-resizing-pdf")
-				.find(".attachment-preview-body")
-				.append(
-					`<div class="attachment-preview-resize-overlay">${__(
-						"Resizing preview..."
-					)}</div>`
-				);
-		}
-
-		$(document)
-			.on("mousemove.attachment_preview_resize", (event) => {
-				this.resize_preview(event);
-			})
-			.on("mouseup.attachment_preview_resize", () => {
-				this.stop_preview_resize();
-			});
-	}
-
-	resize_preview(event) {
-		if (!this.is_resizing_attachment_preview) {
-			return;
-		}
-
-		let layout = this.frm.page.wrapper.find(".layout-main").get(0);
-		if (!layout) {
-			return;
-		}
-
-		let layout_rect = layout.getBoundingClientRect();
-		let preview_width = ((layout_rect.right - event.clientX) / layout_rect.width) * 100;
-
-		this.set_preview_width(preview_width);
-	}
-
-	stop_preview_resize() {
-		if (!this.is_resizing_attachment_preview) {
-			return;
-		}
-
-		this.is_resizing_attachment_preview = false;
-		this.frm.page.wrapper.removeClass("attachment-preview-resizing");
-		this.attachment_preview
-			?.removeClass("attachment-preview-resizing-pdf")
-			.find(".attachment-preview-resize-overlay")
-			.remove();
-		$(document).off(".attachment_preview_resize");
-		this.save_preview_width();
-
-		// Safari's PDF viewer keeps the width it was loaded at, so load it again at the new one
-		if (
-			this.current_attachment_preview_type === "pdf" &&
-			this.attachment_preview_width !== this.width_before_resize &&
-			frappe.utils.get_browser().name === "Safari"
-		) {
-			const iframe = this.attachment_preview.find("iframe").get(0);
-			if (iframe) iframe.setAttribute("src", iframe.src);
-		}
-	}
-
-	set_preview_width(width) {
-		let preview_width = this.clamp_preview_width(width);
-
-		this.attachment_preview_width = preview_width;
-		this.frm.page.wrapper
-			.get(0)
-			?.style.setProperty("--attachment-preview-width", `${preview_width}%`);
-	}
-
-	clamp_preview_width(width) {
-		let min_preview_width = 25;
-		let max_preview_width = 60; // Keeps the form at a minimum width of 40%.
-		return Math.min(Math.max(width, min_preview_width), max_preview_width);
-	}
-
-	get_stored_preview_width() {
-		try {
-			let stored_width = Number(localStorage.getItem(this.attachment_preview_width_key));
-			return this.clamp_preview_width(stored_width || 40);
-		} catch {
-			return 40;
-		}
-	}
-
-	save_preview_width() {
-		try {
-			localStorage.setItem(this.attachment_preview_width_key, this.attachment_preview_width);
-		} catch {
-			// localStorage can be unavailable in restricted browser contexts.
-		}
+	destroy_preview_viewer() {
+		this.attachment_preview?.data("viewer")?.destroy?.();
+		this.attachment_preview?.removeData("viewer");
 	}
 
 	can_delete_attachment() {
@@ -658,6 +326,31 @@ frappe.ui.form.Attachments = class Attachments {
 		return file_url;
 	}
 
+	get_rows() {
+		return (this.frm.attachments || this).parent.find(".attachment-row");
+	}
+
+	preview_body() {
+		return this.attachment_preview.find(".attachment-preview-body");
+	}
+
+	open_file_url() {
+		return this.attachment_preview.attr("data-file-url");
+	}
+
+	get_lock_icon_html() {
+		const lock = $(frappe.utils.icon("lock", "xs", "", "", "attachment-lock"))[0];
+		lock.setAttribute("role", "img");
+		lock.setAttribute("aria-label", __("Private"));
+		return lock.outerHTML;
+	}
+
+	/** A plain click on this site's file; other clicks keep the link's own behaviour. */
+	opens_in_preview(event, file_url) {
+		const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+		return !modified && event.button === 0 && this.is_local_file(file_url);
+	}
+
 	is_local_file(file_url) {
 		try {
 			return new URL(file_url, window.location.origin).origin === window.location.origin;
@@ -666,12 +359,16 @@ frappe.ui.form.Attachments = class Attachments {
 		}
 	}
 
-	get_absolute_file_url(file_url) {
-		try {
-			return new URL(file_url, window.location.origin).href;
-		} catch {
-			return file_url;
-		}
+	find_attachment_by_url(file_url) {
+		const decode = (url) => {
+			try {
+				return decodeURI(url).replace(/%23/g, "#");
+			} catch {
+				return url;
+			}
+		};
+		const key = decode(file_url);
+		return this.get_attachments().find((a) => decode(this.get_file_url(a)) === key);
 	}
 
 	get_file_id_from_file_url(file_url) {
@@ -684,6 +381,424 @@ frappe.ui.form.Attachments = class Attachments {
 		});
 		return fid;
 	}
+	get_extension(attachment, file_url) {
+		const name = (attachment.file_name || file_url || "").split("?")[0].toLowerCase();
+		return name.includes(".") ? name.split(".").pop() : "";
+	}
+
+	get_file_kind(attachment, file_url = this.get_file_url(attachment)) {
+		const preview_type = this.get_preview_type(attachment, file_url);
+		if (TABLE_PREVIEW_TYPES.includes(preview_type)) return "sheet";
+		if (preview_type === "markdown") return "text";
+		if (preview_type !== "unsupported") return preview_type;
+
+		const extension = this.get_extension(attachment, file_url);
+		if (["xls", "ods"].includes(extension)) return "sheet";
+		if (extension === "zip") return "archive";
+		return "other";
+	}
+
+	get_file_icon_html(attachment, file_url) {
+		const icon =
+			{
+				pdf: "file-text",
+				image: "image",
+				sheet: "sheet",
+				text: "file-type",
+				code: "file-code",
+				video: "film",
+				audio: "audio-lines",
+				archive: "file-archive",
+			}[this.get_file_kind(attachment, file_url)] || "file";
+		return frappe.utils.icon(icon, "sm", "", "", "attachment-file-icon");
+	}
+
+	/** The row's ⋯ menu, or the preview's: what its header doesn't already show. */
+	get_file_menu(attachment, file_url, in_preview = false) {
+		const o = this.get_file_options(attachment, file_url);
+		// a file the Attach field links to need not be in the list, so it has no File name
+		if (in_preview && !attachment.name) {
+			return [{ group: __("File"), hide_label: true, options: [o.copy] }];
+		}
+		const first = in_preview ? [o.copy] : [o.open, o.download, o.copy];
+		const type_actions = this.get_type_actions(attachment);
+		const options = [...first, ...type_actions, o.attach, o.rename, o.privacy, o.record];
+		const menu = [{ group: __("File"), hide_label: true, options }];
+		if (in_preview) menu.push({ group: __("Delete"), hide_label: true, options: [o.delete] });
+		return menu;
+	}
+
+	make_more_menu(options, title, size) {
+		return new frappe.ui.Dropdown({
+			button: { icon: "ellipsis", variant: "ghost", size, title: __("More") },
+			options,
+			align: "end",
+			sheet_on_mobile: true,
+			sheet_title: () => title,
+		}).$trigger;
+	}
+
+	/** One action per file type, where it is a real job. PDF Print is a header button. */
+	get_type_actions(attachment) {
+		if (!attachment.name) return [];
+		const kind = this.get_file_kind(attachment);
+		const image_field = this.frm.fields_dict[this.frm.meta.image_field];
+		const { docstatus } = this.frm.doc;
+		if (
+			kind === "image" &&
+			image_field &&
+			!image_field.df.read_only &&
+			(docstatus === 0 || (docstatus === 1 && image_field.df.allow_on_submit)) &&
+			this.frm.get_perm(0, "write")
+		) {
+			return [
+				{
+					label: __("Set as {0} image", [__(this.frm.doctype)]),
+					icon: "image-up",
+					onclick: () => this.set_as_record_image(attachment),
+				},
+			];
+		}
+		if (kind === "archive" && this.can_delete_attachment()) {
+			return [
+				{
+					label: __("Unzip here"),
+					icon: "folder-open",
+					onclick: () => this.unzip_attachment(attachment),
+				},
+			];
+		}
+		return [];
+	}
+
+	async set_as_record_image(attachment) {
+		// other unsaved edits are left for the user to save
+		const had_edits = this.frm.is_dirty();
+		await this.frm.set_value(this.frm.meta.image_field, attachment.file_url);
+		if (!had_edits && !this.frm.is_new() && this.frm.is_dirty()) {
+			this.frm.save(this.frm.doc.docstatus == 1 ? "Update" : "Save");
+		}
+	}
+
+	unzip_attachment(attachment) {
+		const name = frappe.utils.escape_html(attachment.file_name);
+		frappe.confirm(
+			__("Unzip {0}? Its files are added here, and the zip file is deleted.", [name]),
+			() => {
+				frappe.dom.freeze(__("Unzipping {0}...", [name]));
+				frappe
+					.xcall("frappe.core.api.file.unzip_file", { name: attachment.name })
+					.then((files) => {
+						frappe.show_alert({
+							message: __("Added {0} files from {1}", [files.length, name]),
+							indicator: "green",
+						});
+						if (this.is_previewing(this.get_file_url(attachment))) {
+							this.hide_attachment_preview();
+						}
+						this.frm.sidebar.reload_docinfo();
+					})
+					.finally(() => frappe.dom.unfreeze());
+			}
+		);
+	}
+
+	is_preview_open() {
+		return (
+			!this.attachment_preview?.hasClass("hidden") &&
+			this.attachment_preview?.attr("data-docname") === this.frm.docname
+		);
+	}
+
+	is_previewing(file_url) {
+		return this.is_preview_open() && this.open_file_url() === file_url;
+	}
+
+	/** Whether the file opens in a tab; Open on a CSV or a Word file only downloads it. */
+	opens_in_tab(attachment, file_url) {
+		if (!this.is_local_file(file_url)) return true;
+		const type = this.get_preview_type(attachment, file_url);
+		if (type === "pdf") return navigator.pdfViewerEnabled !== false;
+		const extension = this.get_extension(attachment, file_url);
+		// FORCE_DOWNLOAD_EXTENSIONS in frappe/utils/response.py
+		if (type === "image") return extension !== "svg";
+		return TAB_EXTENSIONS.includes(extension);
+	}
+
+	get_file_options(attachment, file_url = this.get_file_url(attachment)) {
+		const can_write = this.frm.has_perm("write");
+		return {
+			open: {
+				label: __("Open in new tab"),
+				icon: "arrow-up-right",
+				href: file_url,
+				target: "_blank",
+				condition: () => this.opens_in_tab(attachment, file_url),
+			},
+			download: {
+				label: __("Download"),
+				icon: "download",
+				onclick: () => this.download_attachment(attachment, file_url),
+			},
+			copy: {
+				label: __("Copy link"),
+				icon: "link",
+				onclick: () =>
+					frappe.utils.copy_to_clipboard(frappe.urllib.get_full_url(file_url)),
+			},
+			attach: {
+				label: __("Attach to another record..."),
+				icon: "paperclip",
+				condition: () => !this.frm.is_new(),
+				onclick: () => this.attach_to_another_record(attachment),
+			},
+			rename: {
+				label: __("Rename..."),
+				icon: "pencil",
+				condition: () => can_write,
+				onclick: () => this.rename_attachment(attachment),
+			},
+			privacy: {
+				label: attachment.is_private ? __("Make public") : __("Make private"),
+				icon: attachment.is_private ? "lock-open" : "lock",
+				condition: () => can_write && (!attachment.is_private || this.can_make_public()),
+				onclick: () => this.set_attachment_private(attachment, !attachment.is_private),
+			},
+			record: {
+				label: __("Open file record"),
+				icon: "info",
+				href: attachment.name && frappe.utils.get_form_link("File", attachment.name),
+				condition: () => Boolean(attachment.name) && frappe.model.can_read("File"),
+			},
+			delete: {
+				label: __("Delete"),
+				icon: "trash-2",
+				theme: "red",
+				condition: () => this.can_delete_attachment(),
+				onclick: () => this.confirm_remove_attachment(attachment),
+			},
+		};
+	}
+
+	attach_to_another_record(attachment) {
+		const doctype = __(this.frm.doctype);
+		const linked = this.get_linked_records();
+		const can_move = this.can_delete_attachment();
+		const submit = (values) => this.copy_attachment_to(attachment, values, dialog);
+
+		const dialog = new frappe.ui.Dialog({
+			title: __("Attach to another record"),
+			fields: [
+				{
+					fieldname: "file",
+					fieldtype: "HTML",
+					options: `<div class="attachment-row attachment-dialog-file flex items-center px-2 gap-2 rounded-md bg-surface-gray-2">
+						${this.get_file_icon_html(attachment)}
+						<span class="ellipsis">${frappe.utils.escape_html(attachment.file_name)}</span>
+					</div>`,
+				},
+				{
+					fieldname: "linked",
+					fieldtype: "Select",
+					label: __("Linked to this {0}", [doctype]),
+					hidden: !linked.length,
+					options: [
+						{ label: "", value: "" },
+						...linked.map((record, i) => ({
+							label: frappe.utils.escape_html(
+								`${__(record.doctype)}: ${this.get_record_title(record)}`
+							),
+							value: String(i),
+						})),
+					],
+					onchange: () => {
+						const record = linked[dialog.get_value("linked")];
+						if (!record) return;
+						dialog.set_value("reference_doctype", record.doctype);
+						dialog.set_value("reference_name", record.name);
+					},
+				},
+				{
+					fieldname: "reference_doctype",
+					fieldtype: "Link",
+					options: "DocType",
+					label: __("Document Type"),
+					reqd: 1,
+					get_query: () => ({ filters: { istable: 0, issingle: 0 } }),
+				},
+				{
+					fieldname: "reference_name",
+					fieldtype: "Dynamic Link",
+					options: "reference_doctype",
+					label: __("Document"),
+					reqd: 1,
+				},
+				{
+					fieldname: "keep",
+					fieldtype: "Check",
+					label: __("Keep it on this {0} too", [doctype]),
+					default: 1,
+					hidden: !can_move,
+					onchange: () =>
+						dialog.set_primary_action(
+							dialog.get_value("keep") ? __("Attach") : __("Move"),
+							submit
+						),
+				},
+			],
+			primary_action_label: __("Attach"),
+			primary_action: submit,
+			sheet_on_mobile: true,
+		});
+		dialog.show();
+	}
+
+	get_linked_records() {
+		const { internal_links = {}, internal_and_external_links = {} } =
+			this.frm.meta.__dashboard || {};
+		const records = [];
+		const add = (doctype, name) => {
+			if (!doctype || !name || !frappe.model.can_write(doctype)) return;
+			if (doctype === this.frm.doctype && name === this.frm.docname) return;
+			if (records.some((r) => r.doctype === doctype && r.name === name)) return;
+			records.push({ doctype, name });
+		};
+
+		for (const [doctype, link] of Object.entries({
+			...internal_links,
+			...internal_and_external_links,
+		})) {
+			if (Array.isArray(link)) {
+				const [table, fieldname] = link;
+				(this.frm.doc[table] || []).forEach((row) => add(doctype, row[fieldname]));
+			} else {
+				add(doctype, this.frm.doc[link]);
+			}
+		}
+		for (const df of this.frm.meta.fields) {
+			if (df.fieldtype === "Dynamic Link") {
+				add(this.frm.doc[df.options], this.frm.doc[df.fieldname]);
+			}
+		}
+		return records.slice(0, 10);
+	}
+
+	get_record_title({ doctype, name }) {
+		return frappe.utils.get_link_title(doctype, name) || name;
+	}
+
+	async copy_attachment_to(attachment, values, dialog) {
+		const { reference_doctype: doctype, reference_name: docname, keep } = values;
+		if (doctype === this.frm.doctype && docname === this.frm.docname) {
+			frappe.msgprint(__("This file is already attached here."));
+			return;
+		}
+
+		await frappe.xcall("frappe.handler.upload_file", {
+			library_file_name: attachment.name,
+			doctype,
+			docname,
+		});
+		dialog.hide();
+
+		const link = frappe.utils.get_form_link(
+			doctype,
+			docname,
+			true,
+			frappe.utils.escape_html(this.get_record_title({ doctype, name: docname }))
+		);
+		if (keep) {
+			frappe.show_alert({ message: __("Also attached to {0}", [link]), indicator: "green" });
+			return;
+		}
+		this.remove_attachment(attachment.name, () =>
+			frappe.show_alert({ message: __("Moved to {0}", [link]), indicator: "green" })
+		);
+	}
+
+	can_make_public() {
+		return !this.frm.meta.force_private_attachments && frappe.utils.can_upload_public_files();
+	}
+
+	download_attachment(attachment, file_url = this.get_file_url(attachment)) {
+		const link = document.createElement("a");
+		const url = new URL(file_url, window.location.origin);
+		// storage can redirect to another site, where only the server can ask for a download
+		if (this.is_local_file(file_url)) url.searchParams.set("download", "1");
+		link.href = url.href;
+		link.download = attachment.file_name || "";
+		// browsers ignore `download` for another site's file and open it instead
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		link.click();
+	}
+
+	rename_attachment(attachment) {
+		const dialog = new frappe.ui.Dialog({
+			title: __("Rename File"),
+			fields: [
+				{
+					fieldname: "file_name",
+					fieldtype: "Data",
+					label: __("File Name"),
+					default: attachment.file_name,
+					reqd: 1,
+				},
+			],
+			primary_action_label: __("Rename"),
+			// on an error the server's message shows and the typed name stays
+			primary_action: ({ file_name }) =>
+				this.update_file(attachment, {
+					file_name: this.keep_extension(file_name.trim(), attachment.file_name),
+				}).then(
+					() => dialog.hide(),
+					() => {}
+				),
+			sheet_on_mobile: true,
+		});
+		dialog.show();
+	}
+
+	/** The name field stops at 140 characters, which can cut a long name's extension. */
+	keep_extension(file_name, old_name) {
+		const extension = old_name.includes(".") ? "." + old_name.split(".").pop() : "";
+		const cut = file_name.length >= 140;
+		if (!extension || (file_name.includes(".") && !cut)) return file_name;
+		if (file_name.toLowerCase().endsWith(extension.toLowerCase())) return file_name;
+		return file_name.slice(0, 140 - extension.length) + extension;
+	}
+
+	/** The file moves, and the server writes its new URL into the field that uses it. */
+	set_attachment_private(attachment, is_private) {
+		const in_field = Boolean(attachment.attached_to_field);
+		if (in_field && this.frm.is_dirty()) {
+			frappe.msgprint(__("Save this record first: a field in it uses this file."));
+			return;
+		}
+		return this.update_file(attachment, { is_private: is_private ? 1 : 0 }).then(
+			() => in_field && this.frm.reload_doc()
+		);
+	}
+
+	update_file(attachment, values) {
+		return frappe.db.set_value("File", attachment.name, values).then(() => {
+			const was_open = this.is_previewing(this.get_file_url(attachment));
+			this.frm.sidebar.reload_docinfo(() => {
+				const updated = this.get_attachments().find((a) => a.name === attachment.name);
+				if (was_open && updated && this.is_preview_open()) {
+					this.show_attachment_preview(updated, this.get_file_url(updated), true);
+				}
+			});
+		});
+	}
+
+	confirm_remove_attachment(attachment) {
+		const same_name = this.get_attachments().filter(
+			(a) => a.file_name === attachment.file_name
+		);
+		this.confirm_remove(same_name.map((a) => a.name));
+	}
+
 	confirm_remove(fileids) {
 		frappe.confirm(__("Are you sure you want to delete the attachment?"), () =>
 			fileids.forEach((fileid) => this.remove_attachment(fileid))
@@ -699,6 +814,7 @@ frappe.ui.form.Attachments = class Attachments {
 		}
 
 		var me = this;
+		const removed = this.get_attachments().find((attachment) => attachment.name === fileid);
 		return frappe.call({
 			method: "frappe.desk.form.utils.remove_attach",
 			type: "DELETE",
@@ -711,6 +827,9 @@ frappe.ui.form.Attachments = class Attachments {
 				if (r.exc) {
 					if (!r._server_messages) frappe.msgprint(__("There were errors"));
 					return;
+				}
+				if (removed && me.is_previewing(me.get_file_url(removed))) {
+					me.hide_attachment_preview();
 				}
 				me.remove_fileid(fileid);
 				me.frm.sidebar.reload_docinfo();
@@ -790,3 +909,25 @@ frappe.ui.form.Attachments = class Attachments {
 		this.refresh();
 	}
 };
+
+Object.assign(frappe.ui.form.Attachments, { TABLE_PREVIEW_TYPES });
+
+// The preview loads on first use; attachment_preview.bundle.js replaces these with the real ones.
+for (const name of ["show_attachment_preview", "get_csv_preview_rows", "get_xlsx_preview_rows"]) {
+	const load = async function (...args) {
+		const docname = this.frm.docname;
+		await frappe.require("attachment_preview.bundle.js");
+		if (this[name] === load) {
+			// a deploy since the page loaded removes the bundle it knows
+			frappe.show_alert({
+				message: __("The preview could not load. Reload the page and try again."),
+				indicator: "red",
+			});
+			throw new Error(`attachment preview did not load ${name}`);
+		}
+		// the form can show another document by the time the bundle arrives
+		if (name === "show_attachment_preview" && this.frm.docname !== docname) return;
+		return this[name](...args);
+	};
+	frappe.ui.form.Attachments.prototype[name] = load;
+}

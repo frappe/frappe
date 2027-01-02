@@ -491,7 +491,7 @@ body[data-route$="/Gantt"] .list-paging-area {
 	gap: calc(var(--spacing) * 5);
 	overflow: hidden;
 
-	@media (max-width: 767.98px) {
+	@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
 		flex-direction: column;
 		overflow: visible;
 	}
@@ -520,7 +520,7 @@ body[data-route$="/Gantt"] .list-paging-area {
 		margin: 0;
 	}
 
-	@media (max-width: 767.98px) {
+	@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
 		width: auto;
 		overflow: visible;
 	}
@@ -539,7 +539,7 @@ body[data-route$="/Gantt"] .list-paging-area {
 	overflow: hidden;
 	background: var(--surface-gray-2);
 
-	@media (max-width: 767.98px) {
+	@media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
 		flex: none;
 		height: 50vh;
 	}

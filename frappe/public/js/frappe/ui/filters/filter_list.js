@@ -79,7 +79,7 @@ frappe.ui.FilterGroup = class {
 		this.popover.trigger_el.removeEventListener("click", this.popover.ontriggerclick);
 		this.filter_button[0].addEventListener("click", (e) => {
 			e.preventDefault();
-			frappe.is_mobile() ? this.open_sheet() : this.popover.toggle();
+			frappe.is_phone() ? this.open_sheet() : this.popover.toggle();
 		});
 		this.intercept_row_pickers();
 

@@ -488,19 +488,23 @@ frappe.ui.form.MobileMenu = class MobileMenu {
 			item.className = "flex items-center";
 			const row = document.createElement("a");
 			row.className = "form-menu-sheet__file flex flex-1 items-center";
-			row.href = this.frm.attachments.get_file_url(file);
+			const file_url = this.frm.attachments.get_file_url(file);
+			row.href = file_url;
 			row.target = "_blank";
 			row.rel = "noopener noreferrer";
-			row.innerHTML = `${frappe.utils.icon(
-				"file",
-				"sm"
+			row.innerHTML = `${this.frm.attachments.get_file_icon_html(
+				file,
+				file_url
 			)}<span class="form-menu-sheet__file-name"></span>`;
 			row.querySelector(".form-menu-sheet__file-name").textContent = name;
+			row.addEventListener("click", (event) => {
+				if (!this.frm.attachments.opens_in_preview(event, file_url)) return;
+				event.preventDefault();
+				this.sheet?.close("option");
+				this.frm.attachments.show_attachment_preview(file, file_url);
+			});
 			if (cint(file.is_private)) {
-				const lock = $(frappe.utils.icon("lock", "xs"))[0];
-				lock.setAttribute("role", "img");
-				lock.setAttribute("aria-label", __("Private"));
-				row.append(lock);
+				row.insertAdjacentHTML("beforeend", this.frm.attachments.get_lock_icon_html());
 			}
 			item.append(row);
 			if (can_delete) {

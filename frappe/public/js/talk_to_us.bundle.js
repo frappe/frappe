@@ -24,7 +24,7 @@ frappe.ui.talk_to_us.show = function () {
 	const stepper = new frappe.ui.Stepper({
 		steps: [{ label: __("Your details") }, { label: __("Help us prepare") }],
 		current: 0,
-		compact: frappe.is_mobile(),
+		compact: frappe.is_phone(),
 		is_locked: (index) => index === 1 && !requested,
 	});
 
