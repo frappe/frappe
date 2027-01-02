@@ -21,6 +21,7 @@ from frappe.database.schema import (
 	CONFIGURABLE_DECIMAL_TYPES,
 	DEFAULT_DECIMAL_LENGTH,
 	MAX_DECIMAL_LENGTH,
+	get_decimal_size_change,
 	validate_column_length,
 	validate_column_name,
 	validate_table_name_length,
@@ -47,6 +48,7 @@ from frappe.permissions import (
 	is_sync_tombstone,
 	sync_custom_perms_with_standard,
 )
+from frappe.query_builder.functions import Abs, Round
 from frappe.utils import cint, cstr, flt, get_datetime, is_a_property, random_string
 from frappe.website.utils import clear_cache
 
@@ -1484,6 +1486,31 @@ def validate_decimal_length(df, old_df=None):
 				frappe.bold(df.label or df.fieldname), DEFAULT_DECIMAL_LENGTH, MAX_DECIMAL_LENGTH
 			),
 			title=_("Invalid Length"),
+		)
+
+
+def validate_decimal_values(doctype, df, old_df):
+	change = get_decimal_size_change(doctype, df, old_df)
+	if not change:
+		return
+
+	(old_digits, _old_scale), (digits, scale) = change
+	if digits >= old_digits:
+		return
+
+	table = frappe.qb.DocType(doctype)
+	too_large = Abs(Round(table[df.fieldname], scale)) >= 10**digits
+	names = frappe.qb.from_(table).select(table.name).where(too_large).limit(5).run(pluck=True)
+	if names:
+		frappe.throw(
+			_(
+				"Length of {0} cannot be reduced. It would allow only {1} digits before the decimal point, and these records have larger values: {2}"
+			).format(
+				frappe.bold(_(df.label) or df.fieldname),
+				digits,
+				", ".join(frappe.utils.get_link_to_form(doctype, name) for name in names),
+			),
+			title=_("Value Too Large"),
 		)
 
 

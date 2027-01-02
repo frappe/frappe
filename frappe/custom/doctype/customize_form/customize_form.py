@@ -19,15 +19,18 @@ from frappe.core.doctype.doctype.doctype import (
 	get_fields_not_allowed_in_list_view,
 	validate_autoincrement_autoname,
 	validate_decimal_length,
+	validate_decimal_values,
 	validate_fields_for_doctype,
 	validate_series,
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
+from frappe.database.schema import CONFIGURABLE_DECIMAL_TYPES, get_decimal_size_change
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
 from frappe.model.meta import trim_table
+from frappe.query_builder.functions import Round
 from frappe.utils import cint
 
 
@@ -249,6 +252,7 @@ class CustomizeForm(Document):
 		]
 		self.flags.update_db = False
 		self.flags.rebuild_doctype_for_global_search = False
+		self.validate_resized_decimal_fields()
 		self.update_custom_fields()
 		self.set_property_setters()
 		self.set_name_translation()
@@ -360,7 +364,11 @@ class CustomizeForm(Document):
 			old_value_length = cint(meta_df[0].get(prop))
 			new_value_length = cint(df.get(prop))
 
-			if new_value_length and (old_value_length > new_value_length):
+			if (
+				new_value_length
+				and old_value_length > new_value_length
+				and df.fieldtype not in CONFIGURABLE_DECIMAL_TYPES
+			):
 				self.validate_fieldtype_length(df)
 			else:
 				self.flags.update_db = True
@@ -647,6 +655,37 @@ class CustomizeForm(Document):
 			)
 
 		self.flags.update_db = True
+
+	def get_resized_decimal_fields(self):
+		meta = frappe.get_meta(self.doc_type)
+		return [
+			(df, old_df)
+			for df in self.fields
+			if (old_df := meta.get_field(df.fieldname)) and get_decimal_size_change(self.doc_type, df, old_df)
+		]
+
+	def validate_resized_decimal_fields(self):
+		for df, old_df in self.get_resized_decimal_fields():
+			validate_decimal_values(self.doc_type, df, old_df)
+			self.flags.update_db = True
+
+	@frappe.whitelist(methods=["POST"])
+	def get_fields_losing_decimals(self) -> list[str]:
+		if not self.doc_type:
+			return []
+
+		table = frappe.qb.DocType(self.doc_type)
+		labels = []
+		for df, old_df in self.get_resized_decimal_fields():
+			(_old_digits, old_scale), (_digits, scale) = get_decimal_size_change(self.doc_type, df, old_df)
+			if scale >= old_scale:
+				continue
+
+			field = table[df.fieldname]
+			if frappe.qb.from_(table).select(table.name).where(field != Round(field, scale)).limit(1).run():
+				labels.append(_(df.label) or df.fieldname)
+
+		return labels
 
 	@frappe.whitelist(methods=["POST"])
 	def reset_to_defaults(self):
