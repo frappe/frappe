@@ -34,17 +34,16 @@ export default class ListSettings {
 				const hint = __(field.df.description, null, field.df.parent);
 				const $icon = $(`<span class="ml-1 text-muted" tabindex="0" role="img"></span>`)
 					.attr("aria-label", hint)
-					.append(frappe.utils.icon("info", "xs"));
-				field.$wrapper.find(".checkbox").addClass("flex items-start");
-				$(field.label_area)
-					.closest("label")
-					.after(
-						frappe.ui.tooltip($icon, {
-							text: hint,
-							delay: 0,
-							side: "bottom",
-						})
-					);
+					.append(frappe.utils.icon("info", "xs"))
+					.on("click", (e) => e.preventDefault());
+				field.$input.attr("aria-label", $(field.label_area).text());
+				$(field.label_area).append(
+					frappe.ui.tooltip($icon, {
+						text: hint,
+						delay: 0,
+						side: "bottom",
+					})
+				);
 			});
 	}
 
