@@ -46,6 +46,7 @@ from frappe.utils import cint, get_email_address, set_request
 
 class TestTwoFactor(IntegrationTestCase):
 	def setUp(self):
+		self.enterContext(patch.object(frappe.db, "commit"))
 		self.http_requests = create_http_request()
 		self.login_manager = frappe.local.login_manager
 		self.user = self.login_manager.user
