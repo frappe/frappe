@@ -257,11 +257,13 @@ export default class ListSettings {
 				<div class="control-input-wrapper">
 				${fields}
 				</div>
-				${frappe.ui.button.html({
-					label: __("+ Add / Remove Fields"),
-					size: "sm",
-					css_class: "add-new-fields",
-				})}
+				<div class="text-right">
+					${frappe.ui.button.html({
+						label: __("+ Add / Remove Fields"),
+						size: "sm",
+						css_class: "add-new-fields",
+					})}
+				</div>
 			</div>
 		`);
 
