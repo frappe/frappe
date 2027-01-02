@@ -236,12 +236,11 @@ export default class ListSettings {
 							"Fields"
 						)}</label>
 					</div>
-					<div class="col-2 text-right pr-0" style="white-space: nowrap;">
+					<div class="col-2 px-0 flex justify-end items-center" style="white-space: nowrap;">
 						${__("Width (px)")}
-					</div>
-					<div class="col-1 px-0">
 						${info_icon(__("You can also drag column borders directly in the list view to resize"))}
 					</div>
+					<div class="col-1"></div>
 				</div>
 				<div class="control-input-wrapper">
 				${fields}
