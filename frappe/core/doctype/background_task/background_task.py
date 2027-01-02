@@ -247,14 +247,30 @@ def retry_task(task_id: str):
 		raise frappe.InvalidStatusError(frappe._("Task can only be retried if failed or cancelled"))
 
 	from rq.exceptions import InvalidJobOperation
+	from rq.job import JobStatus
 	from rq.registry import CanceledJobRegistry
 
-	from frappe.utils.background_jobs import get_job
+	from frappe.utils.background_jobs import get_job, get_queue_args
 
-	job = get_job(task.job_id)
-	if not job or job.kwargs.get("kwargs", {}).get("task_id") != task.task_id:
+	job = get_job(task.job_id) if task.job_id else None
+	queue_args = get_queue_args(job) if job else None
+	job_kwargs = queue_args.get("kwargs") if isinstance(queue_args, dict) else None
+	if not isinstance(job_kwargs, dict) or job_kwargs.get("task_id") != task.task_id:
 		frappe.throw(
 			frappe._("The job for this task is missing or does not belong to it, so it cannot be retried."),
+			title=frappe._("Cannot Retry Task"),
+		)
+
+	# a task cancelled only on its row, like a queued Prepared Report, still runs its job as a no-op
+	registry = {
+		JobStatus.FAILED: job.failed_job_registry,
+		JobStatus.STOPPED: job.failed_job_registry,
+		JobStatus.CANCELED: CanceledJobRegistry(job.origin, connection=job.connection),
+		JobStatus.FINISHED: job.finished_job_registry,
+	}.get(job.get_status())
+	if registry is None:
+		frappe.throw(
+			frappe._("The job for this task is not failed or cancelled, so it cannot be retried."),
 			title=frappe._("Cannot Retry Task"),
 		)
 
@@ -271,13 +287,15 @@ def retry_task(task_id: str):
 	)
 	frappe.cache.delete_value(f"background_task:{task.task_id}")
 
-	if job.is_canceled:
-		registry = CanceledJobRegistry(job.origin, connection=job.connection)
-	else:
-		registry = job.failed_job_registry
+	# finished and failed jobs have an expiry that would drop the requeued job. Persist before
+	# requeueing, so a worker that finishes the job sets its fresh result expiry after this.
+	ttl = job.connection.ttl(job.key)
+	job.connection.persist(job.key)
 	try:
 		registry.requeue(job)
 	except InvalidJobOperation:
+		if ttl > 0:
+			job.connection.expire(job.key, ttl)
 		frappe.throw(
 			frappe._("The job for this task is not failed or cancelled, so it cannot be retried."),
 			title=frappe._("Cannot Retry Task"),
