@@ -690,6 +690,34 @@ def get_request_site_address(full_address=False):
 	return get_url(full_address=full_address)
 
 
+def is_endpoint_call(method: str) -> bool:
+	"""True when `method` is the API endpoint being served, not a Python call from other code."""
+	request = getattr(frappe.local, "request", None)
+	return bool(request) and method in {
+		request.path.removesuffix("/").rpartition("/")[2],
+		frappe.form_dict.cmd,
+	}
+
+
+def is_doc_method_endpoint(method: str) -> bool:
+	"""True when document method `method` is called through the API (directly, via run_doc_method or run_method)."""
+	if is_endpoint_call(method):
+		return True
+	if is_endpoint_call("run_doc_method") or is_endpoint_call("frappe.handler.run_doc_method"):
+		return frappe.form_dict.get("method") == method
+	return _get_resource_run_method() == method
+
+
+def _get_resource_run_method() -> str | None:
+	"""`run_method` of a `/api/resource/<doctype>/<name>` request (the router pops it from form_dict)."""
+	request = getattr(frappe.local, "request", None)
+	if not request or not request.path.startswith(("/api/resource/", "/api/v1/resource/")):
+		return None
+	has_json_body = request.is_json and request.get_data()
+	params = request.get_json(silent=True) if has_json_body else {**request.args, **request.form}
+	return params.get("run_method") if isinstance(params, dict) else None
+
+
 def get_site_url(site):
 	conf = frappe.get_conf(site)
 	if conf.host_name:
