@@ -28,6 +28,7 @@ Run the `bench` commands from the bench folder. Run `pre-commit` from the Frappe
 - Changing the Studio editor at `studio/frontend/` or its Python package at `frappe/studio/`: [studio/AGENTS.md](studio/AGENTS.md).
 - Building or editing a Studio app or page (block trees, data bindings, page scripts, exported apps): [skills/studio-app-building/SKILL.md](skills/studio-app-building/SKILL.md).
 - Creating or changing a print format: [skills/print-formats/SKILL.md](skills/print-formats/SKILL.md).
+- Writing or changing Python tests, or fixing a flaky or order-dependent one: [skills/writing-tests/SKILL.md](skills/writing-tests/SKILL.md).
 - Adding a feature, setting, DocType, hook or API, or doing a large refactor: get agreement in an issue first.
 
 ## Making the change
