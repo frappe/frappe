@@ -165,22 +165,18 @@ frappe.request.call = function (opts) {
 		},
 		403: function (xhr) {
 			if (frappe.request.handle_session_expiry(xhr.responseJSON)) return;
-			if (xhr.responseJSON && xhr.responseJSON._error_message) {
+			if (xhr.responseJSON?._server_messages) {
+				if (!frappe.msg_dialog?.msg_area.html()) {
+					frappe.msgprint(JSON.parse(xhr.responseJSON._server_messages));
+				}
+				frappe.re_route_on_msgprint_hide();
+			} else if (xhr.responseJSON?._error_message) {
 				frappe.msgprint({
 					title: __("Not permitted"),
 					indicator: "red",
 					message: xhr.responseJSON._error_message,
 					re_route: true,
 				});
-
-				xhr.responseJSON._server_messages = null;
-			} else if (xhr.responseJSON && xhr.responseJSON._server_messages) {
-				var _server_messages = JSON.parse(xhr.responseJSON._server_messages);
-
-				// avoid double messages
-				if (_server_messages.indexOf(__("Not permitted")) !== -1) {
-					return;
-				}
 			} else if (!xhr.responseJSON?.errors?.some((e) => e.message)) {
 				frappe.msgprint({
 					title: __("Not permitted"),
