@@ -300,6 +300,72 @@ class TestRenameDoc(IntegrationTestCase):
 
 		test_doc.delete()
 
+	def test_queued_rename_leaves_the_work_of_before_rename_to_the_job(self):
+		todo, other_todo = (
+			frappe.get_doc(doctype=self.test_doctype, description=description).insert().name
+			for description in ("renamed in the job", "written by before_rename")
+		)
+		original_description = frappe.db.get_value(self.test_doctype, other_todo, "description")
+
+		def callback_from_request():
+			pass
+
+		def callback_from_before_rename():
+			pass
+
+		def before_rename(doc, old, new, merge=False):
+			frappe.db.set_value(self.test_doctype, other_todo, "description", "changed by before_rename")
+			frappe.db.after_commit.add(callback_from_before_rename)
+			frappe.publish_realtime("event_from_before_rename", user=frappe.session.user, after_commit=True)
+			frappe.msgprint(frappe._("message from before_rename"))
+			if new == "refused":
+				frappe.throw(frappe._("refused by before_rename"))
+			return f"{new.removesuffix('-checked')}-checked"
+
+		frappe.db.after_commit.add(callback_from_request)
+		frappe.publish_realtime("event_from_request", user=frappe.session.user, after_commit=True)
+
+		with patch.object(get_controller(self.test_doctype), "before_rename", before_rename, create=True):
+			with (
+				patch("frappe.model.rename_doc.is_scheduler_inactive", return_value=False),
+				patch("frappe.model.document.Document.queue_action") as queue_action,
+			):
+				update_document_title(
+					doctype=self.test_doctype, docname=todo, name=f"{todo}-new", enqueue=True
+				)
+				queue_action.assert_called_once_with(
+					"rename", name=f"{todo}-new-checked", merge=False, queue="long", timeout=36000
+				)
+
+				self.assertEqual(
+					frappe.db.get_value(self.test_doctype, other_todo, "description"), original_description
+				)
+				self.assertIn(callback_from_request, frappe.db.after_commit._functions)
+				self.assertNotIn(callback_from_before_rename, frappe.db.after_commit._functions)
+				realtime_events = [event for event, _message, _room in frappe.local._realtime_log]
+				self.assertIn("event_from_request", realtime_events)
+				self.assertNotIn("event_from_before_rename", realtime_events)
+				self.assertIn(
+					"message from before_rename", [message.message for message in frappe.get_message_log()]
+				)
+
+				queue_action.reset_mock()
+				with self.assertRaisesRegex(frappe.ValidationError, "refused by before_rename"):
+					update_document_title(
+						doctype=self.test_doctype, docname=todo, name="refused", enqueue=True
+					)
+				queue_action.assert_not_called()
+
+			frappe.db.set_value(self.test_doctype, other_todo, "description", original_description)
+			frappe.get_doc(self.test_doctype, todo)._rename(
+				name=f"{todo}-new-checked", merge=False, force=True
+			)
+
+		self.assertTrue(frappe.db.exists(self.test_doctype, f"{todo}-new-checked"))
+		self.assertEqual(
+			frappe.db.get_value(self.test_doctype, other_todo, "description"), "changed by before_rename"
+		)
+
 	def test_bulk_rename(self):
 		input_data = [[x, f"{x}-new"] for x in self.available_documents]
 
