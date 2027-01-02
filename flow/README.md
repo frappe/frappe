@@ -47,6 +47,19 @@ def get_open_todos(allocated_to: str, *, ctx: ToolContext) -> list[dict]:
 	)
 ```
 
+### Show the model an image
+
+```python
+from frappe.flow import ToolContext, ToolImage, tool
+
+@tool
+def read_scan(file: str, *, ctx: ToolContext) -> ToolImage:
+	"""Show the scanned page."""
+	doc = frappe.get_doc("File", file)
+	doc.check_permission()
+	return ToolImage(doc.file_name, doc.get_content())  # or a list of them
+```
+
 ### Run a slow tool in the background
 
 ```python

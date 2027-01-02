@@ -71,12 +71,20 @@ class ResumeRequest(BaseModel):
 	answers: dict[str, str]  # pending tool_call_id -> "Approve" | "Deny" | free text
 
 
+class ToolImageRequest(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	name: str
+	data: str  # base64
+
+
 class ToolResultRequest(BaseModel):
 	model_config = ConfigDict(extra="forbid")
 
 	token: str
 	content: str = ""
 	is_error: bool = False
+	images: list[ToolImageRequest] = Field(default_factory=list)
 
 
 class ToolWaitingRequest(BaseModel):
@@ -440,7 +448,7 @@ def create_sessions_router(
 	async def tool_result(request: Request, sid: str, req: ToolResultRequest):
 		if not resolve_store(request).exists(sid):
 			raise HTTPException(status_code=404, detail="session not found")
-		result = {"content": req.content, "is_error": req.is_error}
+		result = {**req.model_dump(exclude={"token"})}
 		return {"delivered": deliver_result(sid, req.token, result)}
 
 	@router.post("/sessions/{sid}/tool_waiting")

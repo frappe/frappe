@@ -2,20 +2,24 @@
 steering, abort at every await point, and typed failure settlement."""
 
 import asyncio
+import base64
+import io
 import json
 import os
 import re
 
 import pytest
+from PIL import Image as PILImage
 
 from flow_harness.agent import loop
-from flow_harness.agent.client_tools import deliver_result
+from flow_harness.agent.client_tools import client_images, deliver_result
 from flow_harness.agent.loop import HookDecision
-from flow_harness.events import AssistantMessage, ToolCall, Usage
+from flow_harness.events import AssistantMessage, AttachmentContent, ToolCall, Usage
 from flow_harness.model import Model, ModelRequest, ProviderError, run_with_retries
 from flow_harness.model.auth import ResolvedModelAuth
 from flow_harness.model.credentials import CredentialStore
 from flow_harness.model.mock import MockModel
+from flow_harness.session.attachments import MAX_ATTACHMENTS_PER_MESSAGE
 from flow_harness.session.config import SessionConfig
 from flow_harness.session.session import ResumeError, SessionConflict
 from flow_harness.session.store import SessionStore
@@ -917,6 +921,48 @@ def _report_model():
 			AssistantMessage(content=[ToolCall(id="c1", name="report", arguments={})]),
 			AssistantMessage(content="done"),
 		]
+	)
+
+
+async def test_a_client_tool_shows_the_model_its_images(tmp_path, monkeypatch):
+	output = io.BytesIO()
+	PILImage.new("RGB", (8, 6), "red").save(output, format="PNG")
+	image = output.getvalue()
+
+	async def post(config, url, payload):
+		images = [
+			{"name": "scan.png", "data": base64.b64encode(image).decode()},
+			{"name": "bad.png", "data": "not base64!"},
+		]
+		return {"content": "two scans", "images": images}
+
+	monkeypatch.setattr("flow_harness.agent.client_tools._post", post)
+	session, events = _session(tmp_path, **_REPORT_CLIENT)
+	await _run(session, "show the scans", model=_report_model())
+
+	[result] = _of(events, "tool_result")
+	[stored] = result["attachments"]
+	assert (stored["name"], stored["mime_type"]) == ("scan.png", "image/png")
+	assert session.attachment_store.read(stored["id"]) == image
+	text, shown, refused = result["content"].splitlines()
+	assert (text, shown) == ("two scans", "[Image: scan.png (image/png, 8x6)]")
+	assert refused.startswith("[cannot show image bad.png:")
+	assert not result["is_error"]
+
+
+async def test_a_client_result_shows_at_most_a_messages_images_and_skips_malformed_ones(tmp_path):
+	stored = []
+
+	async def store_image(name, data):
+		stored.append(name)
+		return AttachmentContent(id=name, kind="image", name=name, mime_type="image/png", size=1)
+
+	images = ["junk", *({"name": f"{i}.png", "data": ""} for i in range(MAX_ATTACHMENTS_PER_MESSAGE + 2))]
+	content, attachments = await client_images({"images": images}, store_image)
+	assert len(attachments) == len(stored) == MAX_ATTACHMENTS_PER_MESSAGE
+	assert (
+		content.splitlines()[-1]
+		== f"[2 more images not shown: a result shows at most {MAX_ATTACHMENTS_PER_MESSAGE}]"
 	)
 
 

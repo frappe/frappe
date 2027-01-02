@@ -45,6 +45,18 @@ class Pending:
 
 
 @dataclass
+class ToolImage:
+	"""An image a tool shows the model. A tool returns one, or a list of them."""
+
+	name: str
+	content: bytes
+
+	def __post_init__(self) -> None:
+		if not isinstance(self.name, str) or not isinstance(self.content, bytes):
+			raise TypeError("A ToolImage takes a str name and bytes content.")
+
+
+@dataclass
 class Tool:
 	name: str
 	description: str
