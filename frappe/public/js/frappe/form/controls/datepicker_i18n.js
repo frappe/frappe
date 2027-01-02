@@ -21,6 +21,7 @@ function make_locale(lang) {
 		days: days({ weekday: "long" }),
 		daysShort: days_short,
 		daysMin: days_short.map((day) => day.replace(/\.$/, "")),
+		daysNarrow: days({ weekday: "narrow" }),
 		months: months({ month: "long" }),
 		monthsShort: months({ month: "short" }),
 	};

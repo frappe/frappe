@@ -32,6 +32,8 @@ function in_view(el, box) {
  * @property {boolean} [as_text=false] Show the values as comma-separated text on one line, the rest as +N, instead of pills.
  * @property {function} [pill_href] Called with a value; its pill links there.
  * @property {function} [pill_avatar] Called before pills are drawn; true shows the avatars of options with an image or avatar.
+ * @property {HTMLElement} [inline] Show the search box (`input`) and the list in this element, always open, without the field, the popover and the count under the list. A pick keeps the search text, Enter picks only after typing or moving and never removes a picked value named by the text, and Escape and Tab are left to the page. Call close("destroy") when the element goes away.
+ * @property {boolean} [pin_selected=true] List the picked values first.
  * @property {function} [on_change] Called with (values, option, { added }); may return a promise for the field's write, which Ctrl+S waits for.
  */
 
@@ -57,6 +59,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 			clear_button: false,
 		});
 		this.set_value(opts.value || []);
+		if (opts.inline) this.open();
 	}
 
 	// ---- trigger ----
@@ -346,6 +349,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		super.open(opts);
 		if (!this.panel) return;
 		this.panel.setAttribute("aria-multiselectable", "true");
+		if (this.opts.inline) return;
 
 		this.status_el = document.createElement("div");
 		this.status_el.className =
@@ -384,6 +388,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	}
 
 	on_query(query) {
+		if (this.opts.inline) query = query.trim();
 		// back to no search: what's picked now moves under Selected
 		if (!query) this.pinned = this.values.slice();
 		super.on_query(query);
@@ -452,7 +457,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	// picked values lead the list until a search starts
 	shows_selected() {
-		return !this.query && this.pinned.length > 0;
+		return !this.query && this.pinned.length > 0 && this.opts.pin_selected !== false;
 	}
 
 	// without a search: Selected on top, the rest under All; a search keeps the list as it is
@@ -475,7 +480,10 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const target = this.highlighted;
 		// a quick Enter on new text uses it, as a slower one would; never Create new
 		const enter_target = target && (target.option || target.custom?.value_row);
-		if (pending_enter && enter_target) this.activate(target);
+		if (pending_enter && enter_target) {
+			// inline, a second Enter on a picked name must not remove it
+			if (!this.opts.inline || !this.is_picked(target.option)) this.activate(target);
+		}
 		// like an Enter on loaded rows: nothing lit and no text closes (a phone's Go)
 		else if (pending_enter && !target && !this.query) this.close("owner");
 	}
@@ -498,7 +506,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 
 	// highlight the first row to add: Enter on a Selected row would remove it
 	highlight_default() {
-		if (this.unlit_after_pick && !this.query) {
+		if ((this.unlit_after_pick || this.opts.inline) && !this.query) {
 			this.highlight(null);
 			return;
 		}
@@ -541,7 +549,7 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 		const written = this.is_picked(option)
 			? this.remove_value(option.value)
 			: this.add_value(option);
-		if (this.query) {
+		if (this.query && !this.opts.inline) {
 			this.set_query("");
 		} else if (touch_screen()) {
 			this.unlit_after_pick = true;
@@ -563,12 +571,16 @@ frappe.ui.MultiCombobox = class MultiCombobox extends frappe.ui.Combobox {
 	}
 
 	handle_keydown(e) {
+		const { inline } = this.opts;
+		// these leave the list, so they belong to what is around it
+		if (inline && ["Escape", "Tab"].includes(e.key)) return;
 		// typed text names a value already picked: Enter keeps it and clears the search
 		const lit = this.highlighted && this.highlighted.option;
-		if (e.key === "Enter" && this.query && lit && this.is_picked(lit) && !e.isComposing) {
+		const named = this.query && lit && this.is_picked(lit) && !(inline && this.navigated);
+		if (e.key === "Enter" && named && !e.isComposing) {
 			e.preventDefault();
 			e.stopPropagation();
-			this.set_query("");
+			if (!inline) this.set_query("");
 			return;
 		}
 		super.handle_keydown(e);

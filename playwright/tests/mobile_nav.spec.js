@@ -18,6 +18,13 @@ const SEEDED_TODOS = `/desk/todo?description=${encodeURIComponent(
 	JSON.stringify(["like", `${TODO_TAG}%`])
 )}`;
 
+// the list end may be on screen as soon as the rows render, starting a load by itself
+const next_scroll_load = (page) =>
+	page.waitForRequest(
+		(request) =>
+			request.url().endsWith("/api/v2/document/ToDo") && request.postDataJSON()?.start > 0
+	);
+
 test.describe("Phone tab bar", () => {
 	// one seeded list for every test, rather than reseeding after each failure
 	test.describe.configure({ mode: "serial" });
@@ -59,14 +66,13 @@ test.describe("Phone tab bar", () => {
 	});
 
 	test("a list loads the next page as it scrolls", async ({ page, desk }) => {
+		const scroll_load = next_scroll_load(page);
 		await open_on_phone(page, desk, SEEDED_TODOS);
-		await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(20);
 		await expect(page.locator(".frappe-list .list-paging-area")).toBeHidden();
 
-		for (const expected of [40, TODO_COUNT]) {
-			await page.locator(".frappe-list .list-end").scrollIntoViewIfNeeded();
-			await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(expected);
-		}
+		await page.locator(".frappe-list .list-end").scrollIntoViewIfNeeded();
+		expect(Number((await scroll_load).postDataJSON().start)).toBe(20);
+		await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(TODO_COUNT);
 		const names = await page.evaluate(() => cur_list.data.map((d) => d.name));
 		expect(new Set(names).size).toBe(TODO_COUNT);
 	});
@@ -82,12 +88,7 @@ test.describe("Phone tab bar", () => {
 			}
 			await route.continue();
 		});
-		// the list end may be on screen as soon as the rows render, starting a load by itself
-		const scroll_load = page.waitForRequest(
-			(request) =>
-				request.url().endsWith("/api/v2/document/ToDo") &&
-				request.postDataJSON()?.start > 0
-		);
+		const scroll_load = next_scroll_load(page);
 		await open_on_phone(page, desk, SEEDED_TODOS);
 		await expect.poll(() => page.evaluate(() => cur_list.data.length)).toBe(20);
 

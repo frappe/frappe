@@ -34,6 +34,39 @@ test.describe("Combobox", () => {
 		await expect(options).toHaveText(["Lemon"]);
 	});
 
+	test("inline: the list stays open and keeps the search after a pick", async ({
+		page,
+		desk,
+	}) => {
+		await page.goto("/desk/website");
+		await desk.ready();
+		const value = () => page.evaluate(() => window.test_combobox.get_value());
+		await page.evaluate(() => {
+			const box = document.createElement("div");
+			document.querySelector(".page-container:not([style*='none']) .page-body").prepend(box);
+			window.test_combobox = new frappe.ui.MultiCombobox({
+				inline: box,
+				options: ["Apple", "Apricot", "Banana"],
+			});
+		});
+
+		const panel = page.locator(".es-combobox__panel");
+		const search = panel.locator(".es-combobox__input");
+		await search.press("Enter");
+		expect(await value()).toEqual([]);
+
+		// a phone keyboard adds the space
+		await search.fill("ap ");
+		await expect(panel.getByRole("option")).toHaveText(["Apple", "Apricot"]);
+		await search.press("Enter");
+		await search.press("Enter");
+		expect(await value()).toEqual(["Apple"]);
+		await expect(search).toHaveValue("ap ");
+
+		await search.press("Escape");
+		await expect(panel.getByRole("option")).toHaveCount(2);
+	});
+
 	test.describe("near the bottom of the screen", () => {
 		test.use({ viewport: { width: 800, height: 500 } });
 

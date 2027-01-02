@@ -309,6 +309,25 @@ watch(screen, (name) => emit("title", SCREENS[name] || __("Profile")), { immedia
 				</div>
 			</Group>
 
+			<Group v-if="screen === 'lists'" :label="__('Filters')">
+				<Row
+					icon="lucide-list-filter"
+					:label="__('Filter Button Opens')"
+					:value="
+						user_data.filter_button_opens
+							? __(user_data.filter_button_opens)
+							: __('System default ({0})', [
+									__(
+										frappe.defaults.use_modern_list_view()
+											? 'Filter Panel'
+											: 'Advanced Filters'
+									),
+							  ])
+					"
+					@click="change('filter_button_opens')"
+				/>
+			</Group>
+
 			<Group v-if="screen === 'email'" :label="__('Signature')">
 				<Row
 					icon="lucide-signature"

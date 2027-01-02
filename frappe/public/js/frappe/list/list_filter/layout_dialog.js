@@ -4,13 +4,14 @@ frappe.provide("frappe.ui");
 
 /** Create or edit a saved list layout (name, filters, sort, columns). */
 export default class LayoutDialog {
-	constructor({ list_view, layout = null, duplicate_from = null, on_save }) {
+	constructor({ list_view, layout = null, duplicate_from = null, on_save, on_back = null }) {
 		this.list_view = list_view;
 		this.doctype = list_view.doctype;
 		this.layout = duplicate_from ? null : layout;
 		this.duplicate_from = duplicate_from;
 		this.source_layout = duplicate_from || layout;
 		this.on_save = on_save;
+		this.on_back = on_back;
 		this.can_add_global = frappe.user.has_role(["System Manager", "Administrator"]);
 		// an existing layout can't be made standard, so only offered on create
 		this.can_add_standard = this.can_add_global && frappe.boot.developer_mode && !this.layout;
@@ -90,6 +91,12 @@ export default class LayoutDialog {
 				default: sorting.sort_order,
 				reqd: 1,
 			},
+			...(frappe.views.modern_list_view_loaded()
+				? [
+						{ fieldtype: "Section Break", label: __("Grouping") },
+						{ fieldtype: "HTML", fieldname: "grouping_area" },
+				  ]
+				: []),
 			{ fieldtype: "Section Break", label: __("Columns") },
 			{ fieldtype: "HTML", fieldname: "columns_area" }
 		);
@@ -102,6 +109,20 @@ export default class LayoutDialog {
 			primary_action: () => this.save_layout(),
 		});
 
+		if (this.on_back) {
+			frappe.ui
+				.button({
+					icon: "arrow-left",
+					variant: "ghost",
+					title: __("Back to layouts"),
+					css_class: "layout-dialog-back",
+					onclick: () => {
+						this.dialog.hide();
+						this.on_back();
+					},
+				})
+				.prependTo(this.dialog.header.find(".title-section"));
+		}
 		this.make_filter_area(this.dialog.get_field("filter_area").$wrapper);
 		this.preserved_layout_columns = [];
 		this.field_selector = new LayoutFieldSelector({
@@ -111,7 +132,24 @@ export default class LayoutDialog {
 			fields: this.get_initial_columns(),
 			preserved_widths: this.preserved_layout_columns,
 		});
+		this.grouping = this.get_initial_grouping();
+		// in the Classic List View a layout's grouping isn't shown, and saving keeps it as it is
+		const grouping_area = this.dialog.get_field("grouping_area");
+		if (grouping_area) this.make_grouping_area(grouping_area.$wrapper);
 		this.dialog.show();
+	}
+
+	make_grouping_area(parent) {
+		parent.append(
+			this.list_view.make_group_editor({
+				grouping: this.grouping,
+				columns: this.field_selector
+					.get_columns()
+					.map(({ fieldname }) => frappe.meta.get_docfield(this.doctype, fieldname)),
+				filters: this.get_initial_filters(),
+				on_change: (grouping) => (this.grouping = grouping),
+			})
+		);
 	}
 
 	get_initial_is_global() {
@@ -141,6 +179,7 @@ export default class LayoutDialog {
 	}
 
 	make_filter_area(parent) {
+		parent.addClass("layout-dialog-filters");
 		this.filter_group = new frappe.ui.FilterGroup({
 			parent,
 			doctype: this.doctype,
@@ -227,6 +266,13 @@ export default class LayoutDialog {
 		};
 	}
 
+	get_initial_grouping() {
+		if (this.source_layout) {
+			return this.list_view.list_filter.get_layout_grouping(this.source_layout);
+		}
+		return this.list_view.grouping || null;
+	}
+
 	get_initial_filters() {
 		if (this.source_layout?.filters) {
 			try {
@@ -294,6 +340,7 @@ export default class LayoutDialog {
 			columns,
 			sort_field: sorting.sort_field,
 			sort_order: sorting.sort_order,
+			grouping: this.grouping,
 			route_signature:
 				this.list_view.list_filter?.get_route_signature_from_filters?.(filters) || "",
 		};
@@ -302,14 +349,14 @@ export default class LayoutDialog {
 			? this.list_view.list_filter.update_layout_from_dialog(this.layout, payload)
 			: this.list_view.list_filter.create_layout_from_dialog(payload);
 
-		return save_promise.then(() => {
+		return save_promise.then((saved) => {
 			const esc_name = frappe.utils.escape_html(filter_name);
 			const message = this.layout
 				? __("Layout <b>{0}</b> updated", [esc_name])
 				: __("Layout <b>{0}</b> created", [esc_name]);
 			frappe.show_alert({ message, indicator: "green" });
 			this.dialog.hide();
-			this.on_save?.();
+			this.on_save?.(saved);
 		});
 	}
 }

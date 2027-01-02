@@ -433,11 +433,11 @@ input.es-combobox__value:disabled {
 }
 
 /* many rows are picked: the checkbox marks them, and only the lit row is filled */
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"] {
     background: transparent;
 }
 
-.es-combobox__panel[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
+[aria-multiselectable="true"] .es-menu__item[data-state="checked"][data-highlighted] {
     background: var(--surface-alpha-gray-2);
 }
 
@@ -456,12 +456,13 @@ input.es-combobox__value:disabled {
 }
 
 /* two-line rows line up on the name's capitals, not on the row's middle */
-.es-combobox__panel .es-menu__item:has(.es-menu__description) > .es-combobox__check {
+.es-combobox__panel .es-menu__item:has(.es-menu__description) > .es-combobox__check,
+.es-filter-picker .es-menu__item:has(.es-menu__description) > :is(.es-combobox__check, .es-combobox__radio) {
     align-self: flex-start;
     margin-top: calc(var(--spacing) * 0.75);
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description) > :is(.es-avatar, .icon:has(+ .es-menu__label)) {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description) > :is(.es-avatar, .icon:has(+ .es-menu__label)) {
     align-self: flex-start;
 }
 
@@ -469,11 +470,11 @@ input.es-combobox__value:disabled {
     margin-top: calc(var(--spacing) * 0.5);
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-menu__label {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-menu__label {
     text-box: trim-start cap alphabetic;
 }
 
-.es-combobox__panel .es-menu__item:has(.es-menu__description):has(> .es-avatar) > .es-combobox__check {
+:is(.es-combobox__panel, .es-filter-picker) .es-menu__item:has(.es-menu__description):has(> .es-avatar) > :is(.es-combobox__check, .es-combobox__radio) {
     margin-top: calc((var(--spacing) * 7 - var(--spacing) * 3.5) / 2);
 }
 
@@ -484,7 +485,7 @@ input.es-combobox__value:disabled {
     vertical-align: baseline;
 }
 
-.es-combobox__panel .es-avatar > .es-skeleton {
+:is(.es-combobox__panel, .es-filter-picker) .es-avatar > .es-skeleton {
     width: 100%;
     height: 100%;
     border-radius: var(--es-av-round);

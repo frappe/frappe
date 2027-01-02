@@ -4,7 +4,11 @@
 from typing import Any
 
 import frappe
+from frappe import _
+from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
+from frappe.model import core_doctypes_list, no_value_fields
 from frappe.model.document import Document
+from frappe.utils import cint
 
 
 class ListViewSettings(Document):
@@ -25,6 +29,7 @@ class ListViewSettings(Document):
 		disable_count: DF.Check
 		disable_scrolling: DF.Check
 		fields: DF.Code | None
+		layout_order: DF.JSON | None
 		show_tags: DF.Check
 	# end: auto-generated types
 
@@ -63,6 +68,52 @@ def set_listview_fields(doctype, listview_fields, removed_listview_fields):
 
 	for field in listview_fields:
 		set_in_list_view_property(doctype, meta.get_field(field), "1")
+
+
+@frappe.whitelist(methods=["POST"])
+def update_quick_filters(doctype: str, added: str | list[str], removed: str | list[str]):
+	"""Show or hide fields as quick filters in this DocType's list, for every user."""
+	frappe.only_for("System Manager")
+	if doctype in core_doctypes_list:
+		frappe.throw(_("Core DocTypes cannot be customized."))
+
+	meta = frappe.get_meta(doctype)
+	for fieldname in frappe.parse_json(added):
+		field = meta.get_field(fieldname)
+		if field and can_be_quick_filter(field):
+			set_quick_filter(meta, field, 1)
+
+	for fieldname in frappe.parse_json(removed):
+		if field := meta.get_field(fieldname):
+			set_quick_filter(meta, field, 0)
+
+	frappe.clear_cache(doctype=doctype)
+
+
+def can_be_quick_filter(field) -> bool:
+	return not field.get("is_virtual") and field.fieldtype not in (*no_value_fields, "Password")
+
+
+def set_quick_filter(meta, field, value: int):
+	"""Leave the same records as Customize Form, or as the DocType's own form for a custom DocType."""
+	source = "Custom Field" if field.get("is_custom_field") else "DocField"
+	is_editable = meta.custom if source == "DocField" else not field.get("is_system_generated")
+
+	delete_property_setter(meta.name, "in_standard_filter", field.fieldname)
+	if is_editable:
+		frappe.db.set_value(source, field.name, "in_standard_filter", value)
+	elif cint(frappe.db.get_value(source, field.name, "in_standard_filter")) != value:
+		frappe.make_property_setter(
+			{
+				"doctype": meta.name,
+				"doctype_or_field": "DocField",
+				"fieldname": field.fieldname,
+				"property": "in_standard_filter",
+				"value": value,
+				"property_type": "Check",
+			},
+			is_system_generated=False,
+		)
 
 
 def set_in_list_view_property(doctype, field, value):

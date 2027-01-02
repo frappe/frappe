@@ -1,6 +1,11 @@
 // Upload-first review. Layout and color live on the utility classes in the
 // markup; only what they cannot express is here.
 
+// on the list's edges, spaced like its rows of buttons
+.attachment-queue-notice {
+	margin: calc(var(--spacing) * 2.5) var(--margin-md) 0;
+}
+
 .attachment-queue-review {
 	height: 60vh;
 }
