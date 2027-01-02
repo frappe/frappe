@@ -444,6 +444,7 @@ def _get_traceback_sanitizer():
 		"key",
 		"authorization",
 		"cookie",
+		"code_verifier",
 	]
 
 	exact_blocklist = ["sid"]

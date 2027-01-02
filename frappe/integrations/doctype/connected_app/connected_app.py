@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import urlencode, urljoin
 
 import requests
-from oauthlib.oauth2 import BackendApplicationClient
+from oauthlib.oauth2 import BackendApplicationClient, WebApplicationClient
 from requests_oauthlib import OAuth2Session
 
 import frappe
@@ -22,6 +22,8 @@ if any((os.getenv("CI"), frappe.conf.developer_mode, frappe.conf.allow_tests)):
 	os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 
 os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
+
+CODE_VERIFIER_TTL = 10 * 60
 
 
 class ConnectedApp(Document):
@@ -48,6 +50,7 @@ class ConnectedApp(Document):
 		revocation_uri: DF.Data | None
 		scopes: DF.Table[OAuthScope]
 		token_uri: DF.Data | None
+		use_pkce: DF.Check
 		userinfo_uri: DF.Data | None
 	# end: auto-generated types
 
@@ -111,7 +114,21 @@ class ConnectedApp(Document):
 
 		oauth = self.get_oauth2_session(user, init=True)
 		query_params = self.get_query_params()
+		if self.use_pkce:
+			client = WebApplicationClient(self.client_id)
+			code_verifier = client.create_code_verifier(64)
+			query_params["code_challenge"] = client.create_code_challenge(code_verifier, "S256")
+			query_params["code_challenge_method"] = "S256"
+
 		authorization_url, state = oauth.authorization_url(self.authorization_uri, **query_params)
+		if self.use_pkce:
+			frappe.cache.set_value(
+				f"pkce_verifier:{self.name}:{state}",
+				code_verifier,
+				user=user,
+				expires_in_sec=CODE_VERIFIER_TTL,
+			)
+
 		token_cache = self.get_token_cache(user)
 
 		if not token_cache:
@@ -267,6 +284,13 @@ def callback(code: str | None = None, state: str | None = None):
 
 	oauth_session = connected_app.get_oauth2_session(init=True)
 	query_params = connected_app.get_query_params()
+	verifier_key = f"pkce_verifier:{connected_app.name}:{state}"
+	if code_verifier := frappe.cache.get_value(verifier_key, user=frappe.session.user):
+		frappe.cache.delete_value(verifier_key, user=frappe.session.user)
+		query_params["code_verifier"] = code_verifier
+	elif connected_app.use_pkce:
+		frappe.throw(_("This sign-in has expired. Please connect again."))
+
 	client_secret = connected_app.get_password("client_secret")
 	if frappe.db.db_type == "sqlite":
 		# The token endpoint can write through another connection. End this read-only

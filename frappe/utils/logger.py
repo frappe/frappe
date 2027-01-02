@@ -173,6 +173,7 @@ def sanitized_dict(form_dict):
 		"token",
 		"key",
 		"pwd",
+		"code_verifier",
 	]
 
 	for k in sanitized_dict:

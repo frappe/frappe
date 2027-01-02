@@ -25,6 +25,7 @@
   "cb_02",
   "userinfo_uri",
   "introspection_uri",
+  "use_pkce",
   "section_break_18",
   "query_parameters"
  ],
@@ -132,15 +133,23 @@
    "fieldtype": "Table",
    "label": "Query Parameters",
    "options": "Query Parameters"
+  },
+  {
+   "default": "0",
+   "description": "Turn on if the provider supports PKCE (S256)",
+   "fieldname": "use_pkce",
+   "fieldtype": "Check",
+   "label": "Use PKCE"
   }
  ],
+ "link_display_mode": "Search",
  "links": [
   {
    "link_doctype": "Token Cache",
    "link_fieldname": "connected_app"
   }
  ],
- "modified": "2026-05-30 23:25:41.508707",
+ "modified": "2026-12-23 18:06:26.609801",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Connected App",
