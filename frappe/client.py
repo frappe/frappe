@@ -496,23 +496,6 @@ def get_doc_permissions(doctype: str, docname: str | int):
 	return {"permissions": permissions}
 
 
-@frappe.whitelist(methods=["GET", "POST"])
-def get_password(doctype: str, name: str | int, fieldname: str):
-	"""Return a password type property. Only applicable for System Managers
-
-	:param doctype: DocType of the document that holds the password
-	:param name: `name` of the document that holds the password
-	:param fieldname: `fieldname` of the password property
-	"""
-	deprecation_warning(
-		"2026-12-04",
-		"v18",
-		"frappe.client.get_password is deprecated, read the password in server code with doc.get_password(fieldname).",
-	)
-	frappe.only_for("System Manager")
-	return frappe.read_doc(doctype, name).get_password(fieldname)
-
-
 from frappe.deprecation_dumpster import get_js as _get_js
 
 get_js = frappe.whitelist()(_get_js)
