@@ -54,6 +54,7 @@ def print_has_permission_check_logs(func):
 
 		self_perm_check = True if not kwargs.get("user") else kwargs.get("user") == frappe.session.user
 		frappe.flags["has_permission_check_logs"] = []
+		frappe.flags["has_permission_check_hints"] = []
 
 		result = func(*args, **kwargs)
 
@@ -61,9 +62,11 @@ def print_has_permission_check_logs(func):
 		# and if user is checking their own permission
 		if not result and self_perm_check:
 			if logs := frappe.flags.get("has_permission_check_logs"):
-				msgprint(("<br>").join(logs))
+				hints = list(dict.fromkeys(frappe.flags.get("has_permission_check_hints")))
+				msgprint("<br>".join(logs + hints), title=_("Not permitted"), indicator="red")
 
 		frappe.flags.pop("has_permission_check_logs", None)
+		frappe.flags.pop("has_permission_check_hints", None)
 		return result
 
 	return inner
@@ -157,11 +160,16 @@ def has_permission(
 				msg = _("User {0} does not have access to this document").format(
 					frappe.bold(get_user_display_id(user))
 				)
+				hint = _("Please contact your System Manager for access.")
 				if meta.issingle:
 					msg += f": {_(doc.doctype)}"
 				elif has_permission(doc.doctype, print_logs=False):
 					msg += f": {_(doc.doctype)} - {doc.name}"
-				push_perm_check_log(msg, debug=debug)
+					if not frappe.get_system_settings("disable_document_sharing"):
+						hint = _(
+							"Please contact your System Manager for access, or ask someone who can open this document to share it with you."
+						)
+				push_perm_check_log(msg, debug=debug, hint=hint)
 	else:
 		if ptype == "submit" and not cint(meta.is_submittable):
 			push_perm_check_log(_("Document Type is not submittable"), debug=debug)
@@ -184,6 +192,7 @@ def has_permission(
 					frappe.bold(get_user_display_id(user)), frappe.bold(_(doctype))
 				),
 				debug=debug,
+				hint=_("Please contact your System Manager for access."),
 			)
 
 	def false_if_not_shared():
@@ -248,7 +257,11 @@ def get_doc_permissions(doc, user=None, ptype=None, debug=False):
 		return (doc.get("owner") or "").lower() == user.lower()
 
 	if not has_controller_permissions(doc, ptype, user=user, debug=debug):
-		push_perm_check_log(_("Not allowed via controller permission check"), debug=debug)
+		push_perm_check_log(
+			_("Not allowed via controller permission check"),
+			debug=debug,
+			hint=_("Please contact your System Manager for access."),
+		)
 		return {ptype: 0}
 
 	permissions = copy.deepcopy(get_role_permissions(meta, user=user, is_owner=is_user_owner(), debug=debug))
@@ -436,7 +449,11 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 					"User doesn't have access to this document because of User Permissions, allowed documents",
 					list(allowed_docs),
 				)
-				push_perm_check_log(_("Not allowed for {0}: {1}").format(_(doctype), docname), debug=debug)
+				push_perm_check_log(
+					_("Not allowed for {0}: {1}").format(_(doctype), docname),
+					debug=debug,
+					hint=_("Please contact your System Manager to update your User Permissions."),
+				)
 				return False
 
 		debug and _debug_log(f"User Has access to {docname} via User Permissions.")
@@ -495,7 +512,11 @@ def has_user_permission(doc, user=None, debug=False, *, ptype=None, strict=True)
 						"You are not allowed to access this {0} record because it is linked to {1} '{2}' in field {3}"
 					).format(_(d.doctype), _(field.options), link_value, field_label)
 
-				push_perm_check_log(msg, debug=debug)
+				push_perm_check_log(
+					msg,
+					debug=debug,
+					hint=_("Please contact your System Manager to update your User Permissions."),
+				)
 
 				return False
 
@@ -957,12 +978,14 @@ def filter_allowed_docs_for_doctype(user_permissions, doctype, with_default_doc=
 	return (allowed_doc, default_doc) if with_default_doc else allowed_doc
 
 
-def push_perm_check_log(log, debug=False):
+def push_perm_check_log(log, debug=False, hint=None):
 	debug and _debug_log(log)
 	if frappe.flags.get("has_permission_check_logs") is None:
 		return
 
 	frappe.flags.get("has_permission_check_logs").append(log)
+	if hint:
+		frappe.flags.setdefault("has_permission_check_hints", []).append(hint)
 
 
 def has_child_permission(
@@ -1039,7 +1062,9 @@ def has_child_permission(
 		)
 		if permlevel > 0 and permlevel not in accessible_permlevels:
 			push_perm_check_log(
-				_("Insufficient Permission Level for {0}").format(frappe.bold(parent_doctype)), debug=debug
+				_("Insufficient Permission Level for {0}").format(frappe.bold(parent_doctype)),
+				debug=debug,
+				hint=_("Please contact your System Manager for access."),
 			)
 			debug and _debug_log(
 				f"This table is perm level {permlevel} but user only has access to {accessible_permlevels}"
