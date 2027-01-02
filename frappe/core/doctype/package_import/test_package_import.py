@@ -132,6 +132,17 @@ class TestPackageImport(FrappeTestCase):
 		for record in (field, project, self.task):
 			self.assertTrue(frappe.db.exists(record["doctype"], record["name"]))
 
+	def test_child_tables_are_imported(self):
+		# Package Release leaves out empty values like is_virtual and permissions.
+		row = make_doctype("Test Import Row", "Note") | {"istable": 1}
+		del row["permissions"]
+		self.task["fields"].append(
+			dict(fieldname="rows", fieldtype="Table", label="Rows", options=row["name"])
+		)
+		doc = self.import_records([self.task, row])
+		self.assertNotIn("Warning:", doc.log)
+		self.assertTrue(frappe.get_meta(self.task["name"], cached=False).has_field("rows"))
+
 	def test_property_setters_are_validated_together(self):
 		self.task["fields"][0]["reqd"] = 1
 		target = self.task["name"]
