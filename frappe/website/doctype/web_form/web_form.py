@@ -13,6 +13,7 @@ from frappe.core.api.file import get_max_file_size
 from frappe.core.doctype.doctype.doctype import HiddenAndMandatoryWithoutDefaultError
 from frappe.core.doctype.file.utils import remove_file_by_url
 from frappe.desk.form.meta import get_code_files_via_hooks
+from frappe.model import table_fields
 from frappe.modules.utils import export_module_json, get_doc_module
 from frappe.permissions import check_doctype_permission, get_allowed_docs_for_doctype, get_user_permissions
 from frappe.rate_limiter import rate_limit
@@ -232,7 +233,49 @@ class WebForm(CreatedDocTypeMixin, WebsiteGenerator):
 		if not self.doc_type:
 			return
 
-		self.validate_fields_on_doctype(frappe.get_meta(self.doc_type))
+		meta = frappe.get_meta(self.doc_type)
+		self.validate_fields_on_doctype(meta)
+		self.validate_author_access(meta)
+
+	def validate_author_access(self, meta):
+		if not self.published:
+			return
+
+		if not frappe.has_permission(self.doc_type, "create"):
+			frappe.throw(
+				_("You need permission to create {0} to make a Web Form for it.").format(
+					frappe.bold(_(self.doc_type))
+				),
+				frappe.PermissionError,
+				title=_("Not Permitted"),
+			)
+
+		writable_levels = meta.get_permlevel_access("write")
+		readable_levels = meta.get_permlevel_access("read")
+		restricted = []
+		for d in self.web_form_fields:
+			df = d.fieldname and meta.get_field(d.fieldname)
+			if not df:
+				continue
+			fields = [df]
+			if df.fieldtype in table_fields:
+				fields.extend(frappe.get_meta(df.options).fields)
+			if any(f.permlevel and f.permlevel not in writable_levels for f in fields):
+				restricted.append(escape_html(d.label or d.fieldname))
+
+		for column in self.list_columns:
+			df = meta.get_field(column.fieldname)
+			if df and df.permlevel and df.permlevel not in readable_levels:
+				restricted.append(escape_html(column.label or column.fieldname))
+
+		if restricted:
+			frappe.throw(
+				_("You cannot access these fields, so they cannot be added: {0}").format(
+					"<br>" + "<br>".join(restricted)
+				),
+				frappe.PermissionError,
+				title=_("Not Permitted"),
+			)
 
 	def warn_about_empty_pages(self):
 		"""The portal skips a page with no visible fields and shows the rest of the form.
