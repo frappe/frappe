@@ -232,6 +232,17 @@ $.extend(frappe.perm, {
 	get_field_display_status: (df, doc, perm, explain) => {
 		// returns the display status of a particular field
 		// returns one of "Read", "Write" or "None"
+		return frappe.perm.explain_field_display_status(df, doc, perm, explain).status;
+	},
+
+	get_field_read_only_reason: (df, doc, perm) => {
+		// returns the rule that makes the field read-only, if no other rule does
+		const { status, reasons } = frappe.perm.explain_field_display_status(df, doc, perm);
+		return status === "Read" && reasons.length === 1 ? reasons[0] : null;
+	},
+
+	explain_field_display_status: (df, doc, perm, explain) => {
+		// returns the status and every rule that makes the field read-only
 		if (!perm && doc) {
 			perm = frappe.perm.get_perm(doc.doctype, doc);
 		}
@@ -239,20 +250,30 @@ $.extend(frappe.perm, {
 		if (!perm) {
 			let is_hidden = df && (cint(df.hidden) || cint(df.hidden_due_to_dependency));
 			let is_read_only = df && (cint(df.read_only) || cint(df.is_virtual));
-			return is_hidden ? "None" : is_read_only ? "Read" : "Write";
+			return { status: is_hidden ? "None" : is_read_only ? "Read" : "Write", reasons: [] };
 		}
 
 		if (!df.permlevel) df.permlevel = 0;
 		let p = perm[df.permlevel];
 		let status = "None";
+		let reasons = [];
+		const lock = (reason) => {
+			if (status === "None") return;
+			status = "Read";
+			reasons.push(reason);
+		};
+
+		// workflow keeps read but removes write from frm.perm, see frm.set_read_only
+		const locked_by_workflow =
+			p && p.read && !p.write && frappe.perm.is_locked_by_workflow(df, doc);
+		const can_write = p && (p.write || locked_by_workflow);
 
 		// permission
-		if (p) {
-			if (p.write && !df.disabled && !df.is_virtual) {
-				status = "Write";
-			} else if (p.read) {
-				status = "Read";
-			}
+		if (p && (p.read || (can_write && !df.disabled && !df.is_virtual))) {
+			status = "Write";
+			if (!can_write) lock("permlevel");
+			if (df.disabled) lock("disabled");
+			if (df.is_virtual) lock("is_virtual");
 		}
 		if (explain) console.log("By Permission:" + status);
 
@@ -265,46 +286,43 @@ $.extend(frappe.perm, {
 		if (explain) console.log("By Hidden Due To Dependency:" + status);
 
 		if (!doc) {
-			return status;
+			return { status, reasons };
 		}
 
 		// submit
-		if (status === "Write" && cint(doc.docstatus) > 0) status = "Read";
+		if (cint(doc.docstatus) > 0) lock("docstatus");
 		if (explain) console.log("By Submit:" + status);
 
 		// allow on submit
 		// let allow_on_submit = df.fieldtype==="Table" ? 0 : cint(df.allow_on_submit);
 		let allow_on_submit = cint(df.allow_on_submit);
-		if (status === "Read" && allow_on_submit && cint(doc.docstatus) === 1 && p.write) {
+		if (status === "Read" && allow_on_submit && cint(doc.docstatus) === 1 && can_write) {
 			status = "Write";
+			reasons = [];
 		}
 		if (explain) console.log("By Allow on Submit:" + status);
 
 		// workflow state
-		if (status === "Read" && cur_frm && cur_frm.state_fieldname) {
-			// fields updated by workflow must be read-only
-			if (
-				cint(cur_frm.read_only) ||
-				cur_frm.states.update_fields.includes(df.fieldname) ||
-				df.fieldname == cur_frm.state_fieldname
-			) {
-				status = "Read";
-			}
-		}
+		if (locked_by_workflow) lock("workflow");
 		if (explain) console.log("By Workflow:" + status);
 
 		// read only field is checked
-		if (status === "Write" && (cint(df.read_only) || df.fieldtype === "Read Only")) {
-			status = "Read";
-		}
+		if (cint(df.read_only) || df.fieldtype === "Read Only") lock("read_only");
 		if (explain) console.log("By Read Only:" + status);
 
-		if (status === "Write" && df.set_only_once && !doc.__islocal) {
-			status = "Read";
-		}
+		if (df.set_only_once && !doc.__islocal) lock("set_only_once");
 		if (explain) console.log("By Set Only Once:" + status);
 
-		return status;
+		return { status, reasons };
+	},
+
+	is_locked_by_workflow: (df, doc) => {
+		// true if the user could write the field but the workflow state does not allow it
+		const root_doc = doc?.parenttype ? frappe.get_doc(doc.parenttype, doc.parent) : doc;
+		if (!root_doc || !frappe.workflow?.is_read_only(root_doc.doctype, root_doc.name)) {
+			return false;
+		}
+		return !!frappe.perm.get_perm(root_doc.doctype, root_doc)[df.permlevel]?.write;
 	},
 
 	is_visible: (df, doc, perm) => {

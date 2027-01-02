@@ -79,3 +79,41 @@ test.describe("Permissions before a doctype's meta is loaded", () => {
 		expect(after).toEqual({ has_meta: true, can_delete: true });
 	});
 });
+
+test.describe("Read-only reason of a field", () => {
+	test("Gives the rule only when no other rule makes the field read-only", async ({
+		page,
+		desk,
+	}) => {
+		await page.goto("/desk");
+		await desk.ready();
+
+		const reasons = await page.evaluate(() => {
+			const can_write = [{ read: 1, write: 1 }];
+			const saved = { doctype: "ToDo", name: "saved-todo", docstatus: 0 };
+			const submitted = { ...saved, docstatus: 1 };
+			const reason = (df, doc, perm = can_write) =>
+				frappe.perm.get_field_read_only_reason({ fieldname: "field", ...df }, doc, perm);
+
+			return {
+				set_only_once: reason({ set_only_once: 1 }, saved),
+				new_doc: reason({ set_only_once: 1 }, { ...saved, __islocal: 1 }),
+				submitted: reason({}, submitted),
+				submitted_set_only_once: reason({ set_only_once: 1 }, submitted),
+				read_only: reason({ read_only: 1 }, saved),
+				read_only_set_only_once: reason({ read_only: 1, set_only_once: 1 }, saved),
+				permlevel: reason({ permlevel: 1 }, saved, [...can_write, { read: 1 }]),
+			};
+		});
+
+		expect(reasons).toEqual({
+			set_only_once: "set_only_once",
+			new_doc: null,
+			submitted: "docstatus",
+			submitted_set_only_once: null,
+			read_only: "read_only",
+			read_only_set_only_once: null,
+			permlevel: "permlevel",
+		});
+	});
+});

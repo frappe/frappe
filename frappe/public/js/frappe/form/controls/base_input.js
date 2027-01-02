@@ -70,6 +70,21 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 		);
 	}
 
+	get_read_only_hint() {
+		if (this.read_only_because_of_fetch_from()) {
+			return __(
+				"This value is fetched from {0}'s {1} field",
+				this.df.fetch_from.split(".").map((value) => __(frappe.unscrub(value)))
+			);
+		}
+		const hints = {
+			permlevel: __("You don't have permission to edit this field."),
+			workflow: __("This field cannot be edited in the current workflow state."),
+			set_only_once: __("This field can only be set once, when the document is created."),
+		};
+		return hints[this.get_read_only_reason()];
+	}
+
 	// update input value, label, description
 	// display (show/hide/read-only),
 	// mandatory style on refresh
@@ -120,17 +135,8 @@ frappe.ui.form.ControlInput = class ControlInput extends frappe.ui.form.Control 
 					}
 				}
 				me.$input && me.$input.prop("disabled", true);
-
-				if (is_fetch_from_read_only) {
-					$(me.disp_area).attr(
-						"title",
-						__(
-							"This value is fetched from {0}'s {1} field",
-							me.df.fetch_from.split(".").map((value) => __(frappe.unscrub(value)))
-						)
-					);
-				}
 			}
+			me.disp_area && $(me.disp_area).attr("title", me.get_read_only_hint() || null);
 
 			me.set_description();
 			me.set_label();
