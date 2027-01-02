@@ -1,0 +1,11 @@
+<h1 class="email-title">{{ _("Your email was changed") }}</h1>
+<div class="email-body">
+	{% if impersonated %}
+	<p>{{ _("{0} changed the email of your {1} account while impersonating you. Emails for it now go to {2}.").format(changed_by, app_name, new_email) }}</p>
+	{% elif changed_by %}
+	<p>{{ _("{0} changed the email of your {1} account. Emails for it now go to {2}.").format(changed_by, app_name, new_email) }}</p>
+	{% else %}
+	<p>{{ _("The email of your {0} account was changed. Emails for it now go to {1}.").format(app_name, new_email) }}</p>
+	{% endif %}
+	<p class="email-ignore">{{ _("If you didn't expect this, someone may have access to your account. Contact the administrator of {0}.").format(site_url) }}</p>
+</div>
