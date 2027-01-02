@@ -113,6 +113,7 @@
   "api_access",
   "api_key",
   "generate_keys",
+  "revoke_api_keys",
   "column_break_65",
   "api_secret",
   "onboarding_status",
@@ -625,6 +626,13 @@
    "fieldname": "generate_keys",
    "fieldtype": "Button",
    "label": "Generate Keys",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "api_key",
+   "fieldname": "revoke_api_keys",
+   "fieldtype": "Button",
+   "label": "Revoke API Keys",
    "permlevel": 1
   },
   {

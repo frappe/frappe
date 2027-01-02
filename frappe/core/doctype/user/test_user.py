@@ -21,12 +21,14 @@ from frappe.core.doctype.user.user import (
 	change_password,
 	confirm_email_change,
 	create_contact,
+	generate_keys,
 	get_all_roles,
 	get_perm_info,
 	handle_password_test_fail,
 	needs_password_setup,
 	request_email_change,
 	reset_password,
+	revoke_api_keys,
 	rewrite_owner_fields,
 	set_first_password,
 	sign_up,
@@ -404,6 +406,28 @@ class TestUser(IntegrationTestCase):
 		with test_user(roles=["System Manager"]) as manager, self.set_user(manager.name):
 			set_value("User", user, field, 1)
 		self.assertEqual(frappe.db.get_value("User", user, field), 1)
+
+	def test_revoke_api_keys(self):
+		from frappe.utils.password import Auth, check_api_secret
+
+		with test_user(roles=["System Manager"]) as manager, test_user(roles=[]) as user:
+			with self.set_user(manager.name):
+				keys = generate_keys(user.name)
+				self.assertTrue(check_api_secret(user.name, keys["api_secret"]))
+
+			with self.set_user(user.name), self.assertRaises(frappe.PermissionError):
+				revoke_api_keys(user.name)
+
+			with self.set_user(manager.name):
+				revoke_api_keys(user.name)
+
+			self.assertFalse(frappe.db.get_value("User", user.name, "api_key"))
+			self.assertFalse(
+				frappe.qb.from_(Auth)
+				.select(Auth.name)
+				.where((Auth.doctype == "User") & (Auth.name == user.name) & (Auth.fieldname == "api_secret"))
+				.run()
+			)
 
 	def test_delete_user(self):
 		new_user = frappe.get_doc(

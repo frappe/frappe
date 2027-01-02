@@ -499,6 +499,22 @@ frappe.ui.form.on("User", {
 			},
 		});
 	},
+	revoke_api_keys(frm) {
+		if (frm.is_dirty()) {
+			frappe.msgprint(__("Save or discard your changes before revoking API keys."));
+			return;
+		}
+
+		frappe.confirm(
+			__(
+				"Revoke the API key and secret for this user? Integrations using these credentials will stop working."
+			),
+			() =>
+				frappe
+					.xcall("frappe.core.doctype.user.user.revoke_api_keys", { user: frm.doc.name })
+					.then(() => frm.reload_doc())
+		);
+	},
 	generate_keys: function (frm) {
 		frappe.call({
 			method: "frappe.core.doctype.user.user.generate_keys",
