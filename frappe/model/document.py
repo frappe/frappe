@@ -50,7 +50,7 @@ from frappe.utils import (
 	strip_html,
 )
 from frappe.utils.data import get_absolute_url, get_datetime, get_timedelta, getdate
-from frappe.utils.html_utils import unescape_html
+from frappe.utils.html_utils import sanitize_html_payload, unescape_html
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.docfield.docfield import DocField
@@ -2885,8 +2885,12 @@ class Document(_DocumentBase):
 			):
 				continue
 
+			elif df and df.fieldtype == "Text Editor":
+				sanitized_value = sanitize_html(value, linkify=True)
+
 			else:
-				sanitized_value = sanitize_html(value, linkify=df and df.fieldtype == "Text Editor")
+				# JSON is cleaned string by string, so it stays valid JSON
+				sanitized_value = sanitize_html_payload(value)
 
 			self.set(fieldname, sanitized_value)
 
