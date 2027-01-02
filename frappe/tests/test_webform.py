@@ -2,7 +2,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import set_request
 from frappe.website.serve import get_response
-from frappe.www.list import get_list_context
+from frappe.www.list import get, get_list_context, get_list_data
 
 
 class TestWebform(FrappeTestCase):
@@ -37,6 +37,27 @@ class TestWebform(FrappeTestCase):
 		# check context for apps with hook
 		context_list = get_list_context("", "Custom Doctype", "test-webform")
 		self.assertTrue(context_list)
+
+	def test_list_data_returns_list_fields_only(self):
+		page = frappe.get_doc(
+			doctype="Web Page",
+			title="_Test List Data Page",
+			route="test-list-data-page",
+			published=1,
+			main_section="<p>public</p>",
+			context_script="context.x = 1",
+		).insert()
+		self.addCleanup(page.delete)
+		list_fields = frappe.get_meta("Web Page").get_list_fields()
+
+		with self.set_user("Guest"):
+			rows = get_list_data("Web Page", txt="_Test List Data Page")
+			raw_rows = frappe.parse_json(get("Web Page", txt="_Test List Data Page")["raw_result"])
+
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(rows[0].route, "test-list-data-page")
+		self.assertCountEqual(rows[0].keys(), list_fields)
+		self.assertCountEqual(raw_rows[0].keys(), [*list_fields, "doctype"])
 
 
 def create_custom_doctype():
