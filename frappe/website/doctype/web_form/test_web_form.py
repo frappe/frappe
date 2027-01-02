@@ -26,6 +26,7 @@ from frappe.website.doctype.web_form.web_form import (
 	delete_multiple,
 	get_form_data,
 	get_link_options,
+	get_list_data,
 	get_table_multiselect_fields,
 	get_web_form_list,
 	process_link_field,
@@ -2874,3 +2875,21 @@ class TestWebFormNewDocType(IntegrationTestCase):
 		web_form.reload()
 		run_onload(web_form)
 		self.assertFalse(web_form.get_onload().get("created_doctype_deleted"))
+
+	def test_list_data_returns_list_fields_only(self):
+		page = frappe.get_doc(
+			doctype="Web Page",
+			title="_Test List Data Page",
+			route="test-list-data-page",
+			published=1,
+			main_section="<p>public</p>",
+			context_script="context.x = 1",
+		).insert()
+		self.addCleanup(page.delete)
+
+		with test_user(roles=[]) as user, self.set_user(user.name):
+			rows = get_list_data("Web Page", txt="_Test List Data Page")
+
+		self.assertEqual(len(rows), 1)
+		self.assertEqual(rows[0].route, "test-list-data-page")
+		self.assertCountEqual(rows[0].keys(), frappe.get_meta("Web Page").get_list_fields())
