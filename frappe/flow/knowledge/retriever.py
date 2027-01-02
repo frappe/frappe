@@ -30,7 +30,8 @@ DEFAULT_LIMIT = 5
 
 
 def retrieve_attachments(query: str, *, session: str, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
-	"""Best-matching chunks from the files attached to `session`, most relevant first.
+	"""Best-matching chunks from the files attached to `session` that the user may still read,
+	most relevant first.
 
 	Scoping to `session` is the boundary (enforced upstream by the session-owner check).
 	Returns [{attachment, content, score}]; empty on a blank query or when nothing is indexed.
@@ -45,8 +46,19 @@ def retrieve_attachments(query: str, *, session: str, limit: int = DEFAULT_LIMIT
 	search_type = frappe.get_cached_value("Flow Knowledge Settings", "Flow Knowledge Settings", "search_type")
 	text = query if search_type != "Vector" else None
 
+	readable = _readable_files(set(attachment_store.attachments(session)))
+	if not readable:
+		return []
 	(vector,) = embed_texts([query])
-	return attachment_store.search(vector, session=session, text=text, limit=limit)
+	return attachment_store.search(
+		vector, session=session, text=text, limit=limit, attachments=sorted(readable)
+	)
+
+
+def _readable_files(files: set[str]) -> set[str]:
+	"""A file can belong to another document, whose permission can be revoked after it was indexed."""
+	existing = frappe.get_all("File", filters={"name": ("in", list(files))}, pluck="name") if files else []
+	return {file for file in existing if frappe.has_permission("File", "read", doc=file)}
 
 
 def retrieve(query: str, *, kbs: list[str], limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:

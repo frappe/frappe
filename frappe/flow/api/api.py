@@ -401,6 +401,8 @@ def set_general_access(session: str, access: str) -> str:
 			title=_("Invalid Access"),
 		)
 	if doc.general_access != access:
+		if access == "Everyone":
+			doc.validate_shareable()
 		doc.db_set("general_access", access)
 		if access == "Restricted":
 			recheck_live_access(doc.name)
@@ -479,7 +481,7 @@ def submit_feedback(run_name: str, rating: str, comment: str | None = None) -> d
 @frappe.whitelist(methods=["POST"])
 def attach_file(file: str, model: str | None = None) -> dict[str, Any]:
 	"""Validate and extract an uploaded File for use as a chat attachment. Errors
-	(unsupported type, unreadable, not owned) surface here, at upload time. The
+	(unsupported type, unreadable, another user's loose file) surface here, at upload time. The
 	extracted text is staged in cache; the attachment row is written on send.
 	`model` is the Flow Model in the picker: an image is OCRed now only if it cannot see it."""
 	if not isinstance(file, str) or not file.strip():

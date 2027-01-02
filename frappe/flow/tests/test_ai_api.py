@@ -590,6 +590,29 @@ class TestSessionEndpoints(ApiCase):
 		self.assertEqual(cleanup_attachments(attachments=[draft.name, other.name]), {"removed": [draft.name]})
 		self.assertTrue(frappe.db.exists("File", other.name))
 
+	def test_run_sends_another_users_file_of_a_document_and_leaves_it_there(self):
+		user = _ensure_user("api-attach-user@example.com")
+		frappe.set_user(user)
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "shared"}).insert()
+		frappe.set_user("Administrator")
+		theirs = self.upload("theirs.txt", "their body")
+		frappe.db.set_value(
+			"File",
+			theirs.name,
+			{"owner": OTHER, "attached_to_doctype": "ToDo", "attached_to_name": todo.name},
+		)
+		frappe.set_user(user)
+		name = self.create()
+		api.run(name, "read", attachments=json.dumps([theirs.name]))
+		self.assertEqual(
+			self.daemon.calls[-1],
+			("run", name, f'read\n<file name="theirs.txt" {_file_attrs(theirs)}>\ntheir body\n</file>'),
+		)
+		self.assertEqual(
+			frappe.db.get_value("File", theirs.name, ["attached_to_doctype", "attached_to_name"]),
+			("ToDo", todo.name),
+		)
+
 	def test_run_sends_attached_files_and_claims_them_for_the_session(self):
 		notes = self.upload("notes.txt", "the body")
 		name = self.create()
@@ -814,6 +837,30 @@ class TestSessionEndpoints(ApiCase):
 		shared = next(log for log in logs if log.for_user == viewer)
 		self.assertEqual((shared.type, shared.link), ("Share", get_url(f"/flow/s/{name}")))
 		self.assertIn("&lt;b&gt;Q3&lt;/b&gt;", shared.subject)
+
+	def test_a_chat_holding_another_documents_private_file_is_not_shared(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "private"}).insert()
+		theirs = self.upload("theirs.txt", "their body")
+		frappe.db.set_value(
+			"File", theirs.name, {"attached_to_doctype": "ToDo", "attached_to_name": todo.name}
+		)
+		holding, shared = self.create(), self.create()
+		api.run(holding, "read", attachments=json.dumps([theirs.name]))
+		viewer = _ensure_user("blocked-viewer@example.com")
+		for share in (
+			lambda: api.share_session(holding, viewer),
+			lambda: api.set_general_access(holding, "Everyone"),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "cannot be shared"):
+				share()
+		# nor after its owner clears the files the check reads
+		doc = frappe.get_doc("Flow Session", holding)
+		doc.attachments = []
+		self.assertRaisesRegex(frappe.ValidationError, "cannot be removed", doc.save)
+		# nor is such a file sent to a chat already shared
+		api.set_general_access(shared, "Everyone")
+		with self.assertRaisesRegex(frappe.PermissionError, "shared chat"):
+			api.run(shared, "read", attachments=json.dumps([theirs.name]))
 
 	def test_a_chat_is_shared_only_with_active_flow_users(self):
 		name = self.create()
