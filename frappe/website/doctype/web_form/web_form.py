@@ -1332,7 +1332,7 @@ def get_web_form_list(
 
 	filters["name"] = ["in", reference_names]
 
-	fields = get_web_form_list_fields(web_form_doc, web_form_request_key)
+	fields = get_web_form_list_fields(web_form_doc)
 
 	return frappe.get_list(
 		web_form_doc.doc_type,
@@ -1398,8 +1398,25 @@ def get_list_data(
 	# allow guest if flag is set
 	if not list_context.get_list and (list_context.allow_guest or meta.allow_guest_to_view):
 		kwargs["ignore_permissions"] = True
+		kwargs["fields"] = get_list_data_fields(meta, web_form_name)
 
 	return _get_list(**kwargs)
+
+
+def get_list_data_fields(meta, web_form_name=None):
+	fields = meta.get_list_fields()
+	if web_form_name:
+		web_form = frappe.get_lazy_doc("Web Form", web_form_name)
+		if web_form.doc_type == meta.name:
+			fields = get_web_form_list_fields(web_form)
+
+	for df in [meta.get_field(fieldname) for fieldname in fields]:
+		if df and df.fieldtype in ("Currency", "Float") and df.options:
+			options = df.options.split(":")
+			fields.append(options[1] if len(options) == 3 else df.options)
+
+	valid_columns = meta.get_valid_columns()
+	return [fieldname for fieldname in dict.fromkeys(fields) if fieldname in valid_columns]
 
 
 def prepare_filters(doctype, controller, kwargs):
@@ -1624,18 +1641,25 @@ def get_form_data(
 	return out
 
 
-def get_web_form_list_fields(web_form_doc: "WebForm", web_form_request_key: str | None = None) -> list[str]:
+def get_web_form_list_fields(web_form_doc: "WebForm") -> list[str]:
 	if web_form_doc.list_columns:
 		fields = [col.fieldname for col in web_form_doc.list_columns]
 	else:
-		fields = [
-			col["fieldname"]
-			for col in get_in_list_view_fields(web_form_doc.doc_type, web_form_doc.name, web_form_request_key)
-		]
+		fields = get_in_list_view_fieldnames(frappe.get_meta(web_form_doc.doc_type))
 
 	if "name" not in fields:
 		fields.insert(0, "name")
 
+	return fields
+
+
+def get_in_list_view_fieldnames(meta) -> list[str]:
+	fields = [meta.title_field or "name"]
+
+	if meta.has_field("status"):
+		fields.append("status")
+
+	fields += [df.fieldname for df in meta.fields if df.in_list_view and df.fieldname not in fields]
 	return fields
 
 
@@ -1648,17 +1672,7 @@ def get_in_list_view_fields(
 	apply_user_permissions=False,
 ):
 	meta = frappe.get_meta(doctype)
-	fields = []
-
-	if meta.title_field:
-		fields.append(meta.title_field)
-	else:
-		fields.append("name")
-
-	if meta.has_field("status"):
-		fields.append("status")
-
-	fields += [df.fieldname for df in meta.fields if df.in_list_view and df.fieldname not in fields]
+	fields = get_in_list_view_fieldnames(meta)
 
 	def get_field_df(fieldname):
 		if fieldname == "name":
