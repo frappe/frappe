@@ -9,6 +9,9 @@
 		<template v-if="$slots.emoji" #emoji="slotProps">
 			<slot name="emoji" v-bind="slotProps" />
 		</template>
+		<template v-if="$slots.actions" #actions="slotProps">
+			<slot name="actions" v-bind="slotProps" />
+		</template>
 	</RecordEmailWindow>
 </template>
 
@@ -23,6 +26,8 @@ const props = defineProps<EmailComposerHostOptions>();
 defineSlots<{
 	/** Replaces the writer's emoji button, as with an app's own picker; `insert` puts text at the cursor. */
 	emoji?: (props: { insert: (text: string) => void }) => any;
+	/** The app's own buttons after the emoji button; `insert` puts text at the cursor, sending nothing to telemetry. */
+	actions?: (props: { insert: (text: string) => void }) => any;
 }>();
 
 provide(EmailComposerHostKey, props);
