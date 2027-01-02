@@ -3152,16 +3152,39 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					icon: "circle-arrow-right",
 					name: action,
 					action: () => {
-						me.disable_list_update = true;
-						frappe
-							.xcall("frappe.model.workflow.bulk_workflow_approval", {
-								docnames: this.get_checked_items(true),
-								doctype: this.doctype,
-								action: action,
-							})
-							.finally(() => {
-								me.disable_list_update = false;
-							});
+						const apply = () => {
+							me.disable_list_update = true;
+							frappe
+								.xcall("frappe.model.workflow.bulk_workflow_approval", {
+									docnames: this.get_checked_items(true),
+									doctype: this.doctype,
+									action: action,
+								})
+								.then(() => {
+									me.clear_checked_items();
+									me.last_args = null;
+									me.refresh();
+								})
+								.finally(() => {
+									me.disable_list_update = false;
+								});
+						};
+						const ask = (frappe.workflow.candidates[this.doctype] || []).some(
+							(workflow) =>
+								workflow.enable_action_confirmation &&
+								(workflow.transitions || []).some((t) => t.action === action)
+						);
+						if (ask) {
+							const d = frappe.confirm(
+								__("Are you sure you want to {0}?", [action]),
+								() => {
+									d.disable_primary_action();
+									apply();
+								}
+							);
+						} else {
+							apply();
+						}
 					},
 					is_workflow_action: true,
 				});
