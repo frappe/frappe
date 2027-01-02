@@ -127,6 +127,7 @@ def get_list_data(
 	# allow guest if flag is set
 	if not list_context.get_list and (list_context.allow_guest or meta.allow_guest_to_view):
 		kwargs["ignore_permissions"] = True
+		kwargs["fields"] = get_list_data_fields(meta, web_form_name)
 
 	raw_result = _get_list(**kwargs)
 
@@ -144,6 +145,28 @@ def set_route(context):
 		context.route = context.doc.route
 	else:
 		context.route = f"{context.pathname or quoted(context.doc.doctype)}/{quoted(context.doc.name)}"
+
+
+def get_list_data_fields(meta, web_form_name=None):
+	from frappe.website.doctype.web_form.web_form import get_web_form_list_fields
+
+	fields = meta.get_list_fields()
+	if web_form_name:
+		web_form = frappe.get_cached_doc("Web Form", web_form_name)
+		if web_form.doc_type == meta.name:
+			fields = get_web_form_list_fields(web_form)
+
+	for df in [meta.get_field(fieldname) for fieldname in fields]:
+		if df and df.fieldtype in ("Currency", "Float") and df.options:
+			options = df.options.split(":")
+			fields.append(options[1] if len(options) == 3 else df.options)
+
+	valid_columns = meta.get_valid_columns()
+	return [
+		fieldname
+		for fieldname in dict.fromkeys(fields)
+		if fieldname in valid_columns and not getattr(meta.get_field(fieldname), "is_virtual", 0)
+	]
 
 
 def prepare_filters(doctype, controller, kwargs):
