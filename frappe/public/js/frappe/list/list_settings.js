@@ -32,18 +32,10 @@ export default class ListSettings {
 			.forEach((field) => {
 				field.$wrapper.find(".help-box").hide();
 				const hint = __(field.df.description, null, field.df.parent);
-				const $icon = $(`<span class="ml-1 text-muted" tabindex="0" role="img"></span>`)
-					.attr("aria-label", hint)
-					.append(frappe.utils.icon("info", "xs"))
-					.on("click", (e) => e.preventDefault());
 				field.$input.attr("aria-label", $(field.label_area).text());
-				$(field.label_area).append(
-					frappe.ui.tooltip($icon, {
-						text: hint,
-						delay: 0,
-						side: "bottom",
-					})
-				);
+				$(info_icon(hint))
+					.on("click", (e) => e.preventDefault())
+					.appendTo(field.label_area);
 			});
 	}
 
@@ -244,15 +236,12 @@ export default class ListSettings {
 							"Fields"
 						)}</label>
 					</div>
-					<div class="col-2 text-right pr-2" style="white-space: nowrap;">
+					<div class="col-2 text-right pr-0" style="white-space: nowrap;">
 						${__("Width (px)")}
-						<span
-							class="ml-1"
-							title="${__("You can also drag column borders directly in the list view to resize")}"
-							style="cursor: help;"
-						>${frappe.utils.icon("info", "xs")}</span>
 					</div>
-					<div class="col-1"></div>
+					<div class="col-1 px-0">
+						${info_icon(__("You can also drag column borders directly in the list view to resize"))}
+					</div>
 				</div>
 				<div class="control-input-wrapper">
 				${fields}
@@ -549,4 +538,12 @@ export default class ListSettings {
 
 function get_repeated_labels(labels) {
 	return new Set(labels.filter((label, i) => labels.indexOf(label) !== i));
+}
+
+function info_icon(hint) {
+	const text = frappe.utils.escape_html(hint);
+	return `<span class="ml-1 text-muted" tabindex="0" role="img" title="${text}" aria-label="${text}">${frappe.utils.icon(
+		"info",
+		"xs"
+	)}</span>`;
 }
