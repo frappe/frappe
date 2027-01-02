@@ -19,7 +19,7 @@ class Mention {
 				return `${item.value}`;
 			},
 			mentionDenotationChars: ["@"],
-			allowedChars: /^[\p{L}0-9_]*$/u,
+			allowedChars: /^[\p{L}\p{M}\p{N}_\u200C\u200D]*$/u,
 			minChars: 0,
 			maxChars: 31,
 			offsetTop: 2,

@@ -24,6 +24,7 @@ from frappe.core.doctype.doctype.doctype import (
 )
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
+from frappe.database.schema import SPECIAL_CHAR_PATTERN
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
@@ -511,7 +512,7 @@ class CustomizeForm(Document):
 			d.set(prop, df.get(prop))
 
 		if df.fieldname and df.fieldname.startswith("custom_"):
-			d.fieldname = "".join(c for c in df.fieldname if c.isalnum() or c == "_")
+			d.fieldname = SPECIAL_CHAR_PATTERN.sub("", df.fieldname)
 
 		if i != 0:
 			d.insert_after = self.fields[i - 1].fieldname

@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import delete_property_setter
 from frappe.database import savepoint
+from frappe.database.schema import SPECIAL_CHAR_PATTERN
 from frappe.model import core_doctypes_list
 from frappe.model.docfield import supports_translation
 from frappe.model.document import Document
@@ -162,9 +163,7 @@ class CustomField(Document):
 					frappe.throw(_("Label is mandatory"))
 
 			# remove special characters from fieldname
-			self.fieldname = "".join(
-				[c for c in cstr(label).replace(" ", "_") if c.isdigit() or c.isalpha() or c == "_"]
-			)
+			self.fieldname = SPECIAL_CHAR_PATTERN.sub("", cstr(label).replace(" ", "_"))
 			self.fieldname = f"custom_{self.fieldname}"
 
 		# fieldnames should be lowercase

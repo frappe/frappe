@@ -1,12 +1,36 @@
 import re
+import unicodedata
 
 import frappe
 from frappe import _
 from frappe.utils import cint, cstr, flt
 from frappe.utils.defaults import get_not_null_defaults
 
-# This matches anything that isn't Unicode Word Characters, Numbers and Underscore.
-SPECIAL_CHAR_PATTERN = re.compile(r"[\W]", flags=re.UNICODE)
+
+def _get_combining_mark_ranges() -> str:
+	"""Return regex character-class ranges for Unicode combining marks (category M).
+
+	`\\w` excludes combining marks, but Indic and other abugida scripts need them in
+	almost every word, e.g. the vowel sign "ा" in "काम". Only the BMP is scanned,
+	as MariaDB identifiers cannot contain supplementary characters.
+	"""
+	ranges = []
+	for codepoint in range(0x10000):
+		if unicodedata.category(chr(codepoint))[0] != "M":
+			continue
+		if ranges and ranges[-1][1] == codepoint - 1:
+			ranges[-1][1] = codepoint
+		else:
+			ranges.append([codepoint, codepoint])
+
+	return "".join(f"\\u{start:04x}-\\u{end:04x}" for start, end in ranges)
+
+
+# Character class contents for Unicode Word Characters, Numbers, Underscore and Combining Marks.
+WORD_CHARS = r"\w" + _get_combining_mark_ranges()
+
+# This matches anything that isn't Unicode Word Characters, Numbers, Underscore and Combining Marks.
+SPECIAL_CHAR_PATTERN = re.compile(f"[^{WORD_CHARS}]", flags=re.UNICODE)
 
 VARCHAR_CAST_PATTERN = re.compile(r"varchar\(([\d]+)\)")
 
