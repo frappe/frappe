@@ -11,7 +11,7 @@ type BuildVersion = string | null | undefined;
 export interface AppUpdateOptions {
   /** The toast's title, translated, such as "CRM has been updated". */
   title?: string;
-  /** The `build_version` the page booted with. Without it, a reconnect checks nothing. */
+  /** The `build_version` the page booted with. Without it, only `version-update` shows the toast. */
   bootVersion?: BuildVersion;
   /** Reads the build version the server has now. Defaults to Frappe's own endpoint. */
   fetchVersion?: () => Promise<BuildVersion>;
@@ -35,30 +35,37 @@ export function watchForAppUpdate(
 
   const askToReload = () => showReloadToast(title);
 
+  // Reads the old version again after the request: another check can change it meanwhile.
+  const checkVersion = async (getOldVersion: () => BuildVersion) => {
+    if (!getOldVersion()) return;
+    const version = await fetchVersion().catch(() => null);
+    if (stopped || !version || version === getOldVersion()) return;
+    knownVersion = version;
+    askToReload();
+  };
+
   const onOffline = () => {
     wasOffline = true;
   };
 
   // `version-update` is sent once, while the bench restarts, so a page that was offline then
   // never gets it.
-  const onConnect = async () => {
+  const onConnect = () => {
     if (!wasOffline) return;
     wasOffline = false;
-    if (!knownVersion) return;
-
-    const version = await fetchVersion().catch(() => null);
-    if (stopped || !version || version === knownVersion) return;
     // Once per build: a toast the user closed stays closed on the next reconnect.
-    knownVersion = version;
-    askToReload();
+    checkVersion(() => knownVersion);
   };
+
+  // Vite also sends this when an ad blocker or another server fails an import, so it is no
+  // proof of an update.
+  const onPreloadError = () => checkVersion(() => bootVersion);
 
   socket?.on("version-update", askToReload);
   socket?.on("disconnect", onOffline);
   socket?.on("connect_error", onOffline);
   socket?.on("connect", onConnect);
-  // The update deleted the chunk this page asked for.
-  window.addEventListener("vite:preloadError", askToReload);
+  window.addEventListener("vite:preloadError", onPreloadError);
 
   return () => {
     stopped = true;
@@ -66,7 +73,7 @@ export function watchForAppUpdate(
     socket?.off("disconnect", onOffline);
     socket?.off("connect_error", onOffline);
     socket?.off("connect", onConnect);
-    window.removeEventListener("vite:preloadError", askToReload);
+    window.removeEventListener("vite:preloadError", onPreloadError);
   };
 }
 
