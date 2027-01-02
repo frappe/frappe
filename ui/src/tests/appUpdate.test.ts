@@ -80,8 +80,8 @@ describe("watchForAppUpdate", () => {
     requestMock.mockResolvedValue("2.0");
     watch();
     socket.fire("version-update");
-    failToLoadChunk();
     socket.reconnect();
+    failToLoadChunk();
     await flush();
 
     const ids = toastMock.mock.calls.map(([, options]) => options.id);
@@ -122,6 +122,17 @@ describe("watchForAppUpdate", () => {
     }
 
     expect(toastMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once when two reconnects wait for the same build", async () => {
+    requestMock.mockResolvedValue("2.0");
+    watch();
+    socket.reconnect();
+    socket.reconnect();
+    await flush();
+
+    expect(requestMock).toHaveBeenCalledTimes(2);
+    expect(toastMock).toHaveBeenCalledOnce();
   });
 
   it.each([
