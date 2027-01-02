@@ -40,6 +40,7 @@ import type {
 import ComponentContextMenu from "@/components/ComponentContextMenu.vue"
 import type ComponentLayers from "@/components/ComponentLayers.vue"
 import type { Variable, VariableOption } from "@/runtime/types/Studio/StudioPageVariable"
+import { getMemberPath } from "@/runtime/utils/parseCode"
 import { toast, dialog } from "frappe-ui"
 import { createResource, call } from "frappe-ui"
 
@@ -824,7 +825,7 @@ const useStudioStore = defineStore("store", () => {
 
 		function traverse(obj: any, path = "") {
 			for (const key in obj) {
-				const currentPath = path ? `${path}.${key}` : key
+				const currentPath = path ? getMemberPath(path, key) : key
 				const variableType = path === "" ? variableConfigs.value[key]?.variable_type : typeof obj[key]
 				options.push({
 					value: currentPath,

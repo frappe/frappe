@@ -390,7 +390,7 @@ export function createPageScope(
 		return false
 	}
 
-	// the Variables menu saves a dot path such as `rows.0.name`, which is not a JS member chain
+	// an older editor saved dot paths such as `rows.0.name`, which are not JS member chains
 	function getVariablePathParts(variablePath: string): string[] {
 		return getPathParts(variablePath) ?? variablePath.split(".")
 	}

@@ -98,6 +98,20 @@ export function toOptionalChaining(expression: string): string {
 	}
 }
 
+const VALID_IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u
+
+// gives a path that is valid JavaScript and that getPathParts reads back, such as `rows[0]["full name"]`
+export function getMemberPath(path: string, key: string): string {
+	if (isArrayIndex(key)) return `${path}[${key}]`
+	return VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
+}
+
+// `obj[01]` is a syntax error in strict code, and `obj[99999999999999999]` reads a different key
+// because the number loses digits, so these keys get quotes
+function isArrayIndex(key: string): boolean {
+	return /^(0|[1-9]\d*)$/.test(key) && Number.isSafeInteger(Number(key))
+}
+
 const pathPartsCache = new LRUCache<string[] | null>(100)
 // `form["postal-code"]` and `rows[0].name` give ["form", "postal-code"] and ["rows", "0", "name"];
 // anything that is not a chain of keys on a name gives null

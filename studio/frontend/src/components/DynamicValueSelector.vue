@@ -48,7 +48,7 @@ import type { VariableOption } from "@/runtime/types/Studio/StudioPageVariable"
 import type { StudioComponentInput } from "@/runtime/types/Studio/StudioComponent"
 import type { SlotScope } from "@/types"
 import { isObjectEmpty } from "@/utils/helpers"
-import { getBindingType, getPathParts } from "@/runtime/utils/parseCode"
+import { getBindingType, getMemberPath, getPathParts } from "@/runtime/utils/parseCode"
 import { usePageScope } from "@/runtime/stores/codeStore"
 import Link2 from "~icons/lucide/link-2"
 import LucideCirclePlus from "~icons/lucide/circle-plus"
@@ -73,7 +73,6 @@ watch(
 const store = useStudioStore()
 const canvasStore = useCanvasStore()
 const pageScope = usePageScope()
-const VALID_IDENTIFIER = /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u
 
 const dynamicValueOptions = computed(() => {
 	const groups = []
@@ -192,7 +191,7 @@ function getFieldOptions(path: string, value: unknown): VariableOption[] {
 	return Object.entries(value)
 		.filter(([, fieldValue]) => typeof fieldValue !== "function")
 		.map(([key, fieldValue]) => {
-			const fieldPath = VALID_IDENTIFIER.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
+			const fieldPath = getMemberPath(path, key)
 			return { value: fieldPath, label: fieldPath, type: getValueType(fieldValue) }
 		})
 }
