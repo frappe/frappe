@@ -67,7 +67,7 @@ class TestPackageImport(IntegrationTestCase):
 
 	def test_doctype_permissions_are_validated(self):
 		self.task["permissions"].append({"role": "All", "read": 1})
-		with self.assertRaisesRegex(frappe.ValidationError, "Non-administrator"):
+		with self.assertRaisesRegex(frappe.ValidationError, "Non administrator user can not set the role"):
 			self.import_records([self.task])
 		self.assert_nothing_imported()
 

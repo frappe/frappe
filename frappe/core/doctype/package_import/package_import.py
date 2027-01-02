@@ -54,11 +54,11 @@ class PackageImport(Document):
 		attachments = frappe.get_all(
 			"File",
 			filters={"attached_to_doctype": self.doctype, "attached_to_name": self.name},
-			fields=["name", "file_url", "blob"],
+			fields=["name", "file_url", "content_hash"],
 		)
 		if self.attach_package:
 			attachments = [file for file in attachments if file.file_url == self.attach_package]
-		if len({(file.file_url, file.blob) for file in attachments}) != 1:
+		if len({(file.file_url, file.content_hash) for file in attachments}) != 1:
 			frappe.throw(_("Please select one attached package."), title=_("Invalid Package"))
 
 		attachment = frappe.get_doc("File", attachments[0].name)
@@ -69,7 +69,11 @@ class PackageImport(Document):
 		if not package_name:
 			frappe.throw(_("Invalid Package Name"), title=_("Invalid Package"))
 
-		with TemporaryDirectory() as extract_path, attachment._open_stored_bytes() as stream:
+		if attachment.is_remote_file or attachment.is_folder:
+			frappe.throw(_("Please select an attached package file."))
+		attachment.validate_file_url()
+		attachment.validate_file_path()
+		with TemporaryDirectory() as extract_path, open(attachment.get_full_path(), "rb") as stream:
 			with tarfile.open(fileobj=stream, mode="r|gz") as tar:
 				for member in tar:
 					if (
