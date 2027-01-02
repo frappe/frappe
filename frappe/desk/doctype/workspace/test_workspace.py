@@ -139,6 +139,20 @@ class TestWorkspace(FrappeTestCase):
 
 		self.assertEqual(frappe.db.get_value("Workspace", workspace.name, "public"), 1)
 
+	def test_content_markup_is_kept_and_scripts_are_removed(self):
+		blocks = [
+			{"type": "header", "data": {"text": '<span class="h4"><b>Reports</b></span>', "col": 12}},
+			{"type": "paragraph", "data": {"text": "<script>alert(1)</script><b>ok</b>", "col": 12}},
+		]
+		workspace = create_workspace(name="Test Content", label="Test Content", title="Test Content")
+		workspace.content = json.dumps(blocks)
+		workspace.insert()
+
+		saved = json.loads(frappe.db.get_value("Workspace", workspace.name, "content"))
+		self.assertEqual(saved[0], blocks[0])
+		self.assertNotIn("<script>", saved[1]["data"]["text"])
+		self.assertIn("<b>ok</b>", saved[1]["data"]["text"])
+
 	# TODO: FIX ME - flaky test!!!
 	# def test_workspace_with_cards_specific_to_a_country(self):
 	# 	workspace = create_workspace()
