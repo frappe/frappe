@@ -74,7 +74,7 @@ class PackageImport(Document):
 		attachment.validate_file_url()
 		attachment.validate_file_path()
 		with TemporaryDirectory() as extract_path, open(attachment.get_full_path(), "rb") as stream:
-			with tarfile.open(fileobj=stream, mode="r|gz") as tar:
+			with tarfile.open(fileobj=stream, mode="r:gz") as tar:
 				for member in tar:
 					if (
 						member.issym()
