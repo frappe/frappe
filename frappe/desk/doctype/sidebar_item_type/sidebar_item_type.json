@@ -1,0 +1,90 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "field:type_name",
+ "creation": "2026-11-30 12:00:00.000000",
+ "description": "A kind of sidebar item. Code-owned: an app ships each row as a file beside the code that draws and permits it, so a site cannot create one.",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "type_name",
+  "module",
+  "column_break_defn",
+  "target_doctype",
+  "permission_rule",
+  "addable"
+ ],
+ "fields": [
+  {
+   "description": "What an item of this kind is, such as DocType, Report or View. Stored on `Sidebar Item.item_type`.",
+   "fieldname": "type_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Type Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "The module this row is exported to and imported from. Its app decides which sidebars may add the type: Frappe's types go everywhere, another app's only to that app's sidebars.",
+   "fieldname": "module",
+   "fieldtype": "Link",
+   "label": "Module",
+   "options": "Module Def",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_defn",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Copied onto an item's blank Link DocType. Blank for kinds whose items choose their own, and for kinds that open nothing.",
+   "fieldname": "target_doctype",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Target DocType",
+   "options": "DocType"
+  },
+  {
+   "description": "Which rule decides whether a user sees an item of this kind. Custom hands every item of the kind to the type's own `can_see`.",
+   "fieldname": "permission_rule",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Permission Rule",
+   "options": "Readable DocType\nPermitted Page\nDerived From Children\nAlways Visible\nCustom",
+   "reqd": 1
+  },
+  {
+   "default": "0",
+   "description": "Whether a site or a user may add an item of this kind to a sidebar.",
+   "fieldname": "addable",
+   "fieldtype": "Check",
+   "label": "Addable"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Desk",
+ "name": "Sidebar Item Type",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Desk User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

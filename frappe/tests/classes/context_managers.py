@@ -128,9 +128,16 @@ def enable_safe_exec() -> None:
 	from frappe.utils.safe_exec import SAFE_EXEC_CONFIG_KEY
 
 	conf = os.path.join(frappe.local.sites_path, "common_site_config.json")
+	missing = object()
+	previous_value = frappe.get_common_site_config().get(SAFE_EXEC_CONFIG_KEY, missing)
 	update_site_config(SAFE_EXEC_CONFIG_KEY, 1, validate=False, site_config_path=conf)
-	yield
-	update_site_config(SAFE_EXEC_CONFIG_KEY, 0, validate=False, site_config_path=conf)
+	try:
+		yield
+	finally:
+		value_to_restore = "None" if previous_value is missing else previous_value
+		update_site_config(SAFE_EXEC_CONFIG_KEY, value_to_restore, validate=False, site_config_path=conf)
+		if previous_value is missing and hasattr(frappe.local, "conf"):
+			frappe.local.conf.pop(SAFE_EXEC_CONFIG_KEY, None)
 
 
 @UnitTestCase.registerAs(staticmethod)
@@ -175,12 +182,13 @@ def timeout_context(seconds=30, error_message="Operation timed out.") -> None:
 	def _handle_timeout(signum, frame):
 		raise Exception(error_message)
 
-	signal.signal(signal.SIGALRM, _handle_timeout)
+	previous_handler = signal.signal(signal.SIGALRM, _handle_timeout)
 	signal.alarm(30 if callable(seconds) else seconds)
 	try:
 		yield
 	finally:
 		signal.alarm(0)
+		signal.signal(signal.SIGALRM, previous_handler)
 
 
 def timeout(seconds=30, error_message="Operation timed out."):
@@ -231,6 +239,7 @@ def trace_fields(
 	"""
 	from frappe.model.trace import traced_field
 
+	missing = object()
 	original_attrs = {}
 	original_init = doc_class.__init__
 
@@ -242,7 +251,7 @@ def trace_fields(
 
 	# Apply traced fields
 	for f_name, config in field_configs.items():
-		original_attrs[f_name] = getattr(doc_class, f_name, None)
+		original_attrs[f_name] = doc_class.__dict__.get(f_name, missing)
 		f_forbidden_values = config.get("forbidden_values")
 		f_custom_validation = config.get("custom_validation")
 		setattr(doc_class, f_name, traced_field(f_name, f_forbidden_values, f_custom_validation))
@@ -259,7 +268,7 @@ def trace_fields(
 		yield doc_class
 	finally:
 		for f_name, original_attr in original_attrs.items():
-			if original_attr is not None:
+			if original_attr is not missing:
 				setattr(doc_class, f_name, original_attr)
 			else:
 				delattr(doc_class, f_name)

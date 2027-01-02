@@ -135,10 +135,13 @@ class ScheduledJobType(Document):
 		# A dynamic fallback like current time might miss the scheduler interval and job will never start.
 		last_execution = get_datetime(self.last_execution or self.creation)
 
+		# an hourly run that starts after the hour would otherwise skip the next slot
+		if self.frequency == "Hourly Maintenance":
+			last_execution -= timedelta(minutes=maintenance_offset)
 		next_execution = parse_cron(self.cron_format).get_next(datetime, start_time=last_execution)
 		if self.frequency in ("Hourly Maintenance", "Daily Maintenance"):
 			next_execution += timedelta(minutes=maintenance_offset)
-		return parse_cron(self.cron_format).get_next(datetime, start_time=last_execution)
+		return next_execution
 
 	def execute(self):
 		if frappe.job:
@@ -189,14 +192,6 @@ class ScheduledJobType(Document):
 
 	def on_trash(self):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": self.name})
-
-
-@frappe.whitelist()
-def execute_event(doc: str):
-	frappe.only_for("System Manager")
-	doc = json.loads(doc)
-	frappe.get_doc("Scheduled Job Type", doc.get("name")).enqueue(force=True)
-	return doc
 
 
 @frappe.whitelist()

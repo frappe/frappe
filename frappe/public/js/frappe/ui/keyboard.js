@@ -8,8 +8,11 @@ frappe.ui.keys.setup = function () {
 		var key = frappe.ui.keys.get_key(e);
 		if (frappe.ui.keys.handlers[key]) {
 			var out = null;
+			// shortcuts check their own target
+			const island_key = is_island_key(e);
 			for (var i = 0, l = frappe.ui.keys.handlers[key].length; i < l; i++) {
 				var handler = frappe.ui.keys.handlers[key][i];
+				if (island_key && !handler.is_shortcut) continue;
 				var _out = handler.apply(this, [e]);
 				if (_out === false) {
 					out = _out;
@@ -48,11 +51,7 @@ frappe.ui.keys.add_shortcut = ({
 		condition = () => true;
 	}
 	let handler = (e) => {
-		let $focused_element = $(document.activeElement);
-		let is_input_focused = $focused_element.is(
-			"input, select, textarea, [contenteditable=true]"
-		);
-		if (is_input_focused && !ignore_inputs) return;
+		if (is_input(key_target(e)) && !ignore_inputs) return;
 		if (!condition()) return;
 
 		if (action && (!page || page.wrapper.is(":visible"))) {
@@ -66,6 +65,7 @@ frappe.ui.keys.add_shortcut = ({
 	};
 	// monkey patch page to handler
 	handler.page = page;
+	handler.is_shortcut = true;
 	// remove handler with the same page attached to it
 	frappe.ui.keys.off(shortcut, page);
 	// attach new handler
@@ -80,6 +80,28 @@ frappe.ui.keys.add_shortcut = ({
 		standard_shortcuts[existing_shortcut_index] = new_shortcut;
 	}
 };
+
+// the key's own target: an input in an island's shadow root leaves document.activeElement on the
+// island's host
+function key_target(e) {
+	return e.originalEvent?.composedPath()[0] || document.activeElement;
+}
+
+// a key typed into an island's input is the island's, unless the island sits in the dialog or
+// grid row that Desk's Escape, Enter and Ctrl+Up/Down act on: Escape in a chat beside the page
+// must not close the page's dialog. The shadow root comes from the event's path, which still holds
+// it when the island's own handler has already removed the input
+function is_island_key(e) {
+	const target = key_target(e);
+	const path = e.originalEvent?.composedPath() || [];
+	const root = path.find((node) => node instanceof ShadowRoot) || target?.getRootNode?.();
+	if (!is_input(target) || !(root instanceof ShadowRoot)) return false;
+	return !root.host.closest(".modal, .grid-row-open");
+}
+
+function is_input(element) {
+	return $(element).is("input, select, textarea, [contenteditable=true]");
+}
 
 frappe.ui.keys.get_shortcut_groups = () => {
 	const page_name = window.cur_page?.page?.page;
@@ -165,12 +187,20 @@ frappe.ui.keys.show_keyboard_shortcut_dialog = () => {
 frappe.ui.keys.get_key = function (e) {
 	var keycode = e.keyCode || e.which;
 	var key = frappe.ui.keys.key_map[keycode] || String.fromCharCode(keycode);
+	let shift = e.shiftKey;
+
+	// non-US layouts type these on other keys, so name them by the US keystroke
+	const typed = frappe.ui.keys.typed_char_map[e.key];
+	if (typed) {
+		shift = typed[1] || (shift && key === typed[0]);
+		key = typed[0];
+	}
 
 	if (e.ctrlKey || e.metaKey) {
 		// add ctrl+ the key
 		key = "ctrl+" + key;
 	}
-	if (e.shiftKey) {
+	if (shift) {
 		// add shift+ the key
 		key = "shift+" + key;
 	}
@@ -305,6 +335,13 @@ frappe.ui.keys.key_map = {
 	191: "/",
 	188: "<",
 	190: ">",
+};
+
+frappe.ui.keys.typed_char_map = {
+	"/": ["/", false],
+	"?": ["/", true],
+	"<": ["<", true],
+	">": [">", true],
 };
 
 "abcdefghijklmnopqrstuvwxyz".split("").forEach((letter, i) => {

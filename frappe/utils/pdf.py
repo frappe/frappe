@@ -7,7 +7,7 @@ import mimetypes
 import os
 import subprocess
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pdfkit
 import pdfkit.api
@@ -47,6 +47,12 @@ class FrappePDFKit(OriginalPDFKit):
 		"""
 		return {}
 
+	@staticmethod
+	def handle_error(exit_code, stderr):
+		if exit_code == 1 and "due to network error" in stderr:
+			return
+		OriginalPDFKit.handle_error(exit_code, stderr)
+
 
 # Replace PDFKit in all relevant modules
 pdfkit.PDFKit = FrappePDFKit
@@ -72,8 +78,11 @@ def pdf_header_html(soup, head, content, styles, html_id, css, path=None):
 
 
 def pdf_body_html(template, args, **kwargs):
+	from frappe.utils.jinja import safe_render_flags
+
 	try:
-		return template.render(args, filters={"len": len})
+		with safe_render_flags():
+			return template.render(args, filters={"len": len})
 	except Exception as e:
 		# Guess line number ?
 		frappe.throw(
@@ -110,10 +119,18 @@ def get_pdf(html, options=None, output: PdfWriter | None = None, smart_shrinking
 	:param smart_shrinking: scale content that is wider than the page down to fit it, instead of
 	        clipping the overflow.
 	"""
+	bypass_proxy_hosts = _pdf_bypass_proxy_hosts()
 	html = scrub_urls(html)
 	html, options = prepare_options(html, options)
 
-	options.update({"disable-javascript": "", "disable-local-file-access": ""})
+	options.update(
+		{
+			"disable-javascript": "",
+			"disable-local-file-access": "",
+			"proxy": "http://0.0.0.0:0",
+			"bypass-proxy-for": bypass_proxy_hosts,
+		}
+	)
 
 	filedata = ""
 	if not smart_shrinking and Version(get_wkhtmltopdf_version()) > Version("0.12.3"):
@@ -193,15 +210,26 @@ def get_chrome_pdf(print_format, html, options, output, pdf_generator=None):
 		return
 	# scrubbing url to expand url is not required as we have set url.
 	# also, planning to remove network requests anyway 🤞
-	generator = ChromePDFGenerator()
-	browser = None
+	generator, token = ChromePDFGenerator.acquire()
 	try:
 		browser = Browser(generator, print_format, html, options)
 		transformer = PDFTransformer(browser)
 		# transforms and merges header, footer into body pdf and returns merged pdf
 		return transformer.transform_pdf(output=output)
 	finally:
-		generator._close_browser()
+		generator.release(token)
+
+
+def get_plutoprint_pdf(print_format, html, options, output, pdf_generator=None):
+	from frappe.utils.pdf_generator.pdf_merge import PDFTransformer
+	from frappe.utils.pdf_generator.pluto import PlutoBrowser, plutoprint_can_render
+
+	if pdf_generator != "PlutoPrint":
+		return
+	options = options or {}
+	if options.get("page-ranges") or not plutoprint_can_render(html):
+		return get_chrome_pdf(print_format, html, options, output, pdf_generator="chrome")
+	return PDFTransformer(PlutoBrowser(print_format, html, options)).transform_pdf(output=output)
 
 
 def get_file_data_from_writer(writer_obj):
@@ -214,6 +242,48 @@ def get_file_data_from_writer(writer_obj):
 
 	# Read up to size bytes from the object and return them
 	return stream.read()
+
+
+def _pdf_bypass_proxy_hosts() -> list[str]:
+	"""Hosts wkhtmltopdf is allowed to fetch from while rendering a PDF.
+
+	The report HTML is built client-side and posted back, so its asset URLs are
+	absolute against whichever domain the user is browsing. wkhtmltopdf is pinned
+	to a dead proxy and only bypasses it for these hosts, so a site reached via a
+	secondary domain would otherwise fail every asset fetch with UnknownNetworkError.
+
+	Always allows the canonical host and the site's alternate domains in the `domains`
+	site config key. External hosts, such as a font or QR code service, are blocked
+	unless the `pdf_allowed_hosts` site config key lists them. Each entry matches one
+	exact host, not its subdomains.
+	"""
+	allowed_hosts = frappe.conf.pdf_allowed_hosts or []
+	if not isinstance(allowed_hosts, list) or not all(isinstance(host, str) for host in allowed_hosts):
+		frappe.throw(
+			_("{0} in site config must be a list of hosts").format("pdf_allowed_hosts"),
+			title=_("Invalid Site Config"),
+		)
+
+	hosts = {_hostname(frappe.utils.get_url(allow_header_override=False))}
+	hosts.update(
+		_hostname(domain["domain"] if isinstance(domain, dict) else domain)
+		for domain in [*(frappe.conf.domains or []), *allowed_hosts]
+	)
+	hosts.discard(None)
+	return sorted(hosts)
+
+
+def _hostname(value: str) -> str | None:
+	"""Bare hostname for a `--bypass-proxy-for` entry.
+
+	wkhtmltopdf wants a bare host, but config values may arrive as a full URL,
+	with a scheme, or with a port (e.g. "https://a.com", "a.com:443"). urlparse
+	only finds the host in the netloc, so give bare values one before parsing —
+	otherwise an un-normalized entry silently fails the bypass for that domain.
+	"""
+	if "://" not in value:
+		value = "//" + value
+	return urlparse(value).hostname
 
 
 def prepare_options(html, options):
@@ -364,7 +434,7 @@ def _get_base64_image(src):
 	"""Return base64 version of image if user has permission to view it"""
 	try:
 		parsed_url = urlparse(src)
-		path = parsed_url.path
+		path = unquote(parsed_url.path)
 		query = parse_qs(parsed_url.query)
 		mime_type = mimetypes.guess_type(path)[0]
 		if mime_type is None or not mime_type.startswith("image/"):
@@ -498,7 +568,7 @@ def pdf_contains_js(file_content: bytes):
 			for key, value in obj.items():
 				if key == "/Parent":
 					continue
-				if key in ("/JS", "/JavaScript"):
+				if key == "/JS":
 					return True
 				if has_javascript(value, seen):
 					return True

@@ -6,7 +6,8 @@ import json
 import mimetypes
 import types
 from contextlib import contextmanager
-from functools import cache, lru_cache
+from copy import deepcopy
+from functools import cache, lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ import orjson
 import RestrictedPython.Guards
 from RestrictedPython import PrintCollector, compile_restricted, safe_globals
 from RestrictedPython.transformer import RestrictingNodeTransformer
+from rq.job import Job
 
 import frappe
 import frappe.exceptions
@@ -26,6 +28,8 @@ from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
 from frappe.locale import get_date_format, get_number_format, get_time_format
+from frappe.model import OPTIONAL_FIELDS
+from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.rename_doc import rename_doc
@@ -140,13 +144,44 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 
 	_validate_safe_eval_syntax(code)
 
-	if not eval_globals:
-		eval_globals = {}
+	eval_globals = _remove_excluded_utils(eval_globals or {})
+	eval_locals = _remove_excluded_utils(eval_locals)
 
 	eval_globals["__builtins__"] = {}
 	eval_globals.update(WHITELISTED_SAFE_EVAL_GLOBALS)
 
 	return eval(_compile_code(code, filename="<safe_eval>", mode="eval"), eval_globals, eval_locals)
+
+
+def expression_safe_globals():
+	utils = NamespaceDict(SAFE_DATA_UTILS)
+	utils.pop("map_trackers")
+	utils.pop("parse_and_map_trackers_from_url")
+	utils.pop("get_image_thumbnail_uri")
+	return NamespaceDict(frappe=NamespaceDict(utils=utils))
+
+
+def _remove_excluded_utils(namespace, depth=0):
+	if not issubclass(type(namespace), dict) or depth > 3:
+		return namespace
+
+	removed_keys, filtered_values = [], {}
+	for key, value in dict.items(namespace):
+		if id(value) in _EXCLUDED_EXPRESSION_UTIL_IDS:
+			removed_keys.append(key)
+		elif issubclass(type(value), dict):
+			filtered = _remove_excluded_utils(value, depth + 1)
+			if filtered is not value:
+				filtered_values[key] = filtered
+
+	if not removed_keys and not filtered_values:
+		return namespace
+
+	filtered_namespace = copy.copy(namespace)
+	for key in removed_keys:
+		dict.__delitem__(filtered_namespace, key)
+	dict.update(filtered_namespace, filtered_values)
+	return filtered_namespace
 
 
 def _validate_safe_eval_syntax(code):
@@ -381,6 +416,14 @@ def validate_request_address(ip: str):
 	except ValueError:
 		raise BlockedRequest(f"Could not parse address: {ip}")
 
+	if addr.version == 6:
+		if addr.is_site_local:
+			raise BlockedRequest("Requests to internal network addresses are not permitted")
+
+		# Python reports NAT64 and IPv4-compatible addresses as global; check the embedded IPv4
+		if addr in ipaddress.ip_network("64:ff9b::/96") or addr in ipaddress.ip_network("::/96"):
+			addr = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+
 	if not addr.is_global:
 		raise BlockedRequest("Requests to internal network addresses are not permitted")
 
@@ -480,6 +523,58 @@ def make_safe_request(method: str, url: str, **kwargs):
 	return frappe.integrations.utils.make_request(method, url, session=get_safe_request_session(), **kwargs)
 
 
+class SafeFrappeClient:
+	"""FrappeClient for scripts: requests use the guarded session, which is not reachable from the script."""
+
+	_allowed_methods = frozenset(
+		{
+			"get_list",
+			"get_doc",
+			"get_value",
+			"insert",
+			"insert_many",
+			"update",
+			"bulk_update",
+			"delete",
+			"submit",
+			"cancel",
+			"set_value",
+			"rename_doc",
+			"get_api",
+			"post_api",
+			"get_request",
+			"post_request",
+			"logout",
+		}
+	)
+
+	def __init__(
+		self,
+		url,
+		username=None,
+		password=None,
+		verify=True,
+		api_key=None,
+		api_secret=None,
+		frappe_authorization_source=None,
+	):
+		self._client = FrappeClient(
+			url,
+			verify=verify,
+			api_key=api_key,
+			api_secret=api_secret,
+			frappe_authorization_source=frappe_authorization_source,
+		)
+		self._client.session = get_safe_request_session()
+		if username and password:
+			self._client._login(username, password)
+
+	def __getattr__(self, name):
+		if name not in SafeFrappeClient._allowed_methods:
+			raise AttributeError(name)
+		return getattr(self._client, name)
+
+
 def make_safe_get_request(url: str, **kwargs):
 	return make_safe_request("GET", url, **kwargs)
 
@@ -514,6 +609,7 @@ def render_safe_globals():
 		number_format = NumberFormat.from_string("#,###.##")
 
 	datautils.update(SAFE_DATA_UTILS)
+	datautils.update(SAFE_USER_UTILS)
 
 	form_dict = getattr(frappe.local, "form_dict", frappe._dict())
 
@@ -686,7 +782,7 @@ def exec_safe_globals():
 	out.update(
 		NamespaceDict(
 			run_script=run_script,
-			FrappeClient=FrappeClient,
+			FrappeClient=SafeFrappeClient,
 			get_visible_columns=get_visible_columns,
 		)
 	)
@@ -759,7 +855,11 @@ def safe_enqueue(function, **kwargs):
 	:param function: whitelisted function or API Method set in Server Script
 	"""
 
-	return enqueue("frappe.utils.safe_exec.call_whitelisted_function", function=function, **kwargs)
+	ret = enqueue("frappe.utils.safe_exec.call_whitelisted_function", function=function, **kwargs)
+	if not isinstance(ret, Job):
+		return ret
+	# Dont hand out the live Job
+	return frappe._dict(id=ret.id, get_status=ret.get_status)
 
 
 def call_whitelisted_function(function, **kwargs):
@@ -842,32 +942,27 @@ def check_safe_sql_query(query: str, throw: bool = True) -> bool:
 	Safe queries:
 	        1. Read only 'select' or 'explain' queries
 			2. CTE on mariadb where writes are not allowed.
+	        3. That do not read __Auth (password hashes and encrypted secrets)
 	"""
 
 	query = query.strip().lower()
 	whitelisted_statements = ("select", "explain")
 
-	if re.search(r"\binto\s+(outfile|dumpfile)\b", query):
-		if throw:
-			frappe.throw(
-				_("Read-Only queries are allowed"),
-				title=_("Unsafe SQL query"),
-				exc=frappe.PermissionError,
-			)
-		return False
-
-	if query.startswith(whitelisted_statements) or (
-		query.startswith("with") and frappe.db.db_type == "mariadb"
+	if re.search(r"\binto\s+(outfile|dumpfile)\b", query) or not (
+		query.startswith(whitelisted_statements)
+		or (query.startswith("with") and frappe.db.db_type == "mariadb")
 	):
-		return True
+		return _reject_sql_query(_("Read-Only queries are allowed"), throw)
 
+	if "__auth" in query:
+		return _reject_sql_query(_("Reading passwords is not allowed"), throw)
+
+	return True
+
+
+def _reject_sql_query(message: str, throw: bool) -> bool:
 	if throw:
-		frappe.throw(
-			_("Read-Only queries are allowed"),
-			title=_("Unsafe SQL query"),
-			exc=frappe.PermissionError,
-		)
-
+		frappe.throw(message, title=_("Unsafe SQL query"), exc=frappe.PermissionError)
 	return False
 
 
@@ -878,6 +973,17 @@ def _getitem(obj, key):
 		raise SyntaxError("Key starts with _")
 	return obj[key]
 
+
+EXCLUDED_EXPRESSION_UTILS = (
+	frappe.utils.data.map_trackers,
+	frappe.utils.data.parse_and_map_trackers_from_url,
+	frappe.utils.data.get_image_thumbnail_uri,
+)
+_EXCLUDED_EXPRESSION_UTIL_IDS = frozenset(id(function) for function in EXCLUDED_EXPRESSION_UTILS)
+
+EXPRESSION_DOCUMENT_METHODS = frozenset(
+	{"get", "get_doc_before_save", "get_formatted", "has_value_changed", "is_new"}
+)
 
 UNSAFE_ATTRIBUTES = {
 	# Generator Attributes
@@ -907,6 +1013,8 @@ UNSAFE_ATTRIBUTES = {
 	"f_trace",
 }
 
+SAFE_JOB_ATTRIBUTES = frozenset({"id", "get_status"})
+
 
 def _getattr_for_safe_exec(object, name, default=None):
 	# guard function for RestrictedPython
@@ -927,7 +1035,36 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 	# Use vanilla getattr to raise correct attribute error. Safe exec has been supressing attribute
 	# error which is bad for DX/UX in general.
-	return getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	value = getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	if isinstance(object, BaseDocument):
+		_validate_document_attribute(name, value)
+		if name == "get":
+			return partial(_get_document_field, object)
+		return _copy_if_container(value)
+	return value
+
+
+def _get_document_field(doc, fieldname, *args, **kwargs):
+	value = doc.get(fieldname, *args, **kwargs)
+	if isinstance(fieldname, str) and fieldname not in OPTIONAL_FIELDS:
+		_validate_attribute_read(doc, fieldname)
+		_validate_document_attribute(fieldname, value)
+	return _copy_if_container(value)
+
+
+def _copy_if_container(value):
+	if isinstance(value, list):
+		return [item if isinstance(item, BaseDocument) else deepcopy(item) for item in value]
+	if isinstance(value, dict):
+		return deepcopy(value)
+	return value
+
+
+def _validate_document_attribute(name, value):
+	if name == "flags" or (callable(value) and name not in EXPRESSION_DOCUMENT_METHODS):
+		raise frappe.DocumentAccessNotAllowedError(
+			_("Expressions cannot use {0} of a document").format(frappe.bold(name))
+		)
 
 
 def _validate_attribute_read(object, name):
@@ -936,6 +1073,9 @@ def _validate_attribute_read(object, name):
 
 	if isinstance(object, types.ModuleType | types.CodeType | types.TracebackType | types.FrameType):
 		raise SyntaxError(f"Reading {object} attributes is not allowed")
+
+	if isinstance(object, Job) and name not in SAFE_JOB_ATTRIBUTES:
+		raise SyntaxError(f"Reading '{name}' of a background job is not allowed")
 
 	if name.startswith("_"):
 		raise AttributeError(f'"{name}" is an invalid attribute name because it starts with "_"')
@@ -1093,6 +1233,19 @@ VALID_UTILS = (
 
 
 SAFE_DATA_UTILS = {key: frappe.utils.data.__dict__[key] for key in VALID_UTILS}
+
+SAFE_USER_UTILS = {
+	key: getattr(frappe.utils, key)
+	for key in (
+		"get_fullname",
+		"get_email_address",
+		"get_email_addresses",
+		"get_formatted_email",
+		"get_user_display_id",
+		"get_user_by_email",
+		"get_mail_sender",
+	)
+}
 
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {

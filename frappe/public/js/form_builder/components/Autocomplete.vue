@@ -25,7 +25,7 @@
 					v-slot="{ active }"
 				>
 					<li :class="['combo-box-option', active ? 'active' : '']">
-						{{ __(field.label) }}
+						{{ field.label }}
 					</li>
 				</ComboboxOption>
 			</div>

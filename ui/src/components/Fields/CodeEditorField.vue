@@ -20,8 +20,14 @@
 				:label="field.label"
 				:required="field.reqd"
 			/>
-			<div class="relative" :class="{ 'mt-1': field.label }">
+			<ReadValue
+				v-if="unset"
+				:placeholder="__('Not set')"
+				:class="{ 'mt-1': field.label }"
+			/>
+			<div v-else class="relative" :class="{ 'mt-1': field.label }">
 				<CodeEditor
+					ref="editor"
 					:modelValue="value"
 					:extensions="extensions"
 					:editable="!field.readOnly"
@@ -30,7 +36,9 @@
 				>
 					<!-- `--code-max-height` on the part drives both the clip and the `overflow` signal. -->
 					<CodeEditorContent
+						class="code-content"
 						:class="{
+							'code-fit': field.readOnly,
 							'code-collapsed': !expanded,
 							'code-fade': showExpand && !expanded,
 						}"
@@ -56,11 +64,14 @@
 			     it. Uses frappe-ui's InputDescription so the markup/spacing match
 			     every other field's help text. -->
 			<InputDescription
-				v-if="field.description"
+				v-if="field.description && !hasError"
 				:id="descriptionId"
 				:description="field.description"
 				class="mt-1"
-			/>
+			>
+				<FieldDescription :html="field.description" />
+			</InputDescription>
+			<ErrorMessage :id="errorId" :message="error" class="mt-1" />
 			<!-- Narrow `stacked` layout: a live preview always sits below the editor
 			     (the wide `split` layout shows it as a side column instead). It's
 			     wrapped in a disclosure so it can be collapsed to reclaim vertical
@@ -90,7 +101,8 @@
 					v-show="previewOpen"
 					:modelValue="value"
 					:language="language"
-					class="mt-1 min-h-[4.5rem] rounded-5 border border-outline-gray-1 p-3"
+					class="mt-1 rounded-5 border border-outline-gray-1 p-3"
+					:class="{ 'min-h-[4.5rem]': !field.readOnly }"
 				/>
 			</div>
 		</div>
@@ -110,7 +122,8 @@
 			<CodePreview
 				:modelValue="value"
 				:language="language"
-				class="min-h-[4.5rem] rounded-5 border border-outline-gray-1 p-3"
+				class="rounded-5 border border-outline-gray-1 p-3"
+				:class="{ 'min-h-[4.5rem]': !field.readOnly }"
 			/>
 		</div>
 	</div>
@@ -123,13 +136,29 @@
 // `doc` (Frappe JSON/Code fields store strings) — the contract is unchanged.
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from "vue";
-import { Button } from "frappe-ui";
+import {
+	computed,
+	inject,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	ref,
+	shallowRef,
+	useId,
+	watch,
+} from "vue";
+import { Button, ErrorMessage } from "frappe-ui";
 import { CodeEditor, CodeEditorContent, CodeKit, loadLanguage } from "frappe-ui/code-editor";
+import type { CodeEditorExposed } from "frappe-ui/code-editor";
 import { InputDescription, InputLabel } from "frappe-ui/experimental";
 import CodePreview from "./CodePreview.vue";
+import ReadValue from "./ReadValue.vue";
+import { translate as __ } from "../../utils/translate";
+import { markCodeErrors } from "./codeErrorMarks";
 import { fieldtypeToLanguage } from "./fieldtypeToLanguage";
+import { CodeErrorsKey, ParentDocKey } from "./types";
 import type { FieldComponentEmits, FieldComponentProps } from "./types";
+import FieldDescription from "./FieldDescription.vue";
 
 const props = withDefaults(
 	defineProps<
@@ -152,6 +181,7 @@ const emit = defineEmits<FieldComponentEmits>();
 // Value stays a string; LinkField-style get (the editor owns its own buffer, so
 // no setter — commits flow through `onInput`/`onCommit`).
 const value = computed<string>(() => props.modelValue ?? "");
+const unset = computed(() => Boolean(props.field.readOnly) && !value.value);
 
 const language = computed(() => fieldtypeToLanguage(props.field));
 
@@ -210,12 +240,54 @@ watch(
 	{ immediate: true }
 );
 
+// A host's compile errors for this field, as lint marks. They name top-level fields only, so
+// a field inside a child row takes none.
+const editor = ref<CodeEditorExposed | null>(null);
+const hostErrors = inject(CodeErrorsKey, null);
+const inRow = inject(ParentDocKey, null) !== null;
+const codeErrors = computed(() =>
+	inRow ? [] : (hostErrors?.value ?? []).filter((e) => e.field === props.field.fieldname)
+);
+const markGutter = shallowRef<Extension[]>([]);
+// Another field's errors changing rebuilds this list too; marking again would move the cursor.
+let markedErrors = "[]";
+
+async function showCodeErrors(errors: typeof codeErrors.value) {
+	const key = JSON.stringify(errors);
+	if (key === markedErrors) return;
+	markedErrors = key;
+	try {
+		const lint = await import("@codemirror/lint");
+		// `linter(null)` keeps the marks in the config; the editor's reconfigure drops them otherwise.
+		if (!markGutter.value.length) {
+			markGutter.value = [lint.lintGutter(), lint.linter(null)];
+			await nextTick();
+		}
+		const view = editor.value?.editor;
+		if (!view || key !== markedErrors) return;
+		markCodeErrors(view, errors, lint);
+	} catch (error) {
+		console.error(error);
+	}
+}
+
+// The view exists only once the editor has mounted.
+onMounted(() => watch(codeErrors, showCodeErrors, { immediate: true }));
+
+const hasError = computed(() => Boolean(props.error?.length));
+
+const describedBy = computed(() => {
+	if (hasError.value) return errorId;
+	return props.field.description ? descriptionId : "";
+});
+
 // The label and description are linked to CodeMirror's content element, as the old
 // labelled editor did through the same facet.
 const contentAttributes = computed(() =>
 	EditorView.contentAttributes.of({
 		"aria-labelledby": props.field.label ? labelId : "",
-		"aria-describedby": props.field.description ? descriptionId : "",
+		"aria-describedby": describedBy.value,
+		"aria-invalid": hasError.value ? "true" : "false",
 		"aria-required": props.field.reqd ? "true" : "false",
 	})
 );
@@ -223,7 +295,7 @@ const contentAttributes = computed(() =>
 const extensions = computed<Extension[]>(() => {
 	const list: Extension[] = [kit.value, contentAttributes.value];
 	if (languageExtension.value) list.push(languageExtension.value);
-	list.push(...lintExtensions.value);
+	list.push(...lintExtensions.value, ...markGutter.value);
 	return list;
 });
 
@@ -238,6 +310,7 @@ const previewOpen = ref(true);
 // together, so the preview label can share one id.
 const labelId = useId();
 const descriptionId = useId();
+const errorId = useId();
 const previewLabelId = useId();
 
 // Responsive layout: when `view` is `"auto"`, a previewable field shows the
@@ -251,7 +324,7 @@ let observer: ResizeObserver | null = null;
 
 const layout = computed<"editor" | "split" | "stacked">(() => {
 	// Nothing to preview → always the bare editor, even if `view` asks otherwise.
-	if (!hasPreview.value) return "editor";
+	if (!hasPreview.value || unset.value) return "editor";
 	if (props.view !== "auto") return props.view;
 	return isWide.value ? "split" : "stacked";
 });
@@ -295,27 +368,39 @@ onBeforeUnmount(detachObserver);
 
 // Live edits keep `doc` reactive while typing.
 function onInput(v: string) {
-	emit("update:modelValue", v);
+	emit("update:modelValue", props.field.fieldtype === "JSON" && v === "" ? null : v);
 }
 
 // Commit (blur). JSON is pretty-printed at the component edge; on parse failure
 // the raw text is kept. The rewritten value flows back into the editor via its
 // `modelValue` watch.
 function onCommit(v: string) {
-	let out = v;
-	if (props.field.fieldtype === "JSON") {
-		try {
-			out = JSON.stringify(JSON.parse(v), null, 2);
-		} catch {
-			out = v;
-		}
-	}
+	const out = props.field.fieldtype === "JSON" ? jsonCommit(v) : v;
 	emit("update:modelValue", out);
 	emit("change", out);
+}
+
+// The JSON column refuses `""`, so an empty field commits `null`.
+function jsonCommit(v: string): string | null {
+	if (!v.trim()) return null;
+	try {
+		return JSON.stringify(JSON.parse(v), null, 2);
+	} catch {
+		return v;
+	}
 }
 </script>
 
 <style scoped>
+/* `lh` resolves on CodeMirror's content element, whose border-box height includes the padding. */
+.code-content {
+	--code-min-height: calc(5lh + 2 * var(--code-padding-y, 6px));
+}
+
+.code-fit {
+	--code-min-height: 0;
+}
+
 /* The cap a collapsed editor is held to. `--code-max-height` is the part's own hook, so
    the height drives both the clip and the `overflow` signal the Expand pill listens to. */
 .code-collapsed {

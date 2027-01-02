@@ -45,6 +45,7 @@ $.extend(frappe.model, {
 		"Text",
 		"Text Editor",
 		"Time",
+		"Vue Component",
 	],
 
 	no_value_type: [
@@ -59,6 +60,7 @@ $.extend(frappe.model, {
 		"Image",
 		"Fold",
 		"Heading",
+		"Vue Component",
 	],
 
 	layout_fields: ["Section Break", "Column Break", "Tab Break", "Fold"],
@@ -502,6 +504,7 @@ $.extend(frappe.model, {
 					fieldname: fieldname,
 					filters: filters,
 				},
+				type: "QUERY",
 				callback: function (r) {
 					if (!r.exc) {
 						callback(r.message);
@@ -536,8 +539,8 @@ $.extend(frappe.model, {
 		if ($.isPlainObject(doctype)) {
 			// first parameter is the doc, shift parameters to the left
 			doc = doctype;
-			fieldname = docname;
 			value = fieldname;
+			fieldname = docname;
 		} else {
 			doc = locals[doctype] && locals[doctype][docname];
 		}
@@ -732,6 +735,7 @@ $.extend(frappe.model, {
 				title = `${value} (${docname})`;
 			}
 		}
+		title = frappe.utils.escape_html(title);
 		// destructive: red primary via frappe.warn, not a neutral confirm
 		frappe.warn(
 			__("Confirm"),

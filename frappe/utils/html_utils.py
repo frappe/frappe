@@ -11,6 +11,7 @@ from frappe.utils.data import escape_html
 # `bool(BeautifulSoup(html, "html.parser").find())`, which treats comments, `<3`
 # and unmatched end tags as text rather than tags — see `test_html_utils.py`.
 HTML_TAG_PATTERN = re.compile(r"<[a-zA-Z][^>]*>")
+UNFINISHED_TAG_START_PATTERN = re.compile(r"<(?=[a-zA-Z])")
 
 EMOJI_PATTERN = re.compile(
 	"(\ud83d[\ude00-\ude4f])|"
@@ -139,6 +140,14 @@ def has_html_tags(html: str) -> bool:
 	return bool(HTML_TAG_PATTERN.search(html))
 
 
+def escape_unfinished_tags(text: str) -> str:
+	"""Escape the `<` of every start tag in `text`, which must have no complete tag.
+
+	A browser closes such a tag at the next `>` of the page it is placed in.
+	"""
+	return UNFINISHED_TAG_START_PATTERN.sub("&lt;", text)
+
+
 def clean_script_and_style(html):
 	"""
 	Remove script and style tags.
@@ -158,15 +167,12 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 	Sanitize HTML tags, attributes and style to prevent XSS attacks
 	Based on nh3 clean, bleach whitelist and html5lib's Sanitizer defaults
 
-	Does not sanitize JSON unless explicitly specified, as it could lead to future problems
+	Content without any HTML tags is returned unchanged; everything else is sanitized.
 	"""
 	if not isinstance(html, str):
 		return html
 
 	if not always_sanitize:
-		if is_json(html):
-			return html
-
 		if not has_html_tags(html):
 			return html
 
@@ -195,10 +201,130 @@ def sanitize_html(html, linkify=False, always_sanitize=False, disallowed_tags=No
 		# bleach's allowlist has column-gap but not gap/row-gap — add them so
 		# flex/grid layouts (already allowed via display/flex) keep their spacing
 		filter_style_properties=set(bleach_allowlist.all_styles) | {"gap", "row-gap"},
-		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid"}),
+		url_schemes=nh3.ALLOWED_URL_SCHEMES.union({"cid", "data"}),
+		attribute_filter=_keep_safe_data_images,
 	)
 
 	return escaped_html
+
+
+# a pasted image, kept so it can be saved as a File; SVG can carry script.
+# The editor can name the image, and the File takes that name, so it must be an image name.
+_SAFE_DATA_IMAGE = re.compile(
+	r"data:image/(?:png|jpeg|gif|webp)(?:;filename=[\w.-]+\.(?i:png|jpe?g|gif|webp))?;base64,[A-Za-z0-9+/=]+"
+)
+
+
+# the attributes nh3 checks against url_schemes
+_URL_ATTRIBUTES = frozenset({"href", "src", "action", "ping", "poster"})
+
+
+def _keep_safe_data_images(tag: str, attr: str, value: str) -> str | None:
+	if attr not in _URL_ATTRIBUTES:
+		return value
+
+	if not re.sub(r"[\x00-\x20]", "", value).lower().startswith("data:"):
+		return value
+
+	if tag == "img" and attr == "src" and _SAFE_DATA_IMAGE.fullmatch(value):
+		return value
+
+
+# A request argument is a few levels deep at most: a document holding a child table
+# of rows of fields is four. Past this the walk gives up and the text is sanitized
+# as one blob, the way it was before it learned to look inside. A guest can post
+# arbitrarily nested JSON, and walking it without a bound is a 500.
+MAX_PAYLOAD_DEPTH = 20
+
+
+class PayloadTooDeep(Exception):
+	pass
+
+
+def sanitize_html_payload(text):
+	"""Sanitize HTML in a string that may be carrying a JSON payload.
+
+	`sanitize_html` treats its input as a document that is itself HTML. A request
+	argument is not that: anything richer than a scalar reaches `form_dict` as
+	JSON, so the string is a container whose values may carry HTML.
+
+	Sanitizing the serialized container rewrites the container. The parser reads
+	an embedded tag such as `<div class=\\"x y\\">` (the backslashes are JSON
+	escaping) as `class` holding the unquoted value `\\"x`, drops `y\\"` as a junk
+	attribute, and writes the value back as `class="\\&quot;x"`. That bare quote
+	ends the JSON string early and the payload no longer parses.
+
+	So look inside instead. Decode, sanitize each string in the structure, and
+	re-encode. A payload that needed no cleaning is returned exactly as it
+	arrived, and anything that is not JSON is sanitized as before.
+
+	The walk stops at `MAX_PAYLOAD_DEPTH` and falls back to sanitizing the text
+	as one blob. The content is sanitized either way, and the walk cannot run the
+	interpreter out of stack on a payload built to be deep.
+	"""
+	if not isinstance(text, str):
+		return text
+
+	return _sanitize_payload(text, MAX_PAYLOAD_DEPTH)
+
+
+def _sanitize_payload(text, depth):
+	try:
+		payload = json.loads(text)
+	except (ValueError, RecursionError):
+		return sanitize_html(text)
+
+	try:
+		sanitized = _sanitize_json_strings(payload, depth)
+	except PayloadTooDeep:
+		return sanitize_html(text)
+
+	if sanitized == payload:
+		return text
+
+	return json.dumps(sanitized)
+
+
+def _sanitize_json_strings(value, depth):
+	"""Sanitize every string inside a decoded JSON value, leaving its shape alone.
+
+	Strings go back through `_sanitize_payload`, so a payload nested inside another
+	payload is handled the same way.
+
+	Keys are left as they are. They are looked up as argument and field names,
+	never rendered, and rewriting one could collide with another key and drop a
+	value.
+	"""
+	if depth <= 0:
+		raise PayloadTooDeep
+
+	if isinstance(value, str):
+		return _sanitize_payload(value, depth - 1)
+
+	if isinstance(value, dict):
+		return {key: _sanitize_json_strings(item, depth - 1) for key, item in value.items()}
+
+	if isinstance(value, list):
+		return [_sanitize_json_strings(item, depth - 1) for item in value]
+
+	return value
+
+
+def sanitize_svg(svg: str) -> str:
+	"""Sanitize standalone SVG markup for safe inline rendering (e.g. custom icons).
+
+	Stricter than sanitize_html: only SVG elements and attributes survive, so
+	scripts, event handlers, foreignObject and plain HTML are all stripped.
+	"""
+	if not isinstance(svg, str):
+		return svg
+
+	return nh3.clean(
+		svg,
+		tags=svg_elements,
+		attributes={"*": svg_attributes},
+		strip_comments=True,
+	)
 
 
 def is_json(text):

@@ -26,7 +26,7 @@
    "fieldname": "comment_type",
    "fieldtype": "Select",
    "label": "Comment Type",
-   "options": "Comment\nLike\nInfo\nLabel\nWorkflow\nCreated\nSubmitted\nCancelled\nUpdated\nDeleted\nAssigned\nAssignment Completed\nAttachment\nAttachment Removed\nShared\nUnshared\nBot\nRelinked\nEdit",
+   "options": "Comment\nLike\nInfo\nLabel\nWorkflow\nCreated\nSubmitted\nCancelled\nUpdated\nDeleted\nAssigned\nAssignment Completed\nAttachment\nAttachment Removed\nShared\nUnshared\nBot\nRelinked\nEdit\nTag\nTag Removed",
    "reqd": 1
   },
   {
@@ -100,8 +100,9 @@
   }
  ],
  "icon": "message-circle",
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2024-08-14 16:10:15.413830",
+ "modified": "2026-11-30 14:00:35.388504",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Comment",

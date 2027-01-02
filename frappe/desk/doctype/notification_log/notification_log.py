@@ -58,9 +58,11 @@ class NotificationLog(Document):
 			self.app = _resolve_app_for_doctype(self.document_type)
 
 	def after_insert(self):
+		from frappe.email.doctype.email_account.email_account import EmailAccount
+
 		frappe.publish_realtime("notification", after_commit=True, user=self.for_user)
 		set_notifications_as_unseen(self.for_user)
-		if is_email_notifications_enabled_for_type(self.for_user, self.type):
+		if is_email_notifications_enabled_for_type(self.for_user, self.type) and EmailAccount.find_outgoing():
 			try:
 				send_notification_email(self)
 			except frappe.OutgoingEmailError:
@@ -131,7 +133,7 @@ def get_title_html(title):
 def enqueue_create_notification(users: list[str] | str, doc: dict, dedupe_on: list[str] | None = None):
 	"""Send notification to users.
 
-	users: list of user emails or string of users with comma separated emails
+	users: user IDs or emails, as a list or a comma-separated string
 	doc: contents of `Notification` doc
 	dedupe_on: optional list of field names; for each recipient, skip creation if a
 	        Notification Log already exists matching those field values (prevents
@@ -189,9 +191,12 @@ def _notification_exists(doc, user, dedupe_on) -> bool:
 	return bool(frappe.db.exists("Notification Log", filters))
 
 
-def _get_user_ids(user_emails):
-	user_names = frappe.db.get_values(
-		"User", {"enabled": 1, "email": ("in", user_emails)}, "name", pluck=True
+def _get_user_ids(users):
+	user_names = frappe.get_all(
+		"User",
+		filters={"enabled": 1, "name": ("!=", "Guest")},
+		or_filters={"name": ("in", users), "email": ("in", users)},
+		pluck="name",
 	)
 	return [user for user in user_names if is_notifications_enabled(user)]
 
@@ -250,9 +255,19 @@ def format_email_header(header_map, language, docname):
 
 
 @frappe.whitelist()
-def get_notification_logs(limit: int = 20):
+def get_notification_logs(limit: int = 20, read: int | None = None):
+	# Administrator may read everyone's logs, but the panel and the badge are about their own
+	filters = {"for_user": frappe.session.user}
+	# the phone page lists read and unread logs apart, so neither crowds the other out of the limit
+	if read is not None:
+		filters["read"] = read
+
 	notification_logs = frappe.db.get_list(
-		"Notification Log", fields=["*"], limit=limit, order_by="creation desc"
+		"Notification Log",
+		fields=["*"],
+		filters=filters,
+		limit=limit,
+		order_by="creation desc",
 	)
 
 	users = [log.from_user for log in notification_logs]
@@ -267,23 +282,22 @@ def get_notification_logs(limit: int = 20):
 
 @frappe.whitelist()
 def mark_all_as_read():
-	frappe.db.set_value(
-		"Notification Log",
-		{"read": 0, "for_user": frappe.session.user},
-		"read",
-		1,
-		update_modified=False,
-	)
+	_mark_as_read({})
 
 
 @frappe.whitelist()
 def mark_as_read(docname: str):
-	if frappe.flags.read_only or not docname:
+	if docname:
+		_mark_as_read({"name": str(docname)})
+
+
+def _mark_as_read(filters: dict):
+	if frappe.flags.read_only:
 		return
 
 	frappe.db.set_value(
 		"Notification Log",
-		{"name": str(docname), "for_user": frappe.session.user, "read": 0},
+		{**filters, "for_user": frappe.session.user, "read": 0},
 		"read",
 		1,
 		update_modified=False,

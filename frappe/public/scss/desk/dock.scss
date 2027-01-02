@@ -262,6 +262,7 @@
 		right: calc(var(--spacing) * 1.25);
 		width: calc(var(--spacing) * 1.75);
 		height: calc(var(--spacing) * 1.75);
+		padding: 0;
 		border-radius: var(--radius-full);
 		border: 1px solid var(--dock-bg);
 		background: var(--ink-gray-8);
@@ -351,11 +352,12 @@ body.dock-pinned .dock .dock-user-button {
 @mixin dock-owns-search-and-notifications {
 	.body-sidebar .standard-items-band {
 		> .navbar-modal-search-mobile,
-		> .sidebar-notification {
+		> .sidebar-notification,
+		> .sidebar-flow {
 			display: none;
 		}
 
-		&:not(:has(> :not(.hidden, .navbar-modal-search-mobile, .sidebar-notification))) {
+		&:not(:has(> :not(.hidden, .navbar-modal-search-mobile, .sidebar-notification, .sidebar-flow))) {
 			padding-top: 0;
 			margin-bottom: 0;
 		}

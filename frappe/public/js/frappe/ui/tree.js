@@ -46,9 +46,7 @@ frappe.ui.Tree = class {
 		if (!icon_set) {
 			this.icon_set = {
 				open: frappe.utils.icon("chevron-down", "sm"),
-				closed: frappe.utils.is_rtl()
-					? frappe.utils.icon("chevron-left", "sm")
-					: frappe.utils.icon("chevron-right", "sm"),
+				closed: frappe.utils.icon("chevron-right", "sm"),
 				leaf: frappe.utils.icon("circle-small", "xs"),
 			};
 		}
@@ -413,7 +411,11 @@ frappe.ui.Tree = class {
 				theme: obj.danger ? "red" : undefined,
 				disabled: !!reason,
 				description: reason || undefined,
-				onclick: () => obj.click(node),
+				onclick: () => {
+					this.set_selected_node(node);
+					this.select_link(node);
+					obj.click(node);
+				},
 			};
 		});
 	}
@@ -440,6 +442,8 @@ frappe.ui.Tree = class {
 					title: label,
 					onclick: (e) => {
 						e.stopPropagation();
+						this.set_selected_node(node);
+						this.select_link(node);
 						obj.click(node);
 					},
 				})

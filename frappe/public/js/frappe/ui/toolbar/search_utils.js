@@ -53,7 +53,7 @@ frappe.search.utils = {
 				if (route[1]) {
 					values.push([route[1], route]);
 				}
-			} else if (route[0]) {
+			} else if (route[0] && !frappe.router.page_info_for(route)?.system_page) {
 				values.push([frappe.route_titles[route.join("/")] || route[0], route]);
 			}
 		});
@@ -281,6 +281,7 @@ frappe.search.utils = {
 		var out = [];
 		this.pages = {};
 		$.each(frappe.boot.page_info, function (name, p) {
+			if (p.system_page) return;
 			me.pages[p.title] = p;
 			p.name = name;
 		});
@@ -517,6 +518,7 @@ frappe.search.utils = {
 			frappe.call({
 				method: "frappe.utils.global_search.search",
 				args: args,
+				type: "QUERY",
 				callback: function (r) {
 					if (r.message) {
 						resolve(get_results_sets(r.message));

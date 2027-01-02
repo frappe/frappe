@@ -358,8 +358,8 @@ build-backend = "flit_core.buildapi"
 # package_name = "~=1.1.0"
 
 # These apt dependencies will be installed from Ubuntu repositories when you host your app on Frappe Cloud
-[deploy.dependencies.apt]
-packages = []
+[tool.frappe-cloud]
+apt-dependencies = []
 
 [tool.ruff]
 line-length = 110
@@ -670,6 +670,8 @@ app_license = "{app_license}"
 # 	"{app_name}.auth.validate"
 # ]
 
+# on_social_login = "{app_name}.auth.on_social_login"
+
 # Automatically update python controller files with type annotations for this app.
 # export_python_type_annotations = True
 
@@ -739,6 +741,9 @@ jspm_packages/
 
 # Aider AI Chat
 .aider*
+
+# Studio app builds
+{app_name}/public/app_builds
 """
 
 github_workflow_template = """name: CI

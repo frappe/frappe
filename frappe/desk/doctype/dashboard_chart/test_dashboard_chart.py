@@ -10,7 +10,8 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.dashboard_chart.dashboard_chart import get
 from frappe.tests import IntegrationTestCase
-from frappe.utils import formatdate, get_last_day, getdate, now_datetime
+from frappe.utils import formatdate, get_first_day, get_last_day, get_user_by_email, getdate, now_datetime
+from frappe.utils.dashboard import update_last_synced_on
 from frappe.utils.dateutils import get_period, get_period_ending
 
 
@@ -56,6 +57,29 @@ class TestDashboardChart(IntegrationTestCase):
 		self.assertEqual(get_period_ending("2019-06-30", "Quarterly"), getdate("2019-06-30"))
 		self.assertEqual(get_period_ending("2019-10-01", "Quarterly"), getdate("2019-12-31"))
 
+	def test_refresh_enqueues_last_synced_on(self):
+		chart = frappe.get_doc(
+			doctype="Dashboard Chart",
+			chart_name="Test Last Synced Chart",
+			chart_type="Count",
+			document_type="DocType",
+			based_on="creation",
+			timespan="Last Year",
+			time_interval="Monthly",
+			filters_json="{}",
+			timeseries=1,
+		).insert()
+
+		with patch("frappe.enqueue") as enqueue:
+			get(chart_name=chart.name, refresh=1)
+
+		enqueue.assert_called_once()
+		self.assertEqual(enqueue.call_args.kwargs["chart_name"], chart.name)
+
+		synced_on = "2024-01-02 03:04:05"
+		update_last_synced_on(chart.name, synced_on)
+		self.assertEqual(str(frappe.db.get_value("Dashboard Chart", chart.name, "last_synced_on")), synced_on)
+
 	def test_dashboard_chart(self):
 		if frappe.db.exists("Dashboard Chart", "Test Dashboard Chart"):
 			frappe.delete_doc("Dashboard Chart", "Test Dashboard Chart")
@@ -81,6 +105,7 @@ class TestDashboardChart(IntegrationTestCase):
 			month = get_last_day(cur_date)
 			month = formatdate(month.strftime("%Y-%m-%d"))
 			self.assertEqual(result.get("labels")[idx], get_period(month))
+			self.assertEqual(result["dates"][idx], str(get_first_day(cur_date)))
 			cur_date += relativedelta(months=1)
 
 	def test_empty_dashboard_chart(self):
@@ -327,8 +352,11 @@ class TestDashboardChart(IntegrationTestCase):
 				raise frappe.QueryDeadlockError
 			return set_value(doctype, *args, **kwargs)
 
-		with patch.object(frappe.db, "set_value", side_effect=deadlock_on_chart_write):
+		with patch("frappe.enqueue"):
 			result = get(chart_name=chart_name, refresh=1)
+
+		with patch.object(frappe.db, "set_value", side_effect=deadlock_on_chart_write):
+			update_last_synced_on(chart_name, now_datetime())
 
 		self.assertTrue(result.get("labels"))
 		self.assertIsNone(frappe.db.get_value("Dashboard Chart", chart_name, "last_synced_on"))

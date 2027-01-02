@@ -7,7 +7,6 @@ import frappe
 from frappe.utils.data import cint, cstr, flt
 from frappe.utils.pdf import get_host_url
 from frappe.utils.print_utils import (
-	_print_format_doc_or_none,
 	convert_uom,
 	parse_float_and_unit,
 	resolve_pdf_generator,
@@ -92,8 +91,10 @@ class Browser:
 		self.create_browser_context()
 
 	def create_browser_context(self):
+		from frappe.utils.pdf_generator.page import get_browser_context_params
+
 		# create browser context
-		result, error = self.session.send("Target.createBrowserContext", {"disposeOnDetach": True})
+		result, error = self.session.send("Target.createBrowserContext", get_browser_context_params())
 		if error:
 			frappe.log_error(title="Error creating browser context:", message=f"{error}")
 		self.browser_context_id = result["browserContextId"]
@@ -151,6 +152,7 @@ class Browser:
 			"page_info_page",
 			"page_info_frompage",
 			"page_info_topage",
+			"visible-last-page",
 		]
 
 		# Loop through the classes to check
@@ -163,7 +165,6 @@ class Browser:
 	def prepare_header_footer(self):
 		# code is structured like this to improve performance by running commands in chrome as soon as possible.
 		soup = self.soup
-		options = self.options
 		self._add_page_number(soup)
 		# open header and footer pages
 		self._open_header_footer_pages()
@@ -194,9 +195,6 @@ class Browser:
 			if not self.header_height:
 				self.header_page.close()
 				self.header_page = None
-		if not self.header_page:
-			# bad implicit setting of margin #backwards-compatibility
-			options["margin-top"] = "15mm"
 
 		if self.footer_page:
 			self.footer_page.wait_for_set_content()
@@ -206,9 +204,6 @@ class Browser:
 			if not self.footer_height:
 				self.footer_page.close()
 				self.footer_page = None
-		if not self.footer_page:
-			# bad implicit setting of margin #backwards-compatibility
-			options["margin-bottom"] = "15mm"
 
 		# Remove instances of them from main content for render_template
 		for html_id in ["header-html", "footer-html"]:
@@ -223,7 +218,7 @@ class Browser:
 			return
 		if any(el.find(class_=["page", "topage"]) for el in soup.find_all(id=["header-html", "footer-html"])):
 			return
-		if not frappe.db.exists("Print Format", self.print_format):
+		if not frappe.db.exists("Print Format", self.print_format, cache=True):
 			return
 		print_format = frappe.get_cached_doc("Print Format", self.print_format)
 		position = (print_format.page_number or "").lower().replace(" ", "_")
@@ -277,6 +272,14 @@ class Browser:
 			for style in print_format_css
 			if style.name in attrs
 			and (style.name not in PAGE_MARGIN_SIDES or re.fullmatch(f"0|{PAGE_LENGTH}", style.value.strip()))
+			and (
+				style.name not in ("page-width", "page-height")
+				or re.fullmatch(PAGE_LENGTH, style.value.strip())
+			)
+			and (
+				style.name != "header-spacing"
+				or re.fullmatch(rf"{PAGE_LENGTH}|[+-]?(\d*\.)?\d+", style.value.strip())
+			)
 		}
 		self.options.update(options)
 		self._set_page_size_from_print_format()
@@ -285,7 +288,7 @@ class Browser:
 	def _set_page_size_from_print_format(self):
 		if any(self.options.get(key) for key in ("page-size", "page-width", "page-height")):
 			return
-		if not self.print_format or not frappe.db.exists("Print Format", self.print_format):
+		if not self.print_format or not frappe.db.exists("Print Format", self.print_format, cache=True):
 			return
 		paper_size = frappe.get_cached_value("Print Format", self.print_format, "paper_size")
 		if receipt_width := RECEIPT_WIDTHS.get(paper_size):
@@ -307,12 +310,13 @@ class Browser:
 		from frappe.printing.doctype.print_format.classic_converter import uses_beta_renderer
 		from frappe.www.printview import get_page_rule_margins
 
-		print_format = _print_format_doc_or_none(self.print_format)
+		if not self.print_format or not frappe.db.exists("Print Format", self.print_format, cache=True):
+			return {}
+		print_format = frappe.get_cached_doc("Print Format", self.print_format)
 		if (
-			not print_format
-			or not print_format.css
+			not print_format.css
 			or uses_beta_renderer(print_format)
-			or (print_format.pdf_generator or resolve_pdf_generator()) != "chrome"
+			or (print_format.pdf_generator or resolve_pdf_generator()) not in ("chrome", "PlutoPrint")
 		):
 			return {}
 		return get_page_rule_margins(print_format.css)
@@ -352,14 +356,6 @@ class Browser:
 			"generateOutline": options.get("generate-outline", False),
 		}
 
-		# bad implicit setting of margin #backwards-compatibility
-		if not self.is_print_designer:
-			if not options.get("margin-right"):
-				options["margin-right"] = "15mm"
-
-			if not options.get("margin-left"):
-				options["margin-left"] = "15mm"
-
 		if not options.get("page-height") or not options.get("page-width"):
 			if not (page_size := self.options.get("page-size")):
 				raise frappe.ValidationError("Page size is required")
@@ -386,6 +382,22 @@ class Browser:
 
 		updated_options["paperWidth"] = convert_uom(options["page-width"], "px", "in", only_number=True)
 
+		min_size = convert_uom(30, "mm", "px", only_number=True)
+		default_margin = "15mm" if options["page-height"] > min_size else "0mm"
+		if not self.header_page:
+			options.setdefault("margin-top", default_margin)
+		if not self.footer_page:
+			options.setdefault("margin-bottom", default_margin)
+
+		# bad implicit setting of margin #backwards-compatibility
+		if not self.is_print_designer:
+			side_margin = "15mm" if options["page-width"] > min_size else "0mm"
+			if not options.get("margin-right"):
+				options["margin-right"] = side_margin
+
+			if not options.get("margin-left"):
+				options["margin-left"] = side_margin
+
 		if options.get("margin-left"):
 			updated_options["marginLeft"] = convert_uom(
 				self._get_converted_num(options["margin-left"]), "px", "in", only_number=True
@@ -399,6 +411,12 @@ class Browser:
 		self.printable_width = 96 * (
 			updated_options["paperWidth"] - updated_options["marginLeft"] - updated_options["marginRight"]
 		)
+		if self.printable_width < 0:
+			frappe.throw(
+				frappe._(
+					"Margins leave no room for content on a {0}px wide page. Reduce them or use a larger page size."
+				).format(options.get("page-width"))
+			)
 		if self.header_page:
 			self.header_page.set_device_metrics(width=int(self.printable_width))
 			self.header_height = self.header_page.get_element_height()
@@ -409,9 +427,9 @@ class Browser:
 		# make copy of options to update them in header, body, footer.
 		self.body_page.options = updated_options.copy()
 		if self.header_page:
-			self.header_page.options = updated_options.copy()
+			self.header_page.options = {**updated_options, "pageRanges": ""}
 		if self.footer_page:
-			self.footer_page.options = updated_options.copy()
+			self.footer_page.options = {**updated_options, "pageRanges": ""}
 
 		margin_top = self._get_converted_num(options.get("margin-top", 0))
 		margin_bottom = self._get_converted_num(options.get("margin-bottom", 0))
@@ -425,7 +443,12 @@ class Browser:
 
 		if self.header_page:
 			header_with_top_margin = self.header_height + (0 if header_owns_top_margin else margin_top)
-			header_spacing = options.get("header-spacing", 0)
+			header_spacing = options.get("header-spacing") or 0
+			if header_spacing:
+				parsed = parse_float_and_unit(header_spacing, default_unit="mm")
+				header_spacing = (
+					convert_uom(parsed["value"], parsed["unit"], "px", only_number=True) if parsed else 0
+				)
 			header_with_spacing_top_margin = header_with_top_margin + header_spacing
 			self.header_page.options["paperHeight"] = (
 				convert_uom(header_with_spacing_top_margin, "px", "in", only_number=True)

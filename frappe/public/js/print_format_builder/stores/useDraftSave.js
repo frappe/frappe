@@ -129,7 +129,11 @@ export function useDraftSave({
 						.xcall("frappe.client.get", { doctype: "Letter Head", name: doc.name })
 						.then((fresh) => {
 							Object.assign(doc, fresh, sent);
-							return frappe.call("frappe.client.save", { doc });
+							return frappe.call({
+								method: "frappe.client.save",
+								args: { doc },
+								silent: true,
+							});
 						});
 				})
 				.then((r) => {
@@ -185,6 +189,7 @@ export function useDraftSave({
 		} catch {
 			// not a frappe error payload
 		}
+		if (r?.exception) return frappe.utils.escape_html(r.exception);
 		return r?.exc_type || xhr?.statusText || "";
 	}
 	function report_failure(
@@ -193,11 +198,6 @@ export function useDraftSave({
 	) {
 		last_error.value = server_message(xhr);
 		if (save_failed.value) return;
-		// a 500 already opened the framework's Server Error dialog
-		if (xhr?.status === 500) {
-			frappe.show_alert({ message, indicator: "red" });
-			return;
-		}
 		frappe.msgprint({
 			title: __("Autosave failed"),
 			indicator: "red",

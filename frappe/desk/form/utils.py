@@ -11,7 +11,8 @@ import frappe.desk.form.meta
 from frappe import _
 from frappe.core.doctype.file.utils import extract_images_from_html
 from frappe.desk.form.document_follow import _follow_document
-from frappe.query_builder.functions import IfNull
+from frappe.model import get_permitted_fields
+from frappe.query_builder.functions import Cast, IfNull
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.comment.comment import Comment
@@ -37,8 +38,6 @@ def add_comment(
 			"comment_type": "Comment",
 			"reference_doctype": reference_doctype,
 			"reference_name": reference_name,
-			"comment_email": frappe.session.user,
-			"comment_by": frappe.utils.get_fullname(),
 			"content": extract_images_from_html(reference_doc, content, is_private=True),
 		}
 	)
@@ -87,6 +86,10 @@ def get_next(
 	sort_order: str = "desc",
 	sort_field: str = "creation",
 ):
+	frappe.has_permission(doctype, "read", value, throw=True)
+	if sort_field not in get_permitted_fields(doctype, ignore_virtual=True):
+		frappe.throw(_("You cannot sort by {0}").format(sort_field), frappe.PermissionError)
+
 	prev = int(prev)
 	if not filters:
 		filters = []
@@ -95,7 +98,22 @@ def get_next(
 
 	table = frappe.qb.DocType(doctype)
 	name_column = table.name
-	current_sort_value = frappe.db.get_value(doctype, value, sort_field)
+	current_sort_column = table[sort_field]
+	sort_field_meta = frappe.get_meta(doctype).get_field(sort_field)
+	if (
+		frappe.db.db_type == "sqlite"
+		and sort_field_meta
+		and sort_field_meta.fieldtype
+		in (
+			"Date",
+			"Datetime",
+			"Time",
+		)
+	):
+		# SQLite's type converters can normalize a stored date-only value to a datetime.
+		# Compare against the original text so the current row does not sort before itself.
+		current_sort_column = Cast(current_sort_column, "text")
+	current_sort_value = frappe.db.get_value(doctype, value, current_sort_column)
 	fallback = _sort_field_fallback(doctype, sort_field)
 	if fallback is not None:
 		sort_column = IfNull(table[sort_field], fallback)

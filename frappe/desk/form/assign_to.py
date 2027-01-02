@@ -16,6 +16,7 @@ from frappe.desk.doctype.notification_log.notification_log import (
 	get_title_html,
 )
 from frappe.desk.form.document_follow import _follow_document
+from frappe.utils import get_user_display_id
 from frappe.utils.data import strip_html
 
 
@@ -123,7 +124,7 @@ def _add(args=None, *, ignore_permissions=False, validate_assignees=False):
 			if not frappe.has_permission(doc=doc, user=assign_to):
 				if frappe.get_system_settings("disable_document_sharing"):
 					msg = _("User {0} is not permitted to access this document.").format(
-						frappe.bold(assign_to)
+						frappe.bold(get_user_display_id(assign_to))
 					)
 					msg += "<br>" + _(
 						"As document sharing is disabled, please give them the required permissions before assigning."
@@ -245,16 +246,37 @@ def set_status(doctype, name, todo=None, assign_to=None, status="Cancelled", ign
 			todo = frappe.get_doc("ToDo", todo)
 			todo.status = status
 			todo.save(ignore_permissions=True)
+			assign_to = todo.allocated_to
 
 			notify_assignment(todo.assigned_by, todo.allocated_to, todo.reference_type, todo.reference_name)
 	except frappe.DoesNotExistError:
 		pass
 
-	# clear assigned_to if field exists
-	if frappe.get_meta(doctype).get_field("assigned_to") and status in ("Cancelled", "Closed"):
-		frappe.db.set_value(doctype, name, "assigned_to", None)
+	if status in ("Cancelled", "Closed"):
+		reassign_assigned_to(doctype, name, assign_to)
 
 	return get({"doctype": doctype, "name": name})
+
+
+def reassign_assigned_to(doctype, name, removed_user):
+	"""Move `assigned_to` from `removed_user` to the oldest open assignee, or clear it."""
+	if not frappe.get_meta(doctype).get_field("assigned_to"):
+		return
+	if not removed_user or frappe.db.get_value(doctype, name, "assigned_to") != removed_user:
+		return
+
+	next_assignee = frappe.db.get_value(
+		"ToDo",
+		{
+			"reference_type": doctype,
+			"reference_name": str(name),
+			"status": ("not in", ("Cancelled", "Closed")),
+			"allocated_to": ("is", "set"),
+		},
+		"allocated_to",
+		order_by="creation asc",
+	)
+	frappe.db.set_value(doctype, name, "assigned_to", next_assignee)
 
 
 def clear(doctype, name, ignore_permissions=False):
@@ -325,4 +347,4 @@ def notify_assignment(assigned_by, allocated_to, doc_type, doc_name, action="CLO
 
 
 def format_message_for_assign_to(users):
-	return "<br><br>" + "<br>".join(users)
+	return "<br><br>" + "<br>".join(get_user_display_id(user) for user in users)

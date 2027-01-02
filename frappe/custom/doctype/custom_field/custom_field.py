@@ -83,6 +83,7 @@ class CustomField(Document):
 			"Text",
 			"Text Editor",
 			"Time",
+			"Vue Component",
 		]
 		hidden: DF.Check
 		hide_border: DF.Check
@@ -91,6 +92,7 @@ class CustomField(Document):
 		ignore_user_permissions: DF.Check
 		ignore_xss_filter: DF.Check
 		in_global_search: DF.Check
+		in_import_template: DF.Check
 		in_list_view: DF.Check
 		in_preview: DF.Check
 		in_standard_filter: DF.Check
@@ -114,6 +116,7 @@ class CustomField(Document):
 		print_width: DF.Data | None
 		read_only: DF.Check
 		read_only_depends_on: DF.Code | None
+		remember_last_selected_value: DF.Check
 		report_hide: DF.Check
 		reqd: DF.Check
 		search_index: DF.Check
@@ -167,7 +170,7 @@ class CustomField(Document):
 
 	def validate(self):
 		# these imports have been added to avoid cyclical import, should fix in future
-		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts
+		from frappe.core.doctype.doctype.doctype import check_fieldname_conflicts, validate_decimal_length
 		from frappe.custom.doctype.customize_form.customize_form import CustomizeForm
 
 		# don't always get meta to improve performance
@@ -184,7 +187,7 @@ class CustomField(Document):
 				)
 
 			if self.insert_after == "append":
-				self.insert_after = fieldnames[-1]
+				self.insert_after = fieldnames[-1] if fieldnames else None
 
 			if self.insert_after and self.insert_after in fieldnames:
 				self.idx = fieldnames.index(self.insert_after) + 1
@@ -208,6 +211,7 @@ class CustomField(Document):
 			self.translatable = 0
 
 		check_fieldname_conflicts(self)
+		validate_decimal_length(self, self.get_doc_before_save())
 
 	def on_update(self):
 		# validate field

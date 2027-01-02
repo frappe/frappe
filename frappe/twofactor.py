@@ -3,6 +3,7 @@
 import os
 from base64 import b32encode, b64encode
 from io import BytesIO
+from urllib.parse import urlencode
 
 import pyotp
 
@@ -10,15 +11,20 @@ import frappe
 import frappe.defaults
 from frappe import _
 from frappe.permissions import ALL_USER_ROLE
-from frappe.utils import cint, get_datetime, get_url, time_diff_in_seconds
+from frappe.sessions import clear_sessions
+from frappe.utils import cint, get_datetime, get_url, get_user_display_id, time_diff_in_seconds
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
 
 PARENT_FOR_DEFAULTS = "__2fa"
+LOGIN_LINK_2FA_COOKIE = "login_link_2fa"
 
 
 def get_default(key):
-	return frappe.db.get_default(key, parent=PARENT_FOR_DEFAULTS)
+	# A request with an older snapshot can repopulate the cache even after a reset commits.
+	return frappe.db.get_value(
+		"DefaultValue", {"parent": PARENT_FOR_DEFAULTS, "defkey": key}, "defvalue", order_by="creation asc"
+	)
 
 
 def set_default(key, value):
@@ -48,14 +54,10 @@ def two_factor_is_enabled(user=None):
 		bypass_two_factor_auth = cint(frappe.get_system_settings("bypass_2fa_for_retricted_ip_users"))
 		if bypass_two_factor_auth and user:
 			user_doc = frappe.get_doc("User", user)
-			restrict_ip_list = (
-				user_doc.get_restricted_ip_list()
-			)  # can be None or one or more than one ip address
-			if restrict_ip_list and frappe.local.request_ip:
-				for ip in restrict_ip_list:
-					if frappe.local.request_ip.startswith(ip):
-						enabled = False
-						break
+			if user_doc.get_restricted_ip_list() and user_doc.is_ip_in_restricted_networks(
+				frappe.local.request_ip
+			):
+				enabled = False
 
 	if not user or not enabled:
 		return enabled
@@ -81,19 +83,105 @@ def authenticate_for_2factor(user):
 	"""Authenticate two factor for enabled user before login."""
 	if frappe.form_dict.get("otp"):
 		return
-	otp_secret = get_otpsecret_for_(user)
-	token = int(pyotp.TOTP(otp_secret).now())
-	tmp_id = frappe.generate_hash(length=8)
-	cache_2fa_data(user, token, otp_secret, tmp_id)
-	verification_obj = get_verification_obj(user, token, otp_secret)
-	# Save data in local
+	tmp_id, verification_obj = start_2fa(user)
 	frappe.local.response["verification"] = verification_obj
 	frappe.local.response["tmp_id"] = tmp_id
 
 
-def cache_2fa_data(user, token, otp_secret, tmp_id):
+def start_2fa(user, from_login_link=False):
+	"""Send the verification code and cache what the next login request checks it against.
+
+	Return the `tmp_id` and the verification details for the login page.
+	With `from_login_link`, the user proved who they are with a login link instead of a password."""
+	otp_secret = get_otpsecret_for_(user)
+	token = int(pyotp.TOTP(otp_secret).now())
+	tmp_id = frappe.generate_hash(length=8)
+	expiry = cache_2fa_data(user, token, otp_secret, tmp_id, from_login_link)
+	verification_obj = get_verification_obj(user, token, otp_secret)
+	if from_login_link:
+		frappe.cache.set_value(f"{tmp_id}_verification", verification_obj, expires_in_sec=expiry)
+	return tmp_id, verification_obj
+
+
+def ask_for_2fa_after_email_login(user: str, redirect_to: str | None) -> bool:
+	"""Send a user who logs in from an emailed link or key to the 2FA step on `/login`.
+
+	Return False when no step is needed: 2FA is off for the user, or its code would go to the same inbox."""
+	from frappe.auth import get_login_attempt_tracker
+
+	if not should_run_2fa(user) or get_verification_method() == "Email":
+		return False
+
+	try:
+		get_login_attempt_tracker(user)
+	except frappe.SecurityException as e:
+		frappe.clear_messages()
+		frappe.respond_as_web_page(_("Account Locked"), str(e), http_status_code=429, indicator_color="red")
+		return True
+
+	tmp_id, _verification = start_2fa(user, from_login_link=True)
+	# A GET would roll back the new OTP secret and the queued email.
+	frappe.local.flags.commit = True
+	# The cookie must outlive the cached step so we can report expiry.
+	frappe.local.cookie_manager.set_cookie(LOGIN_LINK_2FA_COOKIE, tmp_id, httponly=True, samesite="Lax")
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = "/login" + (
+		f"?{urlencode({'redirect-to': redirect_to})}" if redirect_to else ""
+	)
+	return True
+
+
+def is_login_link_2fa(tmp_id):
+	return bool(tmp_id and frappe.cache.get_value(f"{tmp_id}_login_link", use_local_cache=False))
+
+
+def get_login_link_verification(tmp_id):
+	if is_login_link_2fa(tmp_id):
+		return frappe.cache.get_value(f"{tmp_id}_verification", use_local_cache=False)
+
+
+def get_login_link_tmp_id():
+	"""The `tmp_id` of a login link waiting for its code, kept in an HttpOnly cookie.
+
+	A request that sends its own `usr` or `tmp_id` is a password login and never takes this path."""
+	if frappe.form_dict.get("usr") or frappe.form_dict.get("tmp_id"):
+		return None
+	tmp_id = frappe.request.cookies.get(LOGIN_LINK_2FA_COOKIE)
+	if tmp_id and not is_login_link_2fa(tmp_id):
+		frappe.throw(
+			_("This login link has expired. Ask for a new one."),
+			frappe.AuthenticationError,
+			title=_("Login Link Expired"),
+		)
+	return tmp_id
+
+
+def end_login_link_2fa(tmp_id):
+	clear_2fa_data(tmp_id)
+	frappe.local.cookie_manager.delete_cookie(LOGIN_LINK_2FA_COOKIE)
+
+
+def clear_2fa_data(tmp_id):
+	frappe.cache.delete_value(
+		[
+			f"{tmp_id}{key}"
+			for key in (
+				"_token",
+				"_user",
+				"_usr",
+				"_pwd",
+				"_otp_secret",
+				"_login_link",
+				"_verification",
+			)
+		]
+	)
+
+
+def cache_2fa_data(user, token, otp_secret, tmp_id, from_login_link=False):
 	"""Cache and set expiry for data."""
-	pwd = frappe.form_dict.get("pwd")
+	usr = user if from_login_link else frappe.form_dict.get("usr")
+	pwd = None if from_login_link else frappe.form_dict.get("pwd")
 	verification_method = get_verification_method()
 
 	# set increased expiry time for SMS and Email
@@ -102,8 +190,12 @@ def cache_2fa_data(user, token, otp_secret, tmp_id):
 		frappe.cache.set_value(tmp_id + "_token", token, expires_in_sec=expiry_time)
 	else:
 		expiry_time = frappe.flags.otp_expiry or 180
-	for k, v in {"_usr": user, "_pwd": pwd, "_otp_secret": otp_secret}.items():
+	cached = {"_user": user, "_usr": usr, "_pwd": pwd, "_otp_secret": otp_secret}
+	if from_login_link:
+		cached["_login_link"] = 1
+	for k, v in cached.items():
 		frappe.cache.set_value(f"{tmp_id}{k}", v, expires_in_sec=expiry_time)
+	return expiry_time
 
 
 def two_factor_is_enabled_for_(user):
@@ -125,13 +217,29 @@ def two_factor_is_enabled_for_(user):
 
 
 def get_otpsecret_for_(user):
-	"""Set OTP Secret for user even if not set."""
-	if otp_secret := get_default(user + "_otpsecret"):
+	"""Return the user's existing secret or create it once on first login."""
+	key = user + "_otpsecret"
+	if otp_secret := get_default(key):
+		return decrypt(otp_secret, key=f"{user}.otpsecret")
+
+	frappe.db.commit()  # Discard the snapshot from before a concurrent setup.  # nosemgrep
+	# Lock the user first, since there may be no default to lock yet.
+	frappe.db.get_value("User", user, for_update=True)
+	otp_secret = frappe.db.get_value(
+		"DefaultValue",
+		{"parent": PARENT_FOR_DEFAULTS, "defkey": key},
+		"defvalue",
+		order_by="creation asc",
+		for_update=True,
+	)
+	if otp_secret:
+		frappe.db.commit()  # Release the user lock before sending the code.  # nosemgrep
+		frappe.defaults.clear_defaults_cache(PARENT_FOR_DEFAULTS)
 		return decrypt(otp_secret, key=f"{user}.otpsecret")
 
 	otp_secret = b32encode(os.urandom(10)).decode("utf-8")
-	set_default(user + "_otpsecret", encrypt(otp_secret))
-	frappe.db.commit()
+	set_default(key, encrypt(otp_secret))
+	frappe.db.commit()  # Save the secret and release the lock before sending the code.  # nosemgrep
 
 	return otp_secret
 
@@ -154,15 +262,21 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 		tmp_id = frappe.form_dict.get("tmp_id")
 	hotp_token = frappe.cache.get_value(tmp_id + "_token", use_local_cache=False)
 	otp_secret = frappe.cache.get_value(tmp_id + "_otp_secret", use_local_cache=False)
-	if not otp_secret:
-		raise ExpiredLoginException(_("Login session expired, refresh page to retry"))
+	pending_user = frappe.cache.get_value(tmp_id + "_user", use_local_cache=False)
+	if not otp_secret or not pending_user:
+		if is_login_link_2fa(tmp_id):
+			clear_2fa_data(tmp_id)
+		frappe.throw(_("Login session expired, refresh page to retry"), ExpiredLoginException)
 
 	tracker = get_login_attempt_tracker(login_manager.user)
+	if pending_user != login_manager.user:
+		tracker.add_failure_attempt()
+		login_manager.fail(_("Incorrect Verification code"), login_manager.user)
 
 	hotp = pyotp.HOTP(otp_secret)
 	if hotp_token is not None:
 		if hotp.verify(otp, int(hotp_token)):
-			frappe.cache.delete_value(tmp_id + "_token")
+			clear_2fa_data(tmp_id)
 			tracker.add_success_attempt()
 			return True
 		else:
@@ -171,15 +285,27 @@ def confirm_otp_token(login_manager, otp=None, tmp_id=None):
 
 	totp = pyotp.TOTP(otp_secret)
 	if totp.verify(otp):
+		if not claim_totp_code(login_manager.user, otp):
+			tracker.add_failure_attempt()
+			login_manager.fail(_("This code was used already. Wait for the next code."), login_manager.user)
 		# show qr code only once
 		if not get_default(login_manager.user + "_otplogin"):
 			set_default(login_manager.user + "_otplogin", 1)
 			delete_qrimage(login_manager.user)
 		tracker.add_success_attempt()
+		clear_2fa_data(tmp_id)
 		return True
 	else:
 		tracker.add_failure_attempt()
 		login_manager.fail(_("Incorrect Verification code"), login_manager.user)
+
+
+def claim_totp_code(user: str, otp: str) -> bool:
+	"""Mark the code as used, so that it logs in only once. Return False if it was used already.
+
+	Keep the mark for two 30-second steps."""
+	key = frappe.cache.make_key(f"2fa_used_totp:{user}:{otp}")
+	return bool(frappe.cache.set(key, 1, ex=60, nx=True))  # nosemgrep: frappe-cache-breaks-multitenancy
 
 
 def get_verification_obj(user, token, otp_secret):
@@ -230,7 +356,7 @@ def process_2fa_for_email(user, token, otp_secret, otp_issuer, method="Email"):
 	prompt = ""
 	if method == "OTP App" and not get_default(user + "_otplogin"):
 		"""Sending one-time email for OTP App"""
-		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(user, issuer_name=otp_issuer)
+		totp_uri = pyotp.TOTP(otp_secret).provisioning_uri(get_user_display_id(user), issuer_name=otp_issuer)
 		qrcode_link = get_link_for_qrcode(user, totp_uri)
 		message = get_email_body_for_qr_code({"qrcode_link": qrcode_link})
 		subject = get_email_subject_for_qr_code({"qrcode_link": qrcode_link})
@@ -286,7 +412,7 @@ def get_link_for_qrcode(user, totp_uri):
 	lifespan = int(frappe.get_system_settings("lifespan_qrcode_image")) or 240
 	frappe.cache.set_value(key_uri, totp_uri, expires_in_sec=lifespan)
 	frappe.cache.set_value(key_user, user, expires_in_sec=lifespan)
-	return get_url(f"/qrcode?k={key}")
+	return get_url(f"/qrcode?k={key}", allow_header_override=False)
 
 
 def send_token_via_sms(otpsecret, token=None, phone_no=None):
@@ -443,6 +569,9 @@ def reset_otp_secret(user: str):
 
 	clear_default(user + "_otplogin")
 	clear_default(user + "_otpsecret")
+
+	if settings.logout_on_password_reset:
+		clear_sessions(user=user, keep_current=(frappe.session.user == user), force=True)
 
 	email_args = {
 		"recipients": user_email,

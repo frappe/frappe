@@ -85,6 +85,7 @@ login.bind_events = function () {
 		var args = {};
 		args.cmd = "frappe.www.login.send_login_link";
 		args.email = ($("#login_with_email_link_email").val() || "").trim();
+		args.redirect_to = frappe.utils.sanitise_redirect(frappe.utils.get_url_arg("redirect-to"));
 		if (!args.email || !validate_email(args.email)) {
 			login.show_field_error("login_with_email_link_email", {{ _("Invalid Email.") | tojson }});
 			return false;
@@ -366,15 +367,10 @@ login.login_handlers = (function () {
 			if (data.verification && data.message != 'Logged In') {
 				login.set_status({{ _("Success") | tojson }}, 'green');
 
-				document.cookie = "tmp_id=" + data.tmp_id;
-
-				if (data.verification.method == 'OTP App') {
-					continue_otp_app(data.verification.setup, data.verification.qrcode);
-				} else if (data.verification.method == 'SMS') {
-					continue_sms(data.verification.setup, data.verification.prompt);
-				} else if (data.verification.method == 'Email') {
-					continue_email(data.verification.setup, data.verification.prompt);
+				if (data.tmp_id) {
+					document.cookie = "tmp_id=" + data.tmp_id;
 				}
+				show_verification(data.verification);
 			}
 		},
 		401: get_error_handler({{ _("Invalid credentials, try again.") | tojson }}),
@@ -386,6 +382,16 @@ login.login_handlers = (function () {
 	return login_handlers;
 })();
 
+const show_verification = function (verification) {
+	if (verification.method == 'OTP App') {
+		continue_otp_app(verification.setup, verification.qrcode);
+	} else if (verification.method == 'SMS') {
+		continue_sms(verification.setup, verification.prompt);
+	} else if (verification.method == 'Email') {
+		continue_email(verification.setup, verification.prompt);
+	}
+}
+
 frappe.ready(function () {
 
 	login.bind_events();
@@ -394,6 +400,10 @@ frappe.ready(function () {
 	}
 
 	$(".form-signup, .form-forgot, .form-login-with-email-link").removeClass("hide");
+	{% if login_link_verification %}
+	login.from_login_link = true;
+	show_verification({{ login_link_verification | tojson }});
+	{% endif %}
 	$(document).trigger('login_rendered');
 });
 
@@ -402,8 +412,10 @@ var verify_token = function (event) {
 		eventx.preventDefault();
 		var args = {};
 		args.cmd = "login";
-		args.otp = $("#login_token").val();
-		args.tmp_id = frappe.get_cookie('tmp_id');
+		args.otp = $("#login_token").val().replace(/\s/g, "");
+		if (!login.from_login_link) {
+			args.tmp_id = frappe.get_cookie('tmp_id');
+		}
 		if (!args.otp) {
 			{# striptags is used to remove newlines, e is used for escaping #}
 			frappe.msgprint("{{ _('Login token required') | striptags | e }}");
@@ -423,7 +435,7 @@ var request_otp = function (r) {
 					<span class="indicator blue" data-text="Verification">{{ _("Verification") | e }}</span>
 				</div>
 				<div id="otp_div"></div>
-				<input type="text" id="login_token" autocomplete="off" class="form-control" placeholder="{{ _("Verification Code") | e }}" required="">
+				<input type="text" id="login_token" autocomplete="one-time-code" inputmode="numeric" class="form-control" placeholder="{{ _("Verification Code") | e }}" required="">
 				<button class="es-button w-full mt-3" data-variant="solid" id="verify_token">{{ _("Verify") | e }}</button>
 			</form>
 		</div>`

@@ -13,6 +13,7 @@
 			<Switch v-model="empty" label="Empty" />
 			<Switch v-model="paginated" label="Pagination" />
 			<Switch v-model="withSlots" label="Slots" />
+			<Switch v-model="hideSubject" label="Hide subject" />
 		</div>
 
 		<div class="rounded-6 border border-outline-gray-2 p-4">
@@ -23,7 +24,7 @@
 			>
 				<!-- reuse the built-in email/comment rows, adding an #actions region -->
 				<template #item-email="{ activity }">
-					<EmailItem :email="activity">
+					<EmailItem :email="activity" :hide-subject="hideSubject">
 						<template v-if="withSlots" #actions>
 							<Button variant="ghost" @click="log('reply', activity.data.name)">
 								<template #icon
@@ -73,6 +74,7 @@ const loading = ref(false);
 const empty = ref(false);
 const paginated = ref(false);
 const withSlots = ref(true);
+const hideSubject = ref(false);
 
 const person = (fullname: string, email?: string) => ({ fullname, email, image: "" });
 
@@ -147,6 +149,28 @@ const fixtures: Array<Activity | CustomActivity> = [
 			fileUrl: "/files/screenshot.png",
 			isPrivate: false,
 		},
+	},
+	// one author's rows fold into "added tags Urgent, VIP & removed tag Billing"
+	{
+		type: "tag_log",
+		key: "tag_log:T1",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T1", action: "added", tag: "Urgent" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T2",
+		timestamp: "2026-06-28 11:20:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T2", action: "added", tag: "VIP" },
+	},
+	{
+		type: "tag_log",
+		key: "tag_log:T3",
+		timestamp: "2026-06-28 11:25:00",
+		author: person("Priya Nair", "priya@example.com"),
+		data: { name: "T3", action: "removed", tag: "Billing" },
 	},
 	{
 		type: "log",

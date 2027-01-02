@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "TableMultiSelectProps": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "doctype": {
+          "type": "string"
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "panel": {
+          "type": "boolean"
+        },
+        "creatable": {
+          "type": "boolean"
+        },
+        "titles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "doctype"
+      ],
+      "additionalProperties": false
+    },
+    "TableMultiSelectSlots": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "object"
+        },
+        "description": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

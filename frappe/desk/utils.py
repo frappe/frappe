@@ -43,6 +43,12 @@ def is_item_allowed(name, item_type, ctx):
 	"""
 	item_type = item_type.lower()
 
+	if item_type in ("help", "url"):
+		return True
+
+	if not name:
+		return False
+
 	# Asked of everyone, Administrator included, because it is not only a permission question: a
 	# row can name a workspace that no longer exists, and `allowed_workspaces` is the list of pages
 	# there are. A row naming a deleted page used to render for Administrator as a link to nothing.
@@ -74,8 +80,6 @@ def is_item_allowed(name, item_type, ctx):
 		return not frappe.db.get_value("Report", name, "disabled", cache=True) and name in ctx.allowed_reports
 	if item_type == "dashboard":
 		return name in (ctx.allowed_dashboards or [])
-	if item_type in ("help", "url"):
-		return True
 
 	return False
 
@@ -148,6 +152,7 @@ def send_report_email(
 			"folder": EXPORTED_REPORT_FOLDER_PATH,
 		}
 	)
+	_file.flags.skip_file_size_check = True
 	_file.save(ignore_permissions=True)
 
 	file_url = frappe.utils.get_url(_file.get_url())

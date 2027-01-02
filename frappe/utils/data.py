@@ -185,19 +185,19 @@ def get_datetime(
 		return parser.parse(datetime_str)
 
 
-def get_timedelta(time: str | datetime.timedelta | None = None) -> datetime.timedelta | None:
-	"""Return `datetime.timedelta` object from string value of a valid time format.
+def get_timedelta(time: str | datetime.time | datetime.timedelta | None = None) -> datetime.timedelta | None:
+	"""Return `datetime.timedelta` object from a time value.
 
 	Return None if `time` is not a valid format.
 
 	Args:
-	        time (str | datetime.timedelta): A valid time representation. This string is parsed
+	        time (str | datetime.time | datetime.timedelta): A valid time representation. Strings are parsed
 	        using `dateutil.parser.parse`. Examples of valid inputs are:
 	        '0:0:0', '17:21:00', '2012-01-19 17:21:00'. Checkout
 	        https://dateutil.readthedocs.io/en/stable/parser.html#dateutil.parser.parse
 
 	Return:
-	        datetime.timedelta: Timedelta object equivalent of the passed `time` string
+	        datetime.timedelta: Timedelta object equivalent of the passed `time` value
 	"""
 	if isinstance(time, datetime.timedelta):
 		return time
@@ -206,7 +206,7 @@ def get_timedelta(time: str | datetime.timedelta | None = None) -> datetime.time
 
 	try:
 		try:
-			t = parser.parse(time)
+			t = time if isinstance(time, datetime.time) else parser.parse(time)
 		except ParserError as e:
 			if "day" in e.args[1] or "hour must be in" in e.args[0]:
 				return parse_timedelta(time)
@@ -1572,7 +1572,7 @@ def money_in_words(
 		in_million = False
 
 	def fraction_in_words() -> str:
-		return in_words(float(f"0.{fraction}") * fraction_units, in_million).title()
+		return in_words(Decimal(f"0.{fraction}") * fraction_units, in_million).title()
 
 	# 0.00
 	if main == "0" and fraction in ["0", "00", "000"]:
@@ -1616,6 +1616,8 @@ def in_words(integer: int, in_million=True) -> str:
 		ret = num2words(integer, lang="en")
 	except OverflowError:
 		ret = num2words(integer, lang="en")
+	if locale and locale.startswith("es"):
+		ret = re.sub(r"\b(veinti)?uno(?= mil| bill)", lambda m: "veintiún" if m.group(1) else "un", ret)
 	return ret.replace("-", " ")
 
 
@@ -1702,20 +1704,21 @@ def get_image_thumbnail_uri(url: str, max_dim: int = 400, quality: int = 80) -> 
 
 	try:
 		if url.startswith("/"):
-			path = None
-			for prefix in ("public", "private"):
-				candidate = frappe.get_site_path(prefix, url.lstrip("/"))
-				if os.path.exists(candidate):
-					path = candidate
-					break
-			if not path:
+			base = os.path.realpath(frappe.get_site_path("public"))
+			path = os.path.realpath(os.path.join(base, url.lstrip("/")))
+			if os.path.commonpath((base, path)) != base or not os.path.isfile(path):
 				return url
 			with open(path, "rb") as f:
 				content = f.read()
 		else:
-			import requests
+			from requests.adapters import Retry
 
-			r = requests.get(url, timeout=5, stream=True, allow_redirects=False)
+			from frappe.utils.safe_exec import get_safe_request_session
+
+			session = get_safe_request_session()
+			for adapter in session.adapters.values():
+				adapter.max_retries = Retry(total=0, read=False)
+			r = session.get(url, timeout=5, stream=True, allow_redirects=False)
 			r.raise_for_status()
 			chunks, total = [], 0
 			for chunk in r.iter_content(8192):
@@ -2259,14 +2262,16 @@ def filter_operator_timespan(value: str, pattern: str) -> bool:
 
 
 def convert_type_for_between_filters(value: DateTimeLikeObject, set_time: datetime.time) -> datetime.datetime:
-	"""Expand a date-only bound to a datetime using set_time; leave datetimes as-is."""
+	"""Expand a date-only bound to a datetime using set_time; return datetimes as naive system time."""
 	if isinstance(value, str):
-		if " " in value.strip():
+		if " " in value.strip() or re.search(r"\d[Tt]\d", value):
 			value = get_datetime(value)
 		else:
 			value = getdate(value)
 
 	if isinstance(value, datetime.datetime):
+		if value.tzinfo:
+			value = convert_utc_to_system_timezone(value).replace(tzinfo=None)
 		return value
 	elif isinstance(value, datetime.date):
 		return datetime.datetime.combine(value, set_time)
@@ -2308,10 +2313,18 @@ operator_map = {
 
 def evaluate_filters(doc: "Mapping", filters: FilterSignature):
 	"""Return True if doc matches filters."""
+	from frappe.database.query import get_nested_set_hierarchy_result
+	from frappe.database.utils import NestedSetHierarchy
+
 	if not isinstance(filters, Filters):
 		filters = Filters(filters, doctype=doc.get("doctype"))
 	for d in filters:
 		f = get_filter(None, d)
+		if f.operator.lower() in NestedSetHierarchy:
+			hierarchy = f.operator.lower()
+			df = frappe.get_meta(f.doctype).get_field(f.fieldname)
+			f.value = get_nested_set_hierarchy_result(df.options if df else f.doctype, f.value, hierarchy)
+			f.operator = "not in" if hierarchy in ("not ancestors of", "not descendants of") else "in"
 		if not compare(doc.get(f.fieldname), f.operator, f.value, f.fieldtype):
 			return False
 
@@ -2350,6 +2363,7 @@ def compare(val1: Any, condition: str, val2: Any, fieldtype: str | None = None) 
 			if val1 is not None:
 				val1 = cast(fieldtype, val1)
 			if fieldtype == "Datetime":
+				val1 = convert_type_for_between_filters(val1, set_time=datetime.time())
 				val2 = [
 					convert_type_for_between_filters(val2[0], set_time=datetime.time()),
 					convert_type_for_between_filters(val2[1], set_time=datetime.time(23, 59, 59, 999999)),
@@ -2526,7 +2540,7 @@ def expand_relative_urls(html: str) -> str:
 	        returns '<a href="https://frappe.io/files/abc.jpeg">View Image</a>'.
 	"""
 	# expand relative urls
-	url = get_url()
+	url = get_url(allow_header_override=False)
 	if url.endswith("/"):
 		url = url[:-1]
 
@@ -2650,6 +2664,11 @@ def sha256_hash(input: str | bytes) -> str:
 	return hashlib.sha256(input).hexdigest()
 
 
+def is_sha256_hash(value: str) -> bool:
+	"""Return True if `value` has the shape of a sha256 hexdigest."""
+	return len(value) == 64 and all(character in "0123456789abcdef" for character in value.lower())
+
+
 def dict_with_keys(dict, keys):
 	"""Return a new dict with a subset of keys."""
 	out = {}
@@ -2665,6 +2684,8 @@ def guess_date_format(date_string: str) -> str:
 		r"%d/%b/%Y",
 		r"%d %b %Y",
 		r"%d %B %Y",
+		r"%d %b %y",
+		r"%d %B %y",
 		r"%d-%b-%Y",
 		r"%d-%b-%y",
 		r"%d-%m-%Y",

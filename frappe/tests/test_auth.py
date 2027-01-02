@@ -1,22 +1,26 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 import datetime
+import inspect
 import time
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock, patch
 
 import requests
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 import frappe
-from frappe.auth import CookieManager, LoginAttemptTracker, validate_auth
-from frappe.core.doctype.user.user import generate_keys
+from frappe.auth import CookieManager, LoginAttemptTracker, validate_auth, validate_ip_address
+from frappe.core.doctype.user.user import User, generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
-from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds
+from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase
-from frappe.utils import get_datetime, get_site_url, now
-from frappe.utils.data import add_to_date
-from frappe.www.login import _generate_temporary_login_link
+from frappe.tests.utils.test_capabilities import TestService, requires_test_service
+from frappe.utils import get_datetime, get_site_url, get_url, now
+from frappe.utils.data import add_to_date, sha256_hash
+from frappe.www.login import _generate_temporary_login_link, _send_login_link, send_login_link
 
 
 def add_user(email, password, username=None, mobile_no=None):
@@ -28,6 +32,14 @@ def add_user(email, password, username=None, mobile_no=None):
 	user.simultaneous_sessions = 1
 	user.add_roles("System Manager")
 	frappe.db.commit()
+
+
+def init_request_user(site, sites_path):
+	frappe.init(site, sites_path=sites_path, force=True, is_request=True)
+	try:
+		return frappe.session.user
+	finally:
+		frappe.destroy()
 
 
 class TestAuth(IntegrationTestCase):
@@ -62,6 +74,46 @@ class TestAuth(IntegrationTestCase):
 		frappe.clear_cache()
 		frappe.db.commit()
 
+	def test_request_init_on_cold_module_map_keeps_guest(self):
+		frappe.client_cache.delete_value("installed_app_modules")
+		with ThreadPoolExecutor(max_workers=1) as executor:
+			user = executor.submit(init_request_user, frappe.local.site, frappe.local.sites_path).result()
+		self.assertEqual(user, "Guest")
+
+	def test_validate_ip_address_without_a_request(self):
+		with (
+			patch.object(frappe.local, "request", None, create=True),
+			patch(
+				"frappe.auth.frappe.get_cached_doc",
+				return_value=Mock(get_restricted_ip_list=lambda: []),
+			),
+		):
+			self.assertIsNone(validate_ip_address("Administrator"))
+
+	def test_session_without_a_request_uses_guest_sid(self):
+		original_session = frappe.local.session
+		self.addCleanup(setattr, frappe.local, "session", original_session)
+
+		with patch.object(frappe.local, "request", None, create=True):
+			self.assertEqual(Session(user="").sid, "Guest")
+
+	def test_cookie_manager_without_a_request_uses_non_secure_cookie(self):
+		with patch.object(frappe.local, "request", None, create=True):
+			cookies = CookieManager()
+			cookies.set_cookie("sid", "test")
+			self.assertFalse(cookies.cookies["sid"]["secure"])
+
+	def test_login_rejects_a_user_name_that_is_not_text(self):
+		from frappe.auth import LoginManager
+
+		self.addCleanup(frappe.form_dict.clear)
+		frappe.local.response = frappe._dict()
+		frappe.form_dict.update({"usr": ["like", "%"], "pwd": "wrong_pwd_012"})
+		with self.assertRaises(frappe.AuthenticationError):
+			LoginManager.__new__(LoginManager).authenticate()
+		self.assertEqual(frappe.local.response.get("message"), "Invalid login credentials")
+
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
 		self.set_system_settings("allow_login_using_user_name", 0)
@@ -74,6 +126,7 @@ class TestAuth(IntegrationTestCase):
 		with self.assertRaises(AuthError):
 			FrappeClient(self.HOST_NAME, self.test_user_name, self.test_user_password)
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_only_email(self):
 		self.set_system_settings("allow_login_using_mobile_number", 0)
 		self.set_system_settings("allow_login_using_user_name", 0)
@@ -89,6 +142,19 @@ class TestAuth(IntegrationTestCase):
 		# Login by email should work
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
 
+	def test_email_login_ignores_case_and_spaces(self):
+		user = User.find_by_credentials(f" {self.test_user_email.upper()} ", self.test_user_password)
+		self.assertEqual(user.name, self.test_user_email)
+		self.assertTrue(user.is_authenticated)
+
+	def test_administrator_logs_in_by_name_not_email(self):
+		user = User.find_by_credentials("administrator", "", validate_password=False)
+		self.assertEqual(user.name, "Administrator")
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertIsNone(User.find_by_credentials(admin_email, "", validate_password=False))
+
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_username(self):
 		self.set_system_settings("allow_login_using_mobile_number", 0)
 		self.set_system_settings("allow_login_using_user_name", 1)
@@ -101,6 +167,7 @@ class TestAuth(IntegrationTestCase):
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
 		FrappeClient(self.HOST_NAME, self.test_user_name, self.test_user_password)
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_allow_login_using_username_and_mobile(self):
 		self.set_system_settings("allow_login_using_mobile_number", 1)
 		self.set_system_settings("allow_login_using_user_name", 1)
@@ -110,6 +177,7 @@ class TestAuth(IntegrationTestCase):
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
 		FrappeClient(self.HOST_NAME, self.test_user_name, self.test_user_password)
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_deny_multiple_login(self):
 		self.set_system_settings("deny_multiple_sessions", 1)
 		self.addCleanup(self.set_system_settings, "deny_multiple_sessions", 0)
@@ -129,6 +197,7 @@ class TestAuth(IntegrationTestCase):
 			second_login.get_list("ToDo")
 		third_login.get_list("ToDo")
 
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_disable_user_pass_login(self):
 		FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password).get_list("ToDo")
 		self.set_system_settings("disable_user_pass_login", 1)
@@ -194,6 +263,72 @@ class TestAuth(IntegrationTestCase):
 		self.assertNotEqual(frappe.local.response.get("message"), "Password Reset")
 		self.assertNotIn("redirect_to", frappe.local.response)
 
+	def test_login_lands_on_default_app(self):
+		from frappe.auth import LoginManager
+		from frappe.hooks import app_home
+		from frappe.utils import set_request
+
+		def home_page_after_login():
+			frappe.cache.hdel("home_page", self.test_user_email)
+			set_request(method="POST", path="/api/method/login")
+			frappe.form_dict.usr = self.test_user_email
+			frappe.form_dict.pwd = self.test_user_password
+			frappe.local.response = frappe._dict()
+			frappe.local.request_ip = "127.0.0.68"
+			frappe.local.cookie_manager = CookieManager()
+			frappe.local.login_manager = LoginManager()
+			return frappe.local.response.home_page
+
+		self.addCleanup(frappe.form_dict.clear)
+		self.addCleanup(self.set_system_settings, "default_app", "")
+		for doctype, field in (("Website Settings", "home_page"), ("Portal Settings", "default_portal_home")):
+			self.addCleanup(
+				frappe.db.set_single_value, doctype, field, frappe.db.get_single_value(doctype, field)
+			)
+		self.addCleanup(frappe.db.set_value, "Role", "System Manager", "home_page", None)
+		self.addCleanup(frappe.db.set_value, "User", self.test_user_email, "default_workspace", None)
+
+		# only frappe is installed in CI, and the apps screen leaves it out
+		with patch("frappe.apps.get_apps", return_value=[{"name": "test_app", "route": "/desk/test-app"}]):
+			self.assertEqual(home_page_after_login(), "desk")
+
+			self.set_system_settings("default_app", "frappe")
+			self.assertEqual(home_page_after_login(), app_home)
+
+			frappe.db.set_single_value("Website Settings", "home_page", "about")
+			self.assertEqual(home_page_after_login(), app_home)
+
+			frappe.db.set_single_value("Portal Settings", "default_portal_home", "/contact")
+			self.assertEqual(home_page_after_login(), app_home)
+
+			frappe.db.set_value("User", self.test_user_email, "default_workspace", "Users")
+			self.assertEqual(home_page_after_login(), "/desk/users")
+
+			frappe.db.set_value("User", self.test_user_email, "default_workspace", None)
+			frappe.db.set_single_value("Portal Settings", "default_portal_home", None)
+			with self.patch_hooks({"role_home_page": {"System Manager": ["orders"]}}):
+				self.assertEqual(home_page_after_login(), "orders")
+
+			frappe.db.set_value("Role", "System Manager", "home_page", "todo")
+			self.assertEqual(home_page_after_login(), "todo")
+
+	def test_login_link_is_for_the_user_with_that_email(self):
+		from urllib.parse import parse_qs, urlparse
+
+		from frappe.core.doctype.user.test_user import test_user
+
+		with test_user(roles=[], generated_id=True) as user:
+			link = _generate_temporary_login_link(user.email.upper(), 10)
+			key = parse_qs(urlparse(link).query)["key"][0]
+			self.assertEqual(frappe.cache.get_value(f"one_time_login_key:{key}"), user.name)
+
+			frappe.db.set_value("User", user.name, "enabled", 0)
+			self.assertRaises(frappe.DoesNotExistError, _generate_temporary_login_link, user.email, 10)
+
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		self.assertRaises(frappe.DoesNotExistError, _generate_temporary_login_link, admin_email, 10)
+
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_login_with_email_link(self):
 		user = self.test_user_email
 
@@ -202,6 +337,11 @@ class TestAuth(IntegrationTestCase):
 		self.assertEqual(res.status_code, 200)
 		self.assertTrue(res.cookies.get("sid"))
 		self.assertNotEqual(res.cookies.get("sid"), "Guest")
+
+		# Returns to where the person was going
+		redirect_to = f"{self.HOST_NAME}/desk/todo"
+		res = requests.get(_generate_temporary_login_link(user, 10, redirect_to), allow_redirects=False)
+		self.assertEqual(res.headers["Location"], redirect_to)
 
 		# Random incorrect URL
 		res = requests.get(_generate_temporary_login_link(user, 10) + "aa")
@@ -219,6 +359,64 @@ class TestAuth(IntegrationTestCase):
 		else:
 			self.fail("Rate limting not working")
 
+	def test_login_link_is_sent_from_a_job(self):
+		for email in (self.test_user_email, "no-such-user@example.com"):
+			with (
+				self.change_settings("System Settings", login_with_email_link=1),
+				patch("frappe.enqueue") as enqueue,
+				patch("frappe.sendmail") as sendmail,
+			):
+				inspect.unwrap(send_login_link)(email)
+
+			enqueue.assert_called_once()
+			self.assertEqual(enqueue.call_args.kwargs["lang"], frappe.local.lang)
+			sendmail.assert_not_called()
+
+	def test_login_link_job_gets_a_redirect_on_this_site_only(self):
+		from frappe.utils import set_request
+
+		site = get_url(allow_header_override=False)
+		for host, asked, expected in (
+			("login.test", "/desk/todo?x=1", f"{site}/desk/todo?x=1"),
+			("login.test", "https://evil.example.com/steal", f"{site}/desk"),
+			("evil.example.com", "http://evil.example.com/steal?x=1", f"{site}/steal?x=1"),
+			("login.test", None, None),
+		):
+			set_request(
+				method="POST", path="/api/method/frappe.www.login.send_login_link", base_url=f"http://{host}"
+			)
+			self.addCleanup(setattr, frappe.local, "request", None)
+			with (
+				self.change_settings("System Settings", login_with_email_link=1),
+				patch("frappe.enqueue") as enqueue,
+			):
+				inspect.unwrap(send_login_link)(self.test_user_email, asked)
+
+			self.assertEqual(enqueue.call_args.kwargs["redirect_to"], expected)
+
+	def test_login_link_remembers_its_redirect(self):
+		from urllib.parse import parse_qs, urlparse
+
+		def key_of(link):
+			return parse_qs(urlparse(link).query)["key"][0]
+
+		key = key_of(_generate_temporary_login_link(self.test_user_email, 10, "http://login.test/desk/todo"))
+		self.assertEqual(
+			frappe.cache.get_value(f"one_time_login_redirect:{key}"), "http://login.test/desk/todo"
+		)
+
+		key = key_of(_generate_temporary_login_link(self.test_user_email, 10))
+		self.assertIsNone(frappe.cache.get_value(f"one_time_login_redirect:{key}"))
+
+	def test_login_link_job_uses_the_request_language(self):
+		self.addCleanup(setattr, frappe.local, "lang", frappe.local.lang)
+		sent_in = []
+		with patch("frappe.sendmail", side_effect=lambda **kwargs: sent_in.append(frappe.local.lang)):
+			_send_login_link(self.test_user_email, "de")
+
+		self.assertEqual(sent_in, ["de"])
+
+	@requires_test_service(TestService.WEB_SERVER)
 	def test_correct_cookie_expiry_set(self):
 		client = FrappeClient(self.HOST_NAME, self.test_user_email, self.test_user_password)
 
@@ -270,6 +468,29 @@ class TestAllowedReferrer(UnitTestCase):
 		# Clean up
 		frappe.cache.delete_value("allowed_referrers")
 		frappe.local.request = None
+
+
+class TestRequestIP(UnitTestCase):
+	def tearDown(self):
+		frappe.local.request = None
+
+	def request_ip(self, peer, headers):
+		environ = EnvironBuilder(headers=headers, environ_base={"REMOTE_ADDR": peer}).get_environ()
+		frappe.local.request = Request(environ)
+		with patch.object(frappe, "_dev_server", False):
+			frappe.auth.HTTPRequest.__new__(frappe.auth.HTTPRequest).set_request_ip()
+		return frappe.local.request_ip
+
+	def test_request_ip_is_read_from_the_proxy_header(self):
+		self.assertEqual(
+			self.request_ip("127.0.0.1", {"X-Forwarded-For": "203.0.113.66, 198.51.100.1"}), "198.51.100.1"
+		)
+
+	def test_request_ip_proxy_header_from_a_public_peer_is_ignored(self):
+		self.assertEqual(self.request_ip("203.0.113.9", {"X-Forwarded-For": "198.51.100.1"}), "203.0.113.9")
+
+	def test_request_ip_remote_addr_header_is_ignored(self):
+		self.assertEqual(self.request_ip("127.0.0.1", {"REMOTE_ADDR": "198.51.100.1"}), "127.0.0.1")
 
 
 class TestIPRestrictionForAPIAuth(IntegrationTestCase):
@@ -340,6 +561,19 @@ class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 		validate_auth()
 		self.assertEqual(frappe.session.user, self.user_email)
 
+	def test_auth_hook_user_without_user_record(self):
+		frappe.local.request = Request(EnvironBuilder().get_environ())
+		frappe.local.request_ip = "10.0.0.1"
+		frappe.set_user("Guest")
+
+		with patch(
+			"frappe.auth.validate_auth_via_hooks",
+			side_effect=lambda: frappe.set_user("no-such-user@example.com"),
+		):
+			validate_auth()
+
+		self.assertEqual(frappe.session.user, "no-such-user@example.com")
+
 
 class TestLoginAttemptTracker(IntegrationTestCase):
 	def test_account_lock(self):
@@ -380,6 +614,60 @@ class TestLoginAttemptTracker(IntegrationTestCase):
 		self.assertTrue(tracker.is_user_allowed())
 
 
+class TestSessionIdHashing(FrappeAPITestCase):
+	"""Sessions are stored under the sha256 of the sid, never the sid itself.
+
+	The raw sid lives only in the client's cookie, so a dump of `tabSessions` or of the
+	session cache yields nothing that can be replayed as a session.
+	"""
+
+	def sessions_row(self, stored_sid):
+		return frappe.db.sql("select user from tabSessions where sid=%s", stored_sid)
+
+	def test_raw_sid_is_never_stored(self):
+		sid = self.sid
+		self.assertFalse(self.sessions_row(sid), "raw sid must not appear in tabSessions")
+		self.assertFalse(frappe.cache.hget("session", sid), "raw sid must not key the session cache")
+
+	def test_session_is_stored_under_its_hash(self):
+		sid = self.sid
+		row = self.sessions_row(hash_sid(sid))
+		self.assertTrue(row, "session must be stored under the hash of the sid")
+		self.assertEqual(row[0][0], "Administrator")
+		self.assertTrue(frappe.cache.hget("session", hash_sid(sid)))
+
+	def test_cached_payload_does_not_carry_the_sid(self):
+		sid = self.sid
+		payload = frappe.cache.hget("session", hash_sid(sid))
+		self.assertNotIn("sid", payload, "the cached session must not carry the raw sid")
+
+	def request_with_cookie(self, sid):
+		"""Put a request carrying `sid` on this thread, restored when the test ends."""
+		from frappe.utils import set_request
+
+		original_request = getattr(frappe.local, "request", None)
+		if original_request is not None:
+			self.addCleanup(setattr, frappe.local, "request", original_request)
+		else:
+			self.addCleanup(delattr, frappe.local, "request")
+
+		set_request(path="/")
+		frappe.local.request.cookies = {"sid": sid}
+
+	def test_raw_cookie_resumes_the_session(self):
+		self.request_with_cookie(self.sid)
+		self.assertEqual(Session(user=None, resume=True).user, "Administrator")
+
+	def test_sid_hash_follows_sid(self):
+		self.request_with_cookie(self.sid)
+		session = Session(user=None, resume=True)
+		session.sid = "a" * 32
+		self.assertEqual(session.sid_hash, sha256_hash("a" * 32))
+
+	def test_guest_sid_is_not_hashed(self):
+		self.assertEqual(hash_sid("Guest"), "Guest")
+
+
 class TestSessionExpiry(FrappeAPITestCase):
 	def test_session_expires(self):
 		sid = self.sid  # triggers login for test case login
@@ -400,7 +688,8 @@ class TestSessionExpiry(FrappeAPITestCase):
 		# 1% higher should immediately expire
 		time_of_expiry = add_to_date(session_created, seconds=expiry_in * 1.01, as_string=True)
 		with self.freeze_time(time_of_expiry):
-			self.assertIn(sid, get_expired_sessions())
+			# sessions are stored under the hash of the sid, not the raw cookie value
+			self.assertIn(hash_sid(sid), get_expired_sessions())
 			self.assertFalse(s.get_session_data_from_db())
 
 	def test_expired_session_answers_401_without_leaking_method(self):

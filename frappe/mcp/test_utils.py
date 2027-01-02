@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+from contextlib import contextmanager
 
 import frappe
 from frappe.core.doctype.user.user import generate_keys
@@ -17,16 +18,17 @@ class McpTestCase(IntegrationTestCase):
 		self.user, self.authorization = self.create_user("MCP Transport")
 		self.site = frappe.local.site
 
-	def create_user(self, first_name):
-		if not frappe.db.exists("Role", "MCP Desk Tester"):
-			frappe.get_doc(doctype="Role", role_name="MCP Desk Tester", desk_access=1).insert()
+	def create_user(self, first_name, *, desk_access=True):
+		role = "MCP Desk Tester" if desk_access else "MCP Website Tester"
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc(doctype="Role", role_name=role, desk_access=int(desk_access)).insert()
 		user = f"mcp.{frappe.generate_hash(length=10)}@example.com"
 		frappe.get_doc(
 			doctype="User",
 			email=user,
 			first_name=first_name,
 			send_welcome_email=0,
-			roles=[{"role": "MCP Desk Tester"}],
+			roles=[{"role": role}],
 		).insert()
 		self.addCleanup(self.delete_user, user)
 		keys = generate_keys(user)
@@ -62,3 +64,21 @@ class McpTestCase(IntegrationTestCase):
 
 	def ping(self, **kwargs):
 		return self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"}, **kwargs)
+
+	@contextmanager
+	def settings(self, **values):
+		doc = frappe.get_doc("System Settings")
+		original = {field: doc.get(field) for field in values}
+		if "additional_mcp_roles" in original:
+			original["additional_mcp_roles"] = [{"role": row.role} for row in doc.additional_mcp_roles]
+		try:
+			doc.update(values)
+			doc.save()
+			frappe.db.commit()  # nosemgrep
+			yield
+		finally:
+			frappe.set_user("Administrator")
+			doc = frappe.get_doc("System Settings")
+			doc.update(original)
+			doc.save()
+			frappe.db.commit()  # nosemgrep

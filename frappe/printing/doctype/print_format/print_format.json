@@ -40,6 +40,8 @@
   "value_color",
   "page_number",
   "show_label_colon",
+  "access_section",
+  "roles",
   "css_section",
   "css",
   "custom_html_help",
@@ -90,7 +92,6 @@
    "oldfieldname": "standard",
    "oldfieldtype": "Select",
    "options": "No\nYes",
-   "read_only_depends_on": "eval:doc.print_format_for === \"Report\";",
    "reqd": 1,
    "search_index": 1
   },
@@ -101,6 +102,21 @@
    "fieldtype": "Check",
    "label": "Custom Format",
    "read_only_depends_on": "eval:doc.print_format_for===\"Report\";"
+  },
+  {
+   "collapsible": 1,
+   "collapsible_depends_on": "roles",
+   "depends_on": "eval:doc.print_format_for != \"Report\"",
+   "fieldname": "access_section",
+   "fieldtype": "Section Break",
+   "label": "Access"
+  },
+  {
+   "description": "If set, only users with one of these roles can print with this format.",
+   "fieldname": "roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles",
+   "options": "Has Role"
   },
   {
    "depends_on": "eval:doc.custom_format || doc.print_format_for == \"Report\"",
@@ -128,7 +144,7 @@
    "fieldname": "html",
    "fieldtype": "Code",
    "label": "HTML",
-   "mandatory_depends_on": "eval: doc.custom_format",
+   "mandatory_depends_on": "eval:doc.custom_format && !doc.raw_printing",
    "oldfieldname": "html",
    "oldfieldtype": "Text Editor",
    "options": "Jinja"
@@ -320,10 +336,10 @@
    "fieldname": "pdf_generator",
    "fieldtype": "Select",
    "label": "PDF Generator",
-   "options": "\nwkhtmltopdf\nchrome\nTypst\nWeasyPrint"
+   "options": "\nwkhtmltopdf\nchrome\nPlutoPrint\nTypst\nWeasyPrint"
   },
   {
-   "depends_on": "eval:!doc.print_format_builder_beta && !doc.raw_printing && (doc.pdf_generator || doc.__onload?.pdf_generator) === 'chrome'",
+   "depends_on": "eval:!doc.print_format_builder_beta && !doc.raw_printing && ['chrome', 'PlutoPrint'].includes(doc.pdf_generator || doc.__onload?.pdf_generator)",
    "description": "Empty uses the size in Print Settings. A receipt size prints one page as tall as the content.",
    "fieldname": "paper_size",
    "fieldtype": "Select",
@@ -360,7 +376,7 @@
  "icon": "printer",
  "idx": 1,
  "links": [],
- "modified": "2026-10-28 12:00:00.000000",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Format",

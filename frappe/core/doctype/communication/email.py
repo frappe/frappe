@@ -14,8 +14,8 @@ from frappe.email.email_body import get_message_id
 from frappe.utils import (
 	cint,
 	get_datetime,
-	get_formatted_email,
 	get_imaginary_pixel_response,
+	get_mail_sender,
 	get_string_between,
 	list_to_str,
 	now_datetime,
@@ -92,6 +92,9 @@ def make(
 			category=DeprecationWarning,
 		)
 
+	if not frappe.permissions.is_system_user():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
 	if doctype and name:
 		frappe.has_permission(doctype, doc=name, ptype="email", throw=True)
 	else:
@@ -100,10 +103,19 @@ def make(
 	if letterhead:
 		frappe.has_permission("Letter Head", doc=letterhead, ptype="read", throw=True)
 
-	if (
-		raw_html
-		and email_template
-		and not frappe.get_cached_value("Email Template", email_template, "use_html")
+	if print_format:
+		from frappe.utils.print_utils import _print_format_doc_or_none
+
+		print_format_doc = _print_format_doc_or_none(print_format, doctype)
+		print_format = print_format_doc.name if print_format_doc else "Standard"
+
+		if doctype and name:
+			from frappe.www.printview import validate_print_for_docstatus
+
+			validate_print_for_docstatus(frappe.get_doc(doctype, name))
+
+	if raw_html and not (
+		email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	):
 		warn(
 			_(
@@ -182,7 +194,7 @@ def _make(
 ) -> dict[str, str]:
 	"""Internal method to make a new communication that ignores Permission checks."""
 
-	sender = sender or get_formatted_email(frappe.session.user)
+	sender = sender or get_mail_sender()
 	recipients = list_to_str(recipients) if isinstance(recipients, list) else recipients
 	cc = list_to_str(cc) if isinstance(cc, list) else cc
 	bcc = list_to_str(bcc) if isinstance(bcc, list) else bcc
@@ -211,8 +223,10 @@ def _make(
 		}
 	)
 	comm.flags.skip_add_signature = not add_signature or (
-		raw_html and frappe.get_cached_value("Email Template", email_template, "use_html")
+		raw_html and email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	)
+	if cint(send_email) and not (recipients or cc or bcc):
+		frappe.throw(_("At least one recipient is required"))
 	comm.insert(ignore_permissions=True)
 
 	# if not committed, delayed task doesn't find the communication

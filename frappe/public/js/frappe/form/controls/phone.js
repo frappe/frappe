@@ -1,5 +1,6 @@
 import localforage from "localforage";
 import PhonePicker from "../../phone_picker/phone_picker";
+import { get_country_flag_url } from "../../utils/country_flag_url.js";
 
 frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlData {
 	async make_input() {
@@ -13,13 +14,20 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 
 	async setup_country_codes() {
 		const key = "country_code_info";
-		let data = await localforage.getItem(key);
-		if (data) {
-			this.country_codes = data;
+		const cached = await localforage.getItem(key);
+		if (cached?.version && cached.version === window._version_number) {
+			this.country_codes = cached.country_codes;
 		} else {
-			const data = await frappe.xcall("frappe.geo.country_info.get_country_timezone_info");
+			const data = await frappe.xcall(
+				"frappe.geo.country_info.get_country_timezone_info",
+				undefined,
+				"GET"
+			);
 			this.country_codes = data?.country_info;
-			localforage.setItem(key, this.country_codes);
+			localforage.setItem(key, {
+				version: window._version_number,
+				country_codes: this.country_codes,
+			});
 		}
 	}
 
@@ -201,7 +209,7 @@ frappe.ui.form.ControlPhone = class ControlPhone extends frappe.ui.form.ControlD
 	}
 
 	set_flag(country_code) {
-		this.selected_icon.find("img").attr("src", `https://flagcdn.com/${country_code}.svg`);
+		this.selected_icon.find("img").attr("src", get_country_flag_url(country_code));
 		this.$icon = this.selected_icon.find("img");
 		this.$icon.hasClass("hide") && this.$icon.toggleClass("hide");
 	}

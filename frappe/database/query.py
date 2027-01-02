@@ -1,10 +1,11 @@
 import datetime
+import json
 import re
 import warnings
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
-from pypika.enums import Arithmetic
+from pypika.enums import Arithmetic, DatePart
 from pypika.queries import QueryBuilder, Table
 from pypika.terms import AggregateFunction, ArithmeticExpression, Star, Term, ValueWrapper
 
@@ -20,7 +21,14 @@ from frappe.database.utils import (
 	get_doctype_sort_info,
 )
 from frappe.model import CORE_DOCTYPES as PERMITTED_CORE_DOCTYPES
-from frappe.model import OPTIONAL_FIELDS, get_permitted_fields, numeric_fieldtypes
+from frappe.model import (
+	OPTIONAL_FIELDS,
+	child_table_fields,
+	default_fields,
+	get_permitted_fields,
+	numeric_fieldtypes,
+	optional_fields,
+)
 from frappe.model.document import DOCTYPES_FOR_DOCTYPE, Document
 from frappe.query_builder import Criterion, Field, Order, functions
 from frappe.query_builder.custom import Month, MonthName, Quarter, Year
@@ -48,6 +56,26 @@ IS_SET_EMPTY_VALUES: dict[str, int | str | None] = {
 	"Date": None,
 	"Datetime": None,
 }
+
+
+class EscapedLikeCriterion(Criterion):
+	def __init__(self, criterion: Criterion):
+		super().__init__()
+		self.criterion = criterion
+
+	def nodes_(self):
+		yield self
+		yield from self.criterion.nodes_()
+
+	def get_sql(self, **kwargs: Any) -> str:
+		return f"{self.criterion.get_sql(**kwargs)} ESCAPE '!'"
+
+
+TABLES_WITHOUT_DOCTYPE = frozenset(("Singles", "Sessions", "Series"))
+
+
+class JSONColumnCast(functions.Cast):
+	"""Cast this engine adds to a postgres `json` column, as opposed to a caller-supplied Cast."""
 
 
 def _apply_date_field_filter_conversion(value, operator: str, doctype: str, field):
@@ -209,6 +237,8 @@ FUNCTION_MAPPING = {
 # Functions that accept '*' as an argument (e.g., COUNT(*))
 STAR_ALLOWED_FUNCTIONS = frozenset(("COUNT",))
 
+EXTRACT_DATE_PARTS = frozenset(part.value for part in DatePart)
+
 # Mapping from operator names to pypika Arithmetic enum values
 # Operators use dict format: {"ADD": [left, right], "as": "alias"}
 # Supported: ADD (+), SUB (-), MUL (*), DIV (/)
@@ -265,7 +295,6 @@ class Engine:
 		self.is_postgres = db_type == "postgres"
 		self.is_sqlite = db_type == "sqlite"
 		self.user = user or frappe.session.user
-		self.parent_doctype = parent_doctype
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
@@ -283,12 +312,14 @@ class Engine:
 			self.doctype = table
 			self.table = qb.DocType(table)
 
+		self.parent_doctype = parent_doctype if parent_doctype and frappe.is_table(self.doctype) else None
+
 		if frappe.flags.get("ignore_user_permissions_for_doctype") == self.doctype:
 			self.ignore_user_permissions = True
 
 		if self.apply_permissions:
 			self.check_select_permission()
-			self.permission_doctype = parent_doctype or self.doctype
+			self.permission_doctype = self.parent_doctype or self.doctype
 			self.permission_table = (
 				qb.DocType(self.permission_doctype) if self.permission_doctype != self.doctype else self.table
 			)
@@ -317,9 +348,10 @@ class Engine:
 			if not isinstance(offset, int) or offset < 0:
 				frappe.throw(_("Offset must be a non-negative integer"), TypeError)
 
-			# In MariaDB and SQLite, offset requires limit
+			# In MariaDB and SQLite, offset requires limit. MAX_LIMIT overflows SQLite's signed
+			# integers, but SQLite reads a negative limit as no limit.
 			if not self.is_postgres and not limit:
-				self.query = self.query.limit(MAX_LIMIT)
+				self.query = self.query.limit(-1 if self.is_sqlite else MAX_LIMIT)
 
 			self.query = self.query.offset(offset)
 
@@ -614,6 +646,13 @@ class Engine:
 
 		_field = self._validate_and_prepare_filter_field(field, doctype)
 
+		filter_doctype = self._get_field_doctype(_field, doctype or self.doctype)
+		filter_field_name = (
+			field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
+		).split(".")[-1]
+		# postgres `json` has no comparison operators, so compare the column's text instead
+		comparison_field = self._cast_json_column(_field, filter_doctype)
+
 		if isinstance(value, Field):
 			_value = value
 		else:
@@ -623,13 +662,35 @@ class Engine:
 		if isinstance(value, Document):
 			frappe.throw(_("Document cannot be used as a filter value"))
 		_operator = operator
+		escape_like = False
+
+		if (
+			isinstance(field, str)
+			and field in ("_assign", "_liked_by")
+			and _operator.casefold() in ("in", "not in")
+			and _value
+		):
+			values = _value.split(",") if isinstance(_value, str) else _value
+			if members := [v for v in values if v]:
+				member_operator = "=" if _operator.casefold() == "in" else "!="
+				criteria = [
+					self._build_criterion_for_simple_filter(field, v, member_operator, doctype)
+					for v in members
+				]
+				if empty_members := [v for v in values if not v]:
+					criteria.append(
+						self._build_criterion_for_simple_filter(field, empty_members, _operator, doctype)
+					)
+				return Criterion.any(criteria) if member_operator == "=" else Criterion.all(criteria)
 
 		# _assign and _liked_by store a JSON array of user ids, so `=`/`!=` never match a
 		# single member; treat them as `like`/`not like` against the serialized value.
 		if isinstance(field, str) and field in ("_assign", "_liked_by") and _operator in ("=", "!="):
 			_operator = "like" if _operator == "=" else "not like"
 			if isinstance(_value, str) and _value:
-				_value = f"%{_value}%"
+				member = json.dumps(_value).replace("!", "!!").replace("%", "!%").replace("_", "!_")
+				_value = f"%{member}%"
+				escape_like = True
 
 		if _operator.lower() in ("timespan", "previous", "next"):
 			from frappe.model.db_query import get_date_range
@@ -693,8 +754,9 @@ class Engine:
 			return operator_fn(_field, nodes or ("",))
 
 		if _operator.casefold() == "is" and isinstance(_field, Field):
-			filter_doctype = self._get_field_doctype(_field, doctype or self.doctype)
-			return func_is(_field, _value, self._get_is_set_empty_value(filter_doctype, _field.name))
+			return func_is(
+				comparison_field, _value, self._get_is_set_empty_value(filter_doctype, _field.name)
+			)
 
 		if (
 			self.is_postgres and _operator.casefold() == "like"
@@ -704,14 +766,6 @@ class Engine:
 			operator_fn = OPERATOR_MAP[_operator.casefold()]
 		if _value is None and isinstance(_field, Field):
 			if operator_fn == builtin_operator.ne:
-				filter_field_name = (
-					field
-					if isinstance(field, str)
-					else (_field.name if hasattr(_field, "name") else str(_field))
-				)
-				if "." in filter_field_name:
-					filter_field_name = filter_field_name.split(".")[-1]
-
 				target_doctype = doctype or self.doctype
 				fallback_sql = self._get_ifnull_fallback(target_doctype, filter_field_name)
 
@@ -725,17 +779,10 @@ class Engine:
 					except (ValueError, TypeError):
 						fallback_value = fallback_sql
 
-				return operator_fn(_field, ValueWrapper(fallback_value))
+				return operator_fn(comparison_field, ValueWrapper(fallback_value))
 			else:
 				return _field.isnull()
 		else:
-			filter_field_name = (
-				field if isinstance(field, str) else (_field.name if hasattr(_field, "name") else str(_field))
-			)
-
-			if "." in filter_field_name:
-				filter_field_name = filter_field_name.split(".")[-1]
-
 			target_doctype = doctype or self.doctype
 
 			# Skip applying ifnull if field already has null-handling function
@@ -756,13 +803,21 @@ class Engine:
 
 				if fallback_value == _value:
 					if _operator == "=":
-						return _field.isnull() | _field.eq(_value)
+						return _field.isnull() | comparison_field.eq(_value)
 					elif _operator == "!=":
-						return operator_fn(_field, _value)
+						return operator_fn(comparison_field, _value)
 
-				_field = functions.IfNull(_field, ValueWrapper(fallback_value))
+				comparison_field = functions.IfNull(comparison_field, ValueWrapper(fallback_value))
 
-			return operator_fn(_field, _value)
+				if (
+					_operator.casefold() == "not in"
+					and isinstance(_value, list | tuple | set)
+					and None in _value
+				):
+					_value = tuple(fallback_value if v is None else v for v in _value)
+
+			criterion = operator_fn(comparison_field, _value)
+			return EscapedLikeCriterion(criterion) if escape_like else criterion
 
 	def _parse_nested_filters(self, nested_list: list | tuple) -> "Criterion | None":
 		"""Parses a nested filter list like [cond1, 'and', cond2, 'or', cond3, ...] into a pypika Criterion."""
@@ -964,8 +1019,6 @@ class Engine:
 			else:
 				# Field belongs to the main doctype or doctype wasn't specified differently
 				# If doctype wasn't specified, and the field isn't a standard field and doesn't exist in main doctype, check child tables
-				from frappe.model import child_table_fields, default_fields, optional_fields
-
 				if self.doctype in CORE_DOCTYPES:
 					meta = None
 				else:
@@ -1048,6 +1101,21 @@ class Engine:
 		permitted_fields = permission_source(doctype, parent_doctype, permission_type)
 
 		if fieldname not in permitted_fields:
+			df = meta.get_field(fieldname)
+			if (
+				df
+				and df.fieldtype in frappe.model.table_fields
+				and df.permlevel
+				in meta.get_permlevel_access(permission_type, parenttype=parent_doctype, user=self.user)
+			):
+				frappe.throw(
+					_("{0} is a table field. Use one of its fields instead, for example {1}.").format(
+						frappe.bold(f"{doctype}.{fieldname}"), frappe.bold(f"{fieldname}.name")
+					),
+					frappe.ValidationError,
+					title=_("Invalid Field"),
+				)
+
 			frappe.throw(
 				_("You do not have permission to access field: {0}").format(
 					frappe.bold(f"{doctype}.{fieldname}")
@@ -1866,6 +1934,40 @@ class Engine:
 			return ""
 		return IS_SET_EMPTY_VALUES.get(docfield.fieldtype, "") if docfield else ""
 
+	def _cast_json_column(self, field: Term, doctype: str) -> Term:
+		"""postgres `json` has no comparison or ordering operators, so use the column's text."""
+		if not self.is_postgres or not isinstance(field, Field) or field.name == "*":
+			return field
+		if not self._is_json_field(doctype, field.name):
+			return field
+		return JSONColumnCast(field, "varchar")
+
+	def _is_json_field(self, doctype: str, fieldname: str) -> bool:
+		"""Core doctypes read the stored DocType: loading their meta queries Custom Field and
+		Property Setter through this engine, so `get_meta` would recurse."""
+		from frappe.model.meta import Meta, get_default_df
+
+		if get_default_df(fieldname) or fieldname in OPTIONAL_FIELDS:
+			return False
+		if doctype.startswith("__") or doctype in TABLES_WITHOUT_DOCTYPE:
+			return False
+
+		meta = frappe.client_cache.get_value(f"doctype_meta::{doctype}")
+		if meta is None:
+			try:
+				if doctype in CORE_DOCTYPES:
+					meta = frappe.get_cached_doc("DocType", doctype)
+				else:
+					meta = frappe.get_meta(doctype)
+			except frappe.DoesNotExistError:
+				return False
+
+		if isinstance(meta, Meta):
+			docfield = meta.get_field(fieldname)
+		else:
+			docfield = next((df for df in meta.fields if df.fieldname == fieldname), None)
+		return bool(docfield) and docfield.fieldtype == "JSON"
+
 	def _is_field_nullable(self, doctype: str, fieldname: str) -> bool:
 		"""Check if a field can contain NULL values."""
 		# primary key is never nullable, modified is usually indexed by default and always present
@@ -2379,6 +2481,8 @@ class SQLFunctionParser:
 			for arg in function_args:
 				parsed_arg = self._parse_and_validate_argument(arg, function_name=function_name)
 				parsed_args.append(parsed_arg)
+			if function_name == "EXTRACT" and parsed_args:
+				parsed_args[0] = self._validate_date_part(parsed_args[0])
 			function_call = func_class(*parsed_args)
 		elif isinstance(function_args, (int | float)):
 			function_call = func_class(function_args)
@@ -2529,6 +2633,16 @@ class SQLFunctionParser:
 				).format(arg),
 				frappe.ValidationError,
 			)
+
+	def _validate_date_part(self, date_part) -> DatePart:
+		"""EXTRACT renders its date part as raw SQL, so only known units are allowed."""
+		if isinstance(date_part, str) and date_part.upper() in EXTRACT_DATE_PARTS:
+			return DatePart(date_part.upper())
+
+		frappe.throw(
+			_("Invalid date part for EXTRACT: {0}").format(date_part),
+			frappe.ValidationError,
+		)
 
 	def _is_valid_field_name(self, name: str) -> bool:
 		"""Check if a string is a valid field name."""

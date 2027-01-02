@@ -1195,6 +1195,29 @@ class TestWhatACustomisationMayDo(DockTestCase):
 		self.assertEqual(frappe.get_all("Dock", filters={"app": APP, "standard": 0}), [])
 		self.assertEqual(names(dock_for(self.PERSON)), [ALPHA, BETA, GAMMA])
 
+	def moved_site_layer(self):
+		"""The site layer, naming `PERSON` as its owner and not saved yet."""
+		frappe.set_user(self.MANAGER)
+		save_site_dock(APP, payload(BETA))
+		doc = frappe.get_doc("Dock", frappe.db.get_value("Dock", {"app": APP, "user": ""}))
+		doc.user = self.PERSON
+		return doc
+
+	def test_a_layer_cannot_be_moved_by_naming_a_new_owner(self):
+		"""`has_permission` reads `user` off the document being saved, so it cannot refuse this. The
+		document has to, on any site that grants more than the default read on `Dock`.
+		"""
+		doc = self.moved_site_layer()
+
+		frappe.set_user(self.PERSON)
+		self.assertRaises(frappe.PermissionError, doc.save, ignore_permissions=True)
+
+	def test_a_workspace_manager_may_move_a_layer(self):
+		doc = self.moved_site_layer()
+		doc.save()
+
+		self.assertEqual(frappe.db.get_value("Dock", doc.name, "user"), self.PERSON)
+
 	def test_reset_for_everyone_is_workspace_manager_only(self):
 		from frappe.desk.doctype.dock.dock import reset_dock_for_everyone
 
@@ -1785,14 +1808,16 @@ class TestTheAppsEntrySet(IntegrationTestCase):
 class TestTheFrameworksDock(IntegrationTestCase):
 	"""The framework shipping its own dock as an exported document.
 
-	Twelve rows, not ten. The hook deliberately left `Geo` and `System` unnamed so they would follow
-	in `modules.txt` order. A record has no trailing tier, so naming them is required, and the rail
-	renders the same twelve buttons in the same order either way.
+	Fourteen rows, not twelve. The hook deliberately left `Geo` and `System` unnamed so they would
+	follow in `modules.txt` order. A record has no trailing tier, so naming them is required, and the
+	rail renders the same fourteen buttons in the same order either way.
 
 	"""
 
-	TWELVE: typing.ClassVar[list[str]] = [
+	FOURTEEN: typing.ClassVar[list[str]] = [
 		"Build",
+		"Studio",
+		"Flow",
 		"Users",
 		"Email",
 		"Website",
@@ -1812,9 +1837,9 @@ class TestTheFrameworksDock(IntegrationTestCase):
 
 		self.assertTrue(dock.standard)
 		self.assertEqual(dock.app, "frappe")
-		self.assertEqual([row.link_to for row in dock.items], self.TWELVE)
+		self.assertEqual([row.link_to for row in dock.items], self.FOURTEEN)
 		self.assertTrue(all(row.link_type == "Sidebar" for row in dock.items))
-		# All twelve are authored: nothing derives an icon or a title, because a prefill would
+		# All fourteen are authored: nothing derives an icon or a title, because a prefill would
 		# make divergence look like inheritance.
 		self.assertTrue(all(row.icon and row.title for row in dock.items))
 
@@ -1830,18 +1855,18 @@ class TestTheFrameworksDock(IntegrationTestCase):
 
 		self.assertEqual(
 			names(get_app_dock("frappe")),
-			self.TWELVE,
+			self.FOURTEEN,
 		)
 
 	def test_the_walked_case_renders_the_same_dock(self):
-		"""Fifteen modules in, twelve named, three code-only never nameable at all."""
+		"""Seventeen modules in, fourteen named, three code-only never nameable at all."""
 		from frappe.utils.modules import get_code_only_modules
 
 		frappe.set_user("Administrator")
 		clear_arrangements()
 
 		resolved = names(resolve_dock()["frappe"])
-		self.assertEqual([name for name in resolved if name in self.TWELVE], self.TWELVE)
+		self.assertEqual([name for name in resolved if name in self.FOURTEEN], self.FOURTEEN)
 
 		# the three the record cannot name, because they ship no navigation of their own
 		self.assertEqual(sorted(get_code_only_modules()), ["Core", "Custom", "Desk"])

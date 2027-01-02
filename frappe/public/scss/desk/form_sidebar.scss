@@ -129,7 +129,7 @@
 			margin-left: -4px;
 		}
 
-		input {
+		input.tags-input {
 			color: $text-color !important;
 			font-style: italic;
 		}
@@ -300,29 +300,30 @@ body[data-route^="Form"] {
 			position: relative;
 		}
 
-		.attachment-preview {
-			height: 100%;
-		}
-
 		&:focus {
 			outline: none;
 		}
 	}
 
-	.layout-main:has(.layout-side-section .attachment-preview:not(.hidden)) {
+	// The preview is its own column next to the form, not part of the side section
+	// (see setup_preview_area), and it takes that section's place while it is open.
+	.layout-main:has(> .attachment-preview:not(.hidden)) {
 		.layout-main-section-wrapper {
 			flex: 1 1 calc(100% - var(--attachment-preview-width));
 			width: calc(100% - var(--attachment-preview-width));
 			min-width: 0;
 		}
 
-		.layout-side-section {
+		> .attachment-preview {
 			flex: 0 0 var(--attachment-preview-width);
 			width: var(--attachment-preview-width);
 			min-width: var(--attachment-preview-width);
+			height: calc(100vh - var(--page-head-height));
+			position: sticky;
+			top: var(--page-head-height);
 		}
 
-		.form-sidebar {
+		.layout-side-section {
 			display: none !important;
 		}
 	}
@@ -542,21 +543,6 @@ body[data-route^="Form"] {
 
 	.form-tag {
 		max-width: 150px;
-
-		.pill-label {
-			min-width: 0;
-		}
-
-		// the remove ✕ — the only click target on the tag
-		.es-badge__affix {
-			cursor: pointer;
-			opacity: 0.7;
-
-			&:hover,
-			&:focus-visible {
-				opacity: 1;
-			}
-		}
 	}
 }
 
@@ -586,6 +572,10 @@ body[data-route^="Form"] {
 	// without affecting empty state
 	.attachments-actions + .attachment-row {
 		margin-top: 8px;
+	}
+
+	.explore-link:not(.has-attachments):hover {
+		text-decoration: none;
 	}
 }
 

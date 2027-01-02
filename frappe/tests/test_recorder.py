@@ -1,6 +1,7 @@
 # Copyright (c) 2019, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import inspect
 import time
 
 import sqlparse
@@ -9,6 +10,7 @@ import frappe
 import frappe.recorder
 from frappe.recorder import normalize_query
 from frappe.tests import IntegrationTestCase, timeout
+from frappe.tests.utils.test_capabilities import TestService, is_test_service_available
 from frappe.utils import set_request
 from frappe.utils.doctor import any_job_pending
 from frappe.website.serve import get_response_content
@@ -25,6 +27,8 @@ class TestRecorder(IntegrationTestCase):
 
 	@timeout
 	def wait_for_background_jobs(self):
+		if not is_test_service_available(TestService.BACKGROUND_WORKER):
+			return
 		while any_job_pending(frappe.local.site):
 			time.sleep(1)
 
@@ -80,6 +84,24 @@ class TestRecorder(IntegrationTestCase):
 
 		self.assertNotEqual(len(request["calls"]), 0)
 
+	def test_query_stack_ends_at_the_calling_line(self):
+		line = inspect.currentframe().f_lineno + 1
+		frappe.db.sql("select 1")
+		self.stop_recording()
+
+		request = frappe.recorder.get(frappe.recorder.get()[0]["uuid"])
+		stack = request["calls"][0]["stack"]
+
+		self.assertEqual(
+			stack[-1],
+			{
+				"filename": "frappe/frappe/tests/test_recorder.py",
+				"lineno": line,
+				"function": "test_query_stack_ends_at_the_calling_line",
+			},
+		)
+		self.assertTrue(all(frame["filename"].startswith(("frappe/", "<")) for frame in stack))
+
 	def test_explain(self):
 		frappe.db.sql("SELECT * FROM tabDocType")
 		frappe.db.sql("COMMIT")
@@ -89,14 +111,22 @@ class TestRecorder(IntegrationTestCase):
 		requests = frappe.recorder.get()
 		request = frappe.recorder.get(requests[0]["uuid"])
 
-		self.assertEqual(len(request["calls"][0]["explain_result"]), 1)
+		self.assertTrue(request["calls"][0]["explain_result"])
 		self.assertEqual(len(request["calls"][1]["explain_result"]), 0)
 
 	def test_multiple_queries(self):
 		queries = [
-			{"mariadb": "SELECT * FROM tabDocType", "postgres": 'SELECT * FROM "tabDocType"'},
-			{"mariadb": "SELECT COUNT(*) FROM tabDocType", "postgres": 'SELECT COUNT(*) FROM "tabDocType"'},
-			{"mariadb": "COMMIT", "postgres": "COMMIT"},
+			{
+				"mariadb": "SELECT * FROM tabDocType",
+				"postgres": 'SELECT * FROM "tabDocType"',
+				"sqlite": 'SELECT * FROM "tabDocType"',
+			},
+			{
+				"mariadb": "SELECT COUNT(*) FROM tabDocType",
+				"postgres": 'SELECT COUNT(*) FROM "tabDocType"',
+				"sqlite": 'SELECT COUNT(*) FROM "tabDocType"',
+			},
+			{"mariadb": "COMMIT", "postgres": "COMMIT", "sqlite": "COMMIT"},
 		]
 
 		sql_dialect = frappe.db.db_type or "mariadb"

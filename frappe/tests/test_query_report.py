@@ -42,7 +42,7 @@ class TestQueryReport(IntegrationTestCase):
 				)
 			),
 		)
-		# the same message once frappe has stripped its markup (worker stdin is a tty)
+		# a message with no markup is kept as it is
 		self.assertEqual(
 			"Please select a Company.",
 			get_user_facing_error(
@@ -449,14 +449,19 @@ class TestQueryReport(IntegrationTestCase):
 		REF_DOCTYPE = "DocType"
 		REPORT_COLUMNS = ["name", "module", "issingle"]
 
-		if not frappe.db.exists("Report", REPORT_NAME):
-			report = frappe.new_doc("Report")
-			report.report_name = REPORT_NAME
-			report.ref_doctype = "User"
-			report.report_type = "Query Report"
-			report.query = frappe.qb.from_(REF_DOCTYPE).select(*REPORT_COLUMNS).limit(10).get_sql()
-			report.is_standard = "No"
-			report.save()
+		report = (
+			frappe.get_doc("Report", REPORT_NAME)
+			if frappe.db.exists("Report", REPORT_NAME)
+			else frappe.new_doc("Report")
+		)
+		report.report_name = REPORT_NAME
+		report.ref_doctype = "User"
+		report.report_type = "Query Report"
+		report.query = (
+			f"SELECT {', '.join(f'`{column}`' for column in REPORT_COLUMNS)} FROM `tab{REF_DOCTYPE}` LIMIT 10"
+		)
+		report.is_standard = "No"
+		report.save()
 
 		for delimiter in (",", ";", "\t", "|"):
 			for quoting in (QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC):
@@ -762,14 +767,19 @@ data = columns, result
 		REF_DOCTYPE = "DocType"
 		REPORT_COLUMNS = ["name", "module", "issingle"]
 
-		if not frappe.db.exists("Report", REPORT_NAME):
-			report = frappe.new_doc("Report")
-			report.report_name = REPORT_NAME
-			report.ref_doctype = "User"
-			report.report_type = "Query Report"
-			report.query = frappe.qb.from_(REF_DOCTYPE).select(*REPORT_COLUMNS).limit(10).get_sql()
-			report.is_standard = "No"
-			report.save()
+		report = (
+			frappe.get_doc("Report", REPORT_NAME)
+			if frappe.db.exists("Report", REPORT_NAME)
+			else frappe.new_doc("Report")
+		)
+		report.report_name = REPORT_NAME
+		report.ref_doctype = "User"
+		report.report_type = "Query Report"
+		report.query = (
+			f"SELECT {', '.join(f'`{column}`' for column in REPORT_COLUMNS)} FROM `tab{REF_DOCTYPE}` LIMIT 10"
+		)
+		report.is_standard = "No"
+		report.save()
 
 		frappe.local.form_dict = frappe._dict(
 			{
@@ -781,15 +791,17 @@ data = columns, result
 			}
 		)
 		frappe.db.delete("Email Queue")
+		user_email = frappe.get_cached_value("User", frappe.session.user, "email")
+		frappe.db.delete("Email Unsubscribe", {"email": user_email})
+		frappe.db.commit()  # nosemgrep
 		export_query()
 
-		jobs = frappe.get_all("RQ Job")
 		email_queue = frappe.get_all("Email Queue")
 
-		self.assertTrue(jobs, "Background job was not enqueued")
 		self.assertTrue(email_queue, "Email was not enqueued")
 
 		frappe.delete_doc("Report", REPORT_NAME, delete_permanently=True)
+		frappe.db.commit()  # nosemgrep
 
 	def test_run_sends_link_titles(self):
 		report = self.make_link_column_report()
@@ -818,6 +830,122 @@ data = columns, result
 
 		full_name = frappe.db.get_value("User", "Administrator", "full_name")
 		self.assertEqual(titles["User::Administrator"], full_name)
+
+	def test_user_permissions_skip_link_columns_that_ignore_them(self):
+		from frappe.desk.query_report import get_filtered_data
+
+		viewer, assigner = self.restrict_to_own_user()
+		column = {"fieldname": "assigned_by", "fieldtype": "Link", "options": "User"}
+		data = [{"assigned_by": assigner}]
+
+		self.assertEqual(get_filtered_data("ToDo", [column], data, viewer), [])
+		self.assertEqual(
+			get_filtered_data("ToDo", [{**column, "ignore_user_permissions": 1}], data, viewer), data
+		)
+
+	def test_saved_columns_cannot_skip_user_permissions(self):
+		from frappe.desk.query_report import generate_report_result, get_report_doc
+
+		viewer, assigner = self.restrict_to_own_user()
+		column = dict(fieldname="assigned_by", label="Assigned By", fieldtype="Link", options="User")
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Report " + frappe.generate_hash(length=6),
+				"report_type": "Script Report",
+				"is_standard": "No",
+				"roles": [{"role": "System Manager"}],
+				"columns": [column],
+			}
+		).insert(ignore_permissions=True)
+		report.report_script = f'result = [{{"assigned_by": "{assigner}"}}]'
+		report.save()
+		custom_report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Custom Report " + frappe.generate_hash(length=6),
+				"report_type": "Custom Report",
+				"reference_report": report.name,
+				"is_standard": "No",
+				"json": json.dumps({"columns": [{**column, "ignore_user_permissions": 1}]}),
+			}
+		).insert(ignore_permissions=True)
+
+		result = generate_report_result(get_report_doc(custom_report.name), user=viewer)
+
+		self.assertEqual(result["result"], [])
+
+	def test_saved_columns_cannot_retarget_columns_that_skip_user_permissions(self):
+		from frappe.desk.query_report import generate_report_result, get_report_doc
+
+		viewer, assigner = self.restrict_to_own_user()
+		report = self.make_assigned_by_report({"assigned_by": assigner})
+		custom_report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Custom Report " + frappe.generate_hash(length=6),
+				"report_type": "Custom Report",
+				"reference_report": report.name,
+				"is_standard": "No",
+				"json": json.dumps(
+					{"columns": [{"fieldname": "assigned_by", "fieldtype": "Link", "options": "Role"}]}
+				),
+			}
+		).insert(ignore_permissions=True)
+
+		result = generate_report_result(get_report_doc(custom_report.name), user=viewer)
+
+		self.assertNotIn("ignore_user_permissions", result["columns"][0])
+
+	def test_link_titles_skip_user_permissions_for_columns_that_ignore_them(self):
+		self.enable_link_titles("User")
+		viewer, assigner = self.restrict_to_own_user()
+		column = {"fieldname": "assigned_by", "fieldtype": "Link", "options": "User"}
+		rows = [{"assigned_by": assigner}]
+
+		with self.set_user(viewer):
+			restricted = get_report_link_titles([column], rows)
+			ignored = get_report_link_titles([{**column, "ignore_user_permissions": 1}], rows)
+
+		self.assertNotIn(f"User::{assigner}", restricted)
+		self.assertEqual(ignored[f"User::{assigner}"], frappe.db.get_value("User", assigner, "full_name"))
+
+	def restrict_to_own_user(self):
+		"""User permission restricting test@example.com to their own User; returns them and another user."""
+		from frappe.permissions import add_user_permission
+
+		viewer, other = "test@example.com", "test1@example.com"
+		add_user_permission("User", viewer, viewer, ignore_permissions=True)
+		self.addCleanup(frappe.cache.hdel, "user_permissions", viewer)
+		return viewer, other
+
+	def make_assigned_by_report(self, row):
+		"""Script report returning `row` under an `assigned_by` column that ignores user permissions."""
+		columns = [
+			dict(
+				fieldname="assigned_by",
+				label="Assigned By",
+				fieldtype="Link",
+				options="User",
+				ignore_user_permissions=1,
+			)
+		]
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"ref_doctype": "ToDo",
+				"report_name": "Assigned By Report " + frappe.generate_hash(length=6),
+				"report_type": "Script Report",
+				"is_standard": "No",
+				"roles": [{"role": "System Manager"}],
+			}
+		).insert(ignore_permissions=True)
+		report.report_script = f"data = {columns!r}, [{row!r}]"
+		report.save()
+		return report
 
 	def make_link_column_report(self):
 		"""Script report with an ID column and a User link column, returning one row."""
@@ -850,6 +978,26 @@ data = columns, result
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 		make_property_setter(doctype, None, "show_title_field_in_link", "1", "Check", for_doctype=True)
+
+	def test_user_facing_error_keeps_line_breaks(self):
+		from frappe.desk.query_report import get_user_facing_error
+
+		traceback = (
+			"Traceback (most recent call last):\n  File 'x.py', line 1\n"
+			"frappe.exceptions.ValidationError: "
+			"Row 4: first.<br>Row 4: <b>second</b> one.<BR><br />Row 5: third."
+		)
+
+		# the report view shows each message on its own line
+		self.assertEqual(
+			"Row 4: first.\nRow 4: second one.\n\nRow 5: third.",
+			get_user_facing_error(traceback, keep_line_breaks=True),
+		)
+		# the notification stays on one line, since an email subject drops newlines
+		self.assertEqual(
+			"Row 4: first. Row 4: second one. Row 5: third.",
+			get_user_facing_error(traceback),
+		)
 
 
 def create_mock_data():

@@ -133,19 +133,26 @@ frappe.db = {
 			{ cache }
 		);
 	},
-	get_link_options(doctype, txt = "", filters = {}, page_length = 0) {
+	get_link_options(doctype, txt = "", filters = {}, page_length = 0, include_image = false) {
 		return new Promise((resolve) => {
 			frappe.call({
-				type: "GET",
+				// many names in the filters would make the URL too long
+				type: JSON.stringify(filters || {}).length > 2000 ? "QUERY" : "GET",
 				method: "frappe.desk.search.search_link",
 				args: {
 					doctype,
 					txt,
 					filters,
 					page_length,
+					include_image: include_image ? 1 : 0,
 				},
 				callback(r) {
 					resolve(r.message);
+				},
+				// runs after the callback, and on every failure (timeouts and expired sessions skip
+				// error): a failed search shows no rows, so a waiting list doesn't load forever
+				always() {
+					resolve([]);
 				},
 			});
 		});

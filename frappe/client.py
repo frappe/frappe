@@ -151,7 +151,7 @@ def get_value(
 		filters = None
 
 	if frappe.get_meta(doctype).issingle:
-		value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+		value = get_single_values(doctype, fields, filters, as_dict=as_dict, debug=debug)
 	else:
 		value = get_list(
 			doctype,
@@ -170,6 +170,39 @@ def get_value(
 		return
 
 	return value[0] if len(fields) > 1 else value[0][0]
+
+
+def get_single_values(
+	doctype: str, fields: list, filters, as_dict: int | bool = True, debug: int | bool = False
+):
+	"""Read `fields` of a single doctype, limited to the fields the user may read, as `get_list` does."""
+	permitted = set(frappe.model.get_permitted_fields(doctype))
+	for fieldname in _filter_fieldnames(filters):
+		if fieldname not in permitted:
+			frappe.throw(
+				_("You do not have permission to access field: {0}").format(
+					frappe.bold(f"{doctype}.{fieldname}")
+				),
+				frappe.PermissionError,
+			)
+
+	fields = [field for field in fields if field in permitted]
+	if not fields:
+		return []
+
+	value = frappe.db.get_values_from_single(fields, filters, doctype, as_dict=as_dict, debug=debug)
+	# a dict filter returns the whole document
+	if as_dict and value:
+		value = [frappe._dict({field: value[0].get(field) for field in fields})]
+	return value
+
+
+def _filter_fieldnames(filters) -> list[str]:
+	if isinstance(filters, dict):
+		return list(filters)
+	if isinstance(filters, list | tuple):
+		return [f[1] if len(f) == 4 else f[0] for f in filters if isinstance(f, list | tuple) and f]
+	return []
 
 
 @frappe.whitelist()
@@ -214,7 +247,7 @@ def set_value(doctype: str, name: str | int, fieldname: str | dict[str, Any], va
 
 	doc.save()
 
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -225,7 +258,7 @@ def insert(doc: str | dict[str, Any] | None = None):
 	if isinstance(doc, str):
 		doc = json.loads(doc)
 
-	return insert_doc(doc).as_dict()
+	return insert_doc(doc).copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -253,7 +286,7 @@ def save(doc: str | dict[str, Any]):
 	doc = frappe.get_doc(doc)
 	doc.save()
 
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -278,7 +311,7 @@ def submit(doc: str | dict[str, Any]):
 	doc = frappe.get_doc(doc)
 	doc.submit()
 
-	return doc.as_dict()
+	return doc.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -290,7 +323,7 @@ def cancel(doctype: str, name: str | int):
 	wrapper = frappe.get_doc(doctype, name)
 	wrapper.cancel()
 
-	return wrapper.as_dict()
+	return wrapper.copy_with_fieldlevel_read_permissions().as_dict()
 
 
 @frappe.whitelist(methods=["DELETE", "POST"])
@@ -339,8 +372,17 @@ def get_doc_permissions(doctype: str, docname: str | int):
 	:param doctype: DocType of the document to be evaluated
 	:param docname: `name` of the document to be evaluated
 	"""
-	doc = frappe.get_lazy_doc(doctype, docname)
-	return {"permissions": frappe.permissions.get_doc_permissions(doc)}
+	try:
+		doc = frappe.get_lazy_doc(doctype, docname)
+	except frappe.DoesNotExistError:
+		return {"permissions": {}}
+
+	permissions = frappe.permissions.get_doc_permissions(doc)
+	if not permissions.get("read"):
+		# same answer for missing and unreadable documents
+		return {"permissions": {}}
+
+	return {"permissions": permissions}
 
 
 @frappe.whitelist()
@@ -352,7 +394,7 @@ def get_password(doctype: str, name: str | int, fieldname: str):
 	:param fieldname: `fieldname` of the password property
 	"""
 	frappe.only_for("System Manager")
-	return frappe.get_lazy_doc(doctype, name).get_password(fieldname)
+	return frappe.get_lazy_doc(doctype, name, check_permission="read").get_password(fieldname)
 
 
 from frappe.deprecation_dumpster import get_js as _get_js
@@ -423,7 +465,7 @@ def is_document_amended(doctype: str, docname: str | int):
 	return False
 
 
-@frappe.whitelist(methods=["GET", "POST"])
+@frappe.whitelist(methods=["GET", "QUERY"])
 def validate_link_and_fetch(
 	doctype: str,
 	docname: str | int,
@@ -439,8 +481,9 @@ def validate_link_and_fetch(
 	meta = frappe.get_meta(doctype)
 	fields_to_fetch = frappe.parse_json(fields_to_fetch)
 
-	# only cache is no fields to fetch and request is GET
-	can_cache = not fields_to_fetch and frappe.request.method == "GET"
+	# Only cache plain GET requests. Direct Python calls do not have a request object.
+	request = getattr(frappe.local, "request", None)
+	can_cache = bool(not fields_to_fetch and request and request.method == "GET")
 
 	# Use search_widget to validate - ensures filters/custom queries are respected
 	# in addition to standard permission checks

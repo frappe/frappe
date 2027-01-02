@@ -257,6 +257,34 @@ class TestDashboardConnections(IntegrationTestCase):
 		todo.links = todo.links[:-2]
 		todo.run_method("save_customization")
 
+	def test_counts_leave_out_doctypes_the_user_cannot_read(self):
+		todo = TestCustomizeForm().get_customize_form("ToDo")
+		todo.append("links", dict(link_doctype="Test Doctype D", link_fieldname="doclink", group="Test"))
+		todo.run_method("save_customization")
+
+		try:
+			user = frappe.get_doc(
+				doctype="User",
+				email="dashboard-reader@example.com",
+				first_name="Reader",
+				send_welcome_email=0,
+				roles=[{"role": "Website Manager"}],
+			).insert(ignore_if_duplicate=True)
+			todo_doc = frappe.get_doc(doctype="ToDo", description="test", allocated_to=user.name).insert()
+			frappe.get_doc(doctype="Test Doctype D", title="d-002", doclink=todo_doc.name).insert()
+
+			def counted_doctypes():
+				connections = get_open_count("ToDo", todo_doc.name, ["Test Doctype D"])["count"]
+				return [d["doctype"] for d in connections["external_links_found"]]
+
+			self.assertIn("Test Doctype D", counted_doctypes())
+			with self.set_user(user.name):
+				self.assertNotIn("Test Doctype D", counted_doctypes())
+		finally:
+			todo = TestCustomizeForm().get_customize_form("ToDo")
+			todo.links = todo.links[:-1]
+			todo.run_method("save_customization")
+
 	def test_external_link_count_per_link_fieldname(self):
 		todo = frappe.get_doc(doctype="ToDo", description="test", allocated_to="test@example.com").insert()
 		frappe.get_doc(doctype="Test Doctype D", title="d-001", doclink=todo.name).insert()
@@ -291,6 +319,13 @@ class TestDashboardConnections(IntegrationTestCase):
 						{"doctype": "Test Doctype D", "fieldname": "follow_up", "open_count": 0, "count": 0},
 					],
 				)
+
+	def test_open_count_restores_the_execution_timeout(self):
+		execution_timeout = frappe.db.get_execution_timeout()
+
+		get_open_count("User", "Administrator")
+
+		self.assertEqual(frappe.db.get_execution_timeout(), execution_timeout)
 
 
 def create_test_data():

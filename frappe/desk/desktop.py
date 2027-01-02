@@ -43,7 +43,7 @@ class Workspace(DeskViews):
 		# A standard workspace stays the live, app-owned base; a site's customization is a
 		# separate delta merged on top here. Use a fresh (non-cached) doc on the merge path
 		# so we never mutate the shared cached document.
-		customization = get_customization(self.page_name)
+		customization = get_shown_customization(self.page_name)
 		if customization:
 			self.doc = frappe.get_doc("Workspace", self.page_name)
 			apply_customization(self.doc, customization)
@@ -208,6 +208,10 @@ class Workspace(DeskViews):
 		if item.get("link_type") == "DocType":
 			item["description"] = frappe.get_meta(item.link_to).description
 
+		# a link added to a standard workspace is saved as a customization, which skips `Workspace.validate`
+		if item.get("link_type") == "Report" and not item.is_query_report and not item.report_ref_doctype:
+			item["report_ref_doctype"] = self.allowed_reports.get(item.link_to, {}).get("ref_doctype")
+
 		# Translate label
 		item["label"] = _(item.label) if item.label else _(item.name)
 
@@ -303,6 +307,7 @@ class Workspace(DeskViews):
 						new_item["is_query_report"] = 1
 					else:
 						new_item["ref_doctype"] = report.get("ref_doctype")
+						new_item["report_ref_doctype"] = report.get("ref_doctype")
 
 				# Translate label
 				new_item["label"] = _(item.label) if item.label else _(item.link_to)
@@ -373,8 +378,13 @@ def get_desktop_page(page: str):
 	Return:
 	        dict: dictionary of cards, charts and shortcuts to be displayed on website
 	"""
+	from frappe.desk.doctype.workspace.workspace import has_permission
+
 	try:
 		workspace = Workspace(loads(page))
+		if not has_permission(workspace.doc):
+			frappe.throw(_("You do not have access to this workspace."), frappe.PermissionError)
+
 		workspace.build_workspace()
 		return {
 			"charts": workspace.charts,
@@ -397,7 +407,7 @@ def _overlay_customization_properties(pages: list) -> bool:
 	"""
 	resequenced = False
 	for page in pages:
-		customization = get_customization(page.name)
+		customization = get_shown_customization(page.name)
 		if not customization:
 			continue
 		page["is_customized"] = True
@@ -424,6 +434,12 @@ def _overlay_customization_properties(pages: list) -> bool:
 			page["sequence_id"] = customization.sequence_id
 			resequenced = True
 	return resequenced
+
+
+def get_shown_customization(workspace: str):
+	customization = get_customization(workspace)
+	if customization and frappe.db.get_value("Workspace", workspace, "standard", cache=True):
+		return customization
 
 
 @request_cache

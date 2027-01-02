@@ -120,8 +120,11 @@ class MariaDBConnectionUtil:
 	def create_connection(self):
 		return MySQLdb.connect(**self.get_connection_settings())
 
-	def set_execution_timeout(self, seconds: int):
-		self.sql("set session max_statement_time = %s", int(seconds))
+	def set_execution_timeout(self, seconds: float):
+		self.sql("set session max_statement_time = %s", float(seconds))
+
+	def get_execution_timeout(self) -> float:
+		return self.sql("select @@session.max_statement_time")[0][0]
 
 	def get_connection_settings(self) -> dict:
 		conn_settings = {
@@ -185,6 +188,10 @@ def escape_timedelta(obj, mapping=None):
 	)
 
 
+def escape_time(obj, mapping=None):
+	return f"'{obj.replace(tzinfo=None).isoformat()}'"
+
+
 # adapted from pymysql
 def escape_dict(obj, mapping=None):
 	raise TypeError("dict can not be used as parameter")
@@ -198,6 +205,7 @@ class MariaDBDatabase(MariaDBConnectionUtil, MariaDBExceptionUtil, Database):
 		dict: escape_dict,
 		frozenset: escape_frozenset,
 		datetime.timedelta: escape_timedelta,  # not handled as desired by MySQLdb
+		datetime.time: escape_time,
 		# no need to specify UnicodeWithAttrs, as it subclasses str - which is handled
 	}
 	default_port = "3306"

@@ -23,6 +23,16 @@ class TestWorkflow(IntegrationTestCase):
 		make_test_records("User")
 		cls.enterClassContext(cls.enable_safe_exec())
 
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		frappe.set_user("Administrator")
+		frappe.delete_doc_if_exists("Workflow", "Test ToDo")
+		frappe.delete_doc_if_exists("Workflow", "Test Domain")
+		if frappe.db.exists("User", "test2@example.com"):
+			frappe.get_doc("User", "test2@example.com").remove_roles("Test Approver", "System Manager")
+		frappe.db.commit()  # nosemgrep
+
 	def setUp(self):
 		self.patcher = patch("frappe.attach_print", return_value={})
 		self.patcher.start()
@@ -173,6 +183,20 @@ class TestWorkflow(IntegrationTestCase):
 		)
 		self.assertEqual(len(actions), 1)
 
+	def test_workflow_action_email_reaches_the_creator_only_when_allowed(self):
+		self.add_approver()
+
+		def creator_emailed():
+			with self.set_user("test2@example.com"), patch("frappe.sendmail") as sendmail:
+				create_new_todo()
+			return ["test2@example.com"] in [call.kwargs["recipients"] for call in sendmail.call_args_list]
+
+		self.assertFalse(creator_emailed())
+
+		self.workflow.transitions[0].send_email_to_creator = 1
+		self.workflow.save(ignore_permissions=True)
+		self.assertTrue(creator_emailed())
+
 	def test_if_workflow_set_on_action(self):
 		dt = create_new_submittable_doctype()
 		workflow = create_submittable_workflow(dt.name)
@@ -189,6 +213,30 @@ class TestWorkflow(IntegrationTestCase):
 
 		workflow.states[1].doc_status = 0
 		workflow.save()
+
+	def test_workflow_state_set_on_cancel_from_code(self):
+		dt = create_new_submittable_doctype()
+		workflow = create_submittable_workflow(dt.name)
+		frappe.get_doc({"doctype": "Workflow State", "workflow_state_name": "Cancelled"}).insert(
+			ignore_if_duplicate=True
+		)
+		workflow._update_state_docstatus = True
+		workflow.states[1].doc_status = 1
+		workflow.append("states", {"state": "Cancelled", "allow_edit": "System Manager", "doc_status": 2})
+		workflow.save()
+		self.addCleanup(reset_submittable_workflow, workflow.name)
+
+		doc = frappe.get_doc({"doctype": dt.name, "test_field": "test"}).insert()
+		doc.submit()
+
+		user = create_user_with_cancel_permission(dt.name)
+		with self.set_user(user):
+			frappe.get_doc(dt.name, doc.name).cancel()
+
+		doc.reload()
+		self.assertEqual(doc.docstatus, 2)
+		self.assertEqual(doc.workflow_state, "Cancelled")
+		self.assertEqual(frappe.db.get_value(dt.name, doc.name, "workflow_state"), "Cancelled")
 
 	def test_workflow_action_email_leaves_out_a_draft_print_when_drafts_cannot_print(self):
 		from frappe.workflow.doctype.workflow_action.workflow_action import get_common_email_args
@@ -520,6 +568,14 @@ def create_submittable_workflow(doctype):
 	return workflow
 
 
+def reset_submittable_workflow(name):
+	workflow = frappe.get_doc("Workflow", name)
+	workflow._update_state_docstatus = True
+	workflow.states = workflow.states[:2]
+	workflow.states[1].doc_status = 0
+	workflow.save()
+
+
 def create_new_note(doc):
 	note = frappe.new_doc("Note")
 	note.title = "workflow - " + doc.name
@@ -554,3 +610,147 @@ def create_new_webhook():
 	webhook.save()
 
 	return webhook
+
+
+def create_user_without_roles() -> str:
+	user = frappe.get_doc(
+		doctype="User",
+		email=f"workflow-{frappe.generate_hash(length=8)}@example.com",
+		first_name="Workflow Test",
+	)
+	user.insert(ignore_permissions=True)
+	user.remove_roles(*[d.role for d in user.roles])
+
+	return user.name
+
+
+def create_user_with_cancel_permission(doctype: str) -> str:
+	from frappe.permissions import add_permission, update_permission_property
+
+	role = frappe.get_doc({"doctype": "Role", "role_name": "Test Workflow Canceller"})
+	role.insert(ignore_if_duplicate=True)
+	add_permission(doctype, role.name)
+	update_permission_property(doctype, role.name, 0, "write", 1)
+	update_permission_property(doctype, role.name, 0, "cancel", 1)
+
+	user = create_user_without_roles()
+	frappe.get_doc("User", user).add_roles(role.name)
+
+	return user
+
+
+class TestWorkflowFieldLevelRead(IntegrationTestCase):
+	def setUp(self):
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+		from frappe.core.doctype.user.user import generate_keys
+
+		frappe.set_user("Administrator")
+		self.user = "workflow.fieldlevel@example.com"
+		if not frappe.db.exists("User", self.user):
+			frappe.get_doc(
+				doctype="User",
+				email=self.user,
+				first_name="Workflow Field Level",
+				roles=[{"role": "Desk User"}],
+				send_welcome_email=0,
+			).insert()
+		keys = generate_keys(self.user)
+		self.headers = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}
+
+		self.doctype = (
+			new_doctype(
+				fields=[
+					{"fieldname": "title", "fieldtype": "Data", "label": "Title"},
+					{
+						"fieldname": "secret",
+						"fieldtype": "Data",
+						"label": "Secret",
+						"permlevel": 1,
+						"default": "hidden",
+					},
+					{
+						"fieldname": "workflow_state",
+						"fieldtype": "Link",
+						"label": "Workflow State",
+						"options": "Workflow State",
+						"permlevel": 1,
+					},
+				],
+				permissions=[
+					{"role": "Desk User", "read": 1, "write": 1, "create": 1, "permlevel": 0},
+					{"role": "Desk User", "read": 0, "write": 1, "permlevel": 1},
+				],
+			)
+			.insert()
+			.name
+		)
+		self.workflow = frappe.get_doc(
+			{
+				"doctype": "Workflow",
+				"workflow_name": f"Field Level {self.doctype}",
+				"document_type": self.doctype,
+				"workflow_state_field": "workflow_state",
+				"is_active": 1,
+				"states": [
+					{"state": "Pending", "allow_edit": "All"},
+					{"state": "Approved", "allow_edit": "All", "doc_status": 0},
+				],
+				"transitions": [
+					{
+						"state": "Pending",
+						"action": "Approve",
+						"next_state": "Approved",
+						"allowed": "Desk User",
+						"allow_self_approval": 1,
+					}
+				],
+			}
+		).insert()
+		self.name = frappe.get_doc(doctype=self.doctype, title="x").insert().name
+		frappe.db.commit()  # nosemgrep
+
+	def tearDown(self):
+		try:
+			frappe.db.rollback()
+			frappe.set_user("Administrator")
+			for action in frappe.get_all(
+				"Workflow Action", {"reference_doctype": self.doctype}, pluck="name"
+			):
+				frappe.delete_doc("Workflow Action", action, force=True)
+			frappe.delete_doc("Workflow", self.workflow.name, force=True)
+			frappe.delete_doc("DocType", self.doctype, force=True)
+			frappe.delete_doc_if_exists("User", self.user)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDown()
+
+	def test_whitelisted_apply_workflow_omits_unreadable_fields(self):
+		from frappe.tests.test_api import make_request
+		from frappe.utils import get_test_client
+
+		response = make_request(
+			get_test_client(use_cookies=False).post,
+			args=("/api/method/frappe.model.workflow.apply_workflow",),
+			kwargs={
+				"json": {"doc": frappe.get_doc(self.doctype, self.name).as_json(), "action": "Approve"},
+				"headers": self.headers,
+			},
+			site=frappe.local.site,
+		)
+		self.assertEqual(response.status_code, 200, response.text)
+		doc = response.json["message"]
+		self.assertEqual(doc["title"], "x")
+		self.assertIsNone(doc.get("secret"))
+		self.assertIsNone(doc.get("workflow_state"))
+
+	def test_confirm_action_page_sees_workflow_state_of_unreadable_field(self):
+		from frappe.workflow.doctype.workflow_action import workflow_action
+
+		frappe.set_user(self.user)
+		with (
+			patch.object(workflow_action, "verify_request", return_value=True),
+			patch.object(workflow_action, "return_success_page") as page,
+		):
+			workflow_action.confirm_action(self.doctype, self.name, self.user, "Approve")
+
+		self.assertEqual(page.call_args.args[0].workflow_state, "Approved")

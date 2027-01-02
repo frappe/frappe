@@ -1,48 +1,68 @@
 <template>
 	<div class="flex h-full w-full min-w-0 flex-col gap-5">
-		<ol data-slot="steps" class="grid w-full grid-cols-4 gap-1">
-			<li
-				v-for="(step, index) in steps"
-				:key="step.label"
-				class="flex min-w-0 flex-col gap-2"
-				:aria-current="index === current ? 'step' : undefined"
-			>
-				<button
-					type="button"
-					data-slot="step"
-					class="group flex w-full min-w-0 flex-col gap-2 rounded text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:cursor-default"
-					:disabled="step.locked || index === current"
-					@click="goTo(index)"
+		<div class="flex flex-col gap-3">
+			<p v-if="isPhone" data-slot="step-count" class="truncate text-base text-ink-gray-5">
+				{{ t("Step {0} of {1}", [current + 1, steps.length]) }} ·
+				<span class="font-medium text-ink-gray-8">{{ steps[current].label }}</span>
+			</p>
+			<ol data-slot="steps" class="grid w-full grid-cols-4 gap-1">
+				<li
+					v-for="(step, index) in steps"
+					:key="step.label"
+					class="flex min-w-0 flex-col gap-2"
+					:aria-current="index === current ? 'step' : undefined"
 				>
-					<span
-						class="flex min-w-0 items-center gap-1.5 text-base"
-						:class="
-							index === current
-								? 'font-medium text-ink-gray-8'
-								: step.completed
-								? 'text-ink-gray-7 group-enabled:group-hover:text-ink-gray-9'
-								: 'text-ink-gray-5 group-enabled:group-hover:text-ink-gray-7'
-						"
+					<button
+						type="button"
+						data-slot="step"
+						class="group flex w-full min-w-0 flex-col gap-2 rounded text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 disabled:cursor-default"
+						:class="{ '-my-2.5 py-2.5': isPhone }"
+						:disabled="step.locked || index === current"
+						@click="goTo(index)"
 					>
-						<span class="truncate">{{ step.label }}</span>
-					</span>
-					<span
-						class="block h-1 w-full rounded-7 transition-colors duration-300 motion-reduce:transition-none"
-						:class="
-							index === current || step.completed
-								? 'bg-surface-gray-10'
-								: 'bg-surface-gray-2'
-						"
-					/>
-				</button>
-			</li>
-		</ol>
+						<!-- A phone names only the current step, in the line above the bars. -->
+						<span
+							class="flex min-w-0 items-center gap-1.5 text-base"
+							:class="[
+								{ 'sr-only': isPhone },
+								index === current
+									? 'font-medium text-ink-gray-8'
+									: step.completed
+									? 'text-ink-gray-7 group-enabled:group-hover:text-ink-gray-9'
+									: 'text-ink-gray-5 group-enabled:group-hover:text-ink-gray-7',
+							]"
+						>
+							<span class="truncate">{{ step.label }}</span>
+						</span>
+						<span
+							class="block h-1 w-full rounded-7 transition-colors duration-300 motion-reduce:transition-none"
+							:class="
+								index === current || step.completed
+									? 'bg-surface-gray-10'
+									: 'bg-surface-gray-2'
+							"
+						/>
+					</button>
+				</li>
+			</ol>
+		</div>
 
 		<div
 			v-if="!(loading && isNew)"
-			class="flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base"
+			data-slot="body"
+			class="flex min-h-0 w-full min-w-0 flex-col"
+			:class="
+				frameless
+					? 'flex-1'
+					: 'overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base'
+			"
 		>
-			<div class="min-h-0 w-full min-w-0 flex-1 overflow-auto px-5 py-4">
+			<!-- Frameless: the step scrolls on its parent's surface; the -1/+1 keeps focus rings in view. -->
+			<div
+				data-slot="scroll"
+				class="min-h-0 min-w-0 flex-1 overflow-auto"
+				:class="frameless ? '-mx-1 -mt-1 px-1 pb-4 pt-1' : 'w-full px-5 py-4'"
+			>
 				<Alert
 					v-if="startError"
 					class="mb-4"
@@ -67,16 +87,27 @@
 				</Transition>
 			</div>
 
-			<ImportStatus v-if="!(current === IMPORT && running)" :dataImport="dataImport" />
+			<ImportStatus
+				v-if="!(current === IMPORT && running)"
+				:class="frameless ? 'pb-4' : 'px-5 pb-4'"
+				:dataImport="dataImport"
+			/>
 
 			<div
-				class="flex w-full items-center justify-between border-t border-outline-gray-2 px-5 py-4"
+				data-slot="actions"
+				class="flex w-full items-center justify-between gap-2 border-t border-outline-gray-2"
+				:class="frameless ? 'pt-4' : 'px-5 py-4'"
 			>
 				<div>
+					<!-- A phone keeps Back as an icon, to leave room for the other buttons. -->
 					<Button
 						v-if="current !== CONFIG"
 						:label="t('Back')"
-						icon-left="lucide-arrow-left"
+						v-bind="
+							isPhone
+								? { icon: 'lucide-arrow-left' }
+								: { iconLeft: 'lucide-arrow-left' }
+						"
 						@click="goTo(current - 1)"
 					/>
 				</div>
@@ -127,23 +158,15 @@
 			</div>
 		</div>
 
-		<Dialog
-			v-model:open="confirmingStop"
-			:title="t('Confirm')"
-			:message="
-				t('This will terminate the job immediately and might be dangerous, are you sure?')
-			"
-			:actions="[
-				{ label: t('Yes'), variant: 'solid', onClick: stopImport },
-				{ label: t('No'), onClick: ({ close }) => close() },
-			]"
-		/>
+		<CancelImportConfirm v-model:open="confirmingStop" :onConfirm="stopImport" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { Alert, Button, Dialog, toast } from "frappe-ui";
+import { Alert, Button, toast } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import { usePhone } from "../../composables/usePhone";
+import CancelImportConfirm from "./CancelImportConfirm.vue";
 import ImportStatus from "./ImportStatus.vue";
 import { canRetryImport, errorRowNumbers, isImportFinished, skipRows } from "./dataImport";
 import ConfigStep from "./steps/ConfigStep.vue";
@@ -151,7 +174,7 @@ import FixIssuesStep from "./steps/FixIssuesStep.vue";
 import ImportStep from "./steps/ImportStep.vue";
 import PreviewStep from "./steps/PreviewStep.vue";
 import { t } from "./translate";
-import type { UseDataImport } from "./useDataImport";
+import type { StopImportResponse, UseDataImport } from "./useDataImport";
 import {
 	CONFIG,
 	FIX_ISSUES,
@@ -164,6 +187,9 @@ import {
 
 const props = defineProps<{
 	dataImport: UseDataImport;
+	// No card around the step: it fills the parent's height and the buttons stay at its foot,
+	// for a Dialog or a BottomSheet that draws its own surface.
+	frameless?: boolean;
 	// Props, not emits, so "Go to list" and "Start new import" only show when the app handles them.
 	onOpenList?: (doctype: string) => void;
 	onNewImport?: (doctype: string) => void;
@@ -213,6 +239,7 @@ const forward = ref(true);
 watch(current, (next, previous) => {
 	forward.value = next > previous;
 });
+const isPhone = usePhone();
 const confirmingStop = ref(false);
 // Saving and asking the server to start; on a developer site the whole run happens in that request.
 const starting = ref(false);
@@ -371,9 +398,16 @@ async function beginImport() {
 	}
 }
 
-async function stopImport({ close }: { close: () => void }) {
-	const response = await props.dataImport.stop();
-	close();
+async function stopImport() {
+	let response: StopImportResponse | undefined;
+	try {
+		response = await props.dataImport.stop();
+	} catch {
+		toast.error(t("Could not stop the import. Please try again."));
+		return;
+	} finally {
+		confirmingStop.value = false;
+	}
 	if (response?.status === "not_running")
 		toast.warning(t("Job was not running; status updated."));
 	else toast(t("Job Stopped Successfully"));

@@ -145,14 +145,21 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 			.add_button(__("Paste"), () => frappe.file_manager.paste(this.current_folder))
 			.hide();
 
-		this.page.add_actions_menu_item(__("Export as zip"), () => {
+		const export_zip = () => {
 			let docnames = this.get_checked_items(true);
 			if (docnames.length) {
 				open_url_post("/api/method/frappe.core.api.file.zip_files", {
 					files: JSON.stringify(docnames),
 				});
 			}
-		});
+		};
+		this.page.add_actions_menu_item(
+			__("Export as zip"),
+			export_zip,
+			false,
+			null,
+			"folder-down"
+		);
 	}
 
 	set_fields() {
@@ -276,18 +283,16 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 		const base_url = frappe.urllib.get_base_url();
 		let html = this.data
 			.map((d) => {
-				const icon_class = d.icon_class + "-large";
 				const align_file_body_class =
 					d._type == "image" ? "align-flex-start" : "align-center";
 				const file_url = frappe.utils.escape_html(d.file_url);
 				const absolute_file_url = base_url + file_url;
 				let file_body_html =
 					d._type == "image"
-						? `<div class="file-image"><img class="w-100" src="${file_url}" alt="${d.file_name}"></div>`
-						: frappe.utils.icon(icon_class, {
-								width: "40px",
-								height: "45px",
-						  });
+						? `<div class="file-image"><img class="w-100" src="${file_url}" alt="${frappe.utils.escape_html(
+								d.file_name
+						  )}"></div>`
+						: frappe.utils.icon(d.icon_class, "xl");
 				const name = escape(d.name);
 				const copy_url_btn = `
 					<div class="copy-file-url hidden-xs" title="${__(
@@ -325,6 +330,8 @@ frappe.views.FileView = class FileView extends frappe.views.ListView {
 				${html}
 			</div>`
 		);
+		this.prune_checked_docnames();
+		this.set_rows_as_checked();
 	}
 
 	get_breadcrumbs_html() {

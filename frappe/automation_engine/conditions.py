@@ -5,6 +5,7 @@ import ast
 
 import frappe
 from frappe import _
+from frappe.automation_engine.actions.base import render_flow_template
 from frappe.automation_engine.relationships import (
 	get_relationship_definition,
 	load_record,
@@ -45,6 +46,21 @@ def evaluate_filter_tree(doc, filters) -> bool:
 	if not _has_conjunctions(filters):
 		return evaluate_filters(doc, [_normalise_row(row) for row in filters])
 	return _evaluate_sequence(doc, filters)
+
+
+def filter_rows(filters) -> list:
+	"""Every leaf row of the builder's condition list, without its and/or grouping."""
+	if isinstance(filters, dict):
+		return [[fieldname] for fieldname in filters]
+	rows = []
+	for item in filters or []:
+		if isinstance(item, str):
+			continue
+		if item and isinstance(item[0], list | tuple):
+			rows.extend(filter_rows(item))
+		else:
+			rows.append(list(item))
+	return rows
 
 
 def _normalise_row(row):
@@ -145,7 +161,7 @@ def _render_filters(filters, context):
 	templates = list(_templates(filters))
 	if not templates:
 		return filters
-	return _render_value(filters, _template_context(context, templates))
+	return _render_value(filters, _template_context(context, templates), context.get("rule"))
 
 
 def _templates(value):
@@ -171,14 +187,13 @@ def _template_context(context, templates) -> dict:
 	return {"context": context, **records}
 
 
-def _render_value(value, render_context):
+def _render_value(value, render_context, rule):
 	if isinstance(value, str) and "{{" in value:
-		# The template is a saved related-condition filter value, authored with the flow.
-		return frappe.render_template(value, render_context)  # nosemgrep
+		return render_flow_template(value, render_context, rule)
 	if isinstance(value, list):
-		return [_render_value(item, render_context) for item in value]
+		return [_render_value(item, render_context, rule) for item in value]
 	if isinstance(value, dict):
-		return {key: _render_value(item, render_context) for key, item in value.items()}
+		return {key: _render_value(item, render_context, rule) for key, item in value.items()}
 	return value
 
 

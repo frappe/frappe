@@ -1,10 +1,29 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
+
 from cryptography.fernet import Fernet
 
 import frappe
+from frappe.core.doctype.user.user import generate_keys
+from frappe.patches.v17_0.hash_user_api_secrets import execute as hash_user_api_secrets
 from frappe.tests import IntegrationTestCase
-from frappe.utils.password import check_password, decrypt, encrypt, passlibctx, update_password
+from frappe.tests.utils import TEST_PBKDF2_ROUNDS, set_test_password_rounds
+from frappe.utils import get_user_by_email
+from frappe.utils.password import (
+	check_api_secret,
+	check_password,
+	decrypt,
+	encrypt,
+	get_decrypted_password,
+	get_encryption_key,
+	passlibctx,
+	remove_encrypted_password,
+	set_encrypted_password,
+	update_password,
+)
 
 
 class TestPassword(IntegrationTestCase):
@@ -74,6 +93,87 @@ class TestPassword(IntegrationTestCase):
 		# shouldn't work with old password
 		self.assertRaises(frappe.AuthenticationError, check_password, user, new_password)
 
+	def test_api_secret_is_hashed(self):
+		user = get_user_by_email("test@example.com")
+		with self.set_user(user):
+			api_secret = generate_keys(user)["api_secret"]
+
+		self.assertEqual(len(api_secret), 64)
+		self.assertTrue(check_api_secret(user, api_secret))
+		self.assertFalse(check_api_secret(user, "not-the-secret"))
+		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
+
+	def test_api_secret_unset(self):
+		user = get_user_by_email("test@example.com")
+		api_secret = generate_keys(user)["api_secret"]
+		self.assertTrue(check_api_secret(user, api_secret))
+
+		doc = frappe.get_doc("User", user)
+		doc.api_secret = ""
+		doc.save()
+
+		self.assertFalse(check_api_secret(user, api_secret))
+
+	def test_encrypted_api_secret_is_hashed_by_patch(self):
+		user = get_user_by_email("test@example.com")
+		api_secret = frappe.generate_hash(length=15)
+		remove_encrypted_password("User", user, "api_secret")
+		set_encrypted_password("User", user, api_secret, "api_secret")
+
+		hash_user_api_secrets()
+
+		self.assertTrue(check_api_secret(user, api_secret))
+		self.assertIsNone(get_decrypted_password("User", user, "api_secret", raise_exception=False))
+
+	def test_api_secret_patch_warns_and_can_be_retried(self):
+		manager = get_user_by_email("test@example.com")
+		emails = ["test2@example.com", "test3@example.com"]
+		users = [get_user_by_email(email) for email in emails]
+		api_secret = "encrypted-api-secret"
+		for user in users:
+			remove_encrypted_password("User", user, "api_secret")
+			set_encrypted_password("User", user, api_secret, "api_secret")
+
+		with self.set_user(manager):
+			with (
+				patch.dict(frappe.local.conf, encryption_key=Fernet.generate_key().decode()),
+				patch("frappe.patches.v17_0.hash_user_api_secrets.BATCH_SIZE", 1),
+				redirect_stdout(StringIO()) as output,
+			):
+				hash_user_api_secrets()
+
+			subject = "Some API secrets could not be migrated"
+			alerts = frappe.get_list(
+				"Notification Log",
+				filters={"for_user": manager, "type": "Alert", "subject": subject},
+				pluck="email_content",
+			)
+			self.assertEqual(len(alerts), 1)
+			for message in (output.getvalue(), alerts[0]):
+				for email in emails:
+					self.assertIn(email, message)
+				self.assertIn("Generate new API secrets", message)
+				self.assertNotIn(api_secret, message)
+
+			with redirect_stdout(StringIO()) as retry:
+				hash_user_api_secrets()
+			self.assertNotIn(subject, retry.getvalue())
+			for user in users:
+				self.assertTrue(check_api_secret(user, api_secret))
+
+	def test_test_mode_uses_fast_pbkdf2_rounds(self, user="test@example.com"):
+		password = "Eastern_43A1W"
+		update_password(user, password)
+		stored = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertEqual(int(stored.split("$")[2]), TEST_PBKDF2_ROUNDS)
+
+		set_test_password_rounds(False)
+		self.addCleanup(set_test_password_rounds, True)
+		update_password(user, password)
+		stored_default = get_password_list(dict(doctype="User", name=user))[0].password
+		self.assertGreater(int(stored_default.split("$")[2]), TEST_PBKDF2_ROUNDS)
+		self.assertTrue(check_password(user, password))
+
 	def test_password_on_rename_user(self):
 		password = "test-rename-password"
 
@@ -119,6 +219,16 @@ class TestPassword(IntegrationTestCase):
 		self.assertEqual(text, decrypted_text)
 
 		pass
+
+	def test_encryption_key_another_process_wrote_is_not_replaced(self):
+		key_on_disk = get_encryption_key()
+		stale_conf = frappe._dict(
+			{key: value for key, value in frappe.conf.items() if key != "encryption_key"}
+		)
+
+		with patch.object(frappe.local, "conf", stale_conf):
+			self.assertEqual(get_encryption_key(), key_on_disk)
+		self.assertEqual(frappe.get_site_config()["encryption_key"], key_on_disk)
 
 
 def get_password_list(doc):

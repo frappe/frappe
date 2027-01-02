@@ -5,8 +5,9 @@
   a grouped list reads like the list it summarizes.
 
   The `#cell` slot gets `{ row, column, value }` so a host can draw what the library
-  can't know, like user avatars or a currency symbol. Rows are not clickable:
-  a group has no record to open, as in desk's report view. Headers sort and columns
+  can't know, like user avatars or a currency symbol. A group has no record to open, so
+  a row is clickable only when the host listens for `rowClick`: frappe-ui then draws it
+  as a button, which Enter and Space click too. Headers sort and columns
   resize like the List module's; either emits `update:groupBy` with the new `sort` or
   `widths`. With `showTotals`, a last row shows the host's `totals`,
   through the same `#cell` slot with `total: true`.
@@ -48,7 +49,11 @@
 				</div>
 			</ListHeader>
 			<template v-if="rows.length">
-				<ListRow v-for="(row, i) in rows" :key="i">
+				<ListRow
+					v-for="(row, i) in rows"
+					:key="i"
+					:onClick="onRowClick ? () => onRowClick?.(row) : undefined"
+				>
 					<ListCell
 						v-for="column in columns"
 						:key="column.key"
@@ -128,6 +133,7 @@ import {
 	columnId,
 	effectiveSort,
 	findGroupByField,
+	formatRating,
 } from "./groupBy";
 import { directionFor, nextSort } from "../../experimental/List/headerSort";
 import { useColumnResize } from "../../experimental/List/useColumnResize";
@@ -252,6 +258,9 @@ const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2
 
 function cellText(row: Record<string, unknown>, column: GroupByColumn): string {
 	const value = row[column.key];
+	if (column.fieldtype === "Rating" && typeof value === "number") {
+		return formatRating(value, column.options);
+	}
 	if (column.kind === "aggregate") {
 		if (value === null || value === undefined) return "—";
 		return typeof value === "number" ? numberFormat.format(value) : String(value);

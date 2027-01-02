@@ -1,5 +1,7 @@
 # Copyright (c) 2017, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
+from unittest import skipIf
+
 import frappe
 from frappe.contacts.doctype.contact.contact import get_full_name
 from frappe.email import get_contact_list, get_recipient_avatars
@@ -21,6 +23,15 @@ class TestContact(IntegrationTestCase):
 		contact = create_contact("Email", "Mr", emails=emails)
 
 		self.assertEqual(contact.email_id, "test4@example.com")
+
+	def test_contact_with_administrators_email_is_not_linked_to_it(self):
+		admin_email = frappe.db.get_value("User", "Administrator", "email")
+		contact = frappe.get_doc(
+			doctype="Contact",
+			first_name="_Test Admin Mail",
+			email_ids=[{"email_id": admin_email, "is_primary": 1}],
+		).insert()
+		self.assertFalse(contact.user)
 
 	def test_check_default_phone_and_mobile(self):
 		phones = [
@@ -144,6 +155,7 @@ class TestContact(IntegrationTestCase):
 		self.assertFalse(first_contact.reload().is_primary_contact)
 		self.assertTrue(second_contact.is_primary_contact)
 
+	@skipIf(frappe.conf.db_type == "sqlite", "SQLite does not support row-level locks.")
 	@timeout(5, "Primary Contact validation did not lock the linked party")
 	def test_primary_contact_locks_linked_party(self):
 		contact = create_contact("Locking Primary Contact", "Mr", save=False)

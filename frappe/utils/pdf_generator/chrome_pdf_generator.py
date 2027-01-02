@@ -2,6 +2,7 @@ import os
 import platform
 import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -18,6 +19,21 @@ from frappe.utils.print_utils import find_or_download_chromium_executable
 
 class ChromePDFGenerator:
 	_instance = None
+	_lock = threading.RLock()
+
+	@classmethod
+	def acquire(cls):
+		"""Return (generator, token). Chromium stays open until the token is released."""
+		with cls._lock:
+			generator = cls()
+			token = frappe.utils.random_string(10)
+			generator.add_browser(token)
+			return generator, token
+
+	def release(self, token):
+		with ChromePDFGenerator._lock:
+			self.remove_browser(token)
+			self._close_browser()
 
 	def add_browser(self, browser):
 		self._browsers.append(browser)
@@ -61,7 +77,7 @@ class ChromePDFGenerator:
 		# only when we want to chromium on separate docker / server ( not implemented/tested yet )
 		self.CHROMIUM_WEBSOCKET_URL = site_config.get("chromium_websocket_url", "")
 		if self.CHROMIUM_WEBSOCKET_URL:
-			frappe.warn("Using external chromium websocket url. Make sure it is accessible.")
+			frappe.logger("pdf").warning("Using external chromium websocket url. Make sure it is accessible.")
 			self._devtools_url = self.CHROMIUM_WEBSOCKET_URL
 			return
 
@@ -128,6 +144,7 @@ class ChromePDFGenerator:
 					"--enable-features=NetworkServiceInProcess2",
 					"--disable-field-trial-config",
 					"--disable-background-networking",
+					"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 					"--disable-background-timer-throttling",
 					"--disable-backgrounding-occluded-windows",
 					"--disable-back-forward-cache",
@@ -189,17 +206,19 @@ class ChromePDFGenerator:
 			startupinfo.wShowWindow = subprocess.SW_HIDE
 			self._chromium_process = subprocess.Popen(
 				command_args,
-				stdout=subprocess.PIPE,
+				stdout=subprocess.DEVNULL,
 				stderr=subprocess.PIPE,
 				startupinfo=startupinfo,
 				text=True,
+				errors="replace",
 			)
 		else:
 			self._chromium_process = subprocess.Popen(
 				command_args,
-				stdout=subprocess.PIPE,
+				stdout=subprocess.DEVNULL,
 				stderr=subprocess.PIPE,
 				text=True,
+				errors="replace",
 				start_new_session=True,
 			)
 		return self._chromium_process
@@ -230,17 +249,28 @@ class ChromePDFGenerator:
 
 		Cleanup normally happens in the caller's `finally`, but a worker killed
 		mid-render (dev auto-reload, SIGKILL, crash) never runs it and its
-		chromium survives forever. Such processes are reparented to init/launchd
-		(ppid 1), so kill anything running this bench's chromium binary whose
-		parent is gone before starting a new one.
+		chromium survives forever. Such processes are reparented to init, launchd
+		or a subreaper like `systemd --user`, so before starting a new one kill
+		every headless process of this bench's chromium binary whose parent is
+		pid 1. For the binary downloaded into the bench, which nothing else runs,
+		a parent that is neither a Python worker nor chromium itself counts too.
 		"""
 		chromium_path = os.path.realpath(self._chromium_path)
+		owners = {psutil.Process().exe(), chromium_path}
+		bench_chromium_dir = os.path.join(os.path.realpath(frappe.utils.get_bench_path()), "chromium", "")
+		is_bench_chromium = chromium_path.startswith(bench_chromium_dir)
 		for proc in psutil.process_iter(["exe", "ppid", "cmdline"]):
 			try:
 				if (
-					proc.info["ppid"] == 1
-					and proc.info["exe"] == chromium_path
+					proc.info["exe"] == chromium_path
 					and "--headless" in (proc.info["cmdline"] or [])
+					and (
+						proc.info["ppid"] == 1
+						or (
+							is_bench_chromium
+							and os.path.realpath(psutil.Process(proc.info["ppid"]).exe()) not in owners
+						)
+					)
 				):
 					for child in proc.children(recursive=True):
 						child.kill()
@@ -249,6 +279,11 @@ class ChromePDFGenerator:
 				continue
 
 	def _set_devtools_url(self, retry=True):
+		with ChromePDFGenerator._lock:
+			if not self._devtools_url:
+				self._set_devtools_url_locked(retry)
+
+	def _set_devtools_url_locked(self, retry):
 		"""
 		Monitor Chromium's stderr for the DevTools WebSocket URL
 		----------------
@@ -286,11 +321,18 @@ class ChromePDFGenerator:
 			self._stop_chromium_process()
 			self.start_chromium_process(debug=self.debug_mode)
 			self._set_devtools_url(retry=False)
+			return
+
+		threading.Thread(target=stderr.read, daemon=True).start()
 
 	def _close_browser(self):
 		"""
 		Close the headless Chromium browser.
 		"""
+		with ChromePDFGenerator._lock:
+			self._close_browser_locked()
+
+	def _close_browser_locked(self):
 		if self._browsers:
 			frappe.log("Cannot close Chromium as there are active browser instances.")
 			return

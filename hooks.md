@@ -93,6 +93,21 @@ A **companion app** — one that extends a host app rather than standing on its 
 installation order, as a default the site and the person may then reorder. Mounting keeps the
 companion off the apps screen; declaring your own rail costs nothing.
 
+#### Studio
+
+1. `studio_app_boot` - dict of Studio app name to a method. The method returns a dict that a published
+   Studio app starts with: it is served as `window.boot` before the first navigation, so page scripts
+   and bindings read `boot.<key>`. Example: `studio_app_boot = {"helpdesk": "helpdesk.studio.boot.get_boot"}`.
+
+#### Flow
+
+1. `flow_agents` - list of methods that return `frappe.flow.Agent` objects. Flow saves them as Flow Agents
+   after migrate and app installs. Example: `flow_agents = ["myapp.ai.agents"]`.
+1. `flow_tools` - list of `@tool` functions. Flow saves each as a locked Flow Tool that any agent can use.
+   Example: `flow_tools = ["myapp.ai.get_open_todos"]`.
+1. `flow_on_complete` - list of functions that code may pass as `on_complete` when it runs an agent.
+   Example: `flow_on_complete = ["myapp.ai.save_draft"]`.
+
 #### Notifications
 
 1. `notification_config` - method to get notification configuration

@@ -57,7 +57,6 @@
   "show_my_space",
   "dock_mode",
   "list_settings_section",
-  "list_sidebar",
   "bulk_actions",
   "view_switcher",
   "form_settings_section",
@@ -146,7 +145,8 @@
    "oldfieldname": "email",
    "oldfieldtype": "Data",
    "options": "Email",
-   "reqd": 1
+   "reqd": 1,
+   "unique": 1
   },
   {
    "fieldname": "first_name",
@@ -537,7 +537,7 @@
    "permlevel": 1
   },
   {
-   "description": "Restrict user from this IP address only. Multiple IP addresses can be added by separating with commas. Also accepts partial IP addresses like (111.111.111)",
+   "description": "Allow this user to log in only from these networks, in CIDR notation. Separate multiple networks with commas, e.g. 10.0.0.0/24, 203.0.113.7/32, 2001:db8::/32. A single address is saved as /32 (IPv4) or /128 (IPv6).",
    "fieldname": "restrict_ip",
    "fieldtype": "Small Text",
    "label": "Restrict IP",
@@ -827,12 +827,6 @@
   },
   {
    "default": "1",
-   "fieldname": "list_sidebar",
-   "fieldtype": "Check",
-   "label": "Sidebar"
-  },
-  {
-   "default": "1",
    "fieldname": "bulk_actions",
    "fieldtype": "Check",
    "label": "Bulk Actions"
@@ -909,6 +903,7 @@
  "icon": "user-round",
  "idx": 413,
  "image_field": "user_image",
+ "link_display_mode": "Search",
  "links": [
   {
    "group": "Profile",
@@ -957,7 +952,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-10-01 05:17:48.844566",
+ "modified": "2026-12-15 03:35:48.316362",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",
@@ -991,6 +986,7 @@
  "route": "user",
  "row_format": "Dynamic",
  "search_fields": "full_name",
+ "show_image_in_link": 1,
  "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",

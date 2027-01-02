@@ -1,6 +1,9 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import hashlib
+import hmac
+
 from cryptography.fernet import Fernet, InvalidToken
 from passlib.context import CryptContext
 from pypika.terms import Values
@@ -78,6 +81,54 @@ def set_encrypted_password(doctype, name, pwd, fieldname="password"):
 
 def remove_encrypted_password(doctype, name, fieldname="password"):
 	frappe.db.delete("__Auth", {"doctype": doctype, "name": name, "fieldname": fieldname})
+
+
+def hash_api_secret(api_secret: str) -> str:
+	"""Return the hash that is stored for the API secret of a user. The encryption key of the site
+	is the key of the hash, so the stored hashes cannot be searched for a secret without it."""
+	return hmac.new(get_encryption_key().encode(), api_secret.encode(), hashlib.sha256).hexdigest()
+
+
+def set_api_secret(user: str, api_secret: str) -> None:
+	remove_encrypted_password("User", user, "api_secret")
+	frappe.qb.into(Auth).columns(
+		Auth.doctype, Auth.name, Auth.fieldname, Auth.password, Auth.encrypted
+	).insert("User", user, "api_secret", hash_api_secret(api_secret), 0).run()
+
+
+def check_api_secret(user: str, api_secret: str) -> bool:
+	result = (
+		frappe.qb.from_(Auth)
+		.select(Auth.password)
+		.where(
+			(Auth.doctype == "User")
+			& (Auth.name == user)
+			& (Auth.fieldname == "api_secret")
+			& (Auth.encrypted == 0)
+		)
+		.limit(1)
+		.run()
+	)
+	stored_hash = result[0][0] if result else ""
+
+	return hmac.compare_digest(stored_hash, hash_api_secret(api_secret))
+
+
+def has_password(user: str) -> bool:
+	"""Whether a password is stored for the user. Passwords are hashed rows, which
+	`get_decrypted_password` does not read."""
+	return bool(
+		frappe.qb.from_(Auth)
+		.select(Auth.name)
+		.where(
+			(Auth.doctype == "User")
+			& (Auth.name == user)
+			& (Auth.fieldname == "password")
+			& (Auth.encrypted == 0)
+		)
+		.limit(1)
+		.run()
+	)
 
 
 def check_password(user, pwd, doctype="User", fieldname="password", delete_tracker_cache=True):
@@ -224,8 +275,11 @@ def get_encryption_key():
 	if "encryption_key" not in frappe.local.conf:
 		from frappe.installer import update_site_config
 
-		encryption_key = Fernet.generate_key().decode()
-		update_site_config("encryption_key", encryption_key)
+		# the cached config may predate a key another process has just written to the file
+		encryption_key = frappe.get_site_config().get("encryption_key")
+		if not encryption_key:
+			encryption_key = Fernet.generate_key().decode()
+			update_site_config("encryption_key", encryption_key)
 		frappe.local.conf.encryption_key = encryption_key
 
 	return frappe.local.conf.encryption_key

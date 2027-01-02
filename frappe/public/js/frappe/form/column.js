@@ -69,3 +69,5 @@ export default class Column {
 		this.section.refresh();
 	}
 }
+
+frappe.ui.form.Column = Column;

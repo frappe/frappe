@@ -132,7 +132,7 @@ class TestTheResolverSeam(IntegrationTestCase):
 			get_module_landing_route(
 				[{"type": "Link", "link_type": "DocType", "link_to": "System Settings"}]
 			),
-			"/desk/system-settings/System Settings",
+			"/desk/system-settings",
 		)
 
 	def test_a_child_table_is_not_somewhere_to_land(self):
@@ -748,7 +748,14 @@ class TestPrivateWorkspacesReachTheirOwner(IntegrationTestCase):
 				"content": "[]",
 			}
 		).insert(ignore_permissions=True)
-		self.addCleanup(frappe.delete_doc, "Workspace", doc.name, force=True, ignore_missing=True)
+		self.addCleanup(
+			frappe.delete_doc,
+			"Workspace",
+			doc.name,
+			force=True,
+			ignore_missing=True,
+			ignore_permissions=True,
+		)
 		return doc
 
 	def items_for(self, user):

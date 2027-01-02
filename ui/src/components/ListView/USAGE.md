@@ -149,6 +149,14 @@ the frappe-ui `ListView`'s drag-resize.
 | **Props**   | `doctype: string`, `hideLabel?: boolean`, `canReset?: boolean`                                |
 | **v-model** | `Column[]` — `{ fieldname, label, width? }[]` (order = display order; no `width` = auto/flex) |
 | **Emits**   | `reset: []` — the inline-confirm "reset to defaults" gesture                                  |
+| **Exposes** | `open()` — opens what the button opens: the popover, or the field picker while no column shows |
+
+`open()` is for a host's own command, such as a command palette's "Columns":
+
+```ts
+const columnSettings = useTemplateRef("columnSettings"); // <ColumnSettings ref="columnSettings" … />
+columnSettings.value?.open();
+```
 
 A column with no `width` flexes to fill; only a resized column carries a fixed
 `width`, and dropping it (double-click the resizer) returns it to auto. `align` /
@@ -222,6 +230,12 @@ v-models it, and the table writes header sorts and column widths back through
 ```
 
 `groups` here is `useGroupByData(doctype, view.groupBy, view.filters.wire)`.
+
+A group has no record to open, so **GroupByTable** rows are plain until the host listens for `rowClick`. With a listener, each group row is a button (hover, pointer, Enter and Space) and the event hands back the row, such as to filter the list to that group. The totals row never fires it.
+
+```vue
+<GroupByTable … @rowClick="(row) => filterToGroup(row)" />
+```
 
 > `snapshot` is a fresh object **only when a control's state actually changes**, so
 > the watcher fires once per real edit — no `deep: true`, no spurious saves. Resize

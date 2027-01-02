@@ -83,8 +83,7 @@ class PilotClient:
 			frappe.throw(_("Could not reach your server: {0}").format(str(exc)), frappe.ValidationError)
 
 		payload = self._parse(response)
-		# Some endpoints (e.g. the app registry) return a bare JSON list.
-		if response.ok and (isinstance(payload, list) or not payload.get("error")):
+		if response.ok:
 			return payload
 		frappe.throw(
 			self._error_message(payload) or response.text or _("Request to your server failed."),
@@ -129,9 +128,25 @@ def is_v2_site() -> bool:
 	return bool(frappe.conf.get("pilot_endpoint") and frappe.conf.get("pilot_auth_token"))
 
 
+def mock_billing_enabled() -> bool:
+	"""True when a developer asked for a fake Frappe Cloud V2 trial.
+
+	Put both of these in site_config.json to see the trial banner on a local site
+	that has no pilot:
+
+	    "developer_mode": 1,
+	    "mock_cloud_billing": 1
+
+	Optionally set "mock_cloud_trial_days" (default 7) to change the days left, and
+	"cloud_settings_embed_url" to a server that serves pilot's embed to also get the
+	Cloud Settings button. Only the billing summary is mocked; other calls still need pilot.
+	"""
+	return bool(frappe.conf.developer_mode and frappe.conf.get("mock_cloud_billing"))
+
+
 def is_cloud_settings_enabled() -> bool:
 	"""Self-hosted sites aren't V2 sites, so the modal stays hidden."""
-	if not is_v2_site():
+	if not (is_v2_site() or mock_billing_enabled()):
 		return False
 	if frappe.session.user == "Guest":
 		return False
@@ -232,9 +247,13 @@ def get_domains() -> dict:
 def get_domain_dns_records(domain: str) -> dict:
 	_assert_access()
 	client = PilotClient()
-	response = client.get(client.domain_path(_clean_domain(domain), "dns-records"))
-	records = (response or {}).get("records") or {}
-	return {"records": [*records.get("cname", []), *records.get("a", [])]}
+	records = client.get(client.domain_path(_clean_domain(domain), "dns-records")) or {}
+	return {
+		# Same records as cname and a, in one list, for Pilot panels older than frappe/pilot#771.
+		"records": [*records.get("cname", []), *records.get("a", [])],
+		"cname": records.get("cname", []),
+		"a": records.get("a", []),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -363,6 +382,8 @@ def get_billing() -> dict:
 	_assert_access()
 	from frappe.integrations.frappe_providers import cloud_billing
 
+	if mock_billing_enabled():
+		return cloud_billing.mock_summary()
 	return cloud_billing.summary(PilotClient())
 
 
@@ -464,6 +485,30 @@ def create_topup_checkout(amount: float, redirect_url: str) -> dict:
 	from frappe.integrations.frappe_providers import cloud_billing
 
 	return cloud_billing.create_topup_checkout(PilotClient(), amount, redirect_url)
+
+
+@frappe.whitelist(methods=["GET"])
+def get_invoices() -> list:
+	_assert_access()
+	from frappe.integrations.frappe_providers import cloud_billing
+
+	return cloud_billing.invoices(PilotClient())
+
+
+@frappe.whitelist(methods=["POST"])
+def get_invoice_pdf(invoice: str) -> dict:
+	_assert_access()
+	from frappe.integrations.frappe_providers import cloud_billing
+
+	return cloud_billing.invoice_pdf(PilotClient(), invoice)
+
+
+@frappe.whitelist(methods=["POST"])
+def create_invoice_checkout(invoice: str, redirect_url: str) -> dict:
+	_assert_access()
+	from frappe.integrations.frappe_providers import cloud_billing
+
+	return cloud_billing.create_invoice_checkout(PilotClient(), invoice, redirect_url)
 
 
 @frappe.whitelist(methods=["POST"])

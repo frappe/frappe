@@ -295,15 +295,17 @@ test.describe("Arrangement editor: a module's sidebar", () => {
 		},
 	];
 
-	const READ = "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_user_sidebar_layer";
+	// Both of a sidebar's layers open through one read, which hands back the stamps a save returns.
+	const READ = "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_sidebar_layer";
 	const SAVE = "frappe.desk.doctype.custom_sidebar.custom_sidebar.save_sidebar_customization";
+	const STATE = { items: ITEMS, below: ITEMS, modified: "", site_modified: "" };
 
 	test.beforeEach(async ({ page, desk }) => {
 		await open_desk(page, desk);
 		await drop_curation_right(page);
 
 		const module_sidebars = await page.evaluate(() => frappe.boot.module_sidebars);
-		await stub_xcall(page, { [READ]: ITEMS, [SAVE]: { module_sidebars } });
+		await stub_xcall(page, { [READ]: STATE, [SAVE]: { module_sidebars } });
 		await page.evaluate(() => {
 			// `apply` redraws the sidebar on screen from the boot payload, so the editor is
 			// pointed at a module the boot really carries.

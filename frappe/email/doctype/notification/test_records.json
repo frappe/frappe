@@ -69,6 +69,7 @@
 		"document_type": "User",
 		"event": "New",
 		"attach_print": 0,
+		"condition": "doc.email=='test_jinja@example.com'",
 		"message": "New user {{ doc.name }} created",
 		"recipients": [
 			{ "receiver_by_document_field": "owner", "cc": "{{ doc.email }}" }

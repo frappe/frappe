@@ -56,7 +56,7 @@
 							{{ show_absolute_datetime ? frappe.datetime.str_to_user(doc.communication_date || doc.creation) : comment_when(doc.communication_date || doc.creation, is_mini) }}
 						</span>
 						{% if (doc.subject) { %}
-							<div class="text-muted my-1">{{doc.subject}}</div>
+							<div class="text-muted my-1">{{ frappe.utils.escape_unfinished_tags(doc.subject) }}</div>
 						{% } %}
 					</div>
 			{% } %}

@@ -123,12 +123,27 @@
 
 	.body-sidebar-cards {
 		padding: 0 8px;
+		--frappe-card-button-bg-color: var(--surface-gray-2);
+		--frappe-card-button-color: var(--ink-gray-7);
+
+		.frappe-card {
+			gap: calc(var(--spacing) * 3);
+		}
+
+		.frappe-card-title,
+		.frappe-card-description {
+			text-wrap: pretty;
+		}
+
+		.frappe-card-description {
+			color: var(--ink-gray-6);
+		}
 	}
 
 	.body-sidebar-bottom {
 		// The user chip is the header's row drawn again -- a 40px trigger around a 28px mark --
 		// so it takes the header's 4px gutter rather than the rows' 8px.
-		padding: 0 4px 4px;
+		padding: 0 4px calc(4px + env(safe-area-inset-bottom, 0px));
 		width: 100%;
 	}
 
@@ -318,6 +333,10 @@
 		.body-sidebar {
 			width: var(--sidebar-collapsed-width);
 
+			.body-sidebar-cards {
+				display: none;
+			}
+
 			.sidebar-item-label,
 			.sidebar-item-suffix,
 			.sidebar-item-control,
@@ -441,7 +460,7 @@
 .sidebar-collapse-arrow {
 	position: absolute;
 	// centred on the user chip: its 40px row sits 8px off the bottom, so its middle is 28px up
-	bottom: 16px;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 	left: calc(var(--sidebar-width) - 12px);
 	z-index: 1023;
 	display: flex;
