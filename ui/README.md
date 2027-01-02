@@ -101,7 +101,7 @@ const stop = watchForAppUpdate(socket, {
 });
 ```
 
-The toast shows on Frappe's `version-update` event, on a socket reconnect when the server's build differs from `bootVersion`, and when Vite cannot load a chunk the update removed. Pages built on Frappe's `base.html` or `desk.html` already set `window._version_number`. Any other page passes `frappe.utils.get_build_version()` from its context. It does nothing on the Vite dev server. The app needs frappe-ui's `<ToastProvider />` or `<FrappeUIProvider>`.
+The toast shows on Frappe's `version-update` event, and when the server's build differs from `bootVersion` after a socket reconnect or a failed import. Without `bootVersion`, only the event shows it. Pages built on Frappe's `base.html` or `desk.html` already set `window._version_number`. Any other page passes `frappe.utils.get_build_version()` from its context. It does nothing on the Vite dev server. The app needs frappe-ui's `<ToastProvider />` or `<FrappeUIProvider>`.
 
 ## Desk islands
 

@@ -80,8 +80,8 @@ describe("watchForAppUpdate", () => {
     requestMock.mockResolvedValue("2.0");
     watch();
     socket.fire("version-update");
-    failToLoadChunk();
     socket.reconnect();
+    failToLoadChunk();
     await flush();
 
     const ids = toastMock.mock.calls.map(([, options]) => options.id);
@@ -124,6 +124,17 @@ describe("watchForAppUpdate", () => {
     expect(toastMock).toHaveBeenCalledTimes(2);
   });
 
+  it("asks once when two reconnects wait for the same build", async () => {
+    requestMock.mockResolvedValue("2.0");
+    watch();
+    socket.reconnect();
+    socket.reconnect();
+    await flush();
+
+    expect(requestMock).toHaveBeenCalledTimes(2);
+    expect(toastMock).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["the same", "1.0"],
     ["unknown", null],
@@ -150,6 +161,7 @@ describe("watchForAppUpdate", () => {
   it("does not ask the server without a boot version", async () => {
     watch({ bootVersion: "" });
     socket.reconnect();
+    failToLoadChunk();
     await flush();
 
     expect(requestMock).not.toHaveBeenCalled();
@@ -184,36 +196,59 @@ describe("watchForAppUpdate", () => {
     expect(toastMock).toHaveBeenCalledOnce();
   });
 
-  it("asks to reload when an old chunk is gone", () => {
+  it("asks to reload each time an import fails after an update", async () => {
+    requestMock.mockResolvedValue("2.0");
     watch();
     failToLoadChunk();
-
-    expect(toastMock).toHaveBeenCalledOnce();
-  });
-
-  it("still catches a missing chunk without a socket", () => {
-    stop = watchForAppUpdate(undefined);
+    await flush();
     failToLoadChunk();
+    await flush();
 
-    expect(toastMock).toHaveBeenCalledOnce();
+    expect(toastMock).toHaveBeenCalledTimes(2);
   });
 
-  it("does nothing on the dev server", () => {
-    vi.stubEnv("DEV", true);
+  it.each([
+    ["the same", "1.0"],
+    ["unknown", null],
+  ])("stays quiet when an import fails and the server's build is %s", async (_, version) => {
+    requestMock.mockResolvedValue(version);
     watch();
     failToLoadChunk();
+    await flush();
 
-    expect(socket.listeners()).toBe(0);
+    expect(requestMock).toHaveBeenCalledOnce();
     expect(toastMock).not.toHaveBeenCalled();
   });
 
-  it("removes every listener when stopped", () => {
+  it("still catches a missing chunk without a socket", async () => {
+    requestMock.mockResolvedValue("2.0");
+    stop = watchForAppUpdate(undefined, { bootVersion: "1.0" });
+    failToLoadChunk();
+    await flush();
+
+    expect(toastMock).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing on the dev server", async () => {
+    vi.stubEnv("DEV", true);
+    watch();
+    failToLoadChunk();
+    await flush();
+
+    expect(socket.listeners()).toBe(0);
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("removes every listener when stopped", async () => {
     watch();
     expect(socket.listeners()).toBe(4);
     stop();
     failToLoadChunk();
+    await flush();
 
     expect(socket.listeners()).toBe(0);
+    expect(requestMock).not.toHaveBeenCalled();
     expect(toastMock).not.toHaveBeenCalled();
   });
 
